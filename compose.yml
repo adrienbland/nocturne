@@ -1,0 +1,23 @@
+services:
+  nocturne:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: nocturne:latest
+    container_name: nocturne_server
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATA_DIR: /app/data
+    ports:
+      # Bind to one interface only (e.g. your VPN IP). Default: localhost.
+      - "${BIND_ADDR:-127.0.0.1}:${PORT:-4200}:4200"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./data:/app/data
+      - ./config.local.json:/app/server/config.local.json:ro
+      # Optional host mounts (set HOST_VAULT_PATH / HOST_DEV_PATH in .env, then uncomment):
+      # - ${HOST_VAULT_PATH}:/vault
+      # - ${HOST_DEV_PATH}:/workspace/dev

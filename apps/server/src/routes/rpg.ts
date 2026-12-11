@@ -1,27 +1,42 @@
 import type Database from "better-sqlite3";
 import type { FastifyInstance } from "fastify";
-import { awardXp, getRpgProfile, isValidStat } from "../services/rpg.service.js";
+import type { RpgStat } from "@nocturne/shared";
+import { awardXp, getRpgProfile } from "../services/rpg.service.js";
+import { statSchema, titleSchema } from "./schemas.js";
 
 export function registerRpgRoutes(app: FastifyInstance, db: Database.Database) {
   app.get("/api/rpg", async () => getRpgProfile(db));
 
-  app.get("/api/rpg/events", async (req) => {
-    const limit = Math.min(100, Math.max(1, Number((req.query as { limit?: string }).limit ?? 25)));
-    return db
-      .prepare("SELECT id, stat, delta_xp, source, label, created_at FROM rpg_events ORDER BY created_at DESC LIMIT ?")
-      .all(limit);
-  });
+  app.get<{ Querystring: { limit?: number } }>(
+    "/api/rpg/events",
+    { schema: { querystring: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 100, default: 25 } } } } },
+    async (req) =>
+      db
+        .prepare("SELECT id, stat, delta_xp, source, label, local_date, created_at FROM rpg_events ORDER BY created_at DESC LIMIT ?")
+        .all(req.query.limit ?? 25)
+  );
 
-  app.post("/api/rpg/award", async (req, reply) => {
-    const body = (req.body ?? {}) as { stat?: string; deltaXp?: number; source?: string; label?: string };
-    if (!body.stat || !isValidStat(body.stat) || typeof body.deltaXp !== "number" || !body.label) {
-      return reply.code(400).send({ error: "Invalid stat, deltaXp, or label." });
+  /** Manual award (e.g. sport session logged by hand). Bounded to keep the game honest. */
+  app.post<{ Body: { stat: RpgStat; deltaXp: number; label: string; source?: string } }>(
+    "/api/rpg/award",
+    {
+      schema: {
+        body: {
+          type: "object",
+          required: ["stat", "deltaXp", "label"],
+          additionalProperties: false,
+          properties: {
+            stat: statSchema,
+            deltaXp: { type: "integer", minimum: -500, maximum: 500 },
+            label: titleSchema,
+            source: { type: "string", maxLength: 50 },
+          },
+        },
+      },
+    },
+    async (req) => {
+      const { stat, deltaXp, label, source = "manual" } = req.body;
+      return awardXp(db, { stat, deltaXp, source, label: label.trim() });
     }
-    return awardXp(db, {
-      stat: body.stat,
-      deltaXp: Math.trunc(body.deltaXp),
-      source: body.source ?? "manual",
-      label: body.label.trim(),
-    });
-  });
+  );
 }

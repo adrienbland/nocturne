@@ -1,0 +1,112 @@
+import type Database from "better-sqlite3";
+
+/**
+ * Ordered schema migrations. `PRAGMA user_version` stores how many have run.
+ * Never edit a released migration: append a new one.
+ */
+export const MIGRATIONS: readonly string[] = [
+  // 1 — initial schema
+  `
+  CREATE TABLE IF NOT EXISTS rpg_profile (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    rank TEXT NOT NULL DEFAULT 'Neophyte',
+    level INTEGER NOT NULL DEFAULT 1,
+    essence INTEGER NOT NULL DEFAULT 0,
+    streak_days INTEGER NOT NULL DEFAULT 0,
+    arcana_xp INTEGER NOT NULL DEFAULT 0,
+    forge_xp INTEGER NOT NULL DEFAULT 0,
+    dominion_xp INTEGER NOT NULL DEFAULT 0,
+    vitality_xp INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE TABLE IF NOT EXISTS rpg_events (
+    id TEXT PRIMARY KEY,
+    stat TEXT NOT NULL,
+    delta_xp INTEGER NOT NULL,
+    source TEXT NOT NULL,
+    label TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE TABLE IF NOT EXISTS daily_contracts (
+    id TEXT PRIMARY KEY,
+    priority INTEGER NOT NULL CHECK (priority BETWEEN 1 AND 5),
+    title TEXT NOT NULL,
+    stat TEXT NOT NULL,
+    completed INTEGER NOT NULL DEFAULT 0,
+    linked_note TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    completed_at TEXT
+  );
+  CREATE TABLE IF NOT EXISTS deadlines (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    category TEXT NOT NULL,
+    due_at TEXT NOT NULL,
+    url TEXT,
+    linked_note TEXT,
+    completed INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE TABLE IF NOT EXISTS boss_fights (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    max_hp INTEGER NOT NULL DEFAULT 100,
+    current_hp INTEGER NOT NULL DEFAULT 100,
+    stat TEXT NOT NULL,
+    due_at TEXT,
+    defeated INTEGER NOT NULL DEFAULT 0,
+    subtasks_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE TABLE IF NOT EXISTS habits (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    stat TEXT NOT NULL DEFAULT 'vitality',
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE TABLE IF NOT EXISTS habit_logs (
+    habit_id TEXT NOT NULL,
+    log_date TEXT NOT NULL,
+    completed INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (habit_id, log_date),
+    FOREIGN KEY (habit_id) REFERENCES habits(id) ON DELETE CASCADE
+  );
+  CREATE TABLE IF NOT EXISTS flashcards (
+    id TEXT PRIMARY KEY,
+    source_note TEXT,
+    front TEXT NOT NULL,
+    back TEXT NOT NULL,
+    ease_factor REAL NOT NULL DEFAULT 2.5,
+    interval_days INTEGER NOT NULL DEFAULT 0,
+    repetitions INTEGER NOT NULL DEFAULT 0,
+    next_review_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  `,
+  // 2 — idempotent XP (one award per action, revocable) + local day for streaks
+  `
+  ALTER TABLE rpg_events ADD COLUMN ref TEXT;
+  ALTER TABLE rpg_events ADD COLUMN local_date TEXT;
+  CREATE UNIQUE INDEX IF NOT EXISTS rpg_events_ref ON rpg_events(ref) WHERE ref IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS rpg_events_local_date ON rpg_events(local_date);
+  `,
+  // 3 — auth sessions (token stored hashed)
+  `
+  CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    expires_at TEXT NOT NULL,
+    user_agent TEXT
+  );
+  `,
+];
+
+export function migrate(db: Database.Database): void {
+  const current = db.pragma("user_version", { simple: true }) as number;
+  for (let i = current; i < MIGRATIONS.length; i++) {
+    db.transaction(() => {
+      db.exec(MIGRATIONS[i]);
+      db.pragma(`user_version = ${i + 1}`);
+    })();
+  }
+}

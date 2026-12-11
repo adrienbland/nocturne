@@ -1,20 +1,20 @@
-import cors from "@fastify/cors";
-import "dotenv/config";
-import Fastify from "fastify";
 import { loadConfig } from "./config.js";
 import { openDatabase } from "./db/database.js";
-import { registerRoutes } from "./routes/index.js";
+import { buildApp } from "./app.js";
 
 async function start() {
   const config = loadConfig();
+  if (!config.passwordHash && !config.authDisabled) {
+    console.error(
+      "[nocturne] AUTH_PASSWORD_HASH is not set. Run `pnpm --filter @nocturne/server hash-password` and put the result in .env " +
+        "(or AUTH_DISABLED=true for local development only)."
+    );
+    process.exit(1);
+  }
+
   const db = openDatabase(config.dataDir);
-  const app = Fastify({ logger: true });
-
-  await app.register(cors, {
-    origin: process.env.APP_ORIGIN ? [process.env.APP_ORIGIN, "http://localhost:4201"] : true,
-  });
-
-  await registerRoutes(app, config, db);
+  const app = await buildApp(config, db);
+  if (config.authDisabled) app.log.warn("AUTH_DISABLED=true: the API is open. Development only.");
 
   const shutdown = async () => {
     await app.close();

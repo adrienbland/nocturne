@@ -29,3 +29,6 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 .idea/
+
+# Local personal terms for the privacy guard (never commit)
+.privacy-blocklist

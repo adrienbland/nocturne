@@ -10,8 +10,8 @@ nocturne/
 ├── packages/
 │   └── shared/          # Shared TypeScript domain contracts (RPG, Vault, Git, Portals)
 ├── docker/
-│   ├── Dockerfile       # Multi-stage pnpm production build
-│   └── docker-compose.yml
+│   └── Dockerfile       # Multi-stage pnpm production build
+├── compose.yml          # Docker Compose (reads .env for BIND_ADDR / PORT)
 ├── docs/                # Architecture, Setup & Privacy guides
 ├── scripts/
 │   └── check-privacy.sh # Pre-commit secret & personal-data guard
@@ -84,3 +84,16 @@ flowchart TD
 
 1. **Web / PWA Mode:** Renders target web apps inside a full-bleed `<iframe>` wrapped in Nocturne's collapsible chrome so `Ctrl+K`, Pomodoro, and `Ctrl+J` remain accessible. For self-hosted apps you control, allow Nocturne's origin via `Content-Security-Policy: frame-ancestors 'self' https://your-nocturne-origin`.
 2. **Tauri Desktop Mode (Phase 4):** Uses native child webviews (`WebviewWindow`) to embed *any* web application without `X-Frame-Options` or iframe restrictions, preserving native sessions and cookies.
+
+---
+
+## Security Model
+
+Nocturne is a single-user hub that can, by design, reach a shell, files and admin panels. Access is therefore layered:
+
+1. **Network:** the Docker port is published on one interface only (`BIND_ADDR`, e.g. a VPN address). Never expose Nocturne directly on the public Internet.
+2. **Authentication:** every `/api` route except `/api/health` and `/api/auth/login` requires a session. Login checks a scrypt hash (`AUTH_PASSWORD_HASH`), is rate-limited (5 failures / 15 min per IP) and returns an opaque token stored hashed in SQLite, delivered as an `HttpOnly; SameSite=Strict` cookie (web) or used as a `Bearer` token (desktop). `POST /api/auth/logout-all` revokes every session.
+3. **Privileged modules** (terminal, file explorer, Git write/push, script runner, remote desktop, game-server power actions) follow two rules:
+   * **Desktop app first.** In the Tauri build these modules run *on the client*: the terminal and file explorer open an SSH/SFTP session with the user's own SSH key over the VPN, so the server API never has to expose a shell at all.
+   * **Web/PWA opt-in.** On the web they are disabled unless `PRIVILEGED_WEB=true`, and then require a fresh password confirmation (step-up, valid 10 min), a path allowlist for files, an idle timeout, and an audit log of every command.
+4. **Portals:** apps you control can be framed only if they allow Nocturne's origin. Do not relax `frame-ancestors` on admin pages exposed to the Internet: open those in `external` mode (web) or in a native webview (desktop) instead.

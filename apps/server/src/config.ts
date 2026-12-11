@@ -1,11 +1,26 @@
+import { config as loadDotenv } from "dotenv";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+
+// `.env` lives at the repo root; dev runs from apps/server.
+for (const p of [resolve(process.cwd(), ".env"), resolve(process.cwd(), "../../.env")]) {
+  if (existsSync(p)) {
+    loadDotenv({ path: p });
+    break;
+  }
+}
 
 export interface AppConfig {
   port: number;
   host: string;
   nodeEnv: string;
   dataDir: string;
+  webDist: string;
+  appOrigin: string;
+  trustProxy: boolean;
+  passwordHash: string;
+  authDisabled: boolean;
+  cookieSecure: boolean;
   vaultPath: string;
   devProjectsPath: string;
   aiGatewayUrl: string;
@@ -16,30 +31,34 @@ export interface AppConfig {
 }
 
 function loadLocalJson(): Record<string, unknown> {
-  const candidates = [
-    resolve(process.cwd(), "config.local.json"),
-    resolve(process.cwd(), "../../config.local.json"),
-  ];
-  for (const path of candidates) {
-    if (existsSync(path)) {
-      return JSON.parse(readFileSync(path, "utf-8")) as Record<string, unknown>;
-    }
+  for (const path of [resolve(process.cwd(), "config.local.json"), resolve(process.cwd(), "../../config.local.json")]) {
+    if (existsSync(path)) return JSON.parse(readFileSync(path, "utf-8")) as Record<string, unknown>;
   }
   return {};
 }
 
-export function loadConfig(): AppConfig {
+const bool = (v: string | undefined, fallback: boolean) => (v === undefined || v === "" ? fallback : v === "true" || v === "1");
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  const nodeEnv = env.NODE_ENV ?? "development";
   return {
-    port: Number(process.env.PORT ?? 4200),
-    host: process.env.HOST ?? "0.0.0.0",
-    nodeEnv: process.env.NODE_ENV ?? "development",
-    dataDir: process.env.DATA_DIR ?? "./data",
-    vaultPath: process.env.VAULT_PATH ?? "",
-    devProjectsPath: process.env.DEV_PROJECTS_PATH ?? "",
-    aiGatewayUrl: process.env.AI_GATEWAY_URL ?? "",
-    ollamaUrl: process.env.OLLAMA_URL ?? "",
-    pterodactylUrl: process.env.PTERODACTYL_URL ?? "",
-    remoteDesktopUrl: process.env.REMOTE_DESKTOP_URL ?? "",
+    port: Number(env.PORT ?? 4200),
+    host: env.HOST ?? "0.0.0.0",
+    nodeEnv,
+    dataDir: env.DATA_DIR ?? "./data",
+    webDist: env.WEB_DIST ?? "",
+    appOrigin: env.APP_ORIGIN ?? "",
+    trustProxy: bool(env.TRUST_PROXY, false),
+    passwordHash: env.AUTH_PASSWORD_HASH ?? "",
+    // Only honoured outside production: never ship an open API.
+    authDisabled: nodeEnv !== "production" && bool(env.AUTH_DISABLED, false),
+    cookieSecure: bool(env.COOKIE_SECURE, nodeEnv === "production"),
+    vaultPath: env.VAULT_PATH ?? "",
+    devProjectsPath: env.DEV_PROJECTS_PATH ?? "",
+    aiGatewayUrl: env.AI_GATEWAY_URL ?? "",
+    ollamaUrl: env.OLLAMA_URL ?? "",
+    pterodactylUrl: env.PTERODACTYL_URL ?? "",
+    remoteDesktopUrl: env.REMOTE_DESKTOP_URL ?? "",
     localConfig: loadLocalJson(),
   };
 }

@@ -1,11 +1,11 @@
 import type Database from "better-sqlite3";
 import type { FastifyInstance } from "fastify";
 import { randomUUID } from "node:crypto";
-import type { DeadlineUrgency } from "@nocturne/shared";
+import type { DeadlineItem, DeadlineUrgency } from "@nocturne/shared";
+import { idParams, noteSchema, titleSchema } from "./schemas.js";
 
-function computeUrgency(dueAt: string): DeadlineUrgency {
-  const diffMs = new Date(dueAt).getTime() - Date.now();
-  const days = diffMs / (1000 * 60 * 60 * 24);
+export function computeUrgency(dueAt: string, now: number = Date.now()): DeadlineUrgency {
+  const days = (new Date(dueAt).getTime() - now) / 86_400_000;
   if (days < 0) return "overdue";
   if (days < 3) return "critical";
   if (days <= 7) return "warning";
@@ -33,39 +33,49 @@ export function registerDeadlineRoutes(app: FastifyInstance, db: Database.Databa
     }));
   });
 
-  app.post("/api/deadlines", async (req, reply) => {
-    const body = (req.body ?? {}) as {
-      title?: string;
-      category?: string;
-      dueAt?: string;
-      url?: string;
-      linkedNote?: string;
-    };
-    const validCategories = ["academic", "project", "renewal", "personal"];
-    if (!body.title?.trim() || !body.dueAt || !validCategories.includes(body.category ?? "")) {
-      return reply.code(400).send({ error: "Valid title, category, and ISO dueAt required." });
+  app.post<{ Body: { title: string; category: DeadlineItem["category"]; dueAt: string; url?: string; linkedNote?: string } }>(
+    "/api/deadlines",
+    {
+      schema: {
+        body: {
+          type: "object",
+          required: ["title", "category", "dueAt"],
+          additionalProperties: false,
+          properties: {
+            title: titleSchema,
+            category: { type: "string", enum: ["academic", "project", "renewal", "personal"] },
+            dueAt: { type: "string", maxLength: 40 },
+            url: { type: "string", maxLength: 2000, pattern: "^https?://" },
+            linkedNote: noteSchema,
+          },
+        },
+      },
+    },
+    async (req, reply) => {
+      const { title, category, dueAt, url, linkedNote } = req.body;
+      const ts = Date.parse(dueAt);
+      if (Number.isNaN(ts)) return reply.code(400).send({ error: "dueAt must be an ISO date." });
+      const iso = new Date(ts).toISOString();
+
+      const id = randomUUID();
+      db.prepare(
+        `INSERT INTO deadlines (id, title, category, due_at, url, linked_note) VALUES (?, ?, ?, ?, ?, ?)`
+      ).run(id, title.trim(), category, iso, url ?? null, linkedNote ?? null);
+
+      return reply.code(201).send({ id, title: title.trim(), category, dueAt: iso, urgency: computeUrgency(iso), url, linkedNote, completed: false });
     }
+  );
 
-    const id = randomUUID();
-    db.prepare(
-      `INSERT INTO deadlines (id, title, category, due_at, url, linked_note)
-       VALUES (?, ?, ?, ?, ?, ?)`
-    ).run(id, body.title.trim(), body.category, body.dueAt, body.url ?? null, body.linkedNote ?? null);
-
-    return reply.code(201).send({
-      id,
-      title: body.title.trim(),
-      category: body.category,
-      dueAt: body.dueAt,
-      urgency: computeUrgency(body.dueAt),
-      completed: false,
-    });
+  app.post<{ Params: { id: string } }>("/api/deadlines/:id/toggle", { schema: { params: idParams } }, async (req, reply) => {
+    const res = db.prepare("UPDATE deadlines SET completed = 1 - completed WHERE id = ?").run(req.params.id);
+    if (res.changes === 0) return reply.code(404).send({ error: "Deadline not found." });
+    const row = db.prepare("SELECT completed FROM deadlines WHERE id = ?").get(req.params.id) as { completed: number };
+    return { id: req.params.id, completed: Boolean(row.completed) };
   });
 
-  app.delete("/api/deadlines/:id", async (req, reply) => {
-    const { id } = req.params as { id: string };
-    const res = db.prepare("DELETE FROM deadlines WHERE id = ?").run(id);
+  app.delete<{ Params: { id: string } }>("/api/deadlines/:id", { schema: { params: idParams } }, async (req, reply) => {
+    const res = db.prepare("DELETE FROM deadlines WHERE id = ?").run(req.params.id);
     if (res.changes === 0) return reply.code(404).send({ error: "Deadline not found." });
-    return { deleted: true, id };
+    return { deleted: true, id: req.params.id };
   });
 }

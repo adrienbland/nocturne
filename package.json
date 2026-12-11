@@ -5,7 +5,7 @@
   "description": "Self-hosted personal productivity, homelab, Git, Obsidian & RPG command cockpit.",
   "packageManager": "pnpm@9.15.4",
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.0.0"
   },
   "scripts": {
     "dev": "pnpm --parallel --filter \"@nocturne/*\" dev",

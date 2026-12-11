@@ -9,7 +9,7 @@ import { registerRpgRoutes } from "./rpg.js";
 
 /**
  * Route Registry
- * - Phase 1 (active): /api/health, /api/rpg, /api/contracts, /api/deadlines, /api/bosses, /api/habits
+ * - Phase 1 (active): /api/health, /api/auth, /api/rpg, /api/contracts, /api/deadlines, /api/bosses, /api/habits
  * - Phase 2 (planned): /api/vault, /api/ai, /api/discord
  * - Phase 3 (planned): /api/git, /api/terminal, /api/files, /api/pterodactyl, /api/telemetry, /api/portals
  */

@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-* **Node.js** `>= 20` and **pnpm** `9.x` (for local development)
+* **Node.js** `>= 22` and **pnpm** `9.x` (for local development)
 * **Docker** & **Docker Compose** (for production self-hosting)
 
 ---
@@ -18,7 +18,10 @@ cp config.example.json config.local.json
 
 Edit `.env` to set:
 * `PORT` (default `4200`)
-* `JWT_SECRET` (strong random string)
+* `AUTH_PASSWORD_HASH` (required): run `pnpm --filter @nocturne/server hash-password`, type a password of 12+ characters and paste the printed line into `.env`
+* `BIND_ADDR`: the host interface the Docker port is published on (default `127.0.0.1`)
+* `TZ`: your timezone (days, habits and streaks use it)
+* `COOKIE_SECURE=false` only if you reach Nocturne over plain HTTP inside a VPN
 * Optional integration URLs/keys (`VAULT_PATH`, `DEV_PROJECTS_PATH`, `AI_GATEWAY_URL`, `OLLAMA_URL`, `PTERODACTYL_*`, `GITHUB_TOKEN`, `DISCORD_WEBHOOK_*`).
 
 Edit `config.local.json` to customize your workspace names, portal gallery apps, terminal macros, and Discord briefing schedules.
@@ -29,8 +32,13 @@ Edit `config.local.json` to customize your workspace names, portal gallery apps,
 
 ```bash
 pnpm install
+git config core.hooksPath .githooks   # privacy guard on every commit
 pnpm dev
 ```
+
+For local development without a password, set `NODE_ENV=development` and `AUTH_DISABLED=true` (ignored in production).
+
+Run the server tests with `pnpm --filter @nocturne/server test`.
 
 * Backend API: `http://localhost:4200/api/health`
 * Frontend (Vite dev server with `/api` proxy): `http://localhost:4201`
@@ -40,10 +48,13 @@ pnpm dev
 ## 3. Docker Compose Deployment
 
 ```bash
-docker compose -f docker/docker-compose.yml up -d --build
+mkdir -p data   # create it yourself first, or Docker creates it owned by root and the app cannot write
+docker compose up -d --build
 ```
 
-If you want Nocturne to read/write your local Markdown vault or Git workspace from inside Docker, uncomment and configure the volume mounts in `docker/docker-compose.yml` using `HOST_VAULT_PATH` and `HOST_DEV_PATH` in `.env`.
+Run Compose from the repository root: it reads `.env` there for `BIND_ADDR` and `PORT`.
+
+If you want Nocturne to read/write your local Markdown vault or Git workspace from inside Docker, uncomment and configure the volume mounts in `compose.yml` using `HOST_VAULT_PATH` and `HOST_DEV_PATH` in `.env`.
 
 ---
 
@@ -53,7 +64,8 @@ For PWA installation and browser Web Speech voice input, serve Nocturne over **H
 
 * Forward `https://nocturne.your-domain` → `http://<server-ip>:4200`
 * Enable **WebSockets Support** (required for the embedded terminal and live telemetry)
-* Restrict access to your private VPN/Tailscale interface unless you explicitly add authentication in front of it.
+* Keep it on your private VPN interface: Nocturne has its own login, but it is a single-user hub that is never meant to face the public Internet.
+* Set `TRUST_PROXY=true` so the login rate-limit sees real client IPs.
 
 ---
 
