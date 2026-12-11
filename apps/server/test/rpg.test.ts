@@ -2,6 +2,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { openDatabase } from "../src/db/database.js";
 import { awardXp, computeStreak, getRpgProfile, levelFromTotal, revokeXp } from "../src/services/rpg.service.js";
+import { hashPassword, verifyPassword } from "../src/lib/password.js";
+
+test("password hash is Compose-safe (no dollar sign) and the old format still verifies", () => {
+  const h = hashPassword("correct horse battery");
+  assert.equal(h.includes("$"), false);
+  assert.equal(verifyPassword("correct horse battery", h), true);
+  assert.equal(verifyPassword("nope", h), false);
+  assert.equal(verifyPassword("correct horse battery", h.replaceAll(":", "$")), true);
+});
 
 test("levelFromTotal", () => {
   assert.deepEqual(levelFromTotal(0), { level: 1, essence: 0 });

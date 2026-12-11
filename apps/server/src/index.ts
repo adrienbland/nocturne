@@ -1,6 +1,7 @@
 import { loadConfig } from "./config.js";
 import { openDatabase } from "./db/database.js";
 import { buildApp } from "./app.js";
+import { PASSWORD_HASH_RE } from "./lib/password.js";
 
 async function start() {
   const config = loadConfig();
@@ -8,6 +9,14 @@ async function start() {
     console.error(
       "[nocturne] AUTH_PASSWORD_HASH is not set. Run `pnpm --filter @nocturne/server hash-password` and put the result in .env " +
         "(or AUTH_DISABLED=true for local development only)."
+    );
+    process.exit(1);
+  }
+
+  if (config.passwordHash && !PASSWORD_HASH_RE.test(config.passwordHash.trim())) {
+    console.error(
+      "[nocturne] AUTH_PASSWORD_HASH is malformed (expected scrypt:<salt>:<hash>). If it contained a dollar sign, Docker Compose " +
+        "truncated it: regenerate it with `pnpm --filter @nocturne/server hash-password`."
     );
     process.exit(1);
   }
