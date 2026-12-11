@@ -1,0 +1,79 @@
+@font-face {
+  font-family: Archivo;
+  src: url("./fonts/archivo.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+}
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    --aura: #2a0e12;
+    --sidebar-w: 15rem;
+  }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    @apply bg-ink-950 text-ivory-100 font-sans antialiased;
+    font-feature-settings: "cv11", "ss01";
+    min-height: 100dvh;
+  }
+  /* Blood-moon aura: one fixed radial glow behind everything, the only ambient decoration. */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: -20vmax -20vmax auto auto;
+    width: 70vmax;
+    height: 70vmax;
+    background: radial-gradient(closest-side, var(--aura), transparent 70%);
+    opacity: .9;
+    pointer-events: none;
+    z-index: 0;
+  }
+  :root[data-ambient="off"] body::before { display: none; }
+  :root[data-bloodmoon="on"] { --aura: #4a0f18; }
+  ::selection { background: #d7263d; color: #fff; }
+  :focus-visible { outline: 2px solid #d7263d; outline-offset: 2px; border-radius: 4px; }
+  input, textarea, select, button { font: inherit; color: inherit; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  }
+}
+
+@layer components {
+  /* Display type: Archivo, wide and heavy. Used for headings and big numbers only. */
+  .display { font-family: Archivo, "Arial Black", sans-serif; font-weight: 850; font-stretch: 118%; letter-spacing: -.02em; line-height: .92; }
+  .display-wide { font-family: Archivo, "Arial Black", sans-serif; font-weight: 900; font-stretch: 125%; letter-spacing: -.04em; line-height: .86; }
+  .title { font-family: Archivo, sans-serif; font-weight: 750; font-stretch: 112%; letter-spacing: -.01em; }
+  .num { font-family: "JetBrains Mono Variable", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+
+  /* Pills (GambitLab): the only button style. */
+  .pill { @apply inline-flex items-center justify-center gap-2 rounded-full px-4 h-9 text-sm font-semibold whitespace-nowrap select-none transition-[background-color,color,transform,box-shadow] duration-150 disabled:opacity-40 disabled:pointer-events-none; }
+  .pill:active { transform: translateY(1px); }
+  .pill-red { @apply pill bg-crimson-500 text-white hover:bg-crimson-600 disabled:bg-transparent disabled:text-ivory-500 disabled:opacity-100 disabled:ring-1 disabled:ring-ink-600; }
+  .pill-ivory { @apply pill bg-ivory-100 text-ink-950 hover:bg-white; }
+  .pill-ghost { @apply pill text-ivory-200 hover:bg-ink-800; }
+  .pill-line { @apply pill border border-ink-600 text-ivory-100 hover:border-ivory-400; }
+
+  /* Panels: flat ink surfaces separated by a hairline, no drop shadow. */
+  .panel { @apply relative rounded-xl border border-ink-700 bg-ink-900/80 backdrop-blur-[2px]; }
+
+  /* Pressable tactile tile (solid offset shadow), reserved for things you act on. */
+  .tactile { transition: transform .15s cubic-bezier(.2,.8,.2,1), box-shadow .15s; }
+  .tactile:active { transform: translateY(4px); box-shadow: 0 2px 0 #000 !important; }
+
+  .field { @apply w-full rounded-lg border border-ink-600 bg-ink-950 px-3 h-10 text-sm text-ivory-100 placeholder:text-ivory-600 focus:border-crimson-500 focus:outline-none; }
+  select.field { appearance: none; padding-right: 2.25rem; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23B5B0A8' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right .75rem center; background-size: 1rem; }
+  .kbd { @apply num inline-flex items-center rounded border border-ink-600 bg-ink-850 px-1.5 text-[11px] leading-5 text-ivory-400; }
+  .muted { @apply text-ivory-400; }
+  .hairline { @apply border-ink-700; }
+}
+
+@layer utilities {
+  .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+  .scrollbar-thin { scrollbar-width: thin; scrollbar-color: #3a3a40 transparent; }
+}

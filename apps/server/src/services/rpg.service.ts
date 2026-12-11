@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
 import type { RpgProfile, RpgRank, RpgStat } from "@nocturne/shared";
-import { localDate, localDateMinus } from "../lib/time.js";
+import { countStreak, localDate } from "../lib/time.js";
 
 /**
  * XP model: each stat stores its total XP; level, rank and essence are derived
@@ -52,13 +52,7 @@ export function computeStreak(db: Database.Database, now: Date = new Date()): nu
       .prepare("SELECT DISTINCT local_date AS d FROM rpg_events WHERE delta_xp > 0 AND local_date IS NOT NULL")
       .all() as Array<{ d: string }>).map((r) => r.d)
   );
-  let offset = days.has(localDate(now)) ? 0 : 1;
-  let streak = 0;
-  while (days.has(localDateMinus(offset, now))) {
-    streak += 1;
-    offset += 1;
-  }
-  return streak;
+  return countStreak(days, now);
 }
 
 function readStats(db: Database.Database): StatsRow {

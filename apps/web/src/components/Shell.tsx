@@ -1,0 +1,146 @@
+import type { ReactNode } from "react";
+import { Link, useLocation } from "wouter";
+import { useT } from "../i18n";
+import { usePrefs } from "../lib/prefs";
+import { setUi } from "../lib/ui";
+import { FocusChip } from "./Focus";
+import { Icon } from "./Icon";
+import { NAV, SETTINGS, type NavItem } from "./nav";
+
+function isActive(loc: string, path: string) {
+  return path === "/" ? loc === "/" : loc.startsWith(path);
+}
+
+function Wordmark() {
+  return (
+    <Link href="/" className="flex items-center gap-2.5 rounded-md" aria-label="Nocturne">
+      <svg viewBox="0 0 64 64" className="size-7" aria-hidden="true">
+        <circle cx="32" cy="32" r="22" fill="#D7263D" />
+        <circle cx="41" cy="25.5" r="19.5" fill="#0E0E10" />
+      </svg>
+      <span className="display text-[1.15rem] tracking-tight" style={{ fontStretch: "125%" }}>
+        NOCTURNE
+      </span>
+    </Link>
+  );
+}
+
+function SideLink({ item }: { item: NavItem }) {
+  const [loc] = useLocation();
+  const t = useT();
+  const active = isActive(loc, item.path);
+  return (
+    <Link
+      href={item.path}
+      aria-current={active ? "page" : undefined}
+      className={`group relative flex h-10 items-center gap-3 rounded-lg px-3 text-[15px] transition-colors ${
+        active ? "bg-ink-800 text-ivory-100" : "text-ivory-400 hover:bg-ink-850 hover:text-ivory-100"
+      }`}
+    >
+      {active && <span className="absolute -left-3 top-2 h-6 w-[3px] rounded-r bg-crimson-500" aria-hidden="true" />}
+      <Icon name={item.icon} className={`size-[19px] ${active ? "text-crimson-400" : ""}`} />
+      <span className="flex-1">{t(item.label)}</span>
+    </Link>
+  );
+}
+
+function Sidebar() {
+  const t = useT();
+  return (
+    <aside className="fixed inset-y-0 left-0 z-20 hidden w-[var(--sidebar-w)] flex-col border-r border-ink-700 bg-ink-950/90 px-4 py-5 backdrop-blur md:flex">
+      <div className="px-2">
+        <Wordmark />
+      </div>
+      <button
+        onClick={() => setUi({ palette: true })}
+        className="mt-6 flex h-10 items-center gap-2.5 rounded-lg border border-ink-700 bg-ink-900 px-3 text-sm text-ivory-500 transition-colors hover:border-ink-600 hover:text-ivory-200"
+      >
+        <Icon name="search" className="size-4" />
+        <span className="flex-1 text-left">{t("nav.search")}</span>
+        <span className="kbd">Ctrl K</span>
+      </button>
+      <nav className="mt-6 flex flex-col gap-0.5" aria-label="Navigation">
+        {NAV.map((n) => (
+          <SideLink key={n.path} item={n} />
+        ))}
+      </nav>
+      <div className="mt-auto flex flex-col gap-0.5">
+        <SideLink item={SETTINGS} />
+      </div>
+    </aside>
+  );
+}
+
+function Topbar() {
+  const t = useT();
+  return (
+    <div className="sticky top-0 z-10 border-b border-ink-700/70 bg-ink-950/80 backdrop-blur-md">
+      <div className="mx-auto flex h-14 max-w-[1240px] items-center gap-1.5 px-4 md:px-8">
+        <div className="md:hidden">
+          <Wordmark />
+        </div>
+        <div className="ml-auto flex items-center gap-1.5">
+          <button className="pill-ghost size-9 px-0 md:hidden" onClick={() => setUi({ palette: true })} aria-label={t("nav.search")}>
+            <Icon name="search" className="size-[18px]" />
+          </button>
+          <FocusChip />
+          <button className="pill-ghost h-9 gap-2 px-3" onClick={() => setUi({ day: true })} aria-label={t("day.title")}>
+            <Icon name="calendar" className="size-[18px]" />
+            <span className="hidden text-sm lg:inline">{t("day.title")}</span>
+          </button>
+          <button className="pill-ghost h-9 gap-2 px-3" onClick={() => setUi({ scratch: true })} aria-label={t("scratch.title")}>
+            <Icon name="note" className="size-[18px]" />
+            <span className="hidden text-sm lg:inline">{t("scratch.title")}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Mobile bottom navigation: the four daily screens + the rest. */
+function BottomNav() {
+  const [loc] = useLocation();
+  const t = useT();
+  const items = [NAV[0], NAV[1], NAV[2], NAV[3], { path: "/more", label: "nav.more", icon: "more" } as NavItem];
+  return (
+    <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-ink-700 bg-ink-950/95 pb-safe backdrop-blur md:hidden" aria-label="Navigation">
+      <ul className="grid grid-cols-5">
+        {items.map((n) => {
+          const active = n.path === "/more" ? ["/habits", "/grimoire", "/settings", "/more"].some((p) => loc.startsWith(p)) : isActive(loc, n.path);
+          return (
+            <li key={n.path}>
+              <Link
+                href={n.path}
+                aria-current={active ? "page" : undefined}
+                className={`flex h-16 flex-col items-center justify-center gap-1 text-[11px] ${active ? "text-ivory-100" : "text-ivory-500"}`}
+              >
+                <Icon name={n.icon} className={`size-[22px] ${active ? "text-crimson-400" : ""}`} />
+                {t(n.label)}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
+export function Shell({ children }: { children: ReactNode }) {
+  usePrefs();
+  return (
+    <div className="relative z-[1] min-h-dvh">
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-ivory-100 focus:px-3 focus:py-2 focus:text-ink-950">
+        Skip
+      </a>
+      <Sidebar />
+      <div className="md:pl-[var(--sidebar-w)]">
+        <Topbar />
+        <main id="main" className="mx-auto max-w-[1240px] px-4 pb-28 pt-8 md:px-8 md:pb-16 md:pt-10">
+          {children}
+        </main>
+      </div>
+      <BottomNav />
+    </div>
+  );
+}

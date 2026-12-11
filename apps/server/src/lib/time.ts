@@ -16,3 +16,19 @@ export function localDateMinus(days: number, from: Date = new Date()): string {
   noon.setDate(noon.getDate() - days);
   return localDate(noon);
 }
+
+/** Whole local days from `from` to `to` (both `YYYY-MM-DD`). */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}
+
+/** Consecutive local days present in `days`, ending today (or yesterday if today is absent). */
+export function countStreak(days: Set<string>, now: Date = new Date()): number {
+  let offset = days.has(localDate(now)) ? 0 : 1;
+  let streak = 0;
+  while (days.has(localDateMinus(offset, now))) {
+    streak += 1;
+    offset += 1;
+  }
+  return streak;
+}
