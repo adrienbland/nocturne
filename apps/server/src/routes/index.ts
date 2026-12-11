@@ -1,15 +1,19 @@
+import type Database from "better-sqlite3";
 import type { FastifyInstance } from "fastify";
 import type { AppConfig } from "../config.js";
+import { registerBossRoutes } from "./bosses.js";
+import { registerContractRoutes } from "./contracts.js";
+import { registerDeadlineRoutes } from "./deadlines.js";
+import { registerHabitRoutes } from "./habits.js";
+import { registerRpgRoutes } from "./rpg.js";
 
 /**
- * Route Registry (Skeleton)
- * Each domain module will be mounted here as phases are implemented:
- * - Phase 1: /api/rpg, /api/contracts, /api/deadlines, /api/bosses, /api/habits
- * - Phase 2: /api/vault (notes, auto-wikilinks, /graph), /api/ai, /api/discord
- * - Phase 3: /api/git (commits, forks, diffs, graph), /api/terminal (ws),
- *            /api/files, /api/pterodactyl, /api/telemetry, /api/portals
+ * Route Registry
+ * - Phase 1 (active): /api/health, /api/rpg, /api/contracts, /api/deadlines, /api/bosses, /api/habits
+ * - Phase 2 (planned): /api/vault, /api/ai, /api/discord
+ * - Phase 3 (planned): /api/git, /api/terminal, /api/files, /api/pterodactyl, /api/telemetry, /api/portals
  */
-export async function registerRoutes(app: FastifyInstance, config: AppConfig) {
+export async function registerRoutes(app: FastifyInstance, config: AppConfig, db: Database.Database) {
   app.get("/api/health", async () => ({
     status: "ok",
     service: "nocturne-server",
@@ -23,4 +27,10 @@ export async function registerRoutes(app: FastifyInstance, config: AppConfig) {
       remoteDesktopConfigured: Boolean(config.remoteDesktopUrl),
     },
   }));
+
+  registerRpgRoutes(app, db);
+  registerContractRoutes(app, db);
+  registerDeadlineRoutes(app, db);
+  registerBossRoutes(app, db);
+  registerHabitRoutes(app, db);
 }
