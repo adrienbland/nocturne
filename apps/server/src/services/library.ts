@@ -23,6 +23,8 @@ export interface LibraryRoots {
   vault: string; // absolute vault root, "" = not configured
   vaultCoursesDir: string; // sub-folder of the vault holding course notes ("" = whole vault)
   vaultName?: string; // Obsidian vault name, for obsidian:// links
+  inbox?: string; // imported files waiting to be filed
+  kindOf?: (path: string) => LibraryFileKind | undefined; // user overrides (courses root)
 }
 
 const SKIP_DIRS = new Set(["node_modules", "__pycache__", "site-packages", "venv", "env", "dist", "build", "target", "bin", "obj"]);
@@ -138,11 +140,28 @@ interface UnitAcc {
   status: string | null;
   notes: LibraryNote[];
   files: LibraryFile[];
+  folders: Map<string, number>;
 }
 
 export interface LibraryIndex {
   overview: LibraryOverview;
   units: Map<string, LibraryUnit>;
+  groupFolders: Map<number, string>;
+}
+
+/** The folder that ends with the segment matching `re`, e.g. "Bloc 2/Prosit 7" for "Bloc 2/Prosit 7/scripts/a.ps1". */
+function folderUpTo(rel: string, re: RegExp): string | null {
+  const parts = rel.split("/").slice(0, -1);
+  const i = parts.findIndex((p) => re.test(p));
+  return i >= 0 ? parts.slice(0, i + 1).join("/") : null;
+}
+
+/** Where files for a unit go: its existing folder, else "<group folder>/<Word> <n>". */
+export function targetFolder(index: LibraryIndex, group: number | null, unit: number | null): string {
+  const existing = index.units.get(unitId(group, unit))?.folder;
+  if (existing) return existing;
+  const g = group === null ? "Divers" : index.groupFolders.get(group) ?? `Bloc ${group}`;
+  return unit === null ? g : `${g}/${index.overview.unitWord} ${unit}`;
 }
 
 export const unitId = (group: number | null, number: number | null) => `${group === null ? "nogroup" : `b${group}`}-${number === null ? "general" : `u${number}`}`;
@@ -153,7 +172,7 @@ export function buildIndex(roots: LibraryRoots): LibraryIndex {
   const unit = (g: number | null, n: number | null) => {
     const id = unitId(g, n);
     let u = units.get(id);
-    if (!u) units.set(id, (u = { group: g, number: n, word: null, title: null, status: null, notes: [], files: [] }));
+    if (!u) units.set(id, (u = { group: g, number: n, word: null, title: null, status: null, notes: [], files: [], folders: new Map() }));
     if (!groupInfo.has(g)) groupInfo.set(g, { word: "Bloc", title: null, notes: [] });
     return u;
   };
@@ -178,6 +197,8 @@ export function buildIndex(roots: LibraryRoots): LibraryIndex {
         title: fm.titre || fm.title || name,
         type: fm.type || null,
         status: fm.statut || fm.status || null,
+        mtime: new Date(w.mtimeMs).toISOString(),
+        created: fm.date_creation || fm.date || fm.created || null,
       };
       const g = groupNumber(fm.bloc ?? "") ?? groupNumber(w.rel);
       const dir = w.rel.includes("/") ? w.rel.slice(0, w.rel.lastIndexOf("/")) : "";
@@ -202,6 +223,8 @@ export function buildIndex(roots: LibraryRoots): LibraryIndex {
   }
 
   // 2. Course files.
+  const groupFolders = new Map<number, string>();
+  const words = new Map<string, number>();
   if (roots.courses && existsSync(roots.courses)) {
     for (const w of walk(roots.courses)) {
       fileCount++;
@@ -210,7 +233,16 @@ export function buildIndex(roots: LibraryRoots): LibraryIndex {
       const g = groupNumber(w.rel);
       const um = unitMatch(w.rel);
       const u = unit(g, um?.number ?? null);
-      if (um) u.word ??= cap(um.word);
+      if (um) {
+        u.word ??= cap(um.word);
+        words.set(cap(um.word), (words.get(cap(um.word)) ?? 0) + 1);
+        const f = folderUpTo(w.rel, UNIT_RE);
+        if (f) u.folders.set(f, (u.folders.get(f) ?? 0) + 1);
+      }
+      if (g !== null && !groupFolders.has(g)) {
+        const gf = folderUpTo(w.rel, GROUP_RE);
+        if (gf && !gf.includes("/")) groupFolders.set(g, gf);
+      }
       u.files.push({
         root: "courses",
         path: w.rel,
@@ -218,7 +250,7 @@ export function buildIndex(roots: LibraryRoots): LibraryIndex {
         ext,
         size: w.size,
         mtime: new Date(w.mtimeMs).toISOString(),
-        kind: fileKind(name, ext),
+        kind: roots.kindOf?.(w.rel) ?? fileKind(name, ext),
         preview: previewMode(ext, w.size),
       });
     }
@@ -239,7 +271,8 @@ export function buildIndex(roots: LibraryRoots): LibraryIndex {
     if (u.number === null && !u.files.length && !u.notes.length) continue;
     const kindOrder: LibraryFileKind[] = ["subject", "return", "workshop", "slides", "document", "notebook", "code", "image", "data", "archive", "other"];
     u.files.sort((a, b) => kindOrder.indexOf(a.kind) - kindOrder.indexOf(b.kind) || a.path.localeCompare(b.path));
-    const latest = u.files.reduce<string | null>((m, f) => (!m || f.mtime > m ? f.mtime : m), null);
+    const latest = [...u.files, ...u.notes].reduce<string | null>((m, f) => (!m || f.mtime > m ? f.mtime : m), null);
+    const folder = [...u.folders.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
     const label = u.number === null ? "" : `${u.word ?? "Unité"} ${u.number}`;
     const summary = {
       id,
@@ -256,7 +289,7 @@ export function buildIndex(roots: LibraryRoots): LibraryIndex {
     };
     const grp = groups.get(u.group)!;
     grp.units.push(summary);
-    out.set(id, { ...summary, groupTitle: [grp.label, grp.title].filter(Boolean).join(" — "), notes: u.notes, files: u.files });
+    out.set(id, { ...summary, groupTitle: [grp.label, grp.title].filter(Boolean).join(" — "), notes: u.notes, files: u.files, links: [], folder });
   }
   const sortedGroups = [...groups.values()]
     .filter((g) => g.units.length || g.notes.length)
@@ -271,8 +304,19 @@ export function buildIndex(roots: LibraryRoots): LibraryIndex {
       scannedAt: new Date().toISOString(),
       fileCount,
       noteCount,
+      recent: [...out.values()]
+        .flatMap((u) =>
+          u.files
+            .filter((f) => f.kind !== "data" && f.kind !== "other")
+            .map((f) => ({ unitId: u.id, unitLabel: u.label, unitTitle: u.title, name: f.name, root: f.root, path: f.path, preview: f.preview, mtime: f.mtime }))
+        )
+        .sort((a, b) => b.mtime.localeCompare(a.mtime))
+        .slice(0, 8),
+      inboxCount: 0,
+      unitWord: [...words.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "Unit",
     },
     units: out,
+    groupFolders,
   };
 }
 
@@ -311,7 +355,7 @@ export function safeResolve(rootDir: string, rel: string): string | null {
 }
 
 export function rootDir(roots: LibraryRoots, root: LibraryRoot): string {
-  return root === "courses" ? roots.courses : roots.vault;
+  return root === "courses" ? roots.courses : root === "inbox" ? roots.inbox ?? "" : roots.vault;
 }
 
 export const MIME: Record<string, string> = {

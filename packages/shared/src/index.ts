@@ -166,7 +166,7 @@ export interface PortalApp {
 }
 
 // ── Course library ──────────────────────────────────────────────
-export type LibraryRoot = "courses" | "vault";
+export type LibraryRoot = "courses" | "vault" | "inbox";
 export type LibraryFileKind =
   | "subject"
   | "return"
@@ -197,6 +197,47 @@ export interface LibraryNote {
   title: string;
   type: string | null;
   status: string | null;
+  mtime: string;
+  created: string | null; // frontmatter date_creation / date
+}
+
+export interface LibraryLink {
+  id: string;
+  url: string;
+  label: string;
+  sourcePath: string | null;
+  createdAt: string;
+}
+
+export interface LibrarySuggestion {
+  group: number | null;
+  unit: number | null;
+  unitId: string | null;
+  kind: LibraryFileKind;
+  confidence: "high" | "medium" | "low";
+  reason: "name" | "text" | "keywords" | "none";
+}
+
+export interface InboxItem {
+  id: string;
+  name: string;
+  size: number;
+  createdAt: string;
+  preview: PreviewMode;
+  excerpt: string;
+  links: { url: string; label: string }[];
+  suggestion: LibrarySuggestion | null;
+}
+
+export interface LibraryRecentFile {
+  unitId: string;
+  unitLabel: string;
+  unitTitle: string;
+  name: string;
+  root: LibraryRoot;
+  path: string;
+  preview: PreviewMode;
+  mtime: string;
 }
 
 export interface LibraryUnitSummary {
@@ -217,6 +258,8 @@ export interface LibraryUnit extends LibraryUnitSummary {
   groupTitle: string;
   notes: LibraryNote[];
   files: LibraryFile[];
+  links: LibraryLink[];
+  folder: string | null; // where new files for this unit are stored, relative to the courses root
 }
 
 export interface LibraryGroup {
@@ -234,6 +277,9 @@ export interface LibraryOverview {
   scannedAt: string;
   fileCount: number;
   noteCount: number;
+  recent: LibraryRecentFile[];
+  inboxCount: number;
+  unitWord: string; // most common unit word in the library ("Prosit")
 }
 
 export interface LibrarySearchHit {

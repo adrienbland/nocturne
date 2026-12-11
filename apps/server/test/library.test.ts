@@ -63,3 +63,35 @@ test("library file route stays inside its root and never serves active content",
   assert.equal((await app.inject({ url: "/api/library/search?q=automation%20ps1" })).json()[0].path, "Bloc 2/Prosit 7/scripts/run.ps1");
   assert.equal((await app.inject({ url: "/api/library/preview?root=courses&path=Bloc%202%2FProsit%207%2FSlides.pptx" })).statusCode, 501);
 });
+
+test("import: upload goes to the inbox with a suggestion, filing moves it and keeps its links", async () => {
+  const { courses, vault } = fixture();
+  const config = loadConfig({ NODE_ENV: "test", AUTH_DISABLED: "true", WEB_DIST: "/nonexistent", COURSES_PATH: courses, VAULT_PATH: vault, VAULT_COURSES_DIR: "School" });
+  const app = await buildApp(config, openDatabase(":memory:"), { logger: false });
+
+  const form = new FormData();
+  form.append("files", new Blob(["# Sujet\n[Cours AD](https://moodle.example/mod/resource/view.php?id=42)"]), "Prosit 7 aller.md");
+  form.append("files", new Blob(["x"]), "../../evil.txt");
+  const up = await app.inject({ method: "POST", url: "/api/library/inbox", payload: form });
+  assert.equal(up.statusCode, 200, up.body);
+  const items = up.json().inbox;
+  assert.equal(items.length, 2);
+  const sujet = items.find((i: { name: string }) => i.name === "Prosit 7 aller.md");
+  assert.deepEqual([sujet.suggestion.group, sujet.suggestion.unit, sujet.suggestion.kind], [2, 7, "subject"]);
+  assert.equal(sujet.links[0].label, "Cours AD");
+  assert.equal(items.find((i: { name: string }) => i.name !== sujet.name).name, "evil.txt");
+  assert.equal((await app.inject({ url: "/api/library" })).json().inboxCount, 2);
+
+  const filed = await app.inject({ method: "POST", url: `/api/library/inbox/${sujet.id}/file`, payload: { group: 2, unit: 7 } });
+  assert.equal(filed.json().path, "Bloc 2/Prosit 7/Prosit 7 aller.md");
+  const unit = (await app.inject({ url: "/api/library/units/b2-u7" })).json();
+  assert.ok(unit.files.some((f: { name: string; kind: string }) => f.name === "Prosit 7 aller.md" && f.kind === "subject"));
+  assert.equal(unit.links[0].url, "https://moodle.example/mod/resource/view.php?id=42");
+
+  // Straight into a new unit: folder follows the library's convention.
+  const direct = new FormData();
+  direct.append("files", new Blob(["y"]), "notes.txt");
+  const d = await app.inject({ method: "POST", url: "/api/library/inbox?unit=b2-u9", payload: direct });
+  assert.equal(d.json().filed[0].path, "Bloc 2/Prosit 9/notes.txt");
+  assert.equal((await app.inject({ url: "/api/library" })).json().inboxCount, 1);
+});

@@ -21,8 +21,8 @@ services:
     volumes:
       - ./data:/app/data
       - ./config.local.json:/app/server/config.local.json:ro
-      # Course library (read-only). Set HOST_COURSES_PATH / HOST_VAULT_PATH in .env.
-      - ${HOST_COURSES_PATH:-./data/empty}:/courses:ro
+      # Course library: course files (written when you file an import) and the vault (read-only).
+      - ${HOST_COURSES_PATH:-./data/empty}:/courses
       - ${HOST_VAULT_PATH:-./data/empty}:/vault:ro
       # - ${HOST_DEV_PATH}:/workspace/dev
     depends_on:

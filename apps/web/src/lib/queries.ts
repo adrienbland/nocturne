@@ -118,3 +118,35 @@ export function fileUrl(root: string, path: string, opts: { download?: boolean; 
   const q = `root=${root}&path=${encodeURIComponent(path)}${opts.download ? "&download=1" : ""}`;
   return `/api/library/${opts.preview ? "preview" : "file"}?${q}`;
 }
+
+export const useInbox = () =>
+  useQuery({ queryKey: ["library", "inbox"], queryFn: () => api<import("@nocturne/shared").InboxItem[]>("/api/library/inbox") });
+
+export interface UploadResult {
+  inbox: import("@nocturne/shared").InboxItem[];
+  filed: { path: string; unitId: string }[];
+}
+
+/** Multipart upload with progress (fetch has no upload progress). */
+export function uploadFiles(files: File[], opts: { unit?: string; onProgress?: (ratio: number) => void } = {}): Promise<UploadResult> {
+  return new Promise((resolve, reject) => {
+    const form = new FormData();
+    for (const f of files) form.append("files", f, f.name);
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `/api/library/inbox${opts.unit ? `?unit=${opts.unit}` : ""}`);
+    xhr.withCredentials = true;
+    xhr.upload.onprogress = (e) => e.lengthComputable && opts.onProgress?.(e.loaded / e.total);
+    xhr.onload = () => {
+      let body: unknown = null;
+      try {
+        body = JSON.parse(xhr.responseText);
+      } catch {
+        /* empty */
+      }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(body as UploadResult);
+      else reject(new ApiError(xhr.status, (body as { error?: string } | null)?.error ?? xhr.statusText, body));
+    };
+    xhr.onerror = () => reject(new ApiError(0, "network"));
+    xhr.send(form);
+  });
+}

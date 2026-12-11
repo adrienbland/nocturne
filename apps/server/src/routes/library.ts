@@ -1,11 +1,16 @@
-import type { LibraryRoot } from "@nocturne/shared";
+import multipart from "@fastify/multipart";
+import type { InboxItem, LibraryFileKind, LibraryLink, LibraryRoot, LibrarySuggestion, LibraryUnit } from "@nocturne/shared";
+import type Database from "better-sqlite3";
 import type { FastifyInstance, FastifyReply } from "fastify";
-import { createHash } from "node:crypto";
-import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { copyFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { basename, extname, join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { basename, extname, join, resolve, sep } from "node:path";
+import { pipeline } from "node:stream/promises";
 import type { AppConfig } from "../config.js";
-import { buildIndex, MIME, rootDir, safeResolve, searchIndex, type LibraryIndex, type LibraryRoots } from "../services/library.js";
+import { extractDocument, safeFileName, suggest } from "../services/inbox.js";
+import { buildIndex, fileKind, MIME, previewMode, rootDir, safeResolve, searchIndex, targetFolder, unitId, type LibraryIndex, type LibraryRoots } from "../services/library.js";
 
 const CACHE_MS = 60_000;
 const MAX_OFFICE_BYTES = 60_000_000;
@@ -15,7 +20,7 @@ const fileQuery = {
   required: ["root", "path"],
   additionalProperties: false,
   properties: {
-    root: { type: "string", enum: ["courses", "vault"] },
+    root: { type: "string", enum: ["courses", "vault", "inbox"] },
     path: { type: "string", minLength: 1, maxLength: 1024 },
     download: { type: "string", enum: ["1"] },
   },
@@ -44,31 +49,80 @@ function sendSafe(reply: FastifyReply, absPath: string, download: boolean) {
   return reply.send(createReadStream(absPath));
 }
 
-export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig) {
+const MAX_UPLOAD_BYTES = 200_000_000;
+
+interface InboxRow {
+  id: string;
+  name: string;
+  size: number;
+  created_at: string;
+  excerpt: string;
+  links_json: string;
+  suggestion_json: string | null;
+}
+
+const toInboxItem = (r: InboxRow): InboxItem => ({
+  id: r.id,
+  name: r.name,
+  size: r.size,
+  createdAt: r.created_at,
+  preview: previewMode(extname(r.name).slice(1).toLowerCase(), r.size),
+  excerpt: r.excerpt,
+  links: JSON.parse(r.links_json) as InboxItem["links"],
+  suggestion: r.suggestion_json ? (JSON.parse(r.suggestion_json) as LibrarySuggestion) : null,
+});
+
+/** "a.pdf" → "a (2).pdf" until the name is free. */
+function freeName(dir: string, name: string): string {
+  if (!existsSync(join(dir, name))) return name;
+  const ext = extname(name);
+  const stem = name.slice(0, name.length - ext.length);
+  for (let i = 2; ; i++) if (!existsSync(join(dir, `${stem} (${i})${ext}`))) return `${stem} (${i})${ext}`;
+}
+
+export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, db: Database.Database) {
+  const dataDir = config.dataDir === ":memory:" ? mkdtempSync(join(tmpdir(), "nocturne-data-")) : resolve(config.dataDir);
+  const inboxDir = join(dataDir, "inbox");
   const roots: LibraryRoots = {
     courses: config.coursesPath ? resolve(config.coursesPath) : "",
     vault: config.vaultPath ? resolve(config.vaultPath) : "",
     vaultCoursesDir: config.vaultCoursesDir,
     vaultName: config.vaultName,
+    inbox: inboxDir,
+    kindOf: (path) => kindOverrides().get(path),
   };
-  const previewDir = resolve(config.dataDir === ":memory:" ? "./data" : config.dataDir, "previews");
+  mkdirSync(inboxDir, { recursive: true });
+  const previewDir = join(dataDir, "previews");
 
+  const kindOverrides = () =>
+    new Map((db.prepare("SELECT path, kind FROM library_file_meta").all() as { path: string; kind: LibraryFileKind }[]).map((r) => [r.path, r.kind]));
   let cache: { at: number; index: LibraryIndex } | null = null;
   const index = (force = false) => {
     if (force || !cache || Date.now() - cache.at > CACHE_MS) cache = { at: Date.now(), index: buildIndex(roots) };
     return cache.index;
   };
 
-  app.get("/api/library", async () => index().overview);
+  const inboxCount = () => (db.prepare("SELECT COUNT(*) AS n FROM library_inbox WHERE status = 'pending'").get() as { n: number }).n;
+  const linksOf = (id: string): LibraryLink[] =>
+    (db.prepare("SELECT id, url, label, source_path, created_at FROM library_links WHERE unit_id = ? ORDER BY created_at, rowid").all(id) as {
+      id: string;
+      url: string;
+      label: string;
+      source_path: string | null;
+      created_at: string;
+    }[]).map((r) => ({ id: r.id, url: r.url, label: r.label, sourcePath: r.source_path, createdAt: r.created_at }));
 
-  app.post("/api/library/rescan", async () => index(true).overview);
+  app.get("/api/library", async () => ({ ...index().overview, inboxCount: inboxCount() }));
+
+  app.post("/api/library/rescan", async () => ({ ...index(true).overview, inboxCount: inboxCount() }));
 
   app.get<{ Params: { id: string } }>(
     "/api/library/units/:id",
     { schema: { params: { type: "object", properties: { id: { type: "string", pattern: "^[a-z0-9-]{1,40}$" } } } } },
     async (req, reply) => {
       const unit = index().units.get(req.params.id);
-      return unit ?? reply.code(404).send({ error: "Unit not found." });
+      if (unit) return { ...unit, links: linksOf(unit.id) } satisfies LibraryUnit;
+      return reply.code(404).send({ error: "Unit not found." });
     }
   );
 
@@ -123,4 +177,182 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig) {
     reply.header("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(basename(abs, extname(abs)))}.pdf`);
     return reply.send(createReadStream(out));
   });
+
+  /* ── Import: inbox, filing, links ─────────────────────────── */
+
+  void app.register(multipart, { limits: { fileSize: MAX_UPLOAD_BYTES, files: 50, fields: 10 } });
+
+  const linkStmt = db.prepare(
+    "INSERT INTO library_links (id, unit_id, url, label, source_path, created_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(unit_id, url) DO UPDATE SET label = CASE WHEN library_links.label = '' THEN excluded.label ELSE library_links.label END"
+  );
+
+  /** Moves an inbox file into the course folder of (group, unit) and attaches its links to the unit. */
+  function fileItem(id: string, group: number | null, unit: number | null, rename?: string, kind?: LibraryFileKind) {
+    const row = db.prepare("SELECT * FROM library_inbox WHERE id = ? AND status = 'pending'").get(id) as InboxRow | undefined;
+    if (!row) return null;
+    if (!roots.courses) throw Object.assign(new Error("The course folder is not configured (COURSES_PATH)."), { statusCode: 501 });
+    const src = join(inboxDir, id, row.name);
+    const folderRel = targetFolder(index(), group, unit);
+    const destDir = resolve(roots.courses, folderRel);
+    if (!destDir.startsWith(resolve(roots.courses) + sep)) throw Object.assign(new Error("Invalid destination."), { statusCode: 400 });
+    mkdirSync(destDir, { recursive: true });
+    const name = freeName(destDir, safeFileName(rename || row.name));
+    // copy + unlink: the inbox and the course folder are usually different mounts (rename would fail with EXDEV)
+    copyFileSync(src, join(destDir, name));
+    rmSync(join(inboxDir, id), { recursive: true, force: true });
+    const relPath = `${folderRel}/${name}`;
+    const uid = unitId(group, unit);
+    const now = new Date().toISOString();
+    db.transaction(() => {
+      db.prepare("UPDATE library_inbox SET status = 'filed', filed_path = ? WHERE id = ?").run(relPath, id);
+      const sug = row.suggestion_json ? (JSON.parse(row.suggestion_json) as LibrarySuggestion) : null;
+      const k = kind ?? sug?.kind;
+      if (k && k !== fileKind(name, extname(name).slice(1).toLowerCase())) db.prepare("INSERT OR REPLACE INTO library_file_meta (path, kind) VALUES (?, ?)").run(relPath, k);
+      for (const l of JSON.parse(row.links_json) as { url: string; label: string }[]) linkStmt.run(randomUUID(), uid, l.url, l.label, relPath, now);
+    })();
+    index(true);
+    return { path: relPath, unitId: uid };
+  }
+
+  app.get("/api/library/inbox", async () =>
+    (db.prepare("SELECT * FROM library_inbox WHERE status = 'pending' ORDER BY created_at DESC").all() as InboxRow[]).map(toInboxItem)
+  );
+
+  /** Upload one or more files. With ?unit=<id> they are filed straight into that unit; otherwise they wait in the inbox. */
+  app.post<{ Querystring: { unit?: string } }>(
+    "/api/library/inbox",
+    { schema: { querystring: { type: "object", additionalProperties: false, properties: { unit: { type: "string", pattern: "^[a-z0-9-]{1,40}$" } } } } },
+    async (req, reply) => {
+      if (!req.isMultipart()) return reply.code(415).send({ error: "Send the files as multipart/form-data." });
+      const target = req.query.unit ? /^(?:b(\d+)|nogroup)-(?:u(\d+)|general)$/.exec(req.query.unit) : null;
+      if (req.query.unit && !target) return reply.code(400).send({ error: "Unknown unit." });
+      const created: InboxItem[] = [];
+      const filed: { path: string; unitId: string }[] = [];
+      for await (const part of req.files()) {
+        const id = randomUUID();
+        const name = safeFileName(part.filename);
+        mkdirSync(join(inboxDir, id), { recursive: true });
+        const abs = join(inboxDir, id, name);
+        await pipeline(part.file, createWriteStream(abs));
+        if (part.file.truncated) {
+          rmSync(join(inboxDir, id), { recursive: true, force: true });
+          return reply.code(413).send({ error: `${name} is larger than ${MAX_UPLOAD_BYTES / 1_000_000} MB.` });
+        }
+        const { text, links } = await extractDocument(abs);
+        const sug = suggest(index(), name, text);
+        const row: InboxRow = {
+          id,
+          name,
+          size: statSync(abs).size,
+          created_at: new Date().toISOString(),
+          excerpt: text.slice(0, 600),
+          links_json: JSON.stringify(links),
+          suggestion_json: JSON.stringify(sug),
+        };
+        db.prepare("INSERT INTO library_inbox (id, name, size, created_at, excerpt, links_json, suggestion_json) VALUES (@id, @name, @size, @created_at, @excerpt, @links_json, @suggestion_json)").run(row);
+        if (target) {
+          const res = fileItem(id, target[1] ? Number(target[1]) : null, target[2] ? Number(target[2]) : null);
+          if (res) filed.push(res);
+        } else created.push(toInboxItem(row));
+      }
+      return { inbox: created, filed };
+    }
+  );
+
+  app.post<{ Params: { id: string }; Body: { group: number | null; unit: number | null; name?: string; kind?: LibraryFileKind } }>(
+    "/api/library/inbox/:id/file",
+    {
+      schema: {
+        params: { type: "object", properties: { id: { type: "string", format: "uuid" } } },
+        body: {
+          type: "object",
+          required: ["group", "unit"],
+          additionalProperties: false,
+          properties: {
+            group: { type: ["integer", "null"], minimum: 0, maximum: 99 },
+            unit: { type: ["integer", "null"], minimum: 0, maximum: 99 },
+            name: { type: "string", minLength: 1, maxLength: 180 },
+            kind: { type: "string", enum: ["subject", "return", "workshop", "slides", "document", "notebook", "image", "code", "data", "archive", "other"] },
+          },
+        },
+      },
+    },
+    async (req, reply) => {
+      const res = fileItem(req.params.id, req.body.group, req.body.unit, req.body.name, req.body.kind);
+      return res ?? reply.code(404).send({ error: "Item not found." });
+    }
+  );
+
+  /** Files every pending item whose suggestion is confident. */
+  app.post("/api/library/inbox/file-confident", async () => {
+    const rows = db.prepare("SELECT * FROM library_inbox WHERE status = 'pending'").all() as InboxRow[];
+    const filed = [];
+    for (const r of rows) {
+      const s = r.suggestion_json ? (JSON.parse(r.suggestion_json) as LibrarySuggestion) : null;
+      if (s?.confidence === "high" && s.unit !== null) {
+        const res = fileItem(r.id, s.group, s.unit);
+        if (res) filed.push(res);
+      }
+    }
+    return { filed };
+  });
+
+  app.delete<{ Params: { id: string } }>(
+    "/api/library/inbox/:id",
+    { schema: { params: { type: "object", properties: { id: { type: "string", format: "uuid" } } } } },
+    async (req, reply) => {
+      const r = db.prepare("UPDATE library_inbox SET status = 'dismissed' WHERE id = ? AND status = 'pending'").run(req.params.id);
+      if (!r.changes) return reply.code(404).send({ error: "Item not found." });
+      rmSync(join(inboxDir, req.params.id), { recursive: true, force: true });
+      return { ok: true };
+    }
+  );
+
+  app.post<{ Params: { id: string }; Body: { url: string; label?: string } }>(
+    "/api/library/units/:id/links",
+    {
+      schema: {
+        params: { type: "object", properties: { id: { type: "string", pattern: "^[a-z0-9-]{1,40}$" } } },
+        body: {
+          type: "object",
+          required: ["url"],
+          additionalProperties: false,
+          properties: { url: { type: "string", pattern: "^https?://", maxLength: 2000 }, label: { type: "string", maxLength: 200 } },
+        },
+      },
+    },
+    async (req) => {
+      linkStmt.run(randomUUID(), req.params.id, req.body.url, req.body.label ?? "", null, new Date().toISOString());
+      return linksOf(req.params.id);
+    }
+  );
+
+  app.delete<{ Params: { id: string } }>(
+    "/api/library/links/:id",
+    { schema: { params: { type: "object", properties: { id: { type: "string", format: "uuid" } } } } },
+    async (req, reply) => {
+      const r = db.prepare("DELETE FROM library_links WHERE id = ?").run(req.params.id);
+      return r.changes ? { ok: true } : reply.code(404).send({ error: "Link not found." });
+    }
+  );
+
+  app.put<{ Body: { path: string; kind: LibraryFileKind } }>(
+    "/api/library/file-kind",
+    {
+      schema: {
+        body: {
+          type: "object",
+          required: ["path", "kind"],
+          additionalProperties: false,
+          properties: { path: { type: "string", minLength: 1, maxLength: 1024 }, kind: { type: "string", enum: ["subject", "return", "workshop", "slides", "document", "notebook", "image", "code", "data", "archive", "other"] } },
+        },
+      },
+    },
+    async (req, reply) => {
+      if (!safeResolve(roots.courses, req.body.path)) return reply.code(404).send({ error: "File not found." });
+      db.prepare("INSERT OR REPLACE INTO library_file_meta (path, kind) VALUES (?, ?)").run(req.body.path, req.body.kind);
+      index(true);
+      return { ok: true };
+    }
+  );
 }

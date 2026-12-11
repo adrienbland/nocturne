@@ -133,6 +133,35 @@ export const MIGRATIONS: readonly string[] = [
     updated_at TEXT
   );
   `,
+  // 5: course library inbox (imported files waiting to be filed) and links extracted from documents
+  `
+  CREATE TABLE IF NOT EXISTS library_inbox (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    excerpt TEXT NOT NULL DEFAULT '',
+    links_json TEXT NOT NULL DEFAULT '[]',
+    suggestion_json TEXT,
+    status TEXT NOT NULL DEFAULT 'pending',
+    filed_path TEXT
+  );
+  CREATE INDEX IF NOT EXISTS library_inbox_status ON library_inbox(status);
+  CREATE TABLE IF NOT EXISTS library_links (
+    id TEXT PRIMARY KEY,
+    unit_id TEXT NOT NULL,
+    url TEXT NOT NULL,
+    label TEXT NOT NULL DEFAULT '',
+    source_path TEXT,
+    created_at TEXT NOT NULL,
+    UNIQUE (unit_id, url)
+  );
+  CREATE INDEX IF NOT EXISTS library_links_unit ON library_links(unit_id);
+  CREATE TABLE IF NOT EXISTS library_file_meta (
+    path TEXT PRIMARY KEY,
+    kind TEXT NOT NULL
+  );
+  `,
 ];
 
 export function migrate(db: Database.Database): void {

@@ -45,5 +45,5 @@ export async function registerRoutes(app: FastifyInstance, config: AppConfig, db
   registerDayRoutes(app, db);
   registerScratchpadRoutes(app, db);
   registerTodayRoutes(app, db);
-  registerLibraryRoutes(app, config);
+  registerLibraryRoutes(app, config, db);
 }

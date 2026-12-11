@@ -1,4 +1,4 @@
-import type { PreviewMode } from "@nocturne/shared";
+import type { LibraryRoot, PreviewMode } from "@nocturne/shared";
 import DOMPurify from "dompurify";
 import "katex/dist/katex.min.css";
 import { Marked } from "marked";
@@ -9,10 +9,11 @@ import { fileUrl } from "../lib/queries";
 import { Icon } from "./Icon";
 
 export interface ViewerTarget {
-  root: "courses" | "vault";
+  root: LibraryRoot;
   path: string;
   name: string;
   preview: PreviewMode;
+  kind?: import("@nocturne/shared").LibraryFileKind;
 }
 
 /* ── helpers ───────────────────────────────────────────── */
