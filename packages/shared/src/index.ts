@@ -44,6 +44,8 @@ export interface DeadlineItem {
   url?: string;
   linkedNote?: string;
   completed: boolean;
+  /** Course unit this deliverable belongs to ("b2-u7"). */
+  unitId?: string;
 }
 
 export interface HabitItem {
@@ -171,6 +173,7 @@ export type LibraryFileKind =
   | "subject"
   | "return"
   | "workshop"
+  | "past_exam"
   | "slides"
   | "document"
   | "notebook"
@@ -260,6 +263,57 @@ export interface LibraryUnit extends LibraryUnitSummary {
   files: LibraryFile[];
   links: LibraryLink[];
   folder: string | null; // where new files for this unit are stored, relative to the courses root
+  dates: UnitDates;
+  deadlines: DeadlineItem[];
+  exams: Pick<ExamItem, "id" | "title" | "kind" | "startsAt">[];
+}
+
+export interface UnitDates {
+  startsOn: string | null; // YYYY-MM-DD, "aller"
+  endsOn: string | null; // YYYY-MM-DD, "retour"
+}
+
+// ── Exams & timeline ────────────────────────────────────────────
+export type ExamKind = "exam" | "cctl" | "oral" | "project" | "other";
+
+export interface ExamItem {
+  id: string;
+  title: string;
+  kind: ExamKind;
+  startsAt: string; // ISO
+  durationMin: number | null;
+  room: string | null;
+  notes: string | null;
+  group: number | null;
+  unitIds: string[];
+  bossId: string | null;
+  boss: { currentHp: number; maxHp: number; defeated: boolean } | null;
+}
+
+export interface ConvocationParse {
+  title: string | null;
+  kind: ExamKind;
+  startsAt: string | null;
+  durationMin: number | null;
+  room: string | null;
+  group: number | null;
+  found: string[]; // which fields were recognised
+}
+
+export type TimelineKind = "exam" | "deadline" | "unit" | "boss";
+
+export interface TimelineItem {
+  id: string;
+  kind: TimelineKind;
+  title: string;
+  subtitle: string | null;
+  start: string; // ISO or YYYY-MM-DD
+  end: string | null;
+  done: boolean;
+  group: number | null;
+  unitId: string | null;
+  href: string;
+  meta: string | null; // room, category…
 }
 
 export interface LibraryGroup {

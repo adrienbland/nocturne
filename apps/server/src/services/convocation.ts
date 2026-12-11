@@ -1,0 +1,91 @@
+import type { ConvocationParse, ExamKind } from "@nocturne/shared";
+import { groupNumber } from "./library.js";
+
+/**
+ * Reads an exam notice (pasted mail, PDF text, OCR) and pulls out what an exam needs.
+ * French first ("le lundi 15 décembre 2026 de 9h00 à 12h00, salle B204"), numeric dates too.
+ * Times are local to the server's timezone (TZ).
+ */
+
+const MONTHS: Record<string, number> = {
+  janvier: 1, janv: 1, fevrier: 2, février: 2, fevr: 2, févr: 2, mars: 3, avril: 4, avr: 4, mai: 5, juin: 6, juillet: 7, juil: 7,
+  aout: 8, août: 8, septembre: 9, sept: 9, octobre: 10, oct: 10, novembre: 11, nov: 11, decembre: 12, décembre: 12, dec: 12, déc: 12,
+  january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7, august: 8, september: 9, october: 10, november: 11, december: 12,
+};
+const MONTH_RE = Object.keys(MONTHS).sort((a, b) => b.length - a.length).join("|");
+
+const TIME = String.raw`(\d{1,2})\s*(?:h|H|:)\s*(\d{2})?`;
+
+function findDate(text: string, now: Date): { y: number; m: number; d: number; index: number } | null {
+  const named = new RegExp(String.raw`(\d{1,2})(?:er)?\s+(${MONTH_RE})\.?\s*(\d{4})?`, "i").exec(text);
+  const numeric = /\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})\b/.exec(text);
+  const iso = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(text);
+  const cands = [
+    named && { y: named[3] ? Number(named[3]) : NaN, m: MONTHS[named[2]!.toLowerCase()]!, d: Number(named[1]), index: named.index },
+    numeric && { y: Number(numeric[3]!.length === 2 ? `20${numeric[3]}` : numeric[3]), m: Number(numeric[2]), d: Number(numeric[1]), index: numeric.index },
+    iso && { y: Number(iso[1]), m: Number(iso[2]), d: Number(iso[3]), index: iso.index },
+  ].filter((c): c is { y: number; m: number; d: number; index: number } => Boolean(c) && c!.m >= 1 && c!.m <= 12 && c!.d >= 1 && c!.d <= 31);
+  if (!cands.length) return null;
+  const c = cands.sort((a, b) => a.index - b.index)[0]!;
+  if (Number.isNaN(c.y)) {
+    // No year: the next occurrence of that day.
+    c.y = now.getFullYear();
+    if (new Date(c.y, c.m - 1, c.d) < new Date(now.getFullYear(), now.getMonth(), now.getDate())) c.y++;
+  }
+  return c;
+}
+
+export function parseConvocation(raw: string, now = new Date()): ConvocationParse {
+  const text = raw.replace(/\r/g, "").replace(/[ \t]+/g, " ");
+  const flat = text.replace(/\n+/g, " ");
+  const found: string[] = [];
+
+  let kind: ExamKind = "exam";
+  if (/\bcctl\b|contr[ôo]le continu/i.test(flat)) kind = "cctl";
+  else if (/\boral\b|soutenance|pitch|jury/i.test(flat)) kind = "oral";
+  else if (/\blivrable|rendu de projet|projet\b/i.test(flat) && !/examen|[ée]preuve/i.test(flat)) kind = "project";
+
+  // Title: subject line, else the first line that names the exam.
+  const subject = /^(?:objet|subject|sujet)\s*:\s*(.+)$/im.exec(text)?.[1];
+  const named = text.split("\n").find((l) => /examen|[ée]preuve|cctl|partiel|soutenance|oral|convocation/i.test(l));
+  let title = (subject ?? named ?? "").replace(/^(re|fw|tr)\s*:\s*/i, "").replace(/convocation\s*(à|au|aux|pour)?\s*(l['’]\s*)?/i, "").trim();
+  title = title.replace(/\s+/g, " ").slice(0, 120) || "";
+  if (title) found.push("title");
+
+  const date = findDate(flat, now);
+  let startsAt: string | null = null;
+  let durationMin: number | null = null;
+  if (date) {
+    found.push("date");
+    const after = flat.slice(date.index, date.index + 160);
+    const range = new RegExp(String.raw`(?:de|from)?\s*${TIME}\s*(?:à|a|-|–|to|jusqu'?à)\s*${TIME}`, "i").exec(after);
+    const single = new RegExp(String.raw`(?:à|a|at|dès|des)\s*${TIME}`, "i").exec(after) ?? new RegExp(TIME).exec(after);
+    let h = 9;
+    let mi = 0;
+    if (range) {
+      h = Number(range[1]);
+      mi = Number(range[2] ?? 0);
+      const end = Number(range[3]) * 60 + Number(range[4] ?? 0);
+      if (end > h * 60 + mi) durationMin = end - (h * 60 + mi);
+      found.push("time");
+    } else if (single && Number(single[1]) <= 23) {
+      h = Number(single[1]);
+      mi = Number(single[2] ?? 0);
+      found.push("time");
+    }
+    startsAt = new Date(date.y, date.m - 1, date.d, h, mi).toISOString();
+  }
+
+  const dur = /dur[ée]e\s*(?:de\s*l['’][ée]preuve)?\s*:?\s*(\d{1,2})\s*h\s*(\d{2})?|dur[ée]e\s*:?\s*(\d{2,3})\s*min/i.exec(flat);
+  if (dur) durationMin = dur[3] ? Number(dur[3]) : Number(dur[1]) * 60 + Number(dur[2] ?? 0);
+  if (durationMin) found.push("duration");
+
+  const roomMatch = /\b(?:salle|room|amphi(?:th[ée][âa]tre)?|local)\s*:?\s*([A-Za-z0-9][\w\-/]*(?:\s[A-Z0-9][\w-]{0,3}\b)?)/i.exec(flat);
+  const room = roomMatch ? `${/amphi/i.test(roomMatch[0]) ? "Amphi " : ""}${roomMatch[1]!.trim()}`.slice(0, 60) : null;
+  if (room) found.push("room");
+
+  const group = groupNumber(flat);
+  if (group !== null) found.push("group");
+
+  return { title: title || null, kind, startsAt, durationMin, room, group, found };
+}

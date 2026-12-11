@@ -7,6 +7,7 @@ import { registerDayRoutes } from "./day.js";
 import { registerDeadlineRoutes } from "./deadlines.js";
 import { registerFocusRoutes } from "./focus.js";
 import { registerHabitRoutes } from "./habits.js";
+import { registerExamRoutes } from "./exams.js";
 import { registerLibraryRoutes } from "./library.js";
 import { registerRpgRoutes } from "./rpg.js";
 import { registerScratchpadRoutes } from "./scratchpad.js";
@@ -15,7 +16,7 @@ import { registerTodayRoutes } from "./today.js";
 /**
  * Route Registry
  * - Phase 1 (active): /api/health, /api/auth, /api/rpg, /api/contracts, /api/deadlines, /api/bosses, /api/habits,
- *   /api/focus, /api/day, /api/scratchpad, /api/today, /api/library
+ *   /api/focus, /api/day, /api/scratchpad, /api/today, /api/library, /api/exams, /api/timeline
  * - Phase 2 (planned): /api/vault, /api/ai, /api/discord
  * - Phase 3 (planned): /api/git, /api/terminal, /api/files, /api/pterodactyl, /api/telemetry, /api/portals
  */
@@ -45,5 +46,6 @@ export async function registerRoutes(app: FastifyInstance, config: AppConfig, db
   registerDayRoutes(app, db);
   registerScratchpadRoutes(app, db);
   registerTodayRoutes(app, db);
+  registerExamRoutes(app, db);
   registerLibraryRoutes(app, config, db);
 }

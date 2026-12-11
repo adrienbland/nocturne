@@ -150,3 +150,14 @@ export function uploadFiles(files: File[], opts: { unit?: string; onProgress?: (
     xhr.send(form);
   });
 }
+
+// ── Exams & timeline ──
+export const useExams = () => useQuery({ queryKey: ["exams"], queryFn: () => api<import("@nocturne/shared").ExamItem[]>("/api/exams") });
+export const useTimeline = () => useQuery({ queryKey: ["timeline"], queryFn: () => api<import("@nocturne/shared").TimelineItem[]>("/api/timeline") });
+export const usePastExams = (group: number | null) =>
+  useQuery({
+    queryKey: ["library", "past-exams", group],
+    queryFn: () => api<(import("@nocturne/shared").LibraryFile & { unitId: string; unitLabel: string })[]>(`/api/library/past-exams?group=${group}`),
+    enabled: group !== null,
+    staleTime: 60_000,
+  });
