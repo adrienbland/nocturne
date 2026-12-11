@@ -1,0 +1,38 @@
+{
+  "$schema": "./docs/config.schema.json",
+  "profile": {
+    "displayName": "Archivist",
+    "timezone": "UTC",
+    "theme": "blood-moon",
+    "ambientEffects": true,
+    "soundEffects": false
+  },
+  "workspaces": [
+    { "id": "academic", "label": "Study & Vault", "vaultSubdir": "Study" },
+    { "id": "engineering", "label": "Forge & Git", "enabled": true },
+    { "id": "homelab", "label": "Dominion & Ops", "enabled": true },
+    { "id": "lifestyle", "label": "Vitality & Habits", "enabled": true }
+  ],
+  "portals": [
+    {
+      "id": "example-app",
+      "name": "Example Web App",
+      "category": "creations",
+      "url": "https://example.com",
+      "embedMode": "iframe",
+      "healthUrl": "https://example.com/health"
+    }
+  ],
+  "terminal": {
+    "enabled": false,
+    "macros": [
+      { "label": "System Uptime", "command": "uptime" },
+      { "label": "Disk Usage", "command": "df -h" }
+    ]
+  },
+  "discord": {
+    "enabled": false,
+    "dailyBriefingCron": "0 8 * * *",
+    "streakWarningCron": "0 21 * * *"
+  }
+}

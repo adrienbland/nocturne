@@ -1,0 +1,19 @@
+services:
+  nocturne:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: nocturne_server
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    ports:
+      - "${PORT:-4200}:4200"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ../data:/app/data
+      - ../config.local.json:/app/config.local.json:ro
+      # Optional host mounts configured via .env (leave commented if unused):
+      # - ${HOST_VAULT_PATH}:/vault
+      # - ${HOST_DEV_PATH}:/workspace/dev
