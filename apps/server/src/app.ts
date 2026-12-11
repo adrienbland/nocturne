@@ -18,7 +18,7 @@ export async function buildApp(config: AppConfig, db: Database.Database, opts: {
   app.addHook("onSend", async (_req, reply) => {
     reply.header("X-Content-Type-Options", "nosniff");
     reply.header("Referrer-Policy", "no-referrer");
-    reply.header("X-Frame-Options", "DENY");
+    if (!reply.hasHeader("X-Frame-Options")) reply.header("X-Frame-Options", "DENY");
   });
 
   const origins = [config.appOrigin, "http://localhost:4201"].filter(Boolean);

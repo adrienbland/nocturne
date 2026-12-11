@@ -418,6 +418,12 @@ export function MorePage() {
             )}
           </div>
         </Link>
+        <Link href="/bosses" className="flex items-center gap-4 rounded-xl border border-ink-700 bg-ink-900/80 p-4">
+          <span className="grid size-12 shrink-0 place-items-center rounded-lg bg-ink-800 text-ivory-200">
+            <Icon name="bosses" className="size-6" />
+          </span>
+          <p className="title text-lg">{t("nav.bosses")}</p>
+        </Link>
         <Link href="/habits" className="flex items-center gap-4 rounded-xl border border-ink-700 bg-ink-900/80 p-4">
           <span className="grid size-12 shrink-0 place-items-center rounded-lg bg-ink-800 text-ivory-200">
             <Icon name="habits" className="size-6" />

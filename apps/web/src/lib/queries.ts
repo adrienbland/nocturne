@@ -99,3 +99,22 @@ export const actions = {
 
   saveScratchpad: (content: string) => api<Scratchpad>("/api/scratchpad", { method: "PUT", body: { content } }),
 };
+
+// ── Course library ──
+export const useLibrary = () =>
+  useQuery({ queryKey: ["library"], queryFn: () => api<import("@nocturne/shared").LibraryOverview>("/api/library"), staleTime: 60_000 });
+export const useUnit = (id: string) =>
+  useQuery({ queryKey: ["library", "unit", id], queryFn: () => api<import("@nocturne/shared").LibraryUnit>(`/api/library/units/${id}`), staleTime: 60_000 });
+export const useLibrarySearch = (q: string) =>
+  useQuery({
+    queryKey: ["library", "search", q],
+    queryFn: () => api<import("@nocturne/shared").LibrarySearchHit[]>(`/api/library/search?q=${encodeURIComponent(q)}`),
+    enabled: q.trim().length >= 2,
+    staleTime: 60_000,
+    placeholderData: (prev) => prev,
+  });
+
+export function fileUrl(root: string, path: string, opts: { download?: boolean; preview?: boolean } = {}) {
+  const q = `root=${root}&path=${encodeURIComponent(path)}${opts.download ? "&download=1" : ""}`;
+  return `/api/library/${opts.preview ? "preview" : "file"}?${q}`;
+}

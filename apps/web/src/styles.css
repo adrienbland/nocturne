@@ -71,6 +71,31 @@
   .kbd { @apply num inline-flex items-center rounded border border-ink-600 bg-ink-850 px-1.5 text-[11px] leading-5 text-ivory-400; }
   .muted { @apply text-ivory-400; }
   .hairline { @apply border-ink-700; }
+
+  /* Reading: course notes, notebooks. Editorial measure, quiet ink. */
+  .prose-nocturne { @apply text-[15.5px] leading-[1.7] text-ivory-200; }
+  .prose-nocturne :where(h1, h2, h3, h4) { @apply title text-ivory-50; margin: 1.6em 0 .55em; line-height: 1.2; }
+  .prose-nocturne h1 { font-size: 1.9em; margin-top: .2em; }
+  .prose-nocturne h2 { font-size: 1.4em; }
+  .prose-nocturne h3 { font-size: 1.15em; }
+  .prose-nocturne :where(p, ul, ol, blockquote, table, pre) { margin: .8em 0; }
+  .prose-nocturne :where(ul, ol) { padding-left: 1.35em; }
+  .prose-nocturne ul { list-style: disc; }
+  .prose-nocturne ol { list-style: decimal; }
+  .prose-nocturne li::marker { color: #8C1828; }
+  .prose-nocturne a { @apply text-crimson-300 underline decoration-crimson-700 underline-offset-2; }
+  .prose-nocturne strong { @apply font-semibold text-ivory-50; }
+  .prose-nocturne blockquote { @apply border-l-2 border-crimson-700 pl-4 text-ivory-300; }
+  .prose-nocturne hr { @apply my-8 border-ink-700; }
+  .prose-nocturne :not(pre) > code { @apply num rounded bg-ink-800 px-1 py-px text-[.88em] text-ivory-100; }
+  .prose-nocturne pre { @apply code-block; }
+  .prose-nocturne table { @apply block w-full overflow-x-auto border-collapse text-sm; }
+  .prose-nocturne :where(th, td) { @apply border border-ink-700 px-3 py-1.5 text-left align-top; }
+  .prose-nocturne th { @apply bg-ink-850 font-medium text-ivory-100; }
+  .prose-nocturne img { @apply max-w-full rounded; }
+  .prose-nocturne .wikilink { @apply text-ivory-50; box-shadow: inset 0 -1px 0 #8C1828; }
+  .code-block { @apply num scrollbar-thin overflow-x-auto whitespace-pre rounded-lg border border-ink-700 bg-ink-950 p-4 text-[12.5px] leading-relaxed text-ivory-200; }
+  .code-output { @apply num scrollbar-thin overflow-x-auto whitespace-pre-wrap border-l-2 border-ink-600 pl-4 text-[12px] leading-relaxed text-ivory-400; }
 }
 
 @layer utilities {

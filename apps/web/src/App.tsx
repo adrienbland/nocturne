@@ -1,5 +1,5 @@
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { Route, Switch } from "wouter";
 import { CommandPalette } from "./components/CommandPalette";
 import { DayDrawer, ScratchDrawer } from "./components/Drawers";
@@ -12,6 +12,10 @@ import { Home } from "./pages/Home";
 import { Login } from "./pages/Login";
 import { BossesPage, ContractsPage, DeadlinesPage, GrimoirePage, HabitsPage, MorePage } from "./pages/Pages";
 import { SettingsPage } from "./pages/Settings";
+
+// The library pulls in the PDF, Markdown and maths renderers: load it on demand.
+const CoursesPage = lazy(() => import("./pages/Courses").then((m) => ({ default: m.CoursesPage })));
+const UnitPage = lazy(() => import("./pages/Courses").then((m) => ({ default: m.UnitPage })));
 
 function Gate() {
   const me = useQuery({
@@ -43,6 +47,8 @@ function Gate() {
           <Route path="/contracts" component={ContractsPage} />
           <Route path="/deadlines" component={DeadlinesPage} />
           <Route path="/bosses" component={BossesPage} />
+          <Route path="/courses">{() => <Suspense fallback={null}><CoursesPage /></Suspense>}</Route>
+          <Route path="/courses/:id">{(p: { id: string }) => <Suspense fallback={null}><UnitPage key={p.id} id={p.id} /></Suspense>}</Route>
           <Route path="/habits" component={HabitsPage} />
           <Route path="/grimoire" component={GrimoirePage} />
           <Route path="/more" component={MorePage} />

@@ -102,12 +102,12 @@ function Topbar() {
 function BottomNav() {
   const [loc] = useLocation();
   const t = useT();
-  const items = [NAV[0], NAV[1], NAV[2], NAV[3], { path: "/more", label: "nav.more", icon: "more" } as NavItem];
+  const items = [NAV[0], NAV[1], NAV[2], NAV.find((n) => n.path === "/courses")!, { path: "/more", label: "nav.more", icon: "more" } as NavItem];
   return (
     <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-ink-700 bg-ink-950/95 pb-safe backdrop-blur md:hidden" aria-label="Navigation">
       <ul className="grid grid-cols-5">
         {items.map((n) => {
-          const active = n.path === "/more" ? ["/habits", "/grimoire", "/settings", "/more"].some((p) => loc.startsWith(p)) : isActive(loc, n.path);
+          const active = n.path === "/more" ? ["/bosses", "/habits", "/grimoire", "/settings", "/more"].some((p) => loc.startsWith(p)) : isActive(loc, n.path);
           return (
             <li key={n.path}>
               <Link

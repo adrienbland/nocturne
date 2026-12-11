@@ -23,6 +23,10 @@ export interface AppConfig {
   cookieSecure: boolean;
   vaultPath: string;
   devProjectsPath: string;
+  coursesPath: string;
+  vaultCoursesDir: string;
+  vaultName: string;
+  gotenbergUrl: string;
   aiGatewayUrl: string;
   ollamaUrl: string;
   pterodactylUrl: string;
@@ -54,6 +58,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     authDisabled: nodeEnv !== "production" && bool(env.AUTH_DISABLED, false),
     cookieSecure: bool(env.COOKIE_SECURE, nodeEnv === "production"),
     vaultPath: env.VAULT_PATH ?? "",
+    coursesPath: env.COURSES_PATH ?? "",
+    vaultCoursesDir: env.VAULT_COURSES_DIR ?? "",
+    vaultName: env.VAULT_NAME ?? "",
+    gotenbergUrl: env.GOTENBERG_URL ?? "",
     devProjectsPath: env.DEV_PROJECTS_PATH ?? "",
     aiGatewayUrl: env.AI_GATEWAY_URL ?? "",
     ollamaUrl: env.OLLAMA_URL ?? "",

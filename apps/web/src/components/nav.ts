@@ -13,6 +13,7 @@ export const NAV: NavItem[] = [
   { path: "/contracts", label: "nav.contracts", icon: "contracts", key: "c" },
   { path: "/deadlines", label: "nav.deadlines", icon: "deadlines", key: "d" },
   { path: "/bosses", label: "nav.bosses", icon: "bosses", key: "b" },
+  { path: "/courses", label: "nav.courses", icon: "courses", key: "o" },
   { path: "/habits", label: "nav.habits", icon: "habits", key: "t" },
   { path: "/grimoire", label: "nav.grimoire", icon: "grimoire", key: "g" },
 ];
