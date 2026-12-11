@@ -51,7 +51,7 @@ report() { echo "[privacy-guard] BLOCKED ($2) in $1:"; echo "$3" | head -n 5; FA
 
 while IFS= read -r file; do
   [[ -z "$file" ]] && continue
-  case "$file" in scripts/check-privacy.sh|docs/PRIVACY.md|pnpm-lock.yaml) continue ;; esac
+  case "$file" in scripts/check-privacy.sh|docs/PRIVACY.md|pnpm-lock.yaml|*.woff2|*.woff|*.png|*.jpg|*.jpeg|*.ico|*.webp) continue ;; esac
   content=$(read_file "$file" 2>/dev/null) || continue
   grep -Iq . <<< "$content" || continue  # skip binary
 

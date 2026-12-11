@@ -1,0 +1,101 @@
+import { QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type {
+  BossFight,
+  DailyContract,
+  DayBlock,
+  DeadlineItem,
+  FocusSession,
+  HabitItem,
+  RpgEvent,
+  RpgProfile,
+  RpgStat,
+  Scratchpad,
+  TodaySummary,
+  XpChange,
+} from "@nocturne/shared";
+import { api, ApiError } from "./api";
+import { emitXp } from "./xp";
+
+export const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 15_000,
+      refetchOnWindowFocus: true,
+      retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2,
+    },
+  },
+});
+
+export const qk = {
+  today: ["today"] as const,
+  contracts: ["contracts"] as const,
+  history: ["contracts", "history"] as const,
+  deadlines: ["deadlines"] as const,
+  bosses: ["bosses"] as const,
+  habits: ["habits"] as const,
+  rpg: ["rpg"] as const,
+  events: ["rpg", "events"] as const,
+  focus: ["focus"] as const,
+  day: (date: string) => ["day", date] as const,
+  scratch: ["scratchpad"] as const,
+};
+
+export const useToday = () => useQuery({ queryKey: qk.today, queryFn: () => api<TodaySummary>("/api/today") });
+export const useContracts = () => useQuery({ queryKey: qk.contracts, queryFn: () => api<DailyContract[]>("/api/contracts") });
+export const useHistory = () => useQuery({ queryKey: qk.history, queryFn: () => api<DailyContract[]>("/api/contracts/history?limit=50") });
+export const useDeadlines = () => useQuery({ queryKey: qk.deadlines, queryFn: () => api<DeadlineItem[]>("/api/deadlines") });
+export const useBosses = () => useQuery({ queryKey: qk.bosses, queryFn: () => api<BossFight[]>("/api/bosses") });
+export const useHabits = () => useQuery({ queryKey: qk.habits, queryFn: () => api<HabitItem[]>("/api/habits") });
+export const useRpg = () => useQuery({ queryKey: qk.rpg, queryFn: () => api<RpgProfile>("/api/rpg") });
+export const useEvents = () => useQuery({ queryKey: qk.events, queryFn: () => api<RpgEvent[]>("/api/rpg/events?limit=40") });
+export const useActiveFocus = () =>
+  useQuery({ queryKey: qk.focus, queryFn: () => api<FocusSession | null>("/api/focus/active"), refetchInterval: 60_000 });
+export const useDay = (date: string) => useQuery({ queryKey: qk.day(date), queryFn: () => api<DayBlock[]>(`/api/day?date=${date}`) });
+export const useScratchpad = () => useQuery({ queryKey: qk.scratch, queryFn: () => api<Scratchpad>("/api/scratchpad"), staleTime: Infinity });
+
+/** Mutation that refreshes everything game-related and forwards any XP change to the feedback layer. */
+export function useAction<TVars, TRes extends { rpg?: XpChange | null } | unknown>(fn: (v: TVars) => Promise<TRes>) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (res) => {
+      const rpg = (res as { rpg?: XpChange | null } | null)?.rpg;
+      emitXp(rpg ?? null);
+      void qc.invalidateQueries();
+    },
+  });
+}
+
+export const actions = {
+  createContract: (b: { title: string; priority?: number; stat?: RpgStat }) => api<DailyContract>("/api/contracts", { body: b }),
+  toggleContract: (id: string) => api<{ id: string; completed: boolean; rpg: XpChange | null }>(`/api/contracts/${id}/toggle`, { method: "POST" }),
+  updateContract: (id: string, b: Partial<Pick<DailyContract, "title" | "priority" | "stat">>) =>
+    api<DailyContract>(`/api/contracts/${id}`, { method: "PATCH", body: b }),
+  deleteContract: (id: string) => api(`/api/contracts/${id}`, { method: "DELETE" }),
+
+  createDeadline: (b: { title: string; category: DeadlineItem["category"]; dueAt: string; url?: string }) =>
+    api<DeadlineItem>("/api/deadlines", { body: b }),
+  toggleDeadline: (id: string) => api<{ id: string; completed: boolean; rpg: XpChange | null }>(`/api/deadlines/${id}/toggle`, { method: "POST" }),
+  deleteDeadline: (id: string) => api(`/api/deadlines/${id}`, { method: "DELETE" }),
+
+  createBoss: (b: { title: string; stat: RpgStat; dueAt?: string; subtasks: Array<{ title: string; damage?: number }> }) =>
+    api<BossFight>("/api/bosses", { body: b }),
+  toggleSubtask: (id: string, subId: string) =>
+    api<{ rpg: XpChange | null }>(`/api/bosses/${id}/subtasks/${subId}/toggle`, { method: "POST" }),
+  addSubtask: (id: string, b: { title: string; damage?: number }) => api(`/api/bosses/${id}/subtasks`, { body: b }),
+  deleteBoss: (id: string) => api(`/api/bosses/${id}`, { method: "DELETE" }),
+
+  createHabit: (b: { name: string; stat: RpgStat }) => api<HabitItem>("/api/habits", { body: b }),
+  logHabit: (id: string, date?: string) =>
+    api<{ completed: boolean; rpg: XpChange | null }>(`/api/habits/${id}/log`, date ? { body: { date } } : { method: "POST" }),
+  archiveHabit: (id: string) => api(`/api/habits/${id}`, { method: "DELETE" }),
+
+  startFocus: (b: { minutes: number; contractId?: string; stat?: RpgStat }) => api<FocusSession>("/api/focus/start", { body: b }),
+  completeFocus: (id: string) => api<{ session: FocusSession; rpg: XpChange | null }>(`/api/focus/${id}/complete`, { method: "POST" }),
+  cancelFocus: (id: string) => api<FocusSession>(`/api/focus/${id}/cancel`, { method: "POST" }),
+
+  createBlock: (b: Omit<DayBlock, "id">) => api<DayBlock>("/api/day/blocks", { body: b }),
+  deleteBlock: (id: string) => api(`/api/day/blocks/${id}`, { method: "DELETE" }),
+
+  saveScratchpad: (content: string) => api<Scratchpad>("/api/scratchpad", { method: "PUT", body: { content } }),
+};

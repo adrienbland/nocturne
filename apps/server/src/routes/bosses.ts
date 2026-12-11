@@ -1,9 +1,9 @@
 import type Database from "better-sqlite3";
 import type { FastifyInstance } from "fastify";
 import { randomUUID } from "node:crypto";
-import type { RpgStat } from "@nocturne/shared";
+import type { BossFight, RpgStat } from "@nocturne/shared";
 import { awardXp, revokeXp } from "../services/rpg.service.js";
-import { statSchema, titleSchema } from "./schemas.js";
+import { idParams, statSchema, titleSchema } from "./schemas.js";
 
 const HIT_XP = 30;
 const DEFEAT_BONUS_XP = 150;
@@ -15,26 +15,55 @@ interface BossSubtask {
   done: boolean;
 }
 
-export function registerBossRoutes(app: FastifyInstance, db: Database.Database) {
-  app.get("/api/bosses", async () => {
-    const rows = db
-      .prepare(
-        `SELECT id, title, max_hp, current_hp, stat, due_at, defeated, subtasks_json
-         FROM boss_fights ORDER BY defeated ASC, created_at DESC`
-      )
-      .all() as Array<Record<string, unknown>>;
+const ENRAGE_MS = 3 * 86_400_000;
 
-    return rows.map((r) => ({
-      id: r.id,
-      title: r.title,
-      maxHp: r.max_hp,
-      currentHp: r.current_hp,
-      stat: r.stat,
-      dueAt: r.due_at ?? undefined,
-      defeated: Boolean(r.defeated),
-      subtasks: JSON.parse(String(r.subtasks_json ?? "[]")) as BossSubtask[],
-    }));
-  });
+interface BossRow {
+  id: string;
+  title: string;
+  max_hp: number;
+  current_hp: number;
+  stat: RpgStat;
+  due_at: string | null;
+  defeated: number;
+  subtasks_json: string;
+}
+
+function mapBoss(r: BossRow, now = Date.now()): BossFight {
+  const defeated = Boolean(r.defeated);
+  return {
+    id: r.id,
+    title: r.title,
+    maxHp: r.max_hp,
+    currentHp: r.current_hp,
+    stat: r.stat,
+    dueAt: r.due_at ?? undefined,
+    defeated,
+    // Not defeated and due within 3 days (or already past).
+    enraged: !defeated && r.due_at !== null && Date.parse(r.due_at) - now <= ENRAGE_MS,
+    subtasks: JSON.parse(r.subtasks_json || "[]") as BossSubtask[],
+  };
+}
+
+/** All bosses (alive first, newest first), or only the alive ones. */
+export function listBosses(db: Database.Database, aliveOnly = false): BossFight[] {
+  const rows = db
+    .prepare(
+      `SELECT id, title, max_hp, current_hp, stat, due_at, defeated, subtasks_json FROM boss_fights
+       ${aliveOnly ? "WHERE defeated = 0" : ""} ORDER BY defeated ASC, created_at DESC`
+    )
+    .all() as BossRow[];
+  return rows.map((r) => mapBoss(r));
+}
+
+const getBoss = (db: Database.Database, id: string) => {
+  const row = db
+    .prepare("SELECT id, title, max_hp, current_hp, stat, due_at, defeated, subtasks_json FROM boss_fights WHERE id = ?")
+    .get(id) as BossRow | undefined;
+  return row && mapBoss(row);
+};
+
+export function registerBossRoutes(app: FastifyInstance, db: Database.Database) {
+  app.get("/api/bosses", async () => listBosses(db));
 
   app.post<{
     Body: { title: string; stat?: RpgStat; dueAt?: string; subtasks?: Array<{ title: string; damage?: number }> };
@@ -74,9 +103,9 @@ export function registerBossRoutes(app: FastifyInstance, db: Database.Database) 
 
       db.prepare(
         `INSERT INTO boss_fights (id, title, max_hp, current_hp, stat, due_at, subtasks_json) VALUES (?, ?, ?, ?, ?, ?, ?)`
-      ).run(id, title.trim(), maxHp, maxHp, stat, dueAt ?? null, JSON.stringify(subtasks));
+      ).run(id, title.trim(), maxHp, maxHp, stat, dueAt ? new Date(dueAt).toISOString() : null, JSON.stringify(subtasks));
 
-      return reply.code(201).send({ id, title: title.trim(), maxHp, currentHp: maxHp, stat, dueAt, defeated: false, subtasks });
+      return reply.code(201).send(getBoss(db, id));
     }
   );
 
@@ -117,15 +146,51 @@ export function registerBossRoutes(app: FastifyInstance, db: Database.Database) 
         const hitRef = `boss:${id}:${subId}`;
         const defeatRef = `boss:${id}:defeat`;
         const hit = target.done
-          ? awardXp(db, { stat: row.stat, deltaXp: HIT_XP, source: "boss_hit", label: `Boss strike: ${target.title}`, ref: hitRef })
+          ? awardXp(db, { stat: row.stat, deltaXp: HIT_XP, source: "boss_hit", label: target.title, ref: hitRef })
           : revokeXp(db, hitRef);
         const bonus = defeated
-          ? awardXp(db, { stat: row.stat, deltaXp: DEFEAT_BONUS_XP, source: "boss_defeated", label: `Defeated Boss: ${row.title}`, ref: defeatRef })
+          ? awardXp(db, { stat: row.stat, deltaXp: DEFEAT_BONUS_XP, source: "boss_defeated", label: row.title, ref: defeatRef })
           : revokeXp(db, defeatRef);
         return bonus ?? hit;
       })();
 
       return { id, currentHp, defeated, subtasks, rpg: result };
+    }
+  );
+
+  app.delete<{ Params: { id: string } }>("/api/bosses/:id", { schema: { params: idParams } }, async (req, reply) => {
+    const res = db.prepare("DELETE FROM boss_fights WHERE id = ?").run(req.params.id);
+    if (res.changes === 0) return reply.code(404).send({ error: "Boss fight not found." });
+    return { deleted: true, id: req.params.id };
+  });
+
+  /** Adds a subtask: the boss heals by its damage; a defeated boss revives and its defeat bonus is revoked. */
+  app.post<{ Params: { id: string }; Body: { title: string; damage?: number } }>(
+    "/api/bosses/:id/subtasks",
+    {
+      schema: {
+        params: idParams,
+        body: {
+          type: "object",
+          required: ["title"],
+          additionalProperties: false,
+          properties: { title: titleSchema, damage: { type: "integer", minimum: 1, maximum: 1000, default: 25 } },
+        },
+      },
+    },
+    async (req, reply) => {
+      const { id } = req.params;
+      const boss = getBoss(db, id);
+      if (!boss) return reply.code(404).send({ error: "Boss fight not found." });
+      const sub: BossSubtask = { id: randomUUID(), title: req.body.title.trim(), damage: req.body.damage ?? 25, done: false };
+
+      const rpg = db.transaction(() => {
+        db.prepare(
+          "UPDATE boss_fights SET max_hp = max_hp + ?, current_hp = current_hp + ?, defeated = 0, subtasks_json = ? WHERE id = ?"
+        ).run(sub.damage, sub.damage, JSON.stringify([...boss.subtasks, sub]), id);
+        return boss.defeated ? revokeXp(db, `boss:${id}:defeat`) : null;
+      })();
+      return reply.code(201).send({ ...getBoss(db, id), rpg });
     }
   );
 }

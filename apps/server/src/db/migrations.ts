@@ -99,6 +99,40 @@ export const MIGRATIONS: readonly string[] = [
     user_agent TEXT
   );
   `,
+  // 4 — contract rollover (local creation/completion day), deadline XP, focus sessions, day plan, scratchpad
+  `
+  ALTER TABLE daily_contracts ADD COLUMN created_local_date TEXT;
+  ALTER TABLE daily_contracts ADD COLUMN completed_local_date TEXT;
+  UPDATE daily_contracts SET created_local_date = date(created_at, 'localtime');
+  UPDATE daily_contracts SET completed_local_date = date(completed_at, 'localtime') WHERE completed_at IS NOT NULL;
+  ALTER TABLE deadlines ADD COLUMN completed_local_date TEXT;
+  CREATE TABLE IF NOT EXISTS focus_sessions (
+    id TEXT PRIMARY KEY,
+    minutes INTEGER NOT NULL,
+    stat TEXT NOT NULL,
+    contract_id TEXT,
+    started_at TEXT NOT NULL,
+    ends_at TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'running',
+    local_date TEXT
+  );
+  CREATE INDEX IF NOT EXISTS focus_sessions_status ON focus_sessions(status);
+  CREATE TABLE IF NOT EXISTS day_blocks (
+    id TEXT PRIMARY KEY,
+    start_time TEXT NOT NULL,
+    end_time TEXT NOT NULL,
+    title TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    weekday INTEGER,
+    block_date TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE TABLE IF NOT EXISTS scratchpad (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    content TEXT NOT NULL DEFAULT '',
+    updated_at TEXT
+  );
+  `,
 ];
 
 export function migrate(db: Database.Database): void {
