@@ -10,6 +10,9 @@ services:
       - .env
     environment:
       DATA_DIR: /app/data
+      COURSES_PATH: /courses
+      VAULT_PATH: /vault
+      GOTENBERG_URL: http://gotenberg:3000
     ports:
       # Bind to one interface only (e.g. your VPN IP). Default: localhost.
       - "${BIND_ADDR:-127.0.0.1}:${PORT:-4200}:4200"
@@ -18,6 +21,17 @@ services:
     volumes:
       - ./data:/app/data
       - ./config.local.json:/app/server/config.local.json:ro
-      # Optional host mounts (set HOST_VAULT_PATH / HOST_DEV_PATH in .env, then uncomment):
-      # - ${HOST_VAULT_PATH}:/vault
+      # Course library (read-only). Set HOST_COURSES_PATH / HOST_VAULT_PATH in .env.
+      - ${HOST_COURSES_PATH:-./data/empty}:/courses:ro
+      - ${HOST_VAULT_PATH:-./data/empty}:/vault:ro
       # - ${HOST_DEV_PATH}:/workspace/dev
+    depends_on:
+      - gotenberg
+
+  # Word / PowerPoint / Excel → PDF for previews. No published port: only Nocturne can reach it.
+  gotenberg:
+    image: gotenberg/gotenberg:8
+    container_name: nocturne_gotenberg
+    restart: unless-stopped
+    command: ["gotenberg", "--api-timeout=120s", "--libreoffice-restart-after=50", "--log-level=warn"]
+    mem_limit: 1g

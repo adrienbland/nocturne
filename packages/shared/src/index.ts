@@ -164,3 +164,84 @@ export interface PortalApp {
   embedMode: "iframe" | "webview" | "external";
   healthUrl?: string;
 }
+
+// ── Course library ──────────────────────────────────────────────
+export type LibraryRoot = "courses" | "vault";
+export type LibraryFileKind =
+  | "subject"
+  | "return"
+  | "workshop"
+  | "slides"
+  | "document"
+  | "notebook"
+  | "image"
+  | "code"
+  | "data"
+  | "archive"
+  | "other";
+export type PreviewMode = "pdf" | "office" | "image" | "notebook" | "markdown" | "text" | "none";
+
+export interface LibraryFile {
+  root: LibraryRoot;
+  path: string; // relative to its root, forward slashes
+  name: string;
+  ext: string;
+  size: number;
+  mtime: string;
+  kind: LibraryFileKind;
+  preview: PreviewMode;
+}
+
+export interface LibraryNote {
+  path: string; // relative to the vault root
+  title: string;
+  type: string | null;
+  status: string | null;
+}
+
+export interface LibraryUnitSummary {
+  id: string; // "b2-u7" ; "b2-general" ; "nogroup-general"
+  group: number | null;
+  number: number | null;
+  label: string; // "Prosit 7"
+  title: string; // "Automatisation PowerShell et Maintenance Linux"
+  fileCount: number;
+  noteCount: number;
+  hasSubject: boolean;
+  hasReturn: boolean;
+  status: string | null;
+  updatedAt: string | null;
+}
+
+export interface LibraryUnit extends LibraryUnitSummary {
+  groupTitle: string;
+  notes: LibraryNote[];
+  files: LibraryFile[];
+}
+
+export interface LibraryGroup {
+  number: number | null;
+  label: string; // "Bloc 2"
+  title: string;
+  notes: LibraryNote[];
+  units: LibraryUnitSummary[];
+}
+
+export interface LibraryOverview {
+  configured: { courses: boolean; vault: boolean };
+  vaultName: string | null; // for obsidian:// links
+  groups: LibraryGroup[];
+  scannedAt: string;
+  fileCount: number;
+  noteCount: number;
+}
+
+export interface LibrarySearchHit {
+  unitId: string;
+  unitLabel: string;
+  kind: "unit" | "file" | "note";
+  title: string;
+  root?: LibraryRoot;
+  path?: string;
+  preview?: PreviewMode;
+}
