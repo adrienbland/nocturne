@@ -14,7 +14,7 @@ const CATEGORY_STAT: Record<DeadlineItem["category"], RpgStat> = {
   renewal: "dominion",
   personal: "vitality",
 };
-const COLS = "id, title, category, due_at, url, linked_note, completed";
+const COLS = "id, title, category, due_at, url, linked_note, completed, unit_id";
 
 interface DeadlineRow {
   id: string;
@@ -23,6 +23,7 @@ interface DeadlineRow {
   due_at: string;
   url: string | null;
   linked_note: string | null;
+  unit_id: string | null;
   completed: number;
 }
 
@@ -42,6 +43,7 @@ const mapDeadline = (r: DeadlineRow): DeadlineItem => ({
   urgency: computeUrgency(r.due_at),
   url: r.url ?? undefined,
   linkedNote: r.linked_note ?? undefined,
+  unitId: r.unit_id ?? undefined,
   completed: Boolean(r.completed),
 });
 
@@ -69,7 +71,7 @@ const isoOrNull = (s: string) => {
 export function registerDeadlineRoutes(app: FastifyInstance, db: Database.Database) {
   app.get("/api/deadlines", async () => queryDeadlines(db));
 
-  app.post<{ Body: { title: string; category: DeadlineItem["category"]; dueAt: string; url?: string; linkedNote?: string } }>(
+  app.post<{ Body: { title: string; category: DeadlineItem["category"]; dueAt: string; url?: string; linkedNote?: string; unitId?: string } }>(
     "/api/deadlines",
     {
       schema: {
@@ -83,19 +85,20 @@ export function registerDeadlineRoutes(app: FastifyInstance, db: Database.Databa
             dueAt: { type: "string", maxLength: 40 },
             url: { type: "string", maxLength: 2000, pattern: "^https?://" },
             linkedNote: noteSchema,
+            unitId: { type: "string", pattern: "^([a-z0-9-]{1,40})?$" },
           },
         },
       },
     },
     async (req, reply) => {
-      const { title, category, dueAt, url, linkedNote } = req.body;
+      const { title, category, dueAt, url, linkedNote, unitId } = req.body;
       const iso = isoOrNull(dueAt);
       if (!iso) return reply.code(400).send({ error: "dueAt must be an ISO date." });
 
       const id = randomUUID();
       db.prepare(
-        `INSERT INTO deadlines (id, title, category, due_at, url, linked_note) VALUES (?, ?, ?, ?, ?, ?)`
-      ).run(id, title.trim(), category, iso, url ?? null, linkedNote ?? null);
+        `INSERT INTO deadlines (id, title, category, due_at, url, linked_note, unit_id) VALUES (?, ?, ?, ?, ?, ?, ?)`
+      ).run(id, title.trim(), category, iso, url ?? null, linkedNote ?? null, unitId || null);
 
       return reply.code(201).send(queryDeadlines(db, "id = ?", [id])[0]);
     }
@@ -103,7 +106,7 @@ export function registerDeadlineRoutes(app: FastifyInstance, db: Database.Databa
 
   app.patch<{
     Params: { id: string };
-    Body: { title?: string; category?: DeadlineItem["category"]; dueAt?: string; url?: string; linkedNote?: string };
+    Body: { title?: string; category?: DeadlineItem["category"]; dueAt?: string; url?: string; linkedNote?: string; unitId?: string };
   }>(
     "/api/deadlines/:id",
     {
@@ -120,12 +123,13 @@ export function registerDeadlineRoutes(app: FastifyInstance, db: Database.Databa
             // Empty string clears the url / note.
             url: { type: "string", maxLength: 2000, pattern: "^(https?://|$)" },
             linkedNote: noteSchema,
+            unitId: { type: "string", pattern: "^([a-z0-9-]{1,40})?$" },
           },
         },
       },
     },
     async (req, reply) => {
-      const { title, category, dueAt, url, linkedNote } = req.body;
+      const { title, category, dueAt, url, linkedNote, unitId } = req.body;
       const iso = dueAt === undefined ? undefined : isoOrNull(dueAt);
       if (iso === null) return reply.code(400).send({ error: "dueAt must be an ISO date." });
       const changes = updateRow(db, "deadlines", req.params.id, {
@@ -134,6 +138,7 @@ export function registerDeadlineRoutes(app: FastifyInstance, db: Database.Databa
         due_at: iso,
         url: url === undefined ? undefined : url || null,
         linked_note: linkedNote === undefined ? undefined : linkedNote || null,
+        unit_id: unitId === undefined ? undefined : unitId || null,
       });
       if (changes === null) return reply.code(400).send({ error: "Nothing to update." });
       if (changes === 0) return reply.code(404).send({ error: "Deadline not found." });

@@ -1,15 +1,17 @@
-import type { InboxItem, LibraryFileKind, LibraryLink, LibraryOverview } from "@nocturne/shared";
+import type { InboxItem, LibraryFileKind, LibraryLink, LibraryOverview, LibraryUnit } from "@nocturne/shared";
+import { Link } from "wouter";
+import { getPrefs } from "../lib/prefs";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useT, type MessageKey } from "../i18n";
 import { api, ApiError } from "../lib/api";
 import { fmtAgo } from "../lib/date";
-import { uploadFiles, useInbox, type UploadResult } from "../lib/queries";
+import { actions, uploadFiles, useAction, useInbox, type UploadResult } from "../lib/queries";
 import { Icon } from "./Icon";
 import { Sheet } from "./Overlay";
 import { FileView, type ViewerTarget } from "./Viewer";
 
-export const KINDS: LibraryFileKind[] = ["subject", "return", "workshop", "slides", "document", "notebook", "code", "image", "data", "archive", "other"];
+export const KINDS: LibraryFileKind[] = ["subject", "return", "workshop", "past_exam", "slides", "document", "notebook", "code", "image", "data", "archive", "other"];
 export const sizeLabel = (b: number) => (b < 1024 ? `${b} o` : b < 1_048_576 ? `${Math.round(b / 1024)} Ko` : `${(b / 1_048_576).toFixed(1)} Mo`);
 
 /* ── Upload: drop anywhere on the page, or pick files ───────────── */
@@ -405,4 +407,132 @@ export function KindPicker({ path, kind, onChanged }: { path: string; kind: Libr
 
 export function Meta({ children }: { children: ReactNode }) {
   return <span className="num text-[11px] text-ivory-500">{children}</span>;
+}
+
+/* ── Unit schedule: aller / retour, deliverables, exams ───────── */
+
+const dayFmt = (d: string) => new Intl.DateTimeFormat(getPrefs().lang === "fr" ? "fr-FR" : "en-GB", { weekday: "short", day: "numeric", month: "short" }).format(new Date(d.length === 10 ? `${d}T00:00:00` : d));
+const daysTo = (d: string) => {
+  const a = new Date(d.length === 10 ? `${d}T00:00:00` : d);
+  a.setHours(0, 0, 0, 0);
+  const b = new Date();
+  b.setHours(0, 0, 0, 0);
+  return Math.round((a.getTime() - b.getTime()) / 86_400_000);
+};
+
+export function UnitSchedule({ unit }: { unit: LibraryUnit }) {
+  const t = useT();
+  const qc = useQueryClient();
+  const [editDates, setEditDates] = useState(false);
+  const [startsOn, setStartsOn] = useState(unit.dates.startsOn ?? "");
+  const [endsOn, setEndsOn] = useState(unit.dates.endsOn ?? "");
+  const [adding, setAdding] = useState(false);
+  const [title, setTitle] = useState("");
+  const [due, setDue] = useState(unit.dates.endsOn ?? "");
+  const [dueTime, setDueTime] = useState("23:59");
+  const [err, setErr] = useState<string | null>(null);
+  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ["library"] }), qc.invalidateQueries({ queryKey: ["timeline"] }), qc.invalidateQueries({ queryKey: ["deadlines"] })]);
+  const toggle = useAction((id: string) => actions.toggleDeadline(id));
+
+  const saveDates = async () => {
+    try {
+      await api(`/api/library/units/${unit.id}/dates`, { method: "PUT", body: { startsOn: startsOn || null, endsOn: endsOn || null } });
+      setErr(null);
+      setEditDates(false);
+      await refresh();
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
+  const addDeliverable = async () => {
+    if (!title.trim() || !due) return;
+    await api("/api/deadlines", { body: { title: title.trim(), category: "academic", dueAt: new Date(`${due}T${dueTime || "23:59"}`).toISOString(), unitId: unit.id } });
+    setTitle("");
+    setAdding(false);
+    await refresh();
+  };
+
+  const { startsOn: s, endsOn: e } = unit.dates;
+  const items = [
+    ...unit.exams.map((x) => ({ id: x.id, title: x.title, at: x.startsAt, done: daysTo(x.startsAt) < 0, exam: true })),
+    ...unit.deadlines.map((d) => ({ id: d.id, title: d.title, at: d.dueAt, done: d.completed, exam: false })),
+  ].sort((a, b) => a.at.localeCompare(b.at));
+
+  return (
+    <div>
+      <div className="mb-1.5 flex items-center justify-between">
+        <h2 className="text-xs font-medium text-ivory-500">{t("unit.schedule")}</h2>
+        <button className="text-xs text-ivory-500 hover:text-ivory-200" onClick={() => setEditDates((v) => !v)}>
+          {editDates ? t("common.cancel") : s || e ? t("common.edit") : t("unit.setDates")}
+        </button>
+      </div>
+
+      {editDates ? (
+        <form className="mb-3 space-y-2" onSubmit={(ev) => { ev.preventDefault(); void saveDates(); }}>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="text-[11px] text-ivory-500">{t("unit.aller")}<input type="date" className="field num mt-1 h-9" value={startsOn} onChange={(ev) => setStartsOn(ev.target.value)} /></label>
+            <label className="text-[11px] text-ivory-500">{t("unit.retour")}<input type="date" className="field num mt-1 h-9" value={endsOn} onChange={(ev) => setEndsOn(ev.target.value)} /></label>
+          </div>
+          {err && <p className="text-xs text-crimson-300">{err}</p>}
+          <button className="pill-line h-8 text-xs">{t("common.save")}</button>
+        </form>
+      ) : s || e ? (
+        <div className="mb-3 flex items-stretch gap-2 px-0.5">
+          <DatePill label={t("unit.aller")} date={s} />
+          <span aria-hidden="true" className="self-center text-ivory-600">→</span>
+          <DatePill label={t("unit.retour")} date={e} />
+        </div>
+      ) : null}
+
+      <ul className="-mx-2">
+        {items.map((i) => {
+          const n = daysTo(i.at);
+          return (
+            <li key={i.id} className="flex items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-ink-900">
+              {i.exam ? (
+                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-crimson-500 text-[10px] font-bold text-white" aria-hidden="true">!</span>
+              ) : (
+                <button className="grid size-6 shrink-0 place-items-center" onClick={() => toggle.mutate(i.id, { onSuccess: () => void refresh() })} aria-label={i.title} aria-pressed={i.done}>
+                  <span className={`size-2.5 rotate-45 ${i.done ? "border border-ivory-500" : "bg-ivory-100"}`} />
+                </button>
+              )}
+              {i.exam ? (
+                <Link href={`/exams#${i.id}`} className="min-w-0 flex-1 truncate text-[14px] text-ivory-100 hover:text-white">{i.title}</Link>
+              ) : (
+                <span className={`min-w-0 flex-1 truncate text-[14px] ${i.done ? "text-ivory-500 line-through decoration-ink-600" : "text-ivory-200"}`}>{i.title}</span>
+              )}
+              <span className={`num shrink-0 text-[11px] ${!i.done && n >= 0 && n <= 3 ? "text-crimson-300" : "text-ivory-500"}`} title={dayFmt(i.at)}>
+                {n === 0 ? t("timeline.d0") : n > 0 ? t("timeline.dIn", { n }) : dayFmt(i.at)}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+
+      {adding ? (
+        <form className="mt-2 space-y-2" onSubmit={(ev) => { ev.preventDefault(); void addDeliverable(); }}>
+          <input className="field h-9" placeholder={t("unit.deliverablePh")} value={title} onChange={(ev) => setTitle(ev.target.value)} autoFocus maxLength={200} />
+          <div className="flex gap-2">
+            <input type="date" className="field num h-9" value={due} onChange={(ev) => setDue(ev.target.value)} required />
+            <input type="time" className="field num h-9 w-28" value={dueTime} onChange={(ev) => setDueTime(ev.target.value)} />
+          </div>
+          <div className="flex gap-2">
+            <button className="pill-line h-8 text-xs">{t("common.add")}</button>
+            <button type="button" className="pill-ghost h-8 text-xs" onClick={() => setAdding(false)}>{t("common.cancel")}</button>
+          </div>
+        </form>
+      ) : (
+        <button className="mt-1 text-xs text-ivory-500 hover:text-ivory-200" onClick={() => setAdding(true)}>+ {t("unit.addDeliverable")}</button>
+      )}
+    </div>
+  );
+}
+
+function DatePill({ label, date }: { label: string; date: string | null }) {
+  return (
+    <div className="min-w-0 flex-1 rounded-lg border border-ink-700 px-2.5 py-1.5">
+      <span className="block text-[10.5px] text-ivory-500">{label}</span>
+      <span className="block truncate text-[13px] capitalize-first text-ivory-100">{date ? dayFmt(date) : "—"}</span>
+    </div>
+  );
 }

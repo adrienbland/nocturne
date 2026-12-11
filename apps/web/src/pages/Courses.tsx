@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { Icon } from "../components/Icon";
-import { AddFilesButton, DropOverlay, InboxSection, KindPicker, LinksPanel, sizeLabel, UploadStatus, useUploader } from "../components/Library";
+import { AddFilesButton, DropOverlay, InboxSection, KindPicker, LinksPanel, sizeLabel, UnitSchedule, UploadStatus, useUploader } from "../components/Library";
 import { Empty, LoadError, PageHeader, Skeleton } from "../components/ui";
 import { FileView, ViewerActions, type ViewerTarget } from "../components/Viewer";
 import { useT, type MessageKey } from "../i18n";
@@ -209,7 +209,7 @@ const hitHref = (h: LibrarySearchHit) => `/courses/${h.unitId}${h.path ? `?f=${e
 
 /* ── Unit ─────────────────────────────────────────────── */
 
-const ORDER: LibraryFileKind[] = ["subject", "return", "workshop", "slides", "document", "notebook", "code", "image", "data", "archive", "other"];
+const ORDER: LibraryFileKind[] = ["subject", "return", "workshop", "past_exam", "slides", "document", "notebook", "code", "image", "data", "archive", "other"];
 const COLLAPSE_AT = 6;
 
 export function UnitPage({ id }: { id: string }) {
@@ -283,6 +283,7 @@ export function UnitPage({ id }: { id: string }) {
       ) : (
         <div className="grid gap-8 lg:grid-cols-[minmax(260px,330px)_1fr]">
           <nav aria-label={u.title || u.label} className="space-y-7">
+            <UnitSchedule unit={u} />
             {u.notes.length > 0 && (
               <DocGroup label={t("courses.kind.notes")}>
                 {u.notes.map((n) => (

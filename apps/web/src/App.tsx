@@ -15,6 +15,8 @@ import { SettingsPage } from "./pages/Settings";
 
 // The library pulls in the PDF, Markdown and maths renderers: load it on demand.
 const CoursesPage = lazy(() => import("./pages/Courses").then((m) => ({ default: m.CoursesPage })));
+const TimelinePage = lazy(() => import("./pages/Timeline").then((m) => ({ default: m.TimelinePage })));
+const ExamsPage = lazy(() => import("./pages/Exams").then((m) => ({ default: m.ExamsPage })));
 const UnitPage = lazy(() => import("./pages/Courses").then((m) => ({ default: m.UnitPage })));
 
 function Gate() {
@@ -49,6 +51,8 @@ function Gate() {
           <Route path="/bosses" component={BossesPage} />
           <Route path="/courses">{() => <Suspense fallback={null}><CoursesPage /></Suspense>}</Route>
           <Route path="/courses/:id">{(p: { id: string }) => <Suspense fallback={null}><UnitPage key={p.id} id={p.id} /></Suspense>}</Route>
+          <Route path="/timeline">{() => <Suspense fallback={null}><TimelinePage /></Suspense>}</Route>
+          <Route path="/exams">{() => <Suspense fallback={null}><ExamsPage /></Suspense>}</Route>
           <Route path="/habits" component={HabitsPage} />
           <Route path="/grimoire" component={GrimoirePage} />
           <Route path="/more" component={MorePage} />

@@ -62,6 +62,7 @@ export function fileKind(name: string, ext: string): LibraryFileKind {
   const n = name.toLowerCase();
   if (/\bretour\b|[_ -]retour|return|correction|corrig[eé]/.test(n)) return "return";
   if (/\baller\b|[_ -]aller|sujet|subject|[eé]nonc[eé]/.test(n)) return "subject";
+  if (/annale|past[ _-]?exam|partiel|examen[ _-]?blanc|sujet[ _-]?d['’ _-]?examen/.test(n)) return "past_exam";
   if (/workshop|\bws[ _-]?\d|^ws\d|atelier/.test(n)) return "workshop";
   return EXT_KIND[ext] ?? "other";
 }
@@ -269,7 +270,7 @@ export function buildIndex(roots: LibraryRoots): LibraryIndex {
   }
   for (const [id, u] of units) {
     if (u.number === null && !u.files.length && !u.notes.length) continue;
-    const kindOrder: LibraryFileKind[] = ["subject", "return", "workshop", "slides", "document", "notebook", "code", "image", "data", "archive", "other"];
+    const kindOrder: LibraryFileKind[] = ["subject", "return", "workshop", "past_exam", "slides", "document", "notebook", "code", "image", "data", "archive", "other"];
     u.files.sort((a, b) => kindOrder.indexOf(a.kind) - kindOrder.indexOf(b.kind) || a.path.localeCompare(b.path));
     const latest = [...u.files, ...u.notes].reduce<string | null>((m, f) => (!m || f.mtime > m ? f.mtime : m), null);
     const folder = [...u.folders.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
@@ -289,7 +290,7 @@ export function buildIndex(roots: LibraryRoots): LibraryIndex {
     };
     const grp = groups.get(u.group)!;
     grp.units.push(summary);
-    out.set(id, { ...summary, groupTitle: [grp.label, grp.title].filter(Boolean).join(" — "), notes: u.notes, files: u.files, links: [], folder });
+    out.set(id, { ...summary, groupTitle: [grp.label, grp.title].filter(Boolean).join(" — "), notes: u.notes, files: u.files, links: [], folder, dates: { startsOn: null, endsOn: null }, deadlines: [], exams: [] });
   }
   const sortedGroups = [...groups.values()]
     .filter((g) => g.units.length || g.notes.length)

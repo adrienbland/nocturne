@@ -1,5 +1,5 @@
 import multipart from "@fastify/multipart";
-import type { InboxItem, LibraryFileKind, LibraryLink, LibraryRoot, LibrarySuggestion, LibraryUnit } from "@nocturne/shared";
+import type { InboxItem, LibraryFileKind, LibraryLink, TimelineItem, UnitDates, LibraryRoot, LibrarySuggestion, LibraryUnit } from "@nocturne/shared";
 import type Database from "better-sqlite3";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { createHash, randomUUID } from "node:crypto";
@@ -10,6 +10,9 @@ import { basename, extname, join, resolve, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
 import type { AppConfig } from "../config.js";
 import { extractDocument, safeFileName, suggest } from "../services/inbox.js";
+import { listBosses } from "./bosses.js";
+import { queryDeadlines } from "./deadlines.js";
+import { listExams } from "./exams.js";
 import { buildIndex, fileKind, MIME, previewMode, rootDir, safeResolve, searchIndex, targetFolder, unitId, type LibraryIndex, type LibraryRoots } from "../services/library.js";
 
 const CACHE_MS = 60_000;
@@ -112,6 +115,11 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
       created_at: string;
     }[]).map((r) => ({ id: r.id, url: r.url, label: r.label, sourcePath: r.source_path, createdAt: r.created_at }));
 
+  const datesOf = (id: string): UnitDates => {
+    const r = db.prepare("SELECT starts_on, ends_on FROM unit_dates WHERE unit_id = ?").get(id) as { starts_on: string | null; ends_on: string | null } | undefined;
+    return { startsOn: r?.starts_on ?? null, endsOn: r?.ends_on ?? null };
+  };
+
   app.get("/api/library", async () => ({ ...index().overview, inboxCount: inboxCount() }));
 
   app.post("/api/library/rescan", async () => ({ ...index(true).overview, inboxCount: inboxCount() }));
@@ -121,7 +129,14 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
     { schema: { params: { type: "object", properties: { id: { type: "string", pattern: "^[a-z0-9-]{1,40}$" } } } } },
     async (req, reply) => {
       const unit = index().units.get(req.params.id);
-      if (unit) return { ...unit, links: linksOf(unit.id) } satisfies LibraryUnit;
+      if (unit)
+        return {
+          ...unit,
+          links: linksOf(unit.id),
+          dates: datesOf(unit.id),
+          deadlines: queryDeadlines(db, "unit_id = ?", [unit.id]),
+          exams: listExams(db, "e.id IN (SELECT exam_id FROM exam_units WHERE unit_id = ?)", [unit.id]).map(({ id, title, kind, startsAt }) => ({ id, title, kind, startsAt })),
+        } satisfies LibraryUnit;
       return reply.code(404).send({ error: "Unit not found." });
     }
   );
@@ -272,7 +287,7 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
             group: { type: ["integer", "null"], minimum: 0, maximum: 99 },
             unit: { type: ["integer", "null"], minimum: 0, maximum: 99 },
             name: { type: "string", minLength: 1, maxLength: 180 },
-            kind: { type: "string", enum: ["subject", "return", "workshop", "slides", "document", "notebook", "image", "code", "data", "archive", "other"] },
+            kind: { type: "string", enum: ["subject", "return", "workshop", "past_exam", "slides", "document", "notebook", "image", "code", "data", "archive", "other"] },
           },
         },
       },
@@ -344,7 +359,7 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
           type: "object",
           required: ["path", "kind"],
           additionalProperties: false,
-          properties: { path: { type: "string", minLength: 1, maxLength: 1024 }, kind: { type: "string", enum: ["subject", "return", "workshop", "slides", "document", "notebook", "image", "code", "data", "archive", "other"] } },
+          properties: { path: { type: "string", minLength: 1, maxLength: 1024 }, kind: { type: "string", enum: ["subject", "return", "workshop", "past_exam", "slides", "document", "notebook", "image", "code", "data", "archive", "other"] } },
         },
       },
     },
@@ -354,5 +369,109 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
       index(true);
       return { ok: true };
     }
+  );
+
+  const DAY = { type: ["string", "null"], pattern: "^(\\d{4}-\\d{2}-\\d{2})?$" } as const;
+  app.put<{ Params: { id: string }; Body: { startsOn: string | null; endsOn: string | null } }>(
+    "/api/library/units/:id/dates",
+    {
+      schema: {
+        params: { type: "object", properties: { id: { type: "string", pattern: "^[a-z0-9-]{1,40}$" } } },
+        body: { type: "object", required: ["startsOn", "endsOn"], additionalProperties: false, properties: { startsOn: DAY, endsOn: DAY } },
+      },
+    },
+    async (req, reply) => {
+      const s = req.body.startsOn || null;
+      const e = req.body.endsOn || null;
+      if (s && e && e < s) return reply.code(400).send({ error: "The return date is before the start date." });
+      if (!s && !e) db.prepare("DELETE FROM unit_dates WHERE unit_id = ?").run(req.params.id);
+      else db.prepare("INSERT OR REPLACE INTO unit_dates (unit_id, starts_on, ends_on) VALUES (?, ?, ?)").run(req.params.id, s, e);
+      return datesOf(req.params.id);
+    }
+  );
+
+  /** Everything dated, for the timeline: exams, deliverables, unit periods, boss due dates. */
+  app.get("/api/timeline", async () => {
+    const idx = index();
+    const label = (id: string | null) => {
+      const u = id ? idx.units.get(id) : undefined;
+      return u ? [u.label, u.title].filter(Boolean).join(" — ") : null;
+    };
+    const items: TimelineItem[] = [];
+    for (const e of listExams(db))
+      items.push({
+        id: e.id,
+        kind: "exam",
+        title: e.title,
+        subtitle: [e.room, e.unitIds.map((u) => idx.units.get(u)?.label).filter(Boolean).join(", ")].filter(Boolean).join(" · ") || null,
+        start: e.startsAt,
+        end: e.durationMin ? new Date(Date.parse(e.startsAt) + e.durationMin * 60_000).toISOString() : null,
+        done: Date.parse(e.startsAt) < Date.now(),
+        group: e.group,
+        unitId: e.unitIds[0] ?? null,
+        href: `/exams#${e.id}`,
+        meta: e.kind, // the client translates it; room is in the subtitle line
+
+      });
+    for (const d of queryDeadlines(db))
+      items.push({
+        id: d.id,
+        kind: "deadline",
+        title: d.title,
+        subtitle: label(d.unitId ?? null),
+        start: d.dueAt,
+        end: null,
+        done: d.completed,
+        group: d.unitId ? (idx.units.get(d.unitId)?.group ?? null) : null,
+        unitId: d.unitId ?? null,
+        href: d.unitId ? `/courses/${d.unitId}` : "/deadlines",
+        meta: d.category,
+      });
+    for (const r of db.prepare("SELECT unit_id, starts_on, ends_on FROM unit_dates").all() as { unit_id: string; starts_on: string | null; ends_on: string | null }[]) {
+      const u = idx.units.get(r.unit_id);
+      const start = r.starts_on ?? r.ends_on;
+      const m = /^b(\d+)-u(\d+)$/.exec(r.unit_id);
+      if (!start) continue;
+      items.push({
+        id: `unit:${r.unit_id}`,
+        kind: "unit",
+        title: u?.label || (m ? `${idx.overview.unitWord} ${m[2]}` : r.unit_id),
+        subtitle: u?.title || null,
+        start,
+        end: r.starts_on && r.ends_on ? r.ends_on : null,
+        done: Boolean(r.ends_on && r.ends_on < new Date().toISOString().slice(0, 10)),
+        group: u?.group ?? (m ? Number(m[1]) : null),
+        unitId: r.unit_id,
+        href: `/courses/${r.unit_id}`,
+        meta: u?.status ?? null,
+      });
+    }
+    const examBosses = new Set(listExams(db).map((e) => e.bossId).filter(Boolean));
+    for (const b of listBosses(db))
+      if (b.dueAt && !examBosses.has(b.id))
+        items.push({
+          id: b.id,
+          kind: "boss",
+          title: b.title,
+          subtitle: null,
+          start: b.dueAt,
+          end: null,
+          done: b.defeated,
+          group: null,
+          unitId: null,
+          href: "/bosses",
+          meta: `${b.currentHp}/${b.maxHp}`,
+        });
+    return items.sort((a, b) => a.start.localeCompare(b.start));
+  });
+
+  /** Past exam papers of a block (every unit of the group), for the exams page. */
+  app.get<{ Querystring: { group: number } }>(
+    "/api/library/past-exams",
+    { schema: { querystring: { type: "object", required: ["group"], properties: { group: { type: "integer", minimum: 0, maximum: 99 } } } } },
+    async (req) =>
+      [...index().units.values()]
+        .filter((u) => u.group === req.query.group)
+        .flatMap((u) => u.files.filter((f) => f.kind === "past_exam").map((f) => ({ ...f, unitId: u.id, unitLabel: u.label })))
   );
 }

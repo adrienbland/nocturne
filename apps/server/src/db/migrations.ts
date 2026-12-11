@@ -162,6 +162,33 @@ export const MIGRATIONS: readonly string[] = [
     kind TEXT NOT NULL
   );
   `,
+  // 6: exams, unit dates (prosit "aller" / "retour"), deliverables linked to a unit
+  `
+  ALTER TABLE deadlines ADD COLUMN unit_id TEXT;
+  CREATE INDEX IF NOT EXISTS deadlines_unit ON deadlines(unit_id);
+  CREATE TABLE IF NOT EXISTS exams (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'exam',
+    starts_at TEXT NOT NULL,
+    duration_min INTEGER,
+    room TEXT,
+    notes TEXT,
+    group_num INTEGER,
+    boss_id TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE TABLE IF NOT EXISTS exam_units (
+    exam_id TEXT NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
+    unit_id TEXT NOT NULL,
+    PRIMARY KEY (exam_id, unit_id)
+  );
+  CREATE TABLE IF NOT EXISTS unit_dates (
+    unit_id TEXT PRIMARY KEY,
+    starts_on TEXT,
+    ends_on TEXT
+  );
+  `,
 ];
 
 export function migrate(db: Database.Database): void {

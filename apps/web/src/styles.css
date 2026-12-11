@@ -102,3 +102,19 @@
   .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
   .scrollbar-thin { scrollbar-width: thin; scrollbar-color: #3a3a40 transparent; }
 }
+
+/* ── Timeline ── */
+@layer components {
+  .capitalize-first::first-letter { text-transform: uppercase; }
+  .timeline-scroll { scrollbar-width: thin; scrollbar-color: theme("colors.ink.600") transparent; }
+  .timeline-scroll:focus-visible { outline: 2px solid theme("colors.crimson.500"); outline-offset: -2px; }
+  /* Month names engraved in the background of the band. */
+  .month-engraving {
+    font-family: theme("fontFamily.display");
+    line-height: .8;
+    color: transparent;
+    -webkit-text-stroke: 1px rgba(232, 226, 214, .06);
+    letter-spacing: -.02em;
+  }
+  .seal-mark { box-shadow: 0 0 0 3px theme("colors.ink.950"), 0 0 0 4px rgba(215, 38, 61, .45); }
+}
