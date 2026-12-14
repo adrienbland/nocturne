@@ -7,6 +7,8 @@ import { Icon } from "./Icon";
 import { StatGlyph } from "./StatGlyph";
 import { PlusIcon } from "./ui";
 import { WaxSeal } from "./WaxSeal";
+import { useMenu } from "./ContextMenu";
+import { useItemMenus } from "./ItemMenus";
 
 /** HP bar split into one segment per step, so you see exactly which blow is next. */
 function HpBar({ boss }: { boss: BossFight }) {
@@ -35,9 +37,11 @@ export function BossCard({ boss, compact = false }: { boss: BossFight; compact?:
   const [step, setStep] = useState("");
   const days = boss.dueAt ? daysUntil(boss.dueAt) : null;
   const next = boss.subtasks.filter((s) => !s.done);
+  const menus = useItemMenus();
+  const menu = useMenu(() => menus.boss(boss), boss.title);
 
   return (
-    <article className={`relative overflow-hidden rounded-xl border ${boss.enraged ? "border-crimson-700 bg-crimson-950/40" : "border-ink-700 bg-ink-900/80"} ${boss.defeated ? "opacity-60" : ""}`}>
+    <article {...menu} className={`relative overflow-hidden rounded-xl border ${boss.enraged ? "border-crimson-700 bg-crimson-950/40" : "border-ink-700 bg-ink-900/80"} ${boss.defeated ? "opacity-60" : ""}`}>
       <div className="p-4 sm:p-5">
         <header className="flex items-start justify-between gap-3">
           <div className="min-w-0">

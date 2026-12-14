@@ -1,11 +1,14 @@
 import type { TimelineItem, TimelineKind } from "@nocturne/shared";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { Icon } from "../components/Icon";
 import { Empty, LoadError, PageHeader, Skeleton } from "../components/ui";
 import { useT, type MessageKey } from "../i18n";
 import { getPrefs } from "../lib/prefs";
 import { useTimeline } from "../lib/queries";
+import { useMenu } from "../components/ContextMenu";
+import { copyText, type MenuEntry } from "../lib/menu";
+import { downloadIcs } from "../lib/ics";
 
 /* ── geometry ─────────────────────────────────────────────── */
 
@@ -377,7 +380,22 @@ function Marker({ p, px, active, onFocus, onBlur, onPick }: { p: Placed; px: num
   const { item } = p;
   const style: CSSProperties = { left: p.x, top: 8 + p.row * ROW };
   const n = daysFromToday(parse(item.start));
+  const [, go] = useLocation();
+  const menu = useMenu(
+    (): MenuEntry[] => [
+      { label: t("ops.open"), icon: "external", run: () => go(item.href) },
+      item.unitId && item.kind !== "unit" && { label: t("menu.openUnit"), icon: "courses", run: () => go(`/courses/${item.unitId}`) },
+      item.kind !== "unit" && {
+        label: t("menu.addCalendar"),
+        icon: "calendar",
+        run: () => downloadIcs({ title: item.title, start: item.start, location: item.meta, description: item.subtitle }),
+      },
+      { label: t("menu.copyDetails"), run: () => void copyText([item.title, item.subtitle, fmtWhen(item), item.meta].filter(Boolean).join("\n"), t("ops.copied")) },
+    ],
+    item.title
+  );
   const common = {
+    ...menu,
     onMouseEnter: onFocus,
     onMouseLeave: onBlur,
     onFocus,

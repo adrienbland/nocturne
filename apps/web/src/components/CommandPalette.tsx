@@ -2,7 +2,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { useT } from "../i18n";
 import { getPrefs, setPrefs } from "../lib/prefs";
-import { actions, useAction, useContracts } from "../lib/queries";
+import { actions, uploadFiles, useAction, useContracts, useDeadlines, useExams, useLibrary } from "../lib/queries";
+import { useQueryClient } from "@tanstack/react-query";
+import { api } from "../lib/api";
+import { copyText, toast } from "../lib/menu";
+import { pickFiles } from "./LibraryMenus";
 import { setUi, useUi } from "../lib/ui";
 import { Icon, type IconName } from "./Icon";
 import { NAV, SETTINGS } from "./nav";
@@ -28,6 +32,10 @@ export function CommandPalette() {
   const input = useRef<HTMLInputElement>(null);
   const create = useAction(actions.createContract);
   const { data: contracts } = useContracts();
+  const library = useLibrary().data;
+  const exams = useExams().data;
+  const deadlines = useDeadlines().data;
+  const qc = useQueryClient();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -60,6 +68,19 @@ export function CommandPalette() {
       { id: "focus", label: t("cmd.startFocus", { n: getPrefs().focusMinutes }), group: "actions", icon: "deadlines", run: () => setUi({ palette: false, focus: true }) },
       { id: "day", label: t("cmd.openDay"), group: "actions", icon: "calendar", run: () => setUi({ palette: false, day: true }) },
       { id: "scratch", label: t("cmd.openScratch"), group: "actions", icon: "note", run: () => setUi({ palette: false, scratch: true }) },
+      { id: "import", label: t("cmd.import"), group: "actions", icon: "download", run: () => (close(), void pickFiles().then((f) => (f.length ? uploadFiles(f) : null)).then((r) => r && (toast(t("import.inboxN", { n: r.inbox.length })), navigate("/courses"), void qc.invalidateQueries({ queryKey: ["library"] })))) },
+      { id: "mail", label: t("cmd.syncMail"), group: "actions", icon: "refresh", run: () => (close(), void api<{ created: number; pending: number }>("/api/mail/sync", { method: "POST" }).then((r) => (toast(t("cmd.mailDone", { c: r.created, p: r.pending })), void qc.invalidateQueries()), () => toast(t("common.error"), { tone: "err" }))) },
+      { id: "rescan", label: t("cmd.rescan"), group: "actions", icon: "refresh", run: () => (close(), void api("/api/library/rescan", { method: "POST" }).then(() => (toast(t("cmd.rescanned")), void qc.invalidateQueries({ queryKey: ["library"] })))) },
+      { id: "copylink", label: t("cmd.copyLink"), group: "actions", icon: "link", run: () => (close(), void copyText(location.href, t("ops.copied"))) },
+      { id: "reload", label: t("cmd.reload"), group: "actions", icon: "refresh", run: () => location.reload() },
+      // Searchable only (shown once something is typed): units, exams, deadlines.
+      ...(library?.groups ?? []).flatMap((g) =>
+        g.units
+          .filter((u) => u.number !== null)
+          .map((u) => ({ id: `u:${u.id}`, label: `${u.label}${u.title ? ` — ${u.title}` : ""}`, hint: g.label ?? "", group: "nav" as const, icon: "courses" as IconName, run: go(`/courses/${u.id}`) }))
+      ),
+      ...(exams ?? []).map((e) => ({ id: `e:${e.id}`, label: e.title, hint: new Date(e.startsAt).toLocaleDateString(), group: "nav" as const, icon: "exam" as IconName, run: go(`/exams#exam-${e.id}`) })),
+      ...(deadlines ?? []).filter((d) => !d.completed).map((d) => ({ id: `d:${d.id}`, label: d.title, hint: new Date(d.dueAt).toLocaleDateString(), group: "nav" as const, icon: "deadlines" as IconName, run: go("/deadlines") })),
       ...(contracts ?? [])
         .filter((c) => !c.completed)
         .map((c) => ({
@@ -79,7 +100,9 @@ export function CommandPalette() {
       return [];
     }
     const nq = norm(query);
-    const matched = nq ? base.filter((c) => norm(c.label).includes(nq)) : base.filter((c) => !c.id.startsWith("c:"));
+    // Every word must match (« prosit 7 », « cctl si »); long lists only appear once something is typed.
+    const words = nq.split(/\s+/).filter(Boolean);
+    const matched = nq ? base.filter((c) => words.every((w) => norm(`${c.label} ${c.hint ?? ""}`).includes(w))).slice(0, 40) : base.filter((c) => !/^[cued]:/.test(c.id));
     if (query.length > 1)
       matched.push({
         id: "new",
@@ -92,7 +115,7 @@ export function CommandPalette() {
         },
       });
     return matched;
-  }, [q, contracts, t, navigate, create]);
+  }, [q, contracts, library, exams, deadlines, t, navigate, create, qc]);
 
   useEffect(() => setSel(0), [q]);
   if (!ui.palette) return null;

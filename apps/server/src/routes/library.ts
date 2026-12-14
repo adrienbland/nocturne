@@ -11,6 +11,7 @@ import { pipeline } from "node:stream/promises";
 import type { AppConfig } from "../config.js";
 import { extractDocument, safeFileName, suggest } from "../services/inbox.js";
 import { unzip } from "../services/unzip.js";
+import yazl from "yazl";
 import { listBosses } from "./bosses.js";
 import { queryDeadlines } from "./deadlines.js";
 import { listExams } from "./exams.js";
@@ -532,6 +533,32 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
     return abs;
   };
   const pathSchema = { type: "string", minLength: 1, maxLength: 1000 } as const;
+
+  /** The whole unit as one zip: its course files and its notes (notes under "Notes/"). */
+  app.get<{ Params: { id: string } }>(
+    "/api/library/units/:id/zip",
+    { schema: { params: { type: "object", properties: { id: { type: "string", pattern: "^[a-z0-9-]{1,40}$" } } } } },
+    async (req, reply) => {
+      const unit = index().units.get(req.params.id);
+      if (!unit) return reply.code(404).send({ error: "Unit not found." });
+      const zip = new yazl.ZipFile();
+      const used = new Set<string>();
+      const add = (root: string, rel: string, inZip: string) => {
+        const abs = root ? safeResolve(root, rel) : null;
+        if (!abs || used.has(inZip)) return;
+        used.add(inZip);
+        zip.addFile(abs, inZip, { compress: !/\.(zip|png|jpe?g|gif|webp|mp4|mp3|pdf|pptx|docx|xlsx)$/i.test(inZip) });
+      };
+      const base = unit.folder ? `${unit.folder}/` : "";
+      for (const f of unit.files) add(roots.courses, f.path, f.path.startsWith(base) ? f.path.slice(base.length) : f.name);
+      for (const n of unit.notes) add(roots.vault, n.path, `Notes/${basename(n.path)}`);
+      zip.end();
+      const name = [unit.label, unit.title].filter(Boolean).join(" - ") || "unit";
+      reply.header("Content-Type", "application/zip");
+      reply.header("Content-Disposition", `attachment; filename*=UTF-8''${encodeURIComponent(name.replace(/[\\/:*?"<>|]/g, " "))}.zip`);
+      return reply.send(zip.outputStream);
+    }
+  );
 
   app.post<{ Body: { path: string; unitId: string } }>(
     "/api/library/files/move",

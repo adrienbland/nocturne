@@ -4,6 +4,8 @@ import { daysUntil, fmtShortDate } from "../lib/date";
 import { actions, useAction } from "../lib/queries";
 import { Icon } from "./Icon";
 import { WaxSeal } from "./WaxSeal";
+import { MenuButton, useMenu } from "./ContextMenu";
+import { useItemMenus } from "./ItemMenus";
 
 export const urgencyText: Record<string, string> = {
   overdue: "text-loss-500",
@@ -25,8 +27,10 @@ export function DeadlineRow({ d }: { d: DeadlineItem }) {
   const del = useAction(actions.deleteDeadline);
   const days = daysUntil(d.dueAt);
   const u = d.completed ? "safe" : d.urgency ?? "safe";
+  const menus = useItemMenus();
+  const menu = useMenu(() => menus.deadline(d), d.title);
   return (
-    <li className={`group flex items-center gap-3 border-t border-ink-700/80 py-3 first:border-t-0 sm:gap-4 ${d.completed ? "opacity-50" : ""}`}>
+    <li className={`group flex items-center gap-3 border-t border-ink-700/80 py-3 first:border-t-0 sm:gap-4 ${d.completed ? "opacity-50" : ""}`} {...menu}>
       <WaxSeal checked={d.completed} onToggle={() => toggle.mutate(d.id)} label={t(d.completed ? "deadlines.markOpen" : "deadlines.markDone")} />
       <div className={`w-14 shrink-0 text-right ${urgencyText[u]}`}>
         {d.completed ? (
@@ -54,6 +58,7 @@ export function DeadlineRow({ d }: { d: DeadlineItem }) {
       <button className="pill-ghost hidden size-8 px-0 text-ivory-500 opacity-0 focus:opacity-100 group-hover:opacity-100 md:inline-flex" onClick={() => del.mutate(d.id)} aria-label={`${t("common.delete")} ${d.title}`}>
         <Icon name="trash" className="size-4" />
       </button>
+      <MenuButton build={() => menus.deadline(d)} label={t("menu.more")} className="md:opacity-0 md:group-hover:opacity-100 md:focus:opacity-100" />
     </li>
   );
 }
