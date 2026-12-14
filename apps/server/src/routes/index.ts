@@ -38,6 +38,7 @@ export async function registerRoutes(app: FastifyInstance, config: AppConfig, db
       mailConfigured: Boolean(config.mail.user && config.mail.password),
       discordConfigured: Boolean(config.discordWebhookUrl),
     },
+    desktopDownloadUrl: config.desktopDownloadUrl || null,
   }));
 
   registerRpgRoutes(app, db);

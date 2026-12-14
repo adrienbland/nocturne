@@ -5,6 +5,59 @@ import { useT } from "../i18n";
 import { api } from "../lib/api";
 import { setPrefs, usePrefs } from "../lib/prefs";
 import { queryClient } from "../lib/queries";
+import { useQuery } from "@tanstack/react-query";
+import { askNotifyPermission, desktopChangeServer, desktopCheckUpdates, desktopInfo, isDesktopApp, notify, notifyPermission } from "../lib/notify";
+
+/** Reminders on/off + test, and the Windows app (download, or version / updates / server when inside it). */
+function NotifyAndDesktop() {
+  const t = useT();
+  const p = usePrefs();
+  const [perm, setPerm] = useState(notifyPermission());
+  const desktop = isDesktopApp();
+  const info = useQuery({ queryKey: ["desktop-info"], queryFn: desktopInfo, enabled: desktop });
+  const health = useQuery({ queryKey: ["health"], queryFn: () => api<{ desktopDownloadUrl: string | null }>("/api/health"), staleTime: 3600_000 });
+  const enable = async (on: boolean) => {
+    if (on && perm !== "granted") {
+      const ok = await askNotifyPermission();
+      setPerm(notifyPermission());
+      if (!ok) return;
+    }
+    setPrefs({ notify: on });
+  };
+  return (
+    <section>
+      <SectionTitle>{t("settings.notifyTitle")}</SectionTitle>
+      <Toggle label={t("settings.notify")} checked={p.notify && perm === "granted"} onChange={(v) => void enable(v)} />
+      <p className="mb-3 mt-1 text-sm leading-relaxed text-ivory-500">
+        {perm === "denied" ? t("settings.notifyDenied") : perm === "unsupported" ? t("settings.notifyUnsupported") : desktop ? t("settings.notifyDesktop") : t("settings.notifyWeb")}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {perm === "granted" && (
+          <button className="pill-ghost" onClick={() => notify("Nocturne", t("settings.notifyTestBody"), { force: true })}>
+            {t("settings.notifyTest")}
+          </button>
+        )}
+        {desktop ? (
+          <>
+            <button className="pill-line" onClick={() => void desktopCheckUpdates()}>
+              {t("settings.desktopUpdate")}
+            </button>
+            <button className="pill-ghost text-ivory-400" onClick={() => void desktopChangeServer()}>
+              {t("settings.desktopServer")}
+            </button>
+          </>
+        ) : (
+          health.data?.desktopDownloadUrl && (
+            <a className="pill-line" href={health.data.desktopDownloadUrl} target="_blank" rel="noopener">
+              {t("settings.desktopDownload")}
+            </a>
+          )
+        )}
+      </div>
+      {desktop && info.data && <p className="num mt-3 text-xs text-ivory-500">{t("settings.desktopVersion", { v: info.data.version })}</p>}
+    </section>
+  );
+}
 
 function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
@@ -71,6 +124,7 @@ export function SettingsPage({ onLogout }: { onLogout: () => void }) {
           <Toggle label={t("settings.sound")} checked={p.sound} onChange={(sound) => setPrefs({ sound })} />
           <Choice label={t("settings.focus")} value={p.focusMinutes} options={[15, 25, 50]} onChange={(focusMinutes) => setPrefs({ focusMinutes })} render={(n) => t("settings.minutes", { n })} />
         </section>
+        <NotifyAndDesktop />
         <section>
           <SectionTitle>{t("settings.connections")}</SectionTitle>
           <dl className="divide-y divide-ink-800 border-y border-ink-800 text-sm">

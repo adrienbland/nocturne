@@ -1,0 +1,49 @@
+name: Desktop app (Windows)
+
+# Push a tag "desktop-v1.2.3" (scripts/release-desktop.sh does it): builds the signed Windows
+# installer and publishes it as a GitHub release, with the latest.json the installed apps poll.
+on:
+  push:
+    tags: ["desktop-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+      - run: pnpm install --frozen-lockfile --filter desktop
+      # The update feed is this repository's latest release (kept out of the committed config).
+      - name: Point the updater at this repository
+        shell: bash
+        run: |
+          echo "{\"plugins\":{\"updater\":{\"endpoints\":[\"https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/latest.json\"]}}}" > apps/desktop/src-tauri/tauri.release.conf.json
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: apps/desktop
+          tauriScript: pnpm tauri
+          args: --config src-tauri/tauri.release.conf.json
+          tagName: ${{ github.ref_name }}
+          releaseName: Nocturne ${{ github.ref_name }}
+          releaseBody: |
+            Windows : télécharge et lance le fichier `Nocturne_…_x64-setup.exe`.
+            Une fois installée, l'application se met à jour toute seule.
+          releaseDraft: false
+          prerelease: false
+          includeUpdaterJson: true
