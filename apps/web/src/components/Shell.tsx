@@ -1,4 +1,6 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
+import { markExamsSeen, markSeen, useBadges, type Badge } from "../lib/badges";
+import { Dot } from "./Dot";
 import { Link, useLocation } from "wouter";
 import { useT } from "../i18n";
 import { usePrefs } from "../lib/prefs";
@@ -27,7 +29,7 @@ function Wordmark() {
   );
 }
 
-function SideLink({ item }: { item: NavItem }) {
+function SideLink({ item, badge }: { item: NavItem; badge?: Badge }) {
   const [loc] = useLocation();
   const t = useT();
   const active = isActive(loc, item.path);
@@ -40,14 +42,19 @@ function SideLink({ item }: { item: NavItem }) {
       }`}
     >
       {active && <span className="absolute -left-3 top-2 h-6 w-[3px] rounded-r bg-crimson-500" aria-hidden="true" />}
-      <Icon name={item.icon} className={`size-[19px] ${active ? "text-crimson-400" : ""}`} />
+      <span className="relative">
+        <Icon name={item.icon} className={`size-[19px] ${active ? "text-crimson-400" : ""}`} />
+        {badge && !badge.count && <Dot badge={badge} className="absolute -right-1 -top-1" />}
+      </span>
       <span className="flex-1">{t(item.label)}</span>
+      {badge?.count ? <Dot badge={badge} /> : null}
     </Link>
   );
 }
 
 function Sidebar() {
   const t = useT();
+  const { nav } = useBadges(t as never);
   return (
     <aside className="fixed inset-y-0 left-0 z-20 hidden w-[var(--sidebar-w)] flex-col border-r border-ink-700 bg-ink-950/90 px-4 py-5 backdrop-blur md:flex">
       <div className="px-2">
@@ -63,7 +70,7 @@ function Sidebar() {
       </button>
       <nav className="mt-6 flex flex-col gap-0.5" aria-label="Navigation">
         {NAV.map((n) => (
-          <SideLink key={n.path} item={n} />
+          <SideLink key={n.path} item={n} badge={nav[n.path]} />
         ))}
       </nav>
       <div className="mt-auto flex flex-col gap-0.5">
@@ -104,6 +111,11 @@ function Topbar() {
 function BottomNav() {
   const [loc] = useLocation();
   const t = useT();
+  const { nav } = useBadges(t as never);
+  // "Plus" carries the strongest dot of the pages it hides.
+  const hidden = ["/deadlines", "/exams", "/bosses", "/habits"].map((p) => nav[p]).filter(Boolean) as Badge[];
+  const rank = { alert: 0, new: 1, warn: 2 } as const;
+  const moreBadge = hidden.sort((a, b) => rank[a.tone] - rank[b.tone])[0];
   const items = [NAV[0], NAV.find((n) => n.path === "/contracts")!, NAV.find((n) => n.path === "/timeline")!, NAV.find((n) => n.path === "/courses")!, { path: "/more", label: "nav.more", icon: "more" } as NavItem];
   return (
     <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-ink-700 bg-ink-950/95 pb-safe backdrop-blur md:hidden" aria-label="Navigation">
@@ -117,7 +129,10 @@ function BottomNav() {
                 aria-current={active ? "page" : undefined}
                 className={`flex h-16 flex-col items-center justify-center gap-1 text-[11px] ${active ? "text-ivory-100" : "text-ivory-500"}`}
               >
-                <Icon name={n.icon} className={`size-[22px] ${active ? "text-crimson-400" : ""}`} />
+                <span className="relative">
+                  <Icon name={n.icon} className={`size-[22px] ${active ? "text-crimson-400" : ""}`} />
+                  <Dot badge={n.path === "/more" ? moreBadge : nav[n.path]} className="absolute -right-1.5 -top-1" count={false} />
+                </span>
                 {t(n.label)}
               </Link>
             </li>
@@ -131,7 +146,17 @@ function BottomNav() {
 export function Shell({ children }: { children: ReactNode }) {
   usePrefs();
   const t = useT();
-  const [, go] = useLocation();
+  const [loc, go] = useLocation();
+  const badges = useBadges(t as never);
+  // Opening a page marks it seen (its "new" dot goes away); exams are remembered by id.
+  useEffect(() => {
+    const area = loc.split("/")[1] || "home";
+    markSeen(area);
+    if (area === "exams" && badges.examsLoaded) markExamsSeen(badges.examIds);
+  }, [loc, badges.examsLoaded, badges.examIds.join()]);
+  useEffect(() => {
+    if (badges.examsLoaded && !badges.examsInit) markExamsSeen(badges.examIds);
+  }, [badges.examsLoaded, badges.examsInit]);
   // Right-click on empty space: the things one does from anywhere. (Rows have their own menus.)
   const pageMenu = useMenu((): MenuEntry[] => [
     { label: t("cmd.title"), icon: "search", hint: "Ctrl+K", run: () => setUi({ palette: true }) },
