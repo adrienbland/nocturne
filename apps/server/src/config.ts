@@ -10,6 +10,20 @@ for (const p of [resolve(process.cwd(), ".env"), resolve(process.cwd(), "../../.
   }
 }
 
+export interface MailConfig {
+  host: string;
+  port: number;
+  user: string;
+  password: string;
+  folder: string;
+  /** Only mails from these addresses / domains (empty: any sender). */
+  from: string[];
+  keywords: string[];
+  pollMinutes: number;
+  /** Accept self-signed certificates (local test servers only, refused in production). */
+  insecure: boolean;
+}
+
 export interface AppConfig {
   port: number;
   host: string;
@@ -31,6 +45,8 @@ export interface AppConfig {
   ollamaUrl: string;
   pterodactylUrl: string;
   remoteDesktopUrl: string;
+  mail: MailConfig;
+  discordWebhookUrl: string;
   localConfig: Record<string, unknown>;
 }
 
@@ -41,6 +57,7 @@ function loadLocalJson(): Record<string, unknown> {
   return {};
 }
 
+const list = (v: string | undefined) => (v ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
 const bool = (v: string | undefined, fallback: boolean) => (v === undefined || v === "" ? fallback : v === "true" || v === "1");
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -67,6 +84,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     ollamaUrl: env.OLLAMA_URL ?? "",
     pterodactylUrl: env.PTERODACTYL_URL ?? "",
     remoteDesktopUrl: env.REMOTE_DESKTOP_URL ?? "",
+    mail: {
+      host: env.MAIL_IMAP_HOST || "imap.gmail.com",
+      port: Number(env.MAIL_IMAP_PORT || 993),
+      user: env.MAIL_IMAP_USER ?? "",
+      // App passwords are shown with spaces ("abcd efgh …"); IMAP wants them without.
+      password: (env.MAIL_IMAP_PASSWORD ?? "").replace(/\s+/g, ""),
+      folder: env.MAIL_FOLDER || "INBOX",
+      from: list(env.MAIL_FROM_FILTER),
+      keywords: list(env.MAIL_KEYWORDS).length ? list(env.MAIL_KEYWORDS) : ["convocation", "convoqué", "examen", "épreuve", "cctl", "soutenance", "partiel"],
+      pollMinutes: Math.max(5, Number(env.MAIL_POLL_MINUTES || 15)),
+      insecure: nodeEnv !== "production" && bool(env.MAIL_IMAP_INSECURE, false),
+    },
+    discordWebhookUrl: env.DISCORD_WEBHOOK_URL ?? "",
     localConfig: loadLocalJson(),
   };
 }

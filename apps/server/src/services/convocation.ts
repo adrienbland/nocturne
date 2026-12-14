@@ -47,7 +47,11 @@ export function parseConvocation(raw: string, now = new Date()): ConvocationPars
 
   // Title: subject line, else the first line that names the exam.
   const subject = /^(?:objet|subject|sujet)\s*:\s*(.+)$/im.exec(text)?.[1];
-  const named = text.split("\n").find((l) => /examen|[ée]preuve|cctl|partiel|soutenance|oral|convocation/i.test(l));
+  // Best line naming the exam: not a greeting, not a whole paragraph, the subject of the exam over the word "convocation".
+  const lines = text.split("\n").map((l) => l.trim()).filter((l) => l.length > 3 && l.length <= 140 && !/^(bonjour|madame|monsieur|cher|ch[èe]re|veuillez|merci|cordialement|vous trouverez)/i.test(l));
+  const named =
+    lines.find((l) => /examen|[ée]preuve|cctl|partiel|soutenance|\boral\b/i.test(l) && !/^(date|heure|dur[ée]e|salle|lieu)\s*:/i.test(l)) ??
+    lines.find((l) => /convocation/i.test(l) && l.replace(/convocation/i, "").trim().length > 3);
   let title = (subject ?? named ?? "").replace(/^(re|fw|tr)\s*:\s*/i, "").replace(/convocation\s*(à|au|aux|pour)?\s*(l['’]\s*)?/i, "").trim();
   title = title.replace(/\s+/g, " ").slice(0, 120) || "";
   if (title) found.push("title");
@@ -81,7 +85,8 @@ export function parseConvocation(raw: string, now = new Date()): ConvocationPars
   if (durationMin) found.push("duration");
 
   const roomMatch = /\b(?:salle|room|amphi(?:th[ée][âa]tre)?|local)\s*:?\s*([A-Za-z0-9][\w\-/]*(?:\s[A-Z0-9][\w-]{0,3}\b)?)/i.exec(flat);
-  const room = roomMatch ? `${/amphi/i.test(roomMatch[0]) ? "Amphi " : ""}${roomMatch[1]!.trim()}`.slice(0, 60) : null;
+  // "Salle : Amphi A" keeps the room as written; "Amphi A" alone gets its word back.
+  const room = roomMatch ? `${/^amphi/i.test(roomMatch[0]) && !/^amphi/i.test(roomMatch[1]!) ? "Amphi " : ""}${roomMatch[1]!.trim()}`.slice(0, 60) : null;
   if (room) found.push("room");
 
   const group = groupNumber(flat);

@@ -59,7 +59,7 @@ const examFields = {
   unitIds: { type: "array", maxItems: 40, items: unitIdSchema },
 } as const;
 
-type ExamBody = {
+export type ExamBody = {
   title: string;
   kind?: ExamKind;
   startsAt: string;
@@ -72,12 +72,40 @@ type ExamBody = {
   bossSteps?: string[];
 };
 
+function setUnits(db: Database.Database, examId: string, unitIds: string[]) {
+  db.prepare("DELETE FROM exam_units WHERE exam_id = ?").run(examId);
+  const ins = db.prepare("INSERT OR IGNORE INTO exam_units (exam_id, unit_id) VALUES (?, ?)");
+  for (const u of unitIds) ins.run(examId, u);
+}
+
+/** Creates an exam (and its revision boss when steps are given). startsAt must be a valid date. */
+export function createExam(db: Database.Database, b: ExamBody): ExamItem {
+  const id = randomUUID();
+  const startsAt = new Date(b.startsAt).toISOString();
+  db.transaction(() => {
+    let bossId: string | null = null;
+    if (b.bossSteps?.length) {
+      bossId = randomUUID();
+      const subtasks = b.bossSteps.map((title) => ({ id: randomUUID(), title: title.trim(), damage: STEP_DAMAGE, done: false }));
+      const hp = subtasks.length * STEP_DAMAGE;
+      db.prepare("INSERT INTO boss_fights (id, title, max_hp, current_hp, stat, due_at, subtasks_json) VALUES (?, ?, ?, ?, 'arcana', ?, ?)").run(
+        bossId,
+        b.title.trim(),
+        hp,
+        hp,
+        startsAt,
+        JSON.stringify(subtasks)
+      );
+    }
+    db.prepare(
+      "INSERT INTO exams (id, title, kind, starts_at, duration_min, room, notes, group_num, boss_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    ).run(id, b.title.trim(), b.kind ?? "exam", startsAt, b.durationMin ?? null, b.room?.trim() || null, b.notes?.trim() || null, b.group ?? null, bossId);
+    setUnits(db, id, b.unitIds ?? []);
+  })();
+  return listExams(db, "e.id = ?", [id])[0]!;
+}
+
 export function registerExamRoutes(app: FastifyInstance, db: Database.Database) {
-  const setUnits = (examId: string, unitIds: string[]) => {
-    db.prepare("DELETE FROM exam_units WHERE exam_id = ?").run(examId);
-    const ins = db.prepare("INSERT OR IGNORE INTO exam_units (exam_id, unit_id) VALUES (?, ?)");
-    for (const u of unitIds) ins.run(examId, u);
-  };
 
   app.get("/api/exams", async () => listExams(db));
 
@@ -102,29 +130,7 @@ export function registerExamRoutes(app: FastifyInstance, db: Database.Database) 
     async (req, reply) => {
       const b = req.body;
       if (Number.isNaN(Date.parse(b.startsAt))) return reply.code(400).send({ error: "startsAt must be an ISO date." });
-      const id = randomUUID();
-      const startsAt = new Date(b.startsAt).toISOString();
-      db.transaction(() => {
-        let bossId: string | null = null;
-        if (b.bossSteps?.length) {
-          bossId = randomUUID();
-          const subtasks = b.bossSteps.map((title) => ({ id: randomUUID(), title: title.trim(), damage: STEP_DAMAGE, done: false }));
-          const hp = subtasks.length * STEP_DAMAGE;
-          db.prepare("INSERT INTO boss_fights (id, title, max_hp, current_hp, stat, due_at, subtasks_json) VALUES (?, ?, ?, ?, 'arcana', ?, ?)").run(
-            bossId,
-            b.title.trim(),
-            hp,
-            hp,
-            startsAt,
-            JSON.stringify(subtasks)
-          );
-        }
-        db.prepare(
-          "INSERT INTO exams (id, title, kind, starts_at, duration_min, room, notes, group_num, boss_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-        ).run(id, b.title.trim(), b.kind ?? "exam", startsAt, b.durationMin ?? null, b.room?.trim() || null, b.notes?.trim() || null, b.group ?? null, bossId);
-        setUnits(id, b.unitIds ?? []);
-      })();
-      return reply.code(201).send(listExams(db, "e.id = ?", [id])[0]);
+      return reply.code(201).send(createExam(db, b));
     }
   );
 
@@ -147,7 +153,7 @@ export function registerExamRoutes(app: FastifyInstance, db: Database.Database) 
           notes: b.notes === undefined ? undefined : b.notes?.trim() || null,
           group_num: b.group,
         });
-        if (b.unitIds) setUnits(req.params.id, b.unitIds);
+        if (b.unitIds) setUnits(db, req.params.id, b.unitIds);
         // The revision boss follows the exam date.
         if (startsAt && exists.boss_id) db.prepare("UPDATE boss_fights SET due_at = ? WHERE id = ?").run(startsAt, exists.boss_id);
       })();

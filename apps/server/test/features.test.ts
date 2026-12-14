@@ -112,21 +112,22 @@ test("focus: one running session, no early completion, pays once, cancel", async
 
 test("day blocks: weekly + one-off filtering and validation", async () => {
   const { call } = await setup();
-  // 2026-12-14 is a Monday (weekday 1).
+  // A Monday that is never "today" (the undated block below lands on today).
+  const MON = "2020-01-06";
   await call("POST", "/api/day/blocks", { start: "09:00", end: "12:00", title: "Cours", kind: "school", weekday: 1 });
-  await call("POST", "/api/day/blocks", { start: "08:00", end: "08:30", title: "RDV", kind: "personal", date: "2026-12-14" });
+  await call("POST", "/api/day/blocks", { start: "08:00", end: "08:30", title: "RDV", kind: "personal", date: MON });
   await call("POST", "/api/day/blocks", { start: "14:00", end: "18:00", title: "Taf", kind: "work", weekday: 2 });
   const today = await call("POST", "/api/day/blocks", { start: "20:00", end: "21:00", title: "Focus", kind: "focus" });
   assert.equal(today.json().date, localDate());
 
-  const monday = (await call("GET", "/api/day?date=2026-12-14")).json();
+  const monday = (await call("GET", `/api/day?date=${MON}`)).json();
   assert.deepEqual(monday.map((b: { title: string }) => b.title), ["RDV", "Cours"]);
-  assert.equal((await call("GET", "/api/day?date=2026-12-21")).json().length, 1); // next Monday: weekly only
+  assert.equal((await call("GET", "/api/day?date=2020-01-13")).json().length, 1); // next Monday: weekly only
 
   const bad = [
     { start: "10:00", end: "10:00", title: "x", kind: "work" },
     { start: "10:00", end: "09:00", title: "x", kind: "work" },
-    { start: "10:00", end: "11:00", title: "x", kind: "work", weekday: 1, date: "2026-12-14" },
+    { start: "10:00", end: "11:00", title: "x", kind: "work", weekday: 1, date: MON },
     { start: "25:00", end: "26:00", title: "x", kind: "work" },
     { start: "10:00", end: "11:00", title: "x", kind: "nap" },
   ];

@@ -83,7 +83,7 @@ function freeName(dir: string, name: string): string {
   for (let i = 2; ; i++) if (!existsSync(join(dir, `${stem} (${i})${ext}`))) return `${stem} (${i})${ext}`;
 }
 
-export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, db: Database.Database) {
+export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, db: Database.Database): { index: () => LibraryIndex } {
   const dataDir = config.dataDir === ":memory:" ? mkdtempSync(join(tmpdir(), "nocturne-data-")) : resolve(config.dataDir);
   const inboxDir = join(dataDir, "inbox");
   const roots: LibraryRoots = {
@@ -474,4 +474,5 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
         .filter((u) => u.group === req.query.group)
         .flatMap((u) => u.files.filter((f) => f.kind === "past_exam").map((f) => ({ ...f, unitId: u.id, unitLabel: u.label })))
   );
+  return { index: () => index() };
 }

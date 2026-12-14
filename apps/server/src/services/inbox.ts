@@ -42,7 +42,7 @@ interface PdfTextItem {
   transform: number[];
 }
 
-async function extractPdf(data: Uint8Array): Promise<Extracted> {
+export async function extractPdf(data: Uint8Array): Promise<Extracted> {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const task = pdfjs.getDocument({ data, disableFontFace: true, useSystemFonts: false, verbosity: 0 });
   const doc = await task.promise;
@@ -53,7 +53,9 @@ async function extractPdf(data: Uint8Array): Promise<Extracted> {
       const page = await doc.getPage(n);
       const content = await page.getTextContent();
       const items = content.items.filter((i): i is PdfTextItem & typeof i => "str" in i) as unknown as PdfTextItem[];
-      if (parts.join(" ").length < MAX_TEXT) parts.push(items.map((i) => i.str).join(" "));
+      // Keep the lines: a new baseline starts a new line (titles, "Date : …", "Salle : …" stay apart).
+      if (parts.join(" ").length < MAX_TEXT)
+        parts.push(items.map((i, k) => (k && Math.abs(i.transform[5]! - items[k - 1]!.transform[5]!) > 2 ? "\n" : k ? " " : "") + i.str).join(""));
       for (const a of (await page.getAnnotations()) as { subtype?: string; url?: string; rect?: number[] }[]) {
         if (a.subtype !== "Link" || !a.url || !a.rect) continue;
         const [x1, y1, x2, y2] = a.rect as [number, number, number, number];

@@ -300,6 +300,40 @@ export interface ConvocationParse {
   found: string[]; // which fields were recognised
 }
 
+export type MailItemStatus = "created" | "pending" | "duplicate" | "past" | "dismissed";
+
+export interface MailItem {
+  id: string;
+  receivedAt: string;
+  from: string;
+  subject: string;
+  excerpt: string;
+  parsed: ConvocationParse;
+  status: MailItemStatus;
+  /** Why it was not created automatically: "incomplete", "change" (cancel / reschedule), "duplicate", "past". */
+  reason: string | null;
+  examId: string | null;
+}
+
+export interface MailStatus {
+  configured: boolean;
+  account: string | null; // masked
+  folder: string;
+  pollMinutes: number;
+  lastRunAt: string | null;
+  lastError: string | null;
+  running: boolean;
+  pending: number;
+  notify: boolean; // a Discord webhook is set
+}
+
+export interface MailSyncResult {
+  checked: number;
+  created: number;
+  pending: number;
+  error: string | null;
+}
+
 export type TimelineKind = "exam" | "deadline" | "unit" | "boss";
 
 export interface TimelineItem {

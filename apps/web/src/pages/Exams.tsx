@@ -1,4 +1,5 @@
-import type { ConvocationParse, ExamItem, ExamKind, LibraryUnitSummary } from "@nocturne/shared";
+import type { ConvocationParse, ExamItem, ExamKind, LibraryUnitSummary, MailItem } from "@nocturne/shared";
+import { MailPanel } from "../components/MailBox";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "wouter";
 import { Icon } from "../components/Icon";
@@ -28,7 +29,7 @@ const daysUntil = (iso: string) => {
 export function ExamsPage() {
   const t = useT();
   const exams = useExams();
-  const [editing, setEditing] = useState<ExamItem | "new" | null>(null);
+  const [editing, setEditing] = useState<ExamItem | "new" | MailItem | null>(null);
 
   // Deep link from the timeline: /exams#<id>
   useEffect(() => {
@@ -51,6 +52,7 @@ export function ExamsPage() {
           </button>
         }
       />
+      <MailPanel onCreate={(m) => setEditing(m)} onEdit={(e) => setEditing(e)} />
       {exams.isError ? (
         <LoadError onRetry={() => void exams.refetch()} />
       ) : !exams.data ? (
@@ -81,7 +83,13 @@ export function ExamsPage() {
           )}
         </>
       )}
-      {editing && <ExamSheet exam={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
+      {editing && (
+        <ExamSheet
+          exam={editing === "new" || "subject" in editing ? null : editing}
+          fromMail={editing !== "new" && "subject" in editing ? editing : undefined}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </>
   );
 }
@@ -213,26 +221,34 @@ function PastPapers({ group }: { group: number | null }) {
 
 /* ── create / edit ───────────────────────────────────────── */
 
-function ExamSheet({ exam, onClose }: { exam: ExamItem | null; onClose: () => void }) {
+function ExamSheet({ exam, fromMail, onClose }: { exam: ExamItem | null; fromMail?: MailItem; onClose: () => void }) {
   const t = useT();
   const lib = useLibrary();
-  const start = exam ? new Date(exam.startsAt) : null;
+  const draft = fromMail?.parsed;
+  const start = exam ? new Date(exam.startsAt) : draft?.startsAt ? new Date(draft.startsAt) : null;
   const [paste, setPaste] = useState("");
   const [parsed, setParsed] = useState<ConvocationParse | null>(null);
-  const [title, setTitle] = useState(exam?.title ?? "");
-  const [kind, setKind] = useState<ExamKind>(exam?.kind ?? "exam");
+  const [title, setTitle] = useState(exam?.title ?? draft?.title ?? "");
+  const [kind, setKind] = useState<ExamKind>(exam?.kind ?? draft?.kind ?? "exam");
   const [date, setDate] = useState(start ? localDate(start) : "");
-  const [time, setTime] = useState(start ? localTime(start) : "09:00");
-  const [duration, setDuration] = useState(exam?.durationMin ? String(exam.durationMin) : "");
-  const [room, setRoom] = useState(exam?.room ?? "");
-  const [notes, setNotes] = useState(exam?.notes ?? "");
-  const [group, setGroup] = useState<number | null>(exam?.group ?? null);
+  const [time, setTime] = useState(start && (exam || draft?.found.includes("time")) ? localTime(start) : "09:00");
+  const [duration, setDuration] = useState(exam?.durationMin ? String(exam.durationMin) : draft?.durationMin ? String(draft.durationMin) : "");
+  const [room, setRoom] = useState(exam?.room ?? draft?.room ?? "");
+  const [notes, setNotes] = useState(exam?.notes ?? (fromMail ? `Mail : « ${fromMail.subject} »` : ""));
+  const [group, setGroup] = useState<number | null>(exam?.group ?? draft?.group ?? null);
   const [unitIds, setUnitIds] = useState<string[]>(exam?.unitIds ?? []);
   const [boss, setBoss] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const groups = lib.data?.groups.filter((g) => g.units.some((u) => u.number !== null)) ?? [];
   const groupUnits = groups.find((g) => g.number === group)?.units.filter((u) => u.number !== null) ?? [];
+  const finished = (g: number) =>
+    groups.find((x) => x.number === g)?.units.filter((u) => u.number !== null && (u.hasReturn || /termin|done|fini/i.test(u.status ?? ""))).map((u) => u.id) ?? [];
+  // From a mail: preselect the block's finished units once the library is loaded.
+  useEffect(() => {
+    if (fromMail && group !== null && !unitIds.length && groups.length) setUnitIds(finished(group));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groups.length]);
 
   const read = async () => {
     if (!paste.trim()) return;
@@ -249,7 +265,7 @@ function ExamSheet({ exam, onClose }: { exam: ExamItem | null; onClose: () => vo
     if (p.room) setRoom(p.room);
     if (p.group !== null && groups.some((g) => g.number === p.group)) {
       setGroup(p.group);
-      if (!unitIds.length) setUnitIds(groups.find((g) => g.number === p.group)!.units.filter((u) => u.number !== null && (u.status === "termine" || u.status === "terminé" || u.hasReturn)).map((u) => u.id));
+      if (!unitIds.length) setUnitIds(finished(p.group));
     }
   };
 
@@ -259,7 +275,9 @@ function ExamSheet({ exam, onClose }: { exam: ExamItem | null; onClose: () => vo
     if (exam) return api<ExamItem>(`/api/exams/${exam.id}`, { method: "PATCH", body: base });
     const label = (id: string) => groupUnits.find((u) => u.id === id)?.label ?? id;
     const bossSteps = boss ? [...unitIds.map((id) => `${t("exams.step.revise")} ${label(id)}`), t("exams.step.paper"), t("exams.step.sheet")] : undefined;
-    return api<ExamItem>("/api/exams", { body: { ...base, bossSteps } });
+    const created = await api<ExamItem>("/api/exams", { body: { ...base, bossSteps } });
+    if (fromMail) await api(`/api/mail/items/${fromMail.id}/link`, { body: { examId: created.id } });
+    return created;
   });
   const remove = useAction(() => api(`/api/exams/${exam!.id}`, { method: "DELETE" }));
 
@@ -273,7 +291,13 @@ function ExamSheet({ exam, onClose }: { exam: ExamItem | null; onClose: () => vo
   return (
     <Sheet title={exam ? t("exams.edit") : t("exams.add")} onClose={onClose} wide>
       <form onSubmit={submit} className="max-h-[72vh] space-y-4 overflow-y-auto pr-1">
-        {!exam && (
+        {!exam && fromMail && (
+          <div className="rounded-lg border border-ink-700 bg-ink-950/60 p-3 text-xs leading-relaxed text-ivory-400">
+            <p className="mb-1 text-ivory-200">{fromMail.subject}</p>
+            <p className="line-clamp-4">{fromMail.excerpt}</p>
+          </div>
+        )}
+        {!exam && !fromMail && (
           <div className="rounded-lg border border-dashed border-ink-600 p-3">
             <label className="text-xs text-ivory-400" htmlFor="paste">{t("exams.paste")}</label>
             <textarea id="paste" className="field mt-2 h-24 py-2" value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={t("exams.pastePh")} />
