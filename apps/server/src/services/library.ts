@@ -239,6 +239,8 @@ export function buildIndex(roots: LibraryRoots): LibraryIndex {
         words.set(cap(um.word), (words.get(cap(um.word)) ?? 0) + 1);
         const f = folderUpTo(w.rel, UNIT_RE);
         if (f) u.folders.set(f, (u.folders.get(f) ?? 0) + 1);
+        // No note title yet: "Prosit 8 - Réseaux d'entreprise" (folder made by the Moodle sync) gives one.
+        if (f && !u.title) u.title = titleAfterDash(f.split("/").pop()!) ?? null;
       }
       if (g !== null && !groupFolders.has(g)) {
         const gf = folderUpTo(w.rel, GROUP_RE);

@@ -10,6 +10,7 @@ import { registerHabitRoutes } from "./habits.js";
 import { registerExamRoutes } from "./exams.js";
 import { registerLibraryRoutes } from "./library.js";
 import { registerMailRoutes } from "./mail.js";
+import { registerMoodleRoutes } from "./moodle.js";
 import { registerRpgRoutes } from "./rpg.js";
 import { registerScratchpadRoutes } from "./scratchpad.js";
 import { registerTodayRoutes } from "./today.js";
@@ -53,4 +54,5 @@ export async function registerRoutes(app: FastifyInstance, config: AppConfig, db
   registerExamRoutes(app, db);
   const library = registerLibraryRoutes(app, config, db);
   registerMailRoutes(app, config, db, library.index);
+  registerMoodleRoutes(app, config, db, library.index);
 }

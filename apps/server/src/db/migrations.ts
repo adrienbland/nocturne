@@ -210,6 +210,19 @@ export const MIGRATIONS: readonly string[] = [
     value TEXT NOT NULL
   );
   `,
+  // 8: what was taken from Moodle (so a sync never downloads or creates twice).
+  `
+  CREATE TABLE IF NOT EXISTS moodle_items (
+    key TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    unit_id TEXT,
+    path TEXT,
+    size INTEGER,
+    timemodified INTEGER,
+    ref_id TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  `,
 ];
 
 export function migrate(db: Database.Database): void {
