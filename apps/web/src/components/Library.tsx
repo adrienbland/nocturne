@@ -6,6 +6,10 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useT, type MessageKey } from "../i18n";
 import { api, ApiError } from "../lib/api";
 import { fmtAgo } from "../lib/date";
+import { dragProps, droppedFiles, hasFiles } from "../lib/dnd";
+import { useMenu } from "./ContextMenu";
+import { useLibraryOps } from "./LibraryMenus";
+import { toast } from "../lib/menu";
 import { actions, uploadFiles, useAction, useInbox, type UploadResult } from "../lib/queries";
 import { Icon } from "./Icon";
 import { Sheet } from "./Overlay";
@@ -14,15 +18,12 @@ import { FileView, type ViewerTarget } from "./Viewer";
 export const KINDS: LibraryFileKind[] = ["subject", "return", "workshop", "past_exam", "slides", "document", "notebook", "code", "image", "data", "archive", "other"];
 export const sizeLabel = (b: number) => (b < 1024 ? `${b} o` : b < 1_048_576 ? `${Math.round(b / 1024)} Ko` : `${(b / 1_048_576).toFixed(1)} Mo`);
 
-/* ── Upload: drop anywhere on the page, or pick files ───────────── */
-
-function hasFiles(e: DragEvent) {
-  return Array.from(e.dataTransfer?.types ?? []).includes("Files");
-}
+/* ── Upload: drop anywhere on the page, paste, or pick files / a folder ── */
 
 /**
- * Whole-page drop target + "Add files" button + progress bar.
+ * Whole-page drop target + paste (Ctrl+V a screenshot or files) + progress.
  * `unit` files straight into that unit; without it, files go to the inbox.
+ * Zips (OneDrive, Teams, Moodle downloads) are unpacked by the server; dropped folders keep their paths as hints.
  */
 export function useUploader(unit?: string) {
   const qc = useQueryClient();
@@ -32,16 +33,17 @@ export function useUploader(unit?: string) {
   const [dragging, setDragging] = useState(false);
   const depth = useRef(0);
 
-  const send = async (files: File[]) => {
+  const send = async (files: File[], to = unit) => {
     if (!files.length) return;
     setMessage(null);
     setProgress(0);
     try {
-      const res: UploadResult = await uploadFiles(files, { unit, onProgress: setProgress });
-      setMessage({
-        tone: "ok",
-        text: unit ? t("import.filedN", { n: res.filed.length }) : t("import.inboxN", { n: res.inbox.length }),
-      });
+      const res: UploadResult = await uploadFiles(files, { unit: to, onProgress: setProgress });
+      const text = [to ? t("import.filedN", { n: res.filed.length }) : t("import.inboxN", { n: res.inbox.length }), res.skipped ? t("import.skipped", { n: res.skipped }) : ""]
+        .filter(Boolean)
+        .join(" ");
+      setMessage({ tone: "ok", text });
+      toast(text);
       await qc.invalidateQueries({ queryKey: ["library"] });
     } catch (e) {
       setMessage({ tone: "err", text: e instanceof ApiError && e.status !== 0 ? e.message : t("common.error") });
@@ -49,6 +51,8 @@ export function useUploader(unit?: string) {
       setProgress(null);
     }
   };
+  const sendRef = useRef(send);
+  sendRef.current = send;
 
   useEffect(() => {
     const enter = (e: DragEvent) => {
@@ -63,48 +67,73 @@ export function useUploader(unit?: string) {
       depth.current = Math.max(0, depth.current - 1);
       if (!depth.current) setDragging(false);
     };
-    const drop = (e: DragEvent) => {
-      if (!hasFiles(e)) return;
-      e.preventDefault();
+    const end = () => {
       depth.current = 0;
       setDragging(false);
-      void send(Array.from(e.dataTransfer?.files ?? []));
+    };
+    const drop = (e: DragEvent) => {
+      if (!hasFiles(e)) return end();
+      e.preventDefault();
+      end();
+      if (e.dataTransfer) void droppedFiles(e.dataTransfer).then((f) => sendRef.current(f));
+    };
+    const paste = (e: ClipboardEvent) => {
+      if ((e.target as HTMLElement | null)?.closest?.("input, textarea, [contenteditable=true]")) return;
+      const files = Array.from(e.clipboardData?.files ?? []);
+      if (!files.length) return;
+      e.preventDefault();
+      // Screenshots arrive as "image.png": give them a dated name.
+      const stamp = new Date().toISOString().slice(0, 16).replace("T", " ").replace(":", "h");
+      void sendRef.current(files.map((f) => (/^image\.(png|jpe?g|gif|webp)$/i.test(f.name) ? new File([f], `Capture ${stamp}.${f.name.split(".").pop()}`, { type: f.type }) : f)));
     };
     window.addEventListener("dragenter", enter);
     window.addEventListener("dragover", over);
     window.addEventListener("dragleave", leave);
     window.addEventListener("drop", drop);
+    window.addEventListener("dragend", end);
+    window.addEventListener("paste", paste);
     return () => {
       window.removeEventListener("dragenter", enter);
       window.removeEventListener("dragover", over);
       window.removeEventListener("dragleave", leave);
       window.removeEventListener("drop", drop);
+      window.removeEventListener("dragend", end);
+      window.removeEventListener("paste", paste);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unit]);
+  }, []);
 
   return { send, progress, message, dragging, clearMessage: () => setMessage(null) };
 }
 
+/** A frame around the page while files hover it: the page stays visible so a unit can be aimed at. */
 export function DropOverlay({ show, label }: { show: boolean; label: string }) {
   if (!show) return null;
   return (
-    <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-ink-950/80 backdrop-blur-sm">
-      <div className="mx-6 rounded-2xl border-2 border-dashed border-crimson-500 px-10 py-12 text-center">
-        <Icon name="download" className="mx-auto size-10 text-crimson-400" />
-        <p className="title mt-4 text-2xl text-ivory-50">{label}</p>
+    <div className="pointer-events-none fixed inset-0 z-50">
+      <div className="absolute inset-2 rounded-2xl border-2 border-dashed border-crimson-500/80" />
+      <div className="absolute inset-x-0 bottom-24 flex justify-center md:bottom-8">
+        <p className="flex items-center gap-3 rounded-full bg-crimson-600 px-5 py-2.5 text-sm text-white shadow-2xl shadow-black/50">
+          <Icon name="download" className="size-4" />
+          {label}
+        </p>
       </div>
     </div>
   );
 }
 
+/** "Ajouter des fichiers" + "Un dossier" (keeps sub-folders as hints). */
 export function AddFilesButton({ onFiles, label, primary }: { onFiles: (f: File[]) => void; label: string; primary?: boolean }) {
+  const t = useT();
   const input = useRef<HTMLInputElement>(null);
+  const folder = useRef<HTMLInputElement>(null);
   return (
-    <>
+    <span className="inline-flex items-center gap-1">
       <button className={primary ? "pill-red" : "pill-line"} onClick={() => input.current?.click()}>
         <Icon name="download" className="size-4 rotate-180" />
         {label}
+      </button>
+      <button className="pill-ghost px-3 text-sm" onClick={() => folder.current?.click()} title={t("import.folderHint")}>
+        {t("import.folder")}
       </button>
       <input
         ref={input}
@@ -116,7 +145,17 @@ export function AddFilesButton({ onFiles, label, primary }: { onFiles: (f: File[
           e.target.value = "";
         }}
       />
-    </>
+      <input
+        ref={folder}
+        type="file"
+        hidden
+        {...({ webkitdirectory: "", directory: "" } as Record<string, string>)}
+        onChange={(e) => {
+          onFiles(Array.from(e.target.files ?? []).filter((f) => !/^(\.|~\$)|^(Thumbs\.db|desktop\.ini)$/i.test(f.name)));
+          e.target.value = "";
+        }}
+      />
+    </span>
   );
 }
 
@@ -232,11 +271,13 @@ function InboxCard({ item, library }: { item: InboxItem; library: LibraryOvervie
     }
   };
 
+  const ops = useLibraryOps();
+  const menu = useMenu(() => ops.inboxMenu(item, item.preview !== "none" ? () => setPreview(true) : undefined), item.name);
   const conf: Record<string, MessageKey> = { high: "import.conf.high", medium: "import.conf.medium", low: "import.conf.low" };
   const viewer: ViewerTarget = { root: "inbox", path: `${item.id}/${item.name}`, name: item.name, preview: item.preview };
 
   return (
-    <li className="panel flex flex-col gap-3 p-4">
+    <li className="panel flex cursor-grab flex-col gap-3 p-4 active:cursor-grabbing" {...menu} {...dragProps({ t: "inbox", id: item.id, name: item.name })} title={t("ops.dragHint")}>
       <div className="flex items-start gap-3">
         <Icon name="file" className="mt-0.5 size-5 shrink-0 text-ivory-500" />
         <div className="min-w-0 flex-1">

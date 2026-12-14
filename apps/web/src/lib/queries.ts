@@ -125,13 +125,35 @@ export const useInbox = () =>
 export interface UploadResult {
   inbox: import("@nocturne/shared").InboxItem[];
   filed: { path: string; unitId: string }[];
+  /** Zip entries left out (encrypted, too big). */
+  skipped?: number;
+}
+
+/** File operations in the course folder (right-click menu, drag and drop). */
+export const libraryActions = {
+  move: (path: string, unitId: string) => api<{ path: string }>("/api/library/files/move", { body: { path, unitId } }),
+  rename: (path: string, name: string) => api<{ path: string }>("/api/library/files/rename", { body: { path, name } }),
+  trash: (path: string) => api<{ trashPath: string; originalPath: string }>("/api/library/files/trash", { body: { path } }),
+  restore: (b: { trashPath: string; originalPath: string }) => api<{ path: string }>("/api/library/files/restore", { body: b }),
+  setKind: (path: string, kind: import("@nocturne/shared").LibraryFileKind) => api("/api/library/file-kind", { method: "PUT", body: { path, kind } }),
+  fileInbox: (id: string, b: { group: number | null; unit: number | null; kind?: import("@nocturne/shared").LibraryFileKind }) =>
+    api<{ path: string; unitId: string }>(`/api/library/inbox/${id}/file`, { body: b }),
+  deleteInbox: (id: string) => api(`/api/library/inbox/${id}`, { method: "DELETE" }),
+  addLink: (unitId: string, url: string, label?: string) => api(`/api/library/units/${unitId}/links`, { body: label ? { url, label } : { url } }),
+};
+
+/** "b2-u7" → { group: 2, unit: 7 }; "nogroup-general" → nulls. */
+export function parseUnitId(id: string): { group: number | null; unit: number | null } {
+  const m = /^(?:b(\d+)|nogroup)-(?:u(\d+)|general)$/.exec(id);
+  return { group: m?.[1] ? Number(m[1]) : null, unit: m?.[2] ? Number(m[2]) : null };
 }
 
 /** Multipart upload with progress (fetch has no upload progress). */
 export function uploadFiles(files: File[], opts: { unit?: string; onProgress?: (ratio: number) => void } = {}): Promise<UploadResult> {
   return new Promise((resolve, reject) => {
     const form = new FormData();
-    for (const f of files) form.append("files", f, f.name);
+    // A file from a dropped folder keeps its path ("Prosit 7/sujet.pdf"): the server uses it to guess the unit.
+    for (const f of files) form.append("files", f, (f as File & { relPath?: string }).relPath || f.webkitRelativePath || f.name);
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `/api/library/inbox${opts.unit ? `?unit=${opts.unit}` : ""}`);
     xhr.withCredentials = true;

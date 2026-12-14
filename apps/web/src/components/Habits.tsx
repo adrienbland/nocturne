@@ -6,6 +6,8 @@ import { actions, useAction } from "../lib/queries";
 import { sfx } from "../lib/sound";
 import { Icon } from "./Icon";
 import { StatGlyph } from "./StatGlyph";
+import { useMenu } from "./ContextMenu";
+import { useItemMenus } from "./ItemMenus";
 
 /** Last 7 local days, oldest first. */
 export function lastSevenDays(): Date[] {
@@ -48,8 +50,10 @@ export function HabitRow({ h, editable = false }: { h: HabitItem; editable?: boo
   const archive = useAction(actions.archiveHabit);
   const done = new Set(h.completedDates);
   const loc = getPrefs().lang === "fr" ? "fr-FR" : "en-GB";
+  const menus = useItemMenus();
+  const menu = useMenu(() => menus.habit(h), h.name);
   return (
-    <li className={`group ${habitGrid(editable)} border-t border-ink-700/80 py-2.5 first:border-t-0`}>
+    <li className={`group ${habitGrid(editable)} border-t border-ink-700/80 py-2.5 first:border-t-0`} {...menu}>
       <div className="flex min-w-0 items-center gap-2.5">
         <StatGlyph stat={h.stat} className="size-3.5 shrink-0 text-ivory-500" />
         <span className="truncate text-[15px] text-ivory-100">{h.name}</span>

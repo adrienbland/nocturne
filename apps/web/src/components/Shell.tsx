@@ -6,6 +6,8 @@ import { setUi } from "../lib/ui";
 import { FocusChip } from "./Focus";
 import { Icon } from "./Icon";
 import { NAV, SETTINGS, type NavItem } from "./nav";
+import { useMenu } from "./ContextMenu";
+import { copyText, type MenuEntry } from "../lib/menu";
 
 function isActive(loc: string, path: string) {
   return path === "/" ? loc === "/" : loc.startsWith(path);
@@ -128,6 +130,22 @@ function BottomNav() {
 
 export function Shell({ children }: { children: ReactNode }) {
   usePrefs();
+  const t = useT();
+  const [, go] = useLocation();
+  // Right-click on empty space: the things one does from anywhere. (Rows have their own menus.)
+  const pageMenu = useMenu((): MenuEntry[] => [
+    { label: t("cmd.title"), icon: "search", hint: "Ctrl+K", run: () => setUi({ palette: true }) },
+    { label: t("cmd.startFocusShort"), icon: "deadlines", run: () => setUi({ focus: true }) },
+    { label: t("cmd.openDay"), icon: "calendar", run: () => setUi({ day: true }) },
+    { label: t("cmd.openScratch"), icon: "note", run: () => setUi({ scratch: true }) },
+    "sep",
+    { label: t("cmd.import"), icon: "download", run: () => (go("/courses"), setTimeout(() => document.querySelector<HTMLButtonElement>("main .pill-red")?.click(), 300)) },
+    { label: t("nav.timeline"), icon: "timeline", run: () => go("/timeline") },
+    { label: t("nav.exams"), icon: "exam", run: () => go("/exams") },
+    "sep",
+    { label: t("cmd.copyLink"), icon: "link", run: () => void copyText(location.href, t("ops.copied")) },
+    { label: t("cmd.reload"), icon: "refresh", run: () => location.reload() },
+  ]);
   return (
     <div className="relative z-[1] min-h-dvh">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-ivory-100 focus:px-3 focus:py-2 focus:text-ink-950">
@@ -136,7 +154,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <Sidebar />
       <div className="md:pl-[var(--sidebar-w)]">
         <Topbar />
-        <main id="main" className="mx-auto max-w-[1240px] px-4 pb-28 pt-8 md:px-8 md:pb-16 md:pt-10">
+        <main id="main" className="mx-auto max-w-[1240px] px-4 pb-28 pt-8 md:px-8 md:pb-16 md:pt-10" {...pageMenu}>
           {children}
         </main>
       </div>

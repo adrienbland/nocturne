@@ -1,7 +1,7 @@
 import type { ConvocationParse, ExamItem, ExamKind, LibraryUnitSummary, MailItem } from "@nocturne/shared";
 import { MailPanel } from "../components/MailBox";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { Icon } from "../components/Icon";
 import { Sheet } from "../components/Overlay";
 import { FileView, ViewerActions, type ViewerTarget } from "../components/Viewer";
@@ -10,7 +10,12 @@ import { Empty, Field, LoadError, PageHeader, PlusIcon, Skeleton } from "../comp
 import { useT, type MessageKey } from "../i18n";
 import { api } from "../lib/api";
 import { getPrefs } from "../lib/prefs";
+import { fmtDateTime } from "../lib/date";
 import { actions, useAction, useBosses, useExams, useLibrary, usePastExams } from "../lib/queries";
+import { useMenu } from "../components/ContextMenu";
+import { useRun } from "../components/ItemMenus";
+import { copyText, type MenuEntry } from "../lib/menu";
+import { downloadIcs } from "../lib/ics";
 
 const KINDS: ExamKind[] = ["exam", "cctl", "oral", "project", "other"];
 const DAY = 86_400_000;
@@ -111,9 +116,22 @@ function ExamCard({ exam: e, lead, onEdit }: { exam: ExamItem; lead: boolean; on
     return e.unitIds.map((id) => all.find((u) => u.id === id) ?? ({ id, label: id, title: "" } as LibraryUnitSummary));
   }, [lib.data, e.unitIds]);
   const hp = boss ? Math.round(((boss.maxHp - boss.currentHp) / boss.maxHp) * 100) : null;
+  const run = useRun();
+  const [, go] = useLocation();
+  const summary = () => [e.title, fmtDateTime(e.startsAt), e.room ? `${t("exams.room")} ${e.room}` : "", e.notes ?? ""].filter(Boolean).join("\n");
+  const build = (): MenuEntry[] => [
+    { label: t("common.edit"), icon: "note", run: onEdit },
+    { label: t("menu.addCalendar"), icon: "calendar", run: () => downloadIcs({ title: e.title, start: e.startsAt, durationMin: e.durationMin, location: e.room, description: e.notes }) },
+    units.length > 0 && { label: t("menu.openUnit"), icon: "courses", children: units.map((u) => ({ label: `${u.label}${u.title ? ` — ${u.title}` : ""}`, run: () => go(`/courses/${u.id}`) })) },
+    { label: t("menu.onTimeline"), icon: "timeline", run: () => go("/timeline") },
+    { label: t("menu.copyDetails"), run: () => void copyText(summary(), t("ops.copied")) },
+    "sep",
+    { label: t("common.delete"), icon: "trash", danger: true, run: () => void run(() => api(`/api/exams/${e.id}`, { method: "DELETE" }), t("menu.deleted", { title: e.title })) },
+  ];
+  const menu = useMenu(build, e.title);
 
   return (
-    <li id={`exam-${e.id}`} className={`panel overflow-hidden ${lead ? "border-crimson-700/70" : ""}`}>
+    <li {...menu} id={`exam-${e.id}`} className={`panel overflow-hidden ${lead ? "border-crimson-700/70" : ""}`}>
       <div className="grid gap-5 p-5 sm:grid-cols-[7.5rem_1fr] sm:p-6">
         {/* Countdown */}
         <div className="flex items-baseline gap-3 sm:block sm:text-center">

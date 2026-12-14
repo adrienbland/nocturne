@@ -9,6 +9,9 @@ import { FileView, ViewerActions, type ViewerTarget } from "../components/Viewer
 import { useT, type MessageKey } from "../i18n";
 import { api } from "../lib/api";
 import { useLibrary, useLibrarySearch, useUnit } from "../lib/queries";
+import { useMenu } from "../components/ContextMenu";
+import { pickFiles, useLibraryOps } from "../components/LibraryMenus";
+import { dragProps, useDropTarget } from "../lib/dnd";
 import { useMinWidth } from "../lib/ui";
 import { fmtAgo, fmtDateTime } from "../lib/date";
 
@@ -85,7 +88,7 @@ export function CoursesPage() {
           <InboxSection library={lib.data} />
           <RecentStrip library={lib.data} />
           <div className="space-y-16">
-            {lib.data.groups.map((g) => <GroupSection key={g.number ?? "none"} group={g} />)}
+            {lib.data.groups.map((g) => <GroupSection key={g.number ?? "none"} group={g} send={up.send} />)}
           </div>
           <p className="num mt-14 text-xs text-ivory-600">
             {t("courses.totals", { files: lib.data.fileCount, notes: lib.data.noteCount })} · {t("courses.scanned", { at: fmtDateTime(lib.data.scannedAt) })}
@@ -121,7 +124,7 @@ function RecentStrip({ library }: { library: LibraryOverview }) {
   );
 }
 
-function GroupSection({ group }: { group: LibraryGroup }) {
+function GroupSection({ group, send }: { group: LibraryGroup; send: (f: File[], unit?: string) => Promise<void> }) {
   const t = useT();
   const units = group.units.filter((u) => u.number !== null);
   const general = group.units.find((u) => u.number === null);
@@ -142,8 +145,8 @@ function GroupSection({ group }: { group: LibraryGroup }) {
       </header>
 
       <ul className="grid gap-x-10 md:grid-cols-2">
-        {units.map((u) => <UnitRow key={u.id} unit={u} />)}
-        {general && <UnitRow unit={general} />}
+        {units.map((u) => <UnitRow key={u.id} unit={u} send={send} />)}
+        {general && <UnitRow unit={general} send={send} />}
       </ul>
     </section>
   );
@@ -154,12 +157,27 @@ function Flag({ on, children }: { on: boolean; children: string }) {
   return <span className="rounded-full border border-ink-600 px-2 py-0.5 text-[11px] text-ivory-300">{children}</span>;
 }
 
-function UnitRow({ unit }: { unit: LibraryUnitSummary }) {
+function UnitRow({ unit, send }: { unit: LibraryUnitSummary; send: (f: File[], unit?: string) => Promise<void> }) {
   const t = useT();
+  const ops = useLibraryOps();
   const general = unit.number === null;
   const done = unit.status && /termin|done|ma[iî]tris/i.test(unit.status);
+  const name = general ? t("courses.general") : `${unit.label}${unit.title ? ` — ${unit.title}` : ""}`;
+  // Drop here: desktop files go straight into this unit, inbox cards are filed, course files are moved, links are added.
+  const drop = useDropTarget({
+    onFiles: (f) => void send(f, unit.id),
+    onPayload: (p) => (p.t === "inbox" ? void ops.fileInbox(p, unit.id) : void ops.move(p.path, unit.id)),
+    accepts: (p) => !(p?.t === "file" && p.unitId === unit.id),
+    onUrl: (url, label) => void ops.addLink(unit.id, url, label || undefined),
+  });
+  const menu = useMenu(() => ops.unitMenu(unit.id, name, () => void pickFiles().then((f) => send(f, unit.id))), name);
   return (
-    <li className="min-w-0 border-b border-ink-800">
+    <li className={`relative min-w-0 border-b border-ink-800 transition-colors ${drop.over ? "bg-crimson-950/60" : ""}`} {...drop.props} {...menu}>
+      {drop.over && (
+        <span className="pointer-events-none absolute inset-0 z-10 flex items-center justify-end rounded-lg border-2 border-crimson-500 pr-4 text-sm text-crimson-200">
+          {t("ops.dropHere", { unit: general ? t("courses.general") : unit.label })}
+        </span>
+      )}
       <Link href={`/courses/${unit.id}`} className="group flex min-h-[72px] items-center gap-4 py-3">
         <span className={`display w-12 shrink-0 text-right text-[30px] leading-none ${general ? "text-ink-600" : "text-ivory-100"}`}>
           {general ? "·" : pad(unit.number!)}
@@ -270,8 +288,12 @@ export function UnitPage({ id }: { id: string }) {
           <span className="num text-xs text-ivory-500">
             {t(u.fileCount === 1 ? "courses.file" : "courses.files", { n: u.fileCount })} · {t(u.noteCount === 1 ? "courses.notes1" : "courses.notesN", { n: u.noteCount })} · {t(u.links.length === 1 ? "courses.links1" : "courses.linksN", { n: u.links.length })}
           </span>
-          <span className="ml-auto">
+          <span className="ml-auto flex items-center gap-1">
             <AddFilesButton onFiles={(f) => void up.send(f)} label={t("import.addHere")} />
+            <a className="pill-ghost px-3 text-sm" href={`/api/library/units/${u.id}/zip`} title={t("ops.downloadZip")}>
+              <Icon name="download" className="size-4" />
+              <span className="hidden sm:inline">Zip</span>
+            </a>
           </span>
         </div>
       </header>
@@ -289,6 +311,8 @@ export function UnitPage({ id }: { id: string }) {
                 {u.notes.map((n) => (
                   <DocItem
                     key={n.path}
+                    unitId={u.id}
+                    vault={lib.data?.vaultName}
                     target={noteTarget(n)}
                     selected={selected}
                     onPick={pick}
@@ -301,7 +325,7 @@ export function UnitPage({ id }: { id: string }) {
               </DocGroup>
             )}
             {groups.map(([kind, files]) => (
-              <FileGroup key={kind} kind={kind} files={files} selected={selected} onPick={pick} />
+              <FileGroup key={kind} kind={kind} files={files} selected={selected} onPick={pick} unitId={u.id} />
             ))}
             <LinksPanel unitId={u.id} links={u.links} />
           </nav>
@@ -381,14 +405,14 @@ function DocGroup({ label, children }: { label: string; children: React.ReactNod
   );
 }
 
-function FileGroup({ kind, files, selected, onPick }: { kind: LibraryFileKind; files: LibraryFile[]; selected: ViewerTarget | null; onPick: (t: ViewerTarget) => void }) {
+function FileGroup({ kind, files, selected, onPick, unitId }: { kind: LibraryFileKind; files: LibraryFile[]; selected: ViewerTarget | null; onPick: (t: ViewerTarget) => void; unitId: string }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const shown = open || files.length <= COLLAPSE_AT ? files : files.slice(0, COLLAPSE_AT - 1);
   return (
     <DocGroup label={t(`courses.kind.${kind}` as MessageKey)}>
       {shown.map((f) => (
-        <DocItem key={f.path} target={fileTarget(f)} selected={selected} onPick={onPick} meta={`${f.ext} · ${sizeLabel(f.size)} · ${fmtAgo(f.mtime)}`} title={fmtDateTime(f.mtime)} sub={subPath(f.path)} />
+        <DocItem key={f.path} unitId={unitId} target={fileTarget(f)} selected={selected} onPick={onPick} meta={`${f.ext} · ${sizeLabel(f.size)} · ${fmtAgo(f.mtime)}`} title={fmtDateTime(f.mtime)} sub={subPath(f.path)} />
       ))}
       {shown.length < files.length && (
         <li>
@@ -410,11 +434,22 @@ function subPath(path: string): string {
   return parts.length > 3 ? parts.slice(2, -1).join("/") : "";
 }
 
-function DocItem({ target, selected, onPick, meta, sub, title, icon = "file" }: { target: ViewerTarget; selected: ViewerTarget | null; onPick: (t: ViewerTarget) => void; meta: string; sub?: string; title?: string; icon?: "file" | "note" }) {
+function DocItem({ target, selected, onPick, meta, sub, title, icon = "file", unitId, vault }: { target: ViewerTarget; selected: ViewerTarget | null; onPick: (t: ViewerTarget) => void; meta: string; sub?: string; title?: string; icon?: "file" | "note"; unitId: string; vault?: string | null }) {
   const active = selected && targetKey(selected) === targetKey(target);
+  const ops = useLibraryOps();
+  const menu = useMenu(() => ops.fileMenu(target, unitId, () => onPick(target), vault), target.name);
+  const editable = target.root === "courses";
   return (
     <li>
       <button
+        {...menu}
+        {...(editable ? dragProps({ t: "file", path: target.path, name: target.name, unitId }) : {})}
+        onKeyDown={(e) => {
+          menu.onKeyDown(e);
+          if (!editable || e.defaultPrevented) return;
+          if (e.key === "F2") (e.preventDefault(), void ops.rename(target.path, target.name));
+          if (e.key === "Delete") (e.preventDefault(), void ops.trash(target.path, target.name));
+        }}
         onClick={() => onPick(target)}
         aria-current={active ? "true" : undefined}
         className={`relative flex w-full items-start gap-3 rounded-lg px-2 py-2 text-left transition-colors ${active ? "bg-ink-800 text-white" : "text-ivory-200 hover:bg-ink-900"}`}

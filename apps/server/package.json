@@ -21,12 +21,16 @@
     "fastify": "^5.2.0",
     "imapflow": "^1",
     "mailparser": "^3",
-    "pdfjs-dist": "^6.5.438"
+    "pdfjs-dist": "^6.5.438",
+    "yauzl": "^3",
+    "yazl": "^3"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.12",
     "@types/mailparser": "^3.10.0",
     "@types/node": "^22.10.0",
+    "@types/yauzl": "^3.4.0",
+    "@types/yazl": "^3.3.1",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2"
   }
