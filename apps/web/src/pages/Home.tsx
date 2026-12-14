@@ -14,6 +14,9 @@ import { moonPhase, moonPhaseName } from "../lib/moon";
 import { usePrefs } from "../lib/prefs";
 import { useToday } from "../lib/queries";
 import { setUi, useMinWidth } from "../lib/ui";
+import { AttentionList } from "../components/Attention";
+import { Dot } from "../components/Dot";
+import { useBadges } from "../lib/badges";
 
 function SeeAll({ href }: { href: string }) {
   const t = useT();
@@ -73,6 +76,7 @@ export function Home() {
   const t = useT();
   const { data: d, isLoading, isError, refetch } = useToday();
   const wide = useMinWidth(1024);
+  const { nav } = useBadges(t as never);
 
   if (isError) return <LoadError onRetry={() => void refetch()} />;
   if (isLoading || !d)
@@ -100,13 +104,14 @@ export function Home() {
   return (
     <div className="space-y-12 md:space-y-16">
       <Hero d={d} />
+      <AttentionList />
       {!wide && focus}
 
       <div className="grid gap-12 lg:grid-cols-12 lg:gap-10">
         <div className="space-y-12 lg:col-span-7">
           <section aria-labelledby="h-contracts">
             <SectionTitle action={<SeeAll href="/contracts" />}>
-              <span id="h-contracts">{t("contracts.title")}</span>
+              <span id="h-contracts" className="inline-flex items-center gap-2">{t("contracts.title")}<Dot badge={nav["/contracts"]} count={false} /></span>
             </SectionTitle>
             <AddContract />
             {d.contracts.length === 0 ? (
@@ -122,7 +127,7 @@ export function Home() {
 
           <section aria-labelledby="h-deadlines">
             <SectionTitle action={<SeeAll href="/deadlines" />}>
-              <span id="h-deadlines">{t("deadlines.title")}</span>
+              <span id="h-deadlines" className="inline-flex items-center gap-2">{t("deadlines.title")}<Dot badge={nav["/deadlines"]} count={false} /></span>
             </SectionTitle>
             {openDeadlines.length === 0 ? (
               <Empty action={<Link href="/deadlines" className="pill-line">{t("deadlines.add")}</Link>}>{t("deadlines.empty")}</Empty>

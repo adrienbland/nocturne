@@ -12,6 +12,8 @@ import { useLibrary, useLibrarySearch, useUnit } from "../lib/queries";
 import { useMenu } from "../components/ContextMenu";
 import { pickFiles, useLibraryOps } from "../components/LibraryMenus";
 import { dragProps, useDropTarget } from "../lib/dnd";
+import { markSeen, unitIsNew, unitMissing, useSeen, type Missing } from "../lib/badges";
+import { Dot } from "../components/Dot";
 import { useMinWidth } from "../lib/ui";
 import { fmtAgo, fmtDateTime } from "../lib/date";
 
@@ -171,6 +173,9 @@ function UnitRow({ unit, send }: { unit: LibraryUnitSummary; send: (f: File[], u
     onUrl: (url, label) => void ops.addLink(unit.id, url, label || undefined),
   });
   const menu = useMenu(() => ops.unitMenu(unit.id, name, () => void pickFiles().then((f) => send(f, unit.id))), name);
+  const seen = useSeen();
+  const fresh = unitIsNew(unit, seen);
+  const missing = unitMissing(unit);
   return (
     <li className={`relative min-w-0 border-b border-ink-800 transition-colors ${drop.over ? "bg-crimson-950/60" : ""}`} {...drop.props} {...menu}>
       {drop.over && (
@@ -179,14 +184,25 @@ function UnitRow({ unit, send }: { unit: LibraryUnitSummary; send: (f: File[], u
         </span>
       )}
       <Link href={`/courses/${unit.id}`} className="group flex min-h-[72px] items-center gap-4 py-3">
-        <span className={`display w-12 shrink-0 text-right text-[30px] leading-none ${general ? "text-ink-600" : "text-ivory-100"}`}>
+        <span className={`relative display w-12 shrink-0 text-right text-[30px] leading-none ${general ? "text-ink-600" : "text-ivory-100"}`}>
           {general ? "·" : pad(unit.number!)}
+          {fresh && <Dot badge={{ tone: "new", hint: t("badge.newFiles") }} className="absolute -right-2 -top-1" />}
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-xs text-ivory-500">{general ? t("courses.general") : unit.label}</span>
           <span className={`line-clamp-2 text-[15px] leading-snug group-hover:text-white md:truncate ${unit.title ? "text-ivory-100" : "text-ivory-500"}`}>
             {general ? t("courses.items", { n: unit.noteCount + unit.fileCount }) : unit.title || t("courses.noTitle")}
           </span>
+          {missing.length > 0 && (
+            <span className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-ember-400">
+              {missing.map((m) => (
+                <span key={m} className="inline-flex items-center gap-1.5">
+                  <span className="size-1.5 rounded-full bg-ember-400" aria-hidden="true" />
+                  {t(`badge.missing.${m}` as MessageKey)}
+                </span>
+              ))}
+            </span>
+          )}
         </span>
         <span className="hidden shrink-0 items-center gap-1.5 sm:flex">
           <Flag on={!general && unit.noteCount > 0}>{t("courses.hasNote")}</Flag>
@@ -240,6 +256,11 @@ export function UnitPage({ id }: { id: string }) {
   const [selected, setSelected] = useState<ViewerTarget | null>(null);
   const up = useUploader(id);
   const qc = useQueryClient();
+  // Opening a unit clears its "new" dot (again when leaving, so files added meanwhile count as seen).
+  useEffect(() => {
+    markSeen(`unit:${id}`);
+    return () => markSeen(`unit:${id}`);
+  }, [id]);
 
   const targets = useMemo(() => {
     const u = unit.data;
@@ -298,6 +319,7 @@ export function UnitPage({ id }: { id: string }) {
         </div>
       </header>
       <DropOverlay show={up.dragging} label={t("import.dropUnit", { unit: u.label || u.groupTitle })} />
+      <MissingBanner missing={unitMissing({ ...u, startsOn: u.dates.startsOn, endsOn: u.dates.endsOn })} onAdd={() => void pickFiles().then((f) => up.send(f))} />
       <UploadStatus progress={up.progress} message={up.message} onDismiss={up.clearMessage} />
 
       {!targets.length && !u.links.length ? (
@@ -352,6 +374,24 @@ export function UnitPage({ id }: { id: string }) {
         </div>
       )}
     </>
+  );
+}
+
+/** What this unit still lacks, with the way to fix it. */
+function MissingBanner({ missing, onAdd }: { missing: Missing[]; onAdd: () => void }) {
+  const t = useT();
+  if (!missing.length) return null;
+  return (
+    <div className="mb-6 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-ember-400/30 bg-ember-400/5 px-4 py-3 text-sm">
+      <span className="flex items-center gap-2 text-ember-400">
+        <span className="size-2 rounded-full bg-ember-400" aria-hidden="true" />
+        {t("badge.missingTitle")}
+      </span>
+      <span className="min-w-0 flex-1 text-ivory-300">{missing.map((m) => t(`badge.missingHelp.${m}` as MessageKey)).join(" · ")}</span>
+      <button className="pill-ghost h-8 px-3 text-sm" onClick={onAdd}>
+        {t("import.addHere")}
+      </button>
+    </div>
   );
 }
 
