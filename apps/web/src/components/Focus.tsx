@@ -9,9 +9,13 @@ import { setUi, useUi } from "../lib/ui";
 import { Sheet } from "./Overlay";
 import { StatGlyph } from "./StatGlyph";
 import { StatPicker } from "./ui";
+import { notify } from "../lib/notify";
 
 /** Remaining ms of the running session, ticking every second; auto-claims when it reaches zero. */
+let notifiedFocus: string | null = null;
+
 export function useFocusClock() {
+  const t = useT();
   const { data: session } = useActiveFocus();
   const [now, setNow] = useState(Date.now());
   const complete = useAction(actions.completeFocus);
@@ -31,6 +35,11 @@ export function useFocusClock() {
       claimed.current = session.id;
       sfx.anvil();
       complete.mutate(session.id);
+      // Several components run this clock: one notification per session.
+      if (notifiedFocus !== session.id) {
+        notifiedFocus = session.id;
+        notify(t("notify.focusDone"), t("notify.focusDoneBody"));
+      }
     }
   }, [session, remaining, complete]);
 

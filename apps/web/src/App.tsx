@@ -7,6 +7,7 @@ import { FocusSheet } from "./components/Focus";
 import { Shell } from "./components/Shell";
 import { UpdatePrompt } from "./components/UpdatePrompt";
 import { AskHost, ContextMenuHost, Toaster } from "./components/ContextMenu";
+import { Reminders } from "./components/Reminders";
 import { XpLayer } from "./components/XpLayer";
 import { api, ApiError, UNAUTHORIZED_EVENT } from "./lib/api";
 import { queryClient } from "./lib/queries";
@@ -71,6 +72,7 @@ function Gate() {
       <ContextMenuHost />
       <AskHost />
       <Toaster />
+      <Reminders />
     </>
   );
 }

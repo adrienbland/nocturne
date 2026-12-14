@@ -255,6 +255,9 @@ export interface LibraryUnitSummary {
   hasReturn: boolean;
   status: string | null;
   updatedAt: string | null;
+  /** Aller / retour dates (overview only; the unit detail has `dates`). */
+  startsOn?: string | null;
+  endsOn?: string | null;
 }
 
 export interface LibraryUnit extends LibraryUnitSummary {

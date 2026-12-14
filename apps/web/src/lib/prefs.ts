@@ -8,6 +8,8 @@ export interface Prefs {
   bloodmoon: boolean;
   focusMinutes: number;
   breakMinutes: number;
+  /** Reminders (exams, deadlines, timer, new notices) as system notifications. */
+  notify: boolean;
 }
 
 const KEY = "nocturne.prefs";
@@ -18,6 +20,7 @@ const defaults: Prefs = {
   bloodmoon: false,
   focusMinutes: 25,
   breakMinutes: 5,
+  notify: true,
 };
 
 let state: Prefs = (() => {

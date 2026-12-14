@@ -47,6 +47,8 @@ export interface AppConfig {
   remoteDesktopUrl: string;
   mail: MailConfig;
   discordWebhookUrl: string;
+  /** Where the Windows app is downloaded (the GitHub releases page), shown in Settings. */
+  desktopDownloadUrl: string;
   localConfig: Record<string, unknown>;
 }
 
@@ -97,6 +99,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       insecure: nodeEnv !== "production" && bool(env.MAIL_IMAP_INSECURE, false),
     },
     discordWebhookUrl: env.DISCORD_WEBHOOK_URL ?? "",
+    desktopDownloadUrl: /^https:\/\//.test(env.DESKTOP_DOWNLOAD_URL ?? "") ? env.DESKTOP_DOWNLOAD_URL! : "",
     localConfig: loadLocalJson(),
   };
 }

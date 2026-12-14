@@ -123,9 +123,21 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
     return { startsOn: r?.starts_on ?? null, endsOn: r?.ends_on ?? null };
   };
 
-  app.get("/api/library", async () => ({ ...index().overview, inboxCount: inboxCount() }));
+  /** Overview + each unit's aller/retour dates (the "missing" dots only concern started units). */
+  const overview = (fresh = false) => {
+    const o = index(fresh).overview;
+    const dates = new Map(
+      (db.prepare("SELECT unit_id, starts_on, ends_on FROM unit_dates").all() as { unit_id: string; starts_on: string | null; ends_on: string | null }[]).map((r) => [r.unit_id, r])
+    );
+    return {
+      ...o,
+      groups: o.groups.map((g) => ({ ...g, units: g.units.map((u) => ({ ...u, startsOn: dates.get(u.id)?.starts_on ?? null, endsOn: dates.get(u.id)?.ends_on ?? null })) })),
+      inboxCount: inboxCount(),
+    };
+  };
+  app.get("/api/library", async () => overview());
 
-  app.post("/api/library/rescan", async () => ({ ...index(true).overview, inboxCount: inboxCount() }));
+  app.post("/api/library/rescan", async () => overview(true));
 
   app.get<{ Params: { id: string } }>(
     "/api/library/units/:id",
