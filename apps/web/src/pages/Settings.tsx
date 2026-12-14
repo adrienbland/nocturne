@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMailStatus } from "../components/MailBox";
+import { MoodlePanel } from "../components/MoodlePanel";
 import { PageHeader, SectionTitle } from "../components/ui";
 import { useT } from "../i18n";
 import { api } from "../lib/api";
@@ -125,6 +126,7 @@ export function SettingsPage({ onLogout }: { onLogout: () => void }) {
           <Choice label={t("settings.focus")} value={p.focusMinutes} options={[15, 25, 50]} onChange={(focusMinutes) => setPrefs({ focusMinutes })} render={(n) => t("settings.minutes", { n })} />
         </section>
         <NotifyAndDesktop />
+        <MoodlePanel />
         <section>
           <SectionTitle>{t("settings.connections")}</SectionTitle>
           <dl className="divide-y divide-ink-800 border-y border-ink-800 text-sm">

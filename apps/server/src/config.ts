@@ -49,6 +49,8 @@ export interface AppConfig {
   discordWebhookUrl: string;
   /** Where the Windows app is downloaded (the GitHub releases page), shown in Settings. */
   desktopDownloadUrl: string;
+  /** The school's Moodle (https://…), for the course sync. The token is pasted in Settings. */
+  moodleUrl: string;
   localConfig: Record<string, unknown>;
 }
 
@@ -99,6 +101,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       insecure: nodeEnv !== "production" && bool(env.MAIL_IMAP_INSECURE, false),
     },
     discordWebhookUrl: env.DISCORD_WEBHOOK_URL ?? "",
+    moodleUrl: /^https:\/\/[^/]+/.test(env.MOODLE_URL ?? "") ? env.MOODLE_URL!.replace(/\/+$/, "") : "",
     desktopDownloadUrl: /^https:\/\//.test(env.DESKTOP_DOWNLOAD_URL ?? "") ? env.DESKTOP_DOWNLOAD_URL! : "",
     localConfig: loadLocalJson(),
   };
