@@ -110,3 +110,40 @@ test("the same pending notice twice gives one card", () => {
   const again = processMail(db, deps, mail("TR: Report de la soutenance", "La soutenance du 5 février 2027 à 10h est reportée."))!;
   assert.equal(again.status, "duplicate");
 });
+
+test("school notice format: papers listed, time after the list, block found by its name", () => {
+  const db = openDatabase(":memory:");
+  const idx = (() => ({
+    units: new Map([unit(2, 7, null, true)].map((u) => [u.id, u])),
+    overview: { groups: [{ number: 1, label: "Bloc 1", title: "Sciences Fondamentales" }, { number: 2, label: "Bloc 2", title: "SI et Sécurité (Systèmes et Réseaux)" }] },
+  })) as unknown as () => LibraryIndex;
+  const item = processMail(
+    db,
+    { index: idx, now: () => NOW },
+    mail(
+      "Convocations CCTL bloc SI",
+      "________________________________\nBonjour à tous,\nVous êtes convoqués aux examens suivants le jeudi 17 décembre 2026 :\n\nAdministration du S.I. - Sécurité du S.I. (CCTL)\nAdministration du S.I. - Administration du S.I. et interactions systèmes (CCTL)\n\nMerci de vous présenter en salle A205 à 08H30 avec votre ordinateur et une calculatrice.\nAucun document n’est autorisé.\nBonne journée"
+    )
+  )!;
+  assert.equal(item.status, "created");
+  const [e] = listExams(db);
+  assert.equal(e!.title, "CCTL bloc SI");
+  assert.equal(e!.kind, "cctl");
+  const d = new Date(e!.startsAt);
+  assert.deepEqual([d.getDate(), d.getHours(), d.getMinutes()], [17, 8, 30]);
+  assert.equal(e!.room, "A205");
+  assert.equal(e!.group, 2);
+  assert.deepEqual(e!.unitIds, ["b2-u7"]);
+  assert.match(e!.notes!, /Sécurité du S\.I\. \(CCTL\)/);
+  assert.match(e!.notes!, /interactions systèmes \(CCTL\)/);
+});
+
+test("adverts and newsletters are not stored", () => {
+  const db = openDatabase(":memory:");
+  const deps = { index, now: () => NOW };
+  assert.equal(processMail(db, deps, mail("Il est encore temps de trouver le cadeau idéal", "Offre soumise à l’examen et à l’approbation, jusqu’au 21 décembre 2026 à 11h.")), null);
+  assert.equal(processMail(db, deps, { ...mail("Préparez vos examens avec nos offres", "Le 3 janvier 2027 à 10h, salle virtuelle."), bulk: true }), null);
+  assert.equal(processMail(db, deps, mail("Mise à disposition des anciens sujets de CCTL", "Les anciens sujets sont disponibles sur Moodle.")), null);
+  assert.equal((db.prepare("SELECT COUNT(*) AS n FROM mail_items").get() as { n: number }).n, 0);
+  assert.equal(listExams(db).length, 0);
+});
