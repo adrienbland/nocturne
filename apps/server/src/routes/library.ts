@@ -3,13 +3,14 @@ import type { InboxItem, LibraryFileKind, LibraryLink, TimelineItem, UnitDates, 
 import type Database from "better-sqlite3";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { createHash, randomUUID } from "node:crypto";
-import { copyFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, extname, join, resolve, sep } from "node:path";
+import { basename, dirname, extname, join, resolve, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
 import type { AppConfig } from "../config.js";
 import { extractDocument, safeFileName, suggest } from "../services/inbox.js";
+import { unzip } from "../services/unzip.js";
 import { listBosses } from "./bosses.js";
 import { queryDeadlines } from "./deadlines.js";
 import { listExams } from "./exams.js";
@@ -52,7 +53,8 @@ function sendSafe(reply: FastifyReply, absPath: string, download: boolean) {
   return reply.send(createReadStream(absPath));
 }
 
-const MAX_UPLOAD_BYTES = 200_000_000;
+// A whole OneDrive folder downloaded as a zip can be big.
+const MAX_UPLOAD_BYTES = 1_000_000_000;
 
 interface InboxRow {
   id: string;
@@ -195,7 +197,8 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
 
   /* ── Import: inbox, filing, links ─────────────────────────── */
 
-  void app.register(multipart, { limits: { fileSize: MAX_UPLOAD_BYTES, files: 50, fields: 10 } });
+  // preservePath: a dropped folder sends "Prosit 7/x.pdf"; the path is only a hint, files are stored by base name.
+  void app.register(multipart, { preservePath: true, limits: { fileSize: MAX_UPLOAD_BYTES, files: 200, fields: 10 } });
 
   const linkStmt = db.prepare(
     "INSERT INTO library_links (id, unit_id, url, label, source_path, created_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(unit_id, url) DO UPDATE SET label = CASE WHEN library_links.label = '' THEN excluded.label ELSE library_links.label END"
@@ -234,27 +237,26 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
   );
 
   /** Upload one or more files. With ?unit=<id> they are filed straight into that unit; otherwise they wait in the inbox. */
-  app.post<{ Querystring: { unit?: string } }>(
+  app.post<{ Querystring: { unit?: string; keepZip?: boolean } }>(
     "/api/library/inbox",
-    { schema: { querystring: { type: "object", additionalProperties: false, properties: { unit: { type: "string", pattern: "^[a-z0-9-]{1,40}$" } } } } },
+    {
+      schema: {
+        querystring: { type: "object", additionalProperties: false, properties: { unit: { type: "string", pattern: "^[a-z0-9-]{1,40}$" }, keepZip: { type: "boolean" } } },
+      },
+    },
     async (req, reply) => {
       if (!req.isMultipart()) return reply.code(415).send({ error: "Send the files as multipart/form-data." });
       const target = req.query.unit ? /^(?:b(\d+)|nogroup)-(?:u(\d+)|general)$/.exec(req.query.unit) : null;
       if (req.query.unit && !target) return reply.code(400).send({ error: "Unknown unit." });
       const created: InboxItem[] = [];
       const filed: { path: string; unitId: string }[] = [];
-      for await (const part of req.files()) {
-        const id = randomUUID();
-        const name = safeFileName(part.filename);
-        mkdirSync(join(inboxDir, id), { recursive: true });
+      let skipped = 0;
+      /** One file on disk in inbox/<id>/: read it, suggest a place, then keep it in the inbox or file it. */
+      const ingest = async (id: string, name: string, hint: string) => {
         const abs = join(inboxDir, id, name);
-        await pipeline(part.file, createWriteStream(abs));
-        if (part.file.truncated) {
-          rmSync(join(inboxDir, id), { recursive: true, force: true });
-          return reply.code(413).send({ error: `${name} is larger than ${MAX_UPLOAD_BYTES / 1_000_000} MB.` });
-        }
         const { text, links } = await extractDocument(abs);
-        const sug = suggest(index(), name, text);
+        // The path it came with ("Bloc 2/Prosit 7/sujet.pdf" from a zip or a dropped folder) helps the guess.
+        const sug = suggest(index(), hint.replace(/[_+]+/g, " "), text); // "OneDrive_1_Bloc 2" → "OneDrive 1 Bloc 2"
         const row: InboxRow = {
           id,
           name,
@@ -269,8 +271,39 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
           const res = fileItem(id, target[1] ? Number(target[1]) : null, target[2] ? Number(target[2]) : null);
           if (res) filed.push(res);
         } else created.push(toInboxItem(row));
+      };
+      for await (const part of req.files()) {
+        const id = randomUUID();
+        // Dropped folders send "Prosit 7/sujet.pdf": keep the path as a hint, store the base name only.
+        const hint = String(part.filename ?? "").replace(/\\/g, "/").slice(0, 400);
+        const name = safeFileName(hint.split("/").pop() || "file");
+        mkdirSync(join(inboxDir, id), { recursive: true });
+        const abs = join(inboxDir, id, name);
+        await pipeline(part.file, createWriteStream(abs));
+        if (part.file.truncated) {
+          rmSync(join(inboxDir, id), { recursive: true, force: true });
+          return reply.code(413).send({ error: `${name} is larger than ${MAX_UPLOAD_BYTES / 1_000_000} MB.` });
+        }
+        if (/\.zip$/i.test(name) && !req.query.keepZip) {
+          // A zip (OneDrive, Teams, Moodle download) is unpacked: every file inside becomes its own item.
+          try {
+            const ids = new Map<string, string>();
+            const out = await unzip(abs, (zipPath) => {
+              const fid = randomUUID();
+              ids.set(zipPath, fid);
+              return join(inboxDir, fid);
+            }, safeFileName);
+            skipped += out.skipped;
+            for (const f of out.files) await ingest(ids.get(f.zipPath)!, f.name, `${hint.replace(/\.zip$/i, "")}/${f.zipPath}`);
+            rmSync(join(inboxDir, id), { recursive: true, force: true });
+            continue;
+          } catch {
+            // Not a readable zip: keep it as a file.
+          }
+        }
+        await ingest(id, name, hint);
       }
-      return { inbox: created, filed };
+      return { inbox: created, filed, skipped };
     }
   );
 
@@ -474,5 +507,80 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
         .filter((u) => u.group === req.query.group)
         .flatMap((u) => u.files.filter((f) => f.kind === "past_exam").map((f) => ({ ...f, unitId: u.id, unitLabel: u.label })))
   );
+  /* ── File operations (course folder only; the vault stays read-only) ── */
+
+  const TRASH = ".corbeille"; // hidden from the index (dot folder)
+  const relOf = (abs: string) => abs.slice(realpathSync(roots.courses).length + 1).split(sep).join("/");
+  /** Moves within the course folder and keeps the file's metadata (type, link sources) attached. */
+  const moveCourseFile = (fromAbs: string, toDir: string, name: string) => {
+    mkdirSync(toDir, { recursive: true });
+    const dest = join(toDir, freeName(toDir, name));
+    renameSync(fromAbs, dest); // same mount: a real move
+    const from = relOf(fromAbs);
+    const to = relOf(dest);
+    db.transaction(() => {
+      db.prepare("UPDATE library_file_meta SET path = ? WHERE path = ?").run(to, from);
+      db.prepare("UPDATE library_links SET source_path = ? WHERE source_path = ?").run(to, from);
+    })();
+    index(true);
+    return to;
+  };
+  const courseFile = (path: string) => {
+    if (!roots.courses) throw Object.assign(new Error("The course folder is not configured (COURSES_PATH)."), { statusCode: 501 });
+    const abs = safeResolve(roots.courses, path);
+    if (!abs) throw Object.assign(new Error("File not found."), { statusCode: 404 });
+    return abs;
+  };
+  const pathSchema = { type: "string", minLength: 1, maxLength: 1000 } as const;
+
+  app.post<{ Body: { path: string; unitId: string } }>(
+    "/api/library/files/move",
+    { schema: { body: { type: "object", required: ["path", "unitId"], additionalProperties: false, properties: { path: pathSchema, unitId: { type: "string", pattern: "^(b\\d+|nogroup)-(u\\d+|general)$" } } } } },
+    async (req) => {
+      const abs = courseFile(req.body.path);
+      const m = /^(?:b(\d+)|nogroup)-(?:u(\d+)|general)$/.exec(req.body.unitId)!;
+      const folder = resolve(roots.courses, targetFolder(index(), m[1] ? Number(m[1]) : null, m[2] ? Number(m[2]) : null));
+      if (!folder.startsWith(resolve(roots.courses) + sep)) throw Object.assign(new Error("Invalid destination."), { statusCode: 400 });
+      return { path: moveCourseFile(abs, folder, basename(abs)) };
+    }
+  );
+
+  app.post<{ Body: { path: string; name: string } }>(
+    "/api/library/files/rename",
+    { schema: { body: { type: "object", required: ["path", "name"], additionalProperties: false, properties: { path: pathSchema, name: { type: "string", minLength: 1, maxLength: 180 } } } } },
+    async (req) => {
+      const abs = courseFile(req.body.path);
+      let name = safeFileName(req.body.name);
+      if (!extname(name) && extname(abs)) name += extname(abs); // keep the extension if it was left out
+      if (name === basename(abs)) return { path: req.body.path };
+      return { path: moveCourseFile(abs, dirname(abs), name) };
+    }
+  );
+
+  /** To the hidden trash folder, never deleted outright: the answer carries what "undo" needs. */
+  app.post<{ Body: { path: string } }>(
+    "/api/library/files/trash",
+    { schema: { body: { type: "object", required: ["path"], additionalProperties: false, properties: { path: pathSchema } } } },
+    async (req) => {
+      const abs = courseFile(req.body.path);
+      const from = relOf(abs);
+      const day = new Date().toISOString().slice(0, 10);
+      const to = moveCourseFile(abs, join(realpathSync(roots.courses), TRASH, day, dirname(from)), basename(abs));
+      return { trashPath: to, originalPath: from };
+    }
+  );
+
+  app.post<{ Body: { trashPath: string; originalPath: string } }>(
+    "/api/library/files/restore",
+    { schema: { body: { type: "object", required: ["trashPath", "originalPath"], additionalProperties: false, properties: { trashPath: pathSchema, originalPath: pathSchema } } } },
+    async (req, reply) => {
+      if (!req.body.trashPath.startsWith(`${TRASH}/`)) return reply.code(400).send({ error: "Not in the trash." });
+      const abs = courseFile(req.body.trashPath);
+      const dest = resolve(realpathSync(roots.courses), req.body.originalPath);
+      if (!dest.startsWith(realpathSync(roots.courses) + sep) || req.body.originalPath.startsWith(TRASH)) return reply.code(400).send({ error: "Invalid destination." });
+      return { path: moveCourseFile(abs, dirname(dest), basename(dest)) };
+    }
+  );
+
   return { index: () => index() };
 }

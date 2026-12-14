@@ -95,3 +95,64 @@ test("import: upload goes to the inbox with a suggestion, filing moves it and ke
   assert.equal(d.json().filed[0].path, "Bloc 2/Prosit 9/notes.txt");
   assert.equal((await app.inject({ url: "/api/library" })).json().inboxCount, 1);
 });
+
+test("zip import, dropped folders, move / rename / trash / restore", async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, existsSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const { execFileSync } = await import("node:child_process");
+  const { buildApp } = await import("../src/app.js");
+  const { loadConfig } = await import("../src/config.js");
+  const { openDatabase } = await import("../src/db/database.js");
+
+  const root = mkdtempSync(join(tmpdir(), "nocturne-zip-"));
+  const courses = join(root, "courses");
+  mkdirSync(join(courses, "Bloc 2", "Prosit 7"), { recursive: true });
+  writeFileSync(join(courses, "Bloc 2", "Prosit 7", "notes.md"), "# Prosit 7");
+  // A OneDrive-like zip: folders, Mac junk, and a path trying to escape.
+  const src = join(root, "zipsrc");
+  mkdirSync(join(src, "Prosit 8"), { recursive: true });
+  mkdirSync(join(src, "__MACOSX"), { recursive: true });
+  writeFileSync(join(src, "Prosit 8", "sujet.md"), "Prosit 8 aller : problématique");
+  writeFileSync(join(src, "__MACOSX", "._sujet.md"), "junk");
+  writeFileSync(join(src, "Workshop 3.txt"), "workshop");
+  const zip = join(root, "OneDrive_1_Bloc 2.zip");
+  execFileSync("python3", ["-c", `import zipfile,sys
+z=zipfile.ZipFile(sys.argv[1],"w")
+z.write(sys.argv[2]+"/Prosit 8/sujet.md","Prosit 8/sujet.md")
+z.write(sys.argv[2]+"/__MACOSX/._sujet.md","__MACOSX/._sujet.md")
+z.write(sys.argv[2]+"/Workshop 3.txt","Workshop 3.txt")
+z.writestr("../../evil.txt","x")
+z.close()`, zip, src]);
+
+  const config = loadConfig({ NODE_ENV: "test", AUTH_DISABLED: "true", WEB_DIST: "/nonexistent", COURSES_PATH: courses, DATA_DIR: join(root, "data") });
+  mkdirSync(join(root, "data"), { recursive: true });
+  const app = await buildApp(config, openDatabase(join(root, "data")), { logger: false });
+  const { readFileSync } = await import("node:fs");
+  const boundary = "----nocturne";
+  const body = Buffer.concat([
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="OneDrive_1_Bloc 2.zip"\r\nContent-Type: application/zip\r\n\r\n`),
+    readFileSync(zip),
+    Buffer.from(`\r\n--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="Prosit 7/retour.txt"\r\nContent-Type: text/plain\r\n\r\nretour\r\n--${boundary}--\r\n`),
+  ]);
+  const up = await app.inject({ method: "POST", url: "/api/library/inbox", payload: body, headers: { "content-type": `multipart/form-data; boundary=${boundary}` } });
+  assert.equal(up.statusCode, 200, up.body);
+  const items = up.json().inbox as { id: string; name: string; suggestion: { group: number | null; unit: number | null } }[];
+  assert.deepEqual(items.map((i) => i.name).sort(), ["Workshop 3.txt", "evil.txt", "retour.txt", "sujet.md"]); // junk dropped, path flattened
+  const sujet = items.find((i) => i.name === "sujet.md")!;
+  assert.deepEqual([sujet.suggestion.group, sujet.suggestion.unit], [2, 8]); // from "Bloc 2" (zip name) + "Prosit 8" (folder)
+  assert.deepEqual([items.find((i) => i.name === "retour.txt")!.suggestion.unit], [7]); // from the dropped folder name
+
+  // Move, rename, trash, restore.
+  const mv = await app.inject({ method: "POST", url: "/api/library/files/move", payload: { path: "Bloc 2/Prosit 7/notes.md", unitId: "b2-u8" } });
+  assert.equal(mv.json().path, "Bloc 2/Prosit 8/notes.md");
+  const rn = await app.inject({ method: "POST", url: "/api/library/files/rename", payload: { path: "Bloc 2/Prosit 8/notes.md", name: "synthese" } });
+  assert.equal(rn.json().path, "Bloc 2/Prosit 8/synthese.md");
+  const tr = (await app.inject({ method: "POST", url: "/api/library/files/trash", payload: { path: "Bloc 2/Prosit 8/synthese.md" } })).json();
+  assert.equal(existsSync(join(courses, "Bloc 2", "Prosit 8", "synthese.md")), false);
+  assert.match(tr.trashPath, /^\.corbeille\/\d{4}-\d{2}-\d{2}\/Bloc 2\/Prosit 8\/synthese\.md$/);
+  const rs = await app.inject({ method: "POST", url: "/api/library/files/restore", payload: tr });
+  assert.equal(rs.json().path, "Bloc 2/Prosit 8/synthese.md");
+  assert.equal((await app.inject({ method: "POST", url: "/api/library/files/move", payload: { path: "../../etc/passwd", unitId: "b2-u8" } })).statusCode, 404);
+  assert.equal((await app.inject({ method: "POST", url: "/api/library/files/restore", payload: { trashPath: "Bloc 2/Prosit 8/synthese.md", originalPath: "x" } })).statusCode, 400);
+});
