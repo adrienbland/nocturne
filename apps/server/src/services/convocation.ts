@@ -14,7 +14,8 @@ const MONTHS: Record<string, number> = {
 };
 const MONTH_RE = Object.keys(MONTHS).sort((a, b) => b.length - a.length).join("|");
 
-const TIME = String.raw`(\d{1,2})\s*(?:h|H|:)\s*(\d{2})?`;
+// "9h", "08H30", "14:00" (a colon only counts with minutes after it: "2026 : …" is not a time).
+const TIME = String.raw`(\d{1,2})\s*(?:h|H|:(?=\s*\d{2}))\s*(\d{2})?`;
 
 function findDate(text: string, now: Date): { y: number; m: number; d: number; index: number } | null {
   const named = new RegExp(String.raw`(\d{1,2})(?:er)?\s+(${MONTH_RE})\.?\s*(\d{4})?`, "i").exec(text);
@@ -52,7 +53,7 @@ export function parseConvocation(raw: string, now = new Date()): ConvocationPars
   const named =
     lines.find((l) => /examen|[ée]preuve|cctl|partiel|soutenance|\boral\b/i.test(l) && !/^(date|heure|dur[ée]e|salle|lieu)\s*:/i.test(l)) ??
     lines.find((l) => /convocation/i.test(l) && l.replace(/convocation/i, "").trim().length > 3);
-  let title = (subject ?? named ?? "").replace(/^(re|fw|tr)\s*:\s*/i, "").replace(/convocation\s*(à|au|aux|pour)?\s*(l['’]\s*)?/i, "").trim();
+  let title = (subject ?? named ?? "").replace(/^(re|fw|tr)\s*:\s*/i, "").replace(/convocations?\s*(à|au|aux|pour)?\s*(l['’]\s*)?/i, "").trim();
   title = title.replace(/\s+/g, " ").slice(0, 120) || "";
   if (title) found.push("title");
 
@@ -61,9 +62,17 @@ export function parseConvocation(raw: string, now = new Date()): ConvocationPars
   let durationMin: number | null = null;
   if (date) {
     found.push("date");
+    // The time is often right after the date ("de 9h à 12h"), sometimes after the list of papers
+    // ("… Merci de vous présenter en salle A205 à 08H30"): look close first, then further.
     const after = flat.slice(date.index, date.index + 160);
+    const far = flat.slice(date.index, date.index + 700);
     const range = new RegExp(String.raw`(?:de|from)?\s*${TIME}\s*(?:à|a|-|–|to|jusqu'?à)\s*${TIME}`, "i").exec(after);
-    const single = new RegExp(String.raw`(?:à|a|at|dès|des)\s*${TIME}`, "i").exec(after) ?? new RegExp(TIME).exec(after);
+    const single =
+      // No \b before "à": JavaScript does not count accented letters as word characters.
+      new RegExp(String.raw`(?:(?:^|\s)(?:à|a|at|dès|des))\s*${TIME}`, "i").exec(after) ??
+      new RegExp(TIME).exec(after) ??
+      new RegExp(String.raw`(?:(?:^|\s)(?:à|at|dès|pour))\s*${TIME}`, "i").exec(far) ??
+      (/\bmidi\b/i.test(after) ? Object.assign(["midi", "12", "00"], { index: 0 }) : null);
     let h = 9;
     let mi = 0;
     if (range) {
@@ -84,13 +93,25 @@ export function parseConvocation(raw: string, now = new Date()): ConvocationPars
   if (dur) durationMin = dur[3] ? Number(dur[3]) : Number(dur[1]) * 60 + Number(dur[2] ?? 0);
   if (durationMin) found.push("duration");
 
-  const roomMatch = /\b(?:salle|room|amphi(?:th[ée][âa]tre)?|local)\s*:?\s*([A-Za-z0-9][\w\-/]*(?:\s[A-Z0-9][\w-]{0,3}\b)?)/i.exec(flat);
+  let roomMatch = /\b(?:salle|room|amphi(?:th[ée][âa]tre)?|local)\s*:?\s*([A-Za-z0-9][\w\-/]*(?:\s[A-Z0-9][\w-]{0,3}\b)?)/i.exec(flat);
   // "Salle : Amphi A" keeps the room as written; "Amphi A" alone gets its word back.
+  // "salle de réunion", "salle de conférence": a kind of room, not a room number.
+  if (roomMatch && /^(de|du|des|la|le|les|d['’]|of|the)$/i.test(roomMatch[1]!.trim().split(/\s+/)[0]!)) roomMatch = null;
   const room = roomMatch ? `${/^amphi/i.test(roomMatch[0]) && !/^amphi/i.test(roomMatch[1]!) ? "Amphi " : ""}${roomMatch[1]!.trim()}`.slice(0, 60) : null;
   if (room) found.push("room");
 
   const group = groupNumber(flat);
   if (group !== null) found.push("group");
 
-  return { title: title || null, kind, startsAt, durationMin, room, group, found };
+  // Papers listed after the date ("le jeudi 17 décembre : Réseaux (CCTL) Sécurité (CCTL) Merci de…").
+  const items: string[] = [];
+  if (date) {
+    const seg = /^[^:]{0,80}:\s*([\s\S]{5,600}?)(?=\s*(merci|veuillez|vous devrez|rendez-vous|cordialement|$))/i.exec(flat.slice(date.index))?.[1] ?? "";
+    for (const part of seg.split(/(?<=\))\s+(?=\S)|\s*[•·;]\s*|\n/)) {
+      const p = part.replace(/^[\s\u200b\u00a0\uFEFF\-–*]+/, "").trim();
+      if (p.length > 3 && p.length < 160 && !/^\d/.test(p)) items.push(p);
+    }
+  }
+
+  return { title: title || null, kind, startsAt, durationMin, room, group, found, items: items.slice(0, 8) };
 }

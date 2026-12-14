@@ -25,6 +25,8 @@ export interface RawMail {
   pdfs: Uint8Array[];
   /** The receiving server says SPF/DKIM/DMARC failed (spoofing): never auto-create from it. */
   unverified?: boolean;
+  /** Newsletter / mailing list (List-Unsubscribe, Precedence: bulk). */
+  bulk?: boolean;
 }
 
 export interface MailDeps {
@@ -110,16 +112,47 @@ function finishedUnits(index: LibraryIndex, group: number | null) {
     .sort((a, b) => a.number! - b.number!);
 }
 
+/** Finds "bloc SI" / "bloc sciences fondamentales" among the library's blocks by their titles. */
+function groupByName(index: LibraryIndex, text: string): number | null {
+  const m = /\bbloc\s+([^\-–,:;()\n]{2,50})/i.exec(text);
+  if (!m) return null;
+  const want = norm(m[1]!).split(" ").filter((w) => w.length >= 2 && !/^\d+$/.test(w));
+  if (!want.length) return null;
+  const groups = (index.overview?.groups ?? []).filter((g) => g.number !== null);
+  const hit = groups.find((g) => {
+    const words = new Set(norm(`${g.title} ${g.label}`).split(" "));
+    return want.every((w) => words.has(w));
+  });
+  return hit?.number ?? null;
+}
+
+const STRONG_RE = /convoc|vous (?:[êe]tes|serez) convoqu/i;
+const EXAM_SUBJECT_RE = /cctl|examen|[ée]preuve|partiel|soutenance|\boral\b|\bexams?\b/i;
+
+/** Is this mail about an exam at all? Newsletters and adverts mentioning "examen" are not. */
+export function relevance(subject: string, text: string, bulk = false): "strong" | "weak" | null {
+  const strong = /convoc/i.test(subject) || STRONG_RE.test(text.slice(0, 3000));
+  if (bulk && !/convoc/i.test(subject)) return null;
+  if (strong) return "strong";
+  return EXAM_SUBJECT_RE.test(subject) && /convoc|salle|horaire|\d{1,2}\s*h\s*\d{0,2}/i.test(text) ? "weak" : null;
+}
+
 /** Stores one mail and creates the exam when it is complete. Idempotent on Message-ID. */
 export function processMail(db: Database.Database, deps: MailDeps, mail: RawMail, pdfText = ""): MailItem | null {
   if (db.prepare("SELECT 1 FROM mail_items WHERE message_id = ?").get(mail.messageId)) return null;
 
   const subject = cleanSubject(mail.subject);
+  const rel = relevance(subject, `${stripHeaders(mail.text)}\n${pdfText}`, mail.bulk);
+  if (!rel) return null; // not stored: unrelated mails stay out of the database
   const body = [subject, stripHeaders(mail.text), pdfText].filter(Boolean).join("\n");
   const parsed = parseConvocation(body, mail.date);
   // A generic subject ("Convocation examen - voir pièce jointe") says nothing: take the title from the text or the PDF.
   const fromBody = parseConvocation([stripHeaders(mail.text), pdfText].join("\n"), mail.date).title;
   parsed.title = tidyTitle((meaningful(subject) ? parsed.title : fromBody || parsed.title) || subject);
+  if (parsed.group === null) {
+    parsed.group = groupByName(deps.index(), `${subject}\n${mail.text.slice(0, 2000)}`);
+    if (parsed.group !== null) parsed.found.push("group");
+  }
 
   const now = deps.now?.() ?? new Date();
   let status: MailItemStatus = "pending";
@@ -135,7 +168,7 @@ export function processMail(db: Database.Database, deps: MailDeps, mail: RawMail
     reason = "change";
   } else if (mail.unverified) {
     reason = "unverified";
-  } else if (parsed.startsAt && parsed.found.includes("time")) {
+  } else if (rel === "strong" && parsed.startsAt && parsed.found.includes("time")) {
     // Same exam told twice: same day and same title, or same start and same room (two groups at 9:00 are two exams).
     const dup = listExams(db).find(
       (e) =>
@@ -168,7 +201,9 @@ export function processMail(db: Database.Database, deps: MailDeps, mail: RawMail
         room: parsed.room,
         group: parsed.group,
         unitIds: units.map((u) => u.id),
-        notes: `Mail du ${mail.date.toLocaleDateString("fr-FR")} : « ${subject} »`,
+        notes: [parsed.items?.length ? `Épreuves :\n${parsed.items.map((i) => `• ${i}`).join("\n")}` : "", `Mail du ${mail.date.toLocaleDateString("fr-FR")} : « ${subject} »`]
+          .filter(Boolean)
+          .join("\n\n"),
         bossSteps: [...units.map((u) => `${STEPS.revise} ${u.label}`), STEPS.paper, STEPS.sheet],
       });
       examId = exam.id;
@@ -183,7 +218,8 @@ export function processMail(db: Database.Database, deps: MailDeps, mail: RawMail
 // ── IMAP ────────────────────────────────────────────────────
 
 function searchQuery(cfg: MailConfig, lastUid: number | null, since: Date): SearchObject {
-  const kw = cfg.keywords.flatMap((k) => [{ subject: k }, { body: k }]);
+  // Subjects for every keyword; bodies only for the notice wording ("examen" in a body is mostly adverts).
+  const kw = [...cfg.keywords.map((k) => ({ subject: k })), { body: "convoqu" }, { body: "convocation" }];
   const q: SearchObject = { or: kw };
   if (lastUid !== null) q.uid = `${lastUid + 1}:*`;
   else q.since = since;
@@ -245,6 +281,7 @@ async function fetchMails(cfg: MailConfig, db: Database.Database, now: Date): Pr
             text: (m.text || (typeof m.html === "string" ? m.html.replace(/<(style|script)[\s\S]*?<\/\1>|<[^>]+>/gi, " ") : "")).slice(0, 20_000),
             pdfs: m.attachments.filter((a) => a.contentType === "application/pdf" || /\.pdf$/i.test(a.filename ?? "")).slice(0, 3).map((a) => new Uint8Array(a.content)),
             unverified: /(dmarc|spf)=fail/.test(auth) && !/dkim=pass/.test(auth),
+            bulk: m.headers.has("list-unsubscribe") || /bulk|list|junk/i.test(String(m.headers.get("precedence") ?? "")),
           });
         }
     }

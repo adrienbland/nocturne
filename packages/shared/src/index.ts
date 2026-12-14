@@ -298,6 +298,7 @@ export interface ConvocationParse {
   room: string | null;
   group: number | null;
   found: string[]; // which fields were recognised
+  items?: string[]; // papers listed in the notice
 }
 
 export type MailItemStatus = "created" | "pending" | "duplicate" | "past" | "dismissed";
