@@ -189,6 +189,27 @@ export const MIGRATIONS: readonly string[] = [
     ends_on TEXT
   );
   `,
+  // 7: exam notices read from a mailbox
+  `
+  CREATE TABLE IF NOT EXISTS mail_items (
+    id TEXT PRIMARY KEY,
+    message_id TEXT NOT NULL UNIQUE,
+    received_at TEXT NOT NULL,
+    from_addr TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    excerpt TEXT NOT NULL,
+    parsed_json TEXT NOT NULL,
+    status TEXT NOT NULL,
+    reason TEXT,
+    exam_id TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX IF NOT EXISTS mail_items_status ON mail_items(status);
+  CREATE TABLE IF NOT EXISTS app_state (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+  `,
 ];
 
 export function migrate(db: Database.Database): void {

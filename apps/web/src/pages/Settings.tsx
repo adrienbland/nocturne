@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useMailStatus } from "../components/MailBox";
 import { PageHeader, SectionTitle } from "../components/ui";
 import { useT } from "../i18n";
 import { api } from "../lib/api";
@@ -44,6 +45,8 @@ interface InstallPrompt extends Event {
 export function SettingsPage({ onLogout }: { onLogout: () => void }) {
   const t = useT();
   const p = usePrefs();
+  const mail = useMailStatus();
+  const build = __APP_BUILD__;
   const [install, setInstall] = useState<InstallPrompt | null>(null);
   useEffect(() => {
     const h = (e: Event) => (e.preventDefault(), setInstall(e as InstallPrompt));
@@ -67,6 +70,21 @@ export function SettingsPage({ onLogout }: { onLogout: () => void }) {
           <Toggle label={t("settings.ambient")} checked={p.ambient} onChange={(ambient) => setPrefs({ ambient })} />
           <Toggle label={t("settings.sound")} checked={p.sound} onChange={(sound) => setPrefs({ sound })} />
           <Choice label={t("settings.focus")} value={p.focusMinutes} options={[15, 25, 50]} onChange={(focusMinutes) => setPrefs({ focusMinutes })} render={(n) => t("settings.minutes", { n })} />
+        </section>
+        <section>
+          <SectionTitle>{t("settings.connections")}</SectionTitle>
+          <dl className="divide-y divide-ink-800 border-y border-ink-800 text-sm">
+            {[
+              [t("settings.mail"), mail.data ? (mail.data.configured ? `${t("settings.on")} · ${mail.data.account}` : t("settings.off")) : "…"],
+              [t("settings.discord"), mail.data ? (mail.data.notify ? t("settings.on") : t("settings.off")) : "…"],
+              [t("settings.version"), `${build.commit} · ${new Date(build.date).toLocaleDateString(p.lang === "fr" ? "fr-FR" : "en-GB")}`],
+            ].map(([k, v]) => (
+              <div key={k} className="flex items-center justify-between gap-4 py-2.5">
+                <dt className="text-ivory-400">{k}</dt>
+                <dd className="num truncate text-ivory-100">{v}</dd>
+              </div>
+            ))}
+          </dl>
         </section>
         <section>
           <SectionTitle>{t("settings.account")}</SectionTitle>

@@ -5,6 +5,9 @@ RUN corepack enable && corepack prepare pnpm@9.15.4 --activate
 WORKDIR /app
 
 FROM base AS build
+# Shown in Settings so you know which version is running (scripts/deploy.sh passes it).
+ARG APP_COMMIT=dev
+ENV APP_COMMIT=$APP_COMMIT
 COPY pnpm-workspace.yaml pnpm-lock.yaml package.json tsconfig.base.json ./
 COPY packages/shared/package.json packages/shared/
 COPY apps/server/package.json apps/server/

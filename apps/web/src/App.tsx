@@ -5,6 +5,7 @@ import { CommandPalette } from "./components/CommandPalette";
 import { DayDrawer, ScratchDrawer } from "./components/Drawers";
 import { FocusSheet } from "./components/Focus";
 import { Shell } from "./components/Shell";
+import { UpdatePrompt } from "./components/UpdatePrompt";
 import { XpLayer } from "./components/XpLayer";
 import { api, ApiError, UNAUTHORIZED_EVENT } from "./lib/api";
 import { queryClient } from "./lib/queries";
@@ -65,6 +66,7 @@ function Gate() {
       <DayDrawer />
       <ScratchDrawer />
       <XpLayer />
+      <UpdatePrompt />
     </>
   );
 }

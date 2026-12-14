@@ -9,6 +9,7 @@ import { registerFocusRoutes } from "./focus.js";
 import { registerHabitRoutes } from "./habits.js";
 import { registerExamRoutes } from "./exams.js";
 import { registerLibraryRoutes } from "./library.js";
+import { registerMailRoutes } from "./mail.js";
 import { registerRpgRoutes } from "./rpg.js";
 import { registerScratchpadRoutes } from "./scratchpad.js";
 import { registerTodayRoutes } from "./today.js";
@@ -16,7 +17,7 @@ import { registerTodayRoutes } from "./today.js";
 /**
  * Route Registry
  * - Phase 1 (active): /api/health, /api/auth, /api/rpg, /api/contracts, /api/deadlines, /api/bosses, /api/habits,
- *   /api/focus, /api/day, /api/scratchpad, /api/today, /api/library, /api/exams, /api/timeline
+ *   /api/focus, /api/day, /api/scratchpad, /api/today, /api/library, /api/exams, /api/timeline, /api/mail
  * - Phase 2 (planned): /api/vault, /api/ai, /api/discord
  * - Phase 3 (planned): /api/git, /api/terminal, /api/files, /api/pterodactyl, /api/telemetry, /api/portals
  */
@@ -34,6 +35,8 @@ export async function registerRoutes(app: FastifyInstance, config: AppConfig, db
       ollamaConfigured: Boolean(config.ollamaUrl),
       pterodactylConfigured: Boolean(config.pterodactylUrl),
       remoteDesktopConfigured: Boolean(config.remoteDesktopUrl),
+      mailConfigured: Boolean(config.mail.user && config.mail.password),
+      discordConfigured: Boolean(config.discordWebhookUrl),
     },
   }));
 
@@ -47,5 +50,6 @@ export async function registerRoutes(app: FastifyInstance, config: AppConfig, db
   registerScratchpadRoutes(app, db);
   registerTodayRoutes(app, db);
   registerExamRoutes(app, db);
-  registerLibraryRoutes(app, config, db);
+  const library = registerLibraryRoutes(app, config, db);
+  registerMailRoutes(app, config, db, library.index);
 }
