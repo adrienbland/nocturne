@@ -1,8 +1,9 @@
 import type { TimelineItem, TimelineKind } from "@nocturne/shared";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Link, useLocation } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import { Icon } from "../components/Icon";
 import { WeekTimetable } from "../components/School";
+import { YearPath } from "../components/YearPath";
 import { Empty, LoadError, PageHeader, Skeleton } from "../components/ui";
 import { useT, type MessageKey } from "../i18n";
 import { getPrefs } from "../lib/prefs";
@@ -93,7 +94,39 @@ function pack(all: TimelineItem[], x0: number, px: number, labelPx: (i: Timeline
 
 /* ── page ─────────────────────────────────────────────────── */
 
+type View = "path" | "week" | "calendar";
+
 export function TimelinePage() {
+  const t = useT();
+  const [, navigate] = useLocation();
+  const view = (new URLSearchParams(useSearch()).get("v") as View | null) ?? "path";
+  const views: [View, string][] = [
+    ["path", t("path.view.path")],
+    ["week", t("path.view.week")],
+    ["calendar", t("path.view.calendar")],
+  ];
+  return (
+    <>
+      <PageHeader title={t("nav.timeline")} lead={t("path.lead")} />
+      <div role="tablist" aria-label={t("path.views")} className="mb-6 inline-flex rounded-full border border-ink-700 p-1">
+        {views.map(([v, label]) => (
+          <button
+            key={v}
+            role="tab"
+            aria-selected={view === v}
+            onClick={() => navigate(v === "path" ? "/timeline" : `/timeline?v=${v}`, { replace: true })}
+            className={`h-9 rounded-full px-4 text-sm ${view === v ? "bg-ivory-100 text-ink-950" : "text-ivory-300 hover:text-ivory-50"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {view === "path" ? <YearPath /> : view === "week" ? <WeekTimetable /> : <CalendarView />}
+    </>
+  );
+}
+
+function CalendarView() {
   const t = useT();
   const tl = useTimeline();
   const [zoom, setZoom] = useState(1);
@@ -232,9 +265,6 @@ export function TimelinePage() {
 
   return (
     <>
-      <PageHeader title={t("nav.timeline")} lead={t("timeline.lead")} />
-      <WeekTimetable />
-
       {tl.isError ? (
         <LoadError onRetry={() => void tl.refetch()} />
       ) : !tl.data ? (

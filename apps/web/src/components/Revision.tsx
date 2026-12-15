@@ -7,6 +7,7 @@ import { useAction } from "../lib/queries";
 import { emitXp } from "../lib/xp";
 import { Icon } from "./Icon";
 import { Sheet } from "./Overlay";
+import { ReadyBar, StudyRoom, Tile, readiness, type StudyTarget, type UnitMode } from "./Study";
 import { renderMarkdown } from "./Viewer";
 
 /* ── Data ─────────────────────────────────────────────────────────────── */
@@ -116,13 +117,11 @@ export function MasteryChip({ m }: { m?: Mastery | null }) {
 
 /* ── The unit's revision panel ───────────────────────────────────────── */
 
-type Tab = "fiche" | "quiz" | "exos" | "cards";
-
 export function RevisionPanel({ unitId, label }: { unitId: string; label: string }) {
   const t = useT();
   const qc = useQueryClient();
   const q = useRevision(unitId);
-  const [tab, setTab] = useState<Tab>("fiche");
+  const [room, setRoom] = useState<StudyTarget | null>(null);
   const gen = useMutation({
     mutationFn: (instructions?: string) =>
       api<{ state: State }>(`/api/revision/${unitId}/generate`, instructions === undefined ? { method: "POST" } : { body: { instructions } }),
@@ -185,51 +184,44 @@ export function RevisionPanel({ unitId, label }: { unitId: string; label: string
       </section>
     );
 
-  const tabs: [Tab, string, number | null][] = [
-    ["fiche", t("rev.tab.fiche"), null],
-    ["quiz", t("rev.tab.quiz"), (d.customQuiz?.quiz ?? r.quiz).length],
-    ["exos", t("rev.tab.exos"), r.exercises.length],
-    ["cards", t("rev.tab.cards"), d.mastery?.cardsDue ?? 0],
-  ];
+  const title = label;
+  const go = (mode: UnitMode) => setRoom({ kind: "unit", unitId, title, mode });
+  const ready = readiness(d.mastery);
+  const quizN = (d.customQuiz?.quiz ?? r.quiz).length;
   return (
     <section className="panel mb-8 overflow-hidden">
       {companions}
-      <header className="flex flex-wrap items-center gap-x-5 gap-y-3 border-b border-ink-700 px-5 pt-4">
-        <h2 className="title mr-auto pb-3 text-lg text-ivory-50">{t("rev.title")}</h2>
-        <dl className="flex gap-5 pb-3 text-xs text-ivory-400">
-          <div>
-            <dt className="text-ivory-500">{t("rev.best")}</dt>
-            <dd className="num text-sm text-ivory-100">{pct(d.mastery?.bestScore)}</dd>
-          </div>
-          <div>
-            <dt className="text-ivory-500">{t("rev.learnt")}</dt>
-            <dd className="num text-sm text-ivory-100">
-              {d.mastery?.cardsLearnt ?? 0}/{d.mastery?.cardsTotal ?? 0}
-            </dd>
-          </div>
-        </dl>
-        <div role="tablist" className="-mb-px flex w-full gap-1 overflow-x-auto">
-          {tabs.map(([k, name, n]) => (
-            <button
-              key={k}
-              role="tab"
-              aria-selected={tab === k}
-              onClick={() => setTab(k)}
-              className={`whitespace-nowrap border-b-2 px-3 pb-2.5 text-sm ${tab === k ? "border-crimson-500 text-ivory-50" : "border-transparent text-ivory-400 hover:text-ivory-200"}`}
-            >
-              {name}
-              {n !== null && n > 0 && <span className="num ml-1.5 text-xs text-ivory-500">{n}</span>}
-            </button>
-          ))}
+      <header className="flex flex-wrap items-end gap-x-6 gap-y-3 px-5 pt-5 sm:px-6">
+        <div className="min-w-0 flex-1">
+          <h2 className="title text-xl text-ivory-50">{t("rev.title")}</h2>
+          <p className="mt-0.5 text-sm text-ivory-400">{t("rev.lead")}</p>
+        </div>
+        <div className="w-40">
+          <p className="mb-1.5 flex justify-between text-xs text-ivory-400">
+            {t("rev.readiness")}
+            <span className="num text-ivory-100">{ready === null ? "—" : `${Math.round(ready * 100)} %`}</span>
+          </p>
+          <ReadyBar value={ready} />
         </div>
       </header>
-      <div className="p-5 sm:p-6">
-        {tab === "fiche" && <Fiche md={r.fiche} />}
-        {tab === "quiz" && (
-          <QuizMaker scoreKey={unitId} base={r.quiz} custom={d.customQuiz} endpoint={`/api/revision/${unitId}/quiz/new`} queryKey={["revision", unitId]} />
-        )}
-        {tab === "exos" && <Exercises items={r.exercises} />}
-        {tab === "cards" && <CardDeck unitId={unitId} />}
+      <div className="grid grid-cols-2 gap-3 p-5 sm:p-6 lg:grid-cols-4">
+        <Tile figure={<Icon name="note" className="size-8" />} title={t("study.fiche")} hint={t("rev.ficheHint")} onClick={() => go("fiche")} />
+        <Tile
+          figure={d.mastery?.bestScore != null ? Math.round(d.mastery.bestScore * 100) : quizN}
+          unit={d.mastery?.bestScore != null ? t("rev.bestPct") : t("rev.questions")}
+          title={t("study.quiz")}
+          hint={t("rev.quizHint")}
+          onClick={() => go("quiz")}
+        />
+        <Tile figure={r.exercises.length} unit={t("rev.exosUnit")} title={t("study.exos")} hint={t("rev.exosHint")} onClick={() => go("exos")} />
+        <Tile
+          figure={d.mastery?.cardsDue ?? 0}
+          unit={t("revp.due")}
+          title={t("study.cards")}
+          hint={t("revp.learntOf", { l: d.mastery?.cardsLearnt ?? 0, n: d.mastery?.cardsTotal ?? 0 })}
+          tone={(d.mastery?.cardsDue ?? 0) > 0 ? "hot" : "plain"}
+          onClick={() => go("cards")}
+        />
       </div>
       <footer className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-ink-700 px-5 py-3 text-xs text-ivory-500">
         <span title={r.sources.join("\n")}>{t("rev.from", { n: r.sources.length, model: r.model, ago: fmtAgo(r.generatedAt) })}</span>
@@ -252,6 +244,7 @@ export function RevisionPanel({ unitId, label }: { unitId: string; label: string
         </button>
       </footer>
       {askBox}
+      {room && <StudyRoom target={room} onChange={setRoom} onClose={() => setRoom(null)} />}
     </section>
   );
 }
@@ -428,10 +421,10 @@ export function QuizMaker({
   );
 }
 
-export function Fiche({ md }: { md: string }) {
+export function Fiche({ md, open: full = false }: { md: string; open?: boolean }) {
   const t = useT();
   const html = useMemo(() => renderMarkdown(md), [md]);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(full);
   return (
     <div className="relative">
       <article className={`prose-nocturne max-w-[72ch] ${open ? "" : "max-h-[420px] overflow-hidden"}`} dangerouslySetInnerHTML={{ __html: html }} />
@@ -558,7 +551,7 @@ function Quiz({ unitId, questions }: { unitId: string; questions: QuizQuestion[]
   );
 }
 
-function Exercises({ items }: { items: Exercise[] }) {
+export function Exercises({ items }: { items: Exercise[] }) {
   const t = useT();
   const [open, setOpen] = useState<Set<number>>(new Set());
   if (!items.length) return <p className="text-sm text-ivory-500">{t("rev.noExos")}</p>;
