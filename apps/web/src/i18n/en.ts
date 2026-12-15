@@ -604,4 +604,5 @@ export const en: Record<MessageKey, string> = {
   "scope.w2": "important",
   "scope.w3": "the core",
   "event.card": "Card recalled: {label}",
+  "exams.partPapers": "Past papers of this paper",
 };

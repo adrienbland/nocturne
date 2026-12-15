@@ -409,7 +409,7 @@ function ExamParts({ exam }: { exam: ExamItem }) {
             <div role="tabpanel" className="mb-4">
               {part.papers.length ? (
                 <>
-                  <p className="mb-2 text-xs text-ivory-500">{t("exams.papers")}</p>
+                  <p className="mb-2 text-xs text-ivory-500">{t("exams.partPapers")}</p>
                   {list(part.papers)}
                 </>
               ) : (
