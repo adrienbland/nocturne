@@ -53,6 +53,9 @@ export interface Unresolved {
 let oracle: { chat: Chat; file: string } | null = null;
 let inferred: Record<string, { mtime: number; answers: Record<string, string[]> }> = {};
 const working = new Set<string>();
+/** After a failure (rate limit…), the paper waits before the AI is asked again. */
+const failedAt = new Map<string, number>();
+const RETRY_MS = 10 * 60_000;
 export function setAnswerOracle(chat: Chat | null, dataDir: string) {
   if (!chat) return;
   const file = join(dataDir, "annales-answers.json");
@@ -68,7 +71,7 @@ const qKey = (q: string) => norm(q).slice(0, 160);
 
 /** Asks the AI, once per paper, which choices the comments point to. Runs in the background. */
 async function inferAnswers(abs: string, mtime: number, list: Unresolved[]) {
-  if (!oracle || working.has(abs) || !list.length) return;
+  if (!oracle || working.has(abs) || !list.length || Date.now() - (failedAt.get(abs) ?? 0) < RETRY_MS) return;
   working.add(abs);
   try {
     const items = list.map((q, i) => ({ id: i, multi: q.multi, question: q.question, choices: q.choices, comment: q.explain.slice(0, 1500) }));
@@ -96,7 +99,7 @@ async function inferAnswers(abs: string, mtime: number, list: Unresolved[]) {
     writeFileSync(oracle.file, JSON.stringify(inferred));
     cache.delete(abs);
   } catch {
-    /* tried again on the next read */
+    failedAt.set(abs, Date.now());
   } finally {
     working.delete(abs);
   }
