@@ -141,7 +141,7 @@ function ExamRevisionView({ exam }: { exam: ExamItem }) {
   return (
     <>
       {/* Where I stand */}
-      <section className="mb-10 grid gap-6 rounded-2xl border border-ink-700 bg-ink-900/60 p-5 sm:grid-cols-[1fr_auto] sm:items-end sm:p-7">
+      <section className="mb-10 grid gap-6 rounded-2xl border border-ink-700 bg-ink-900/60 p-5 grid-cols-[1fr_auto] items-end sm:p-7">
         <div className="min-w-0">
           <h2 className="title text-2xl text-ivory-50 sm:text-3xl">{exam.title}</h2>
           <p className="mt-1 text-ivory-400">{new Date(exam.startsAt).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</p>
@@ -151,11 +151,11 @@ function ExamRevisionView({ exam }: { exam: ExamItem }) {
           </div>
         </div>
         <div className="text-right">
-          <p className={`display text-[64px] leading-none ${days <= 3 ? "text-crimson-400" : "text-ivory-50"}`}>{Math.max(0, days)}</p>
+          <p className={`display text-[48px] leading-none sm:text-[64px] ${days <= 3 ? "text-crimson-400" : "text-ivory-50"}`}>{Math.max(0, days)}</p>
           <p className="text-sm text-ivory-400">{t("revp.daysLeft", { n: Math.max(0, days) })}</p>
         </div>
         {pList.length > 1 && (
-          <div className="flex flex-wrap gap-1 sm:col-span-2" role="tablist" aria-label={t("revp.part")}>
+          <div className="col-span-2 flex flex-wrap gap-1" role="tablist" aria-label={t("revp.part")}>
             {[undefined, ...pList.map((p) => p.id)].map((id) => (
               <button
                 key={id ?? "all"}

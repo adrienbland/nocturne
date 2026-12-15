@@ -764,6 +764,7 @@ export const fr = {
   "path.phase.future": "À venir",
   "path.phase.past": "Terminé",
   "path.progress": "{d} prosits sur {n} passés",
+  "path.phase.revising": "Révisions",
 } as const;
 
 export type MessageKey = keyof typeof fr;

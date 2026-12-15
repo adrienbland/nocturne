@@ -63,7 +63,7 @@ export function YearPath() {
         const body = (
           <ol className="scrollbar-thin flex overflow-x-auto px-5 pb-5 pt-2 sm:px-6">
             {steps.map((s, i) => (
-              <li key={s.unit.id} className="relative min-w-[132px] flex-1 pr-3">
+              <li key={s.unit.id} className="relative min-w-[112px] flex-1 pr-3">
                 {/* the track */}
                 <span className={`absolute left-4 right-0 top-[17px] h-0.5 ${s.state === "done" ? "bg-sage-600" : "bg-ink-700"}`} aria-hidden />
                 <Link href={`/courses/${s.unit.id}`} className="group relative block rounded-lg pb-1 pr-1 outline-offset-4">
@@ -101,7 +101,7 @@ export function YearPath() {
               </li>
             ))}
             {exam && (
-              <li className="relative min-w-[132px] flex-none">
+              <li className="relative w-[150px] flex-none">
                 <Link href={`/revision?exam=${exam.id}`} className="group block">
                   <span
                     className={`grid size-9 rotate-45 place-items-center border-2 ${
@@ -136,7 +136,8 @@ export function YearPath() {
                 {g.title && <span className="text-ivory-400"> · {g.title}</span>}
               </p>
               <p className="text-xs text-ivory-500">
-                {t(`path.phase.${phase}` as MessageKey)} — {t("path.progress", { d: done, n: steps.length })}
+                {t(`path.phase.${phase === "current" && done === steps.length ? "revising" : phase}` as MessageKey)} —{" "}
+                {t("path.progress", { d: done, n: steps.length })}
               </p>
             </div>
             <span className="h-1.5 w-24 overflow-hidden rounded-full bg-ink-800" aria-hidden>
