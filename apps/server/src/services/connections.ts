@@ -64,7 +64,7 @@ export class ConnectionStore {
     const c = this.get();
     return {
       discord: Object.fromEntries(DISCORD_CHANNELS.map((ch) => [ch, !!c.discord[ch]])) as Record<DiscordChannel, boolean>,
-      pterodactyl: { url: c.pterodactyl.url ?? null, key: !!c.pterodactyl.key },
+      pterodactyl: { url: c.pterodactyl.url || null, key: !!c.pterodactyl.key },
     };
   }
 

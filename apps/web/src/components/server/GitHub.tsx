@@ -4,6 +4,7 @@ import { useT } from "../../i18n";
 import { api, ApiError } from "../../lib/api";
 import { askText, toast } from "../../lib/menu";
 import { useAdmin } from "./admin";
+import { Graph, type Commit } from "./Git";
 
 /** GitHub, through the server's own gh login: repositories, PRs, issues, Actions, fork & clone. */
 
@@ -94,13 +95,14 @@ export function GitHubView() {
 
 function RepoPanel({ repo }: { repo: string }) {
   const t = useT();
-  const [tab, setTab] = useState<"pulls" | "issues" | "runs" | "releases">("runs");
+  const [tab, setTab] = useState<"graph" | "pulls" | "issues" | "runs" | "releases">("graph");
   const q = useQuery({
     queryKey: ["gh", repo, tab],
-    queryFn: () => api<Record<string, unknown>[]>(`/api/github/${tab}?repo=${encodeURIComponent(repo)}`),
+    queryFn: () => api<Record<string, unknown>[]>(`/api/github/${tab}?repo=${encodeURIComponent(repo)}${tab === "graph" ? "&n=400" : ""}`),
     retry: false,
   });
   const tabs = [
+    ["graph", t("gh.graph")],
     ["runs", "Actions"],
     ["pulls", t("gh.pulls")],
     ["issues", "Issues"],
@@ -124,48 +126,58 @@ function RepoPanel({ repo }: { repo: string }) {
         ))}
       </header>
       {q.isError && <p className="p-4 text-sm text-crimson-300">{(q.error as Error).message}</p>}
-      <ul className="max-h-[60vh] divide-y divide-ink-800 overflow-y-auto">
-        {(q.data ?? []).map((it, i) => {
-          const r = it as {
-            number?: number;
-            title?: string;
-            displayTitle?: string;
-            name?: string;
-            tagName?: string;
-            state?: string;
-            status?: string;
-            conclusion?: string;
-            url?: string;
-            updatedAt?: string;
-            createdAt?: string;
-            publishedAt?: string;
-            workflowName?: string;
-            headBranch?: string;
-          };
-          const state = r.conclusion || r.status || r.state || "";
-          const good = /success|merged|closed|completed/i.test(state);
-          const bad = /failure|cancel/i.test(state);
-          return (
-            <li key={i}>
-              <a
-                href={r.url ?? `https://github.com/${repo}/releases`}
-                target="_blank"
-                rel="noopener"
-                className="flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-ink-800/50"
-              >
-                <span
-                  className={`size-2 shrink-0 rounded-full ${bad ? "bg-crimson-500" : good ? "bg-sage-500" : /progress|queued|open/i.test(state) ? "bg-ember-400" : "bg-ink-600"}`}
-                />
-                {r.number && <span className="num shrink-0 text-ivory-500">#{r.number}</span>}
-                <span className="min-w-0 flex-1 truncate text-ivory-200">{r.title ?? r.displayTitle ?? r.name ?? r.tagName}</span>
-                {r.workflowName && <span className="hidden shrink-0 text-xs text-ivory-500 sm:inline">{r.workflowName}</span>}
-                <span className="shrink-0 text-xs text-ivory-500">{state.toLowerCase()}</span>
-              </a>
-            </li>
-          );
-        })}
-        {q.data && !q.data.length && <li className="p-4 text-sm text-ivory-500">{t("gh.empty")}</li>}
-      </ul>
+      {tab === "graph" ? (
+        q.data ? (
+          <div className="p-2">
+            <Graph commits={q.data as unknown as Commit[]} onOpen={(c) => window.open(`https://github.com/${repo}/commit/${c.hash}`, "_blank", "noopener")} />
+          </div>
+        ) : (
+          !q.isError && <p className="p-4 text-sm text-ivory-500">{t("gh.graphLoading")}</p>
+        )
+      ) : (
+        <ul className="max-h-[60vh] divide-y divide-ink-800 overflow-y-auto">
+          {(q.data ?? []).map((it, i) => {
+            const r = it as {
+              number?: number;
+              title?: string;
+              displayTitle?: string;
+              name?: string;
+              tagName?: string;
+              state?: string;
+              status?: string;
+              conclusion?: string;
+              url?: string;
+              updatedAt?: string;
+              createdAt?: string;
+              publishedAt?: string;
+              workflowName?: string;
+              headBranch?: string;
+            };
+            const state = r.conclusion || r.status || r.state || "";
+            const good = /success|merged|closed|completed/i.test(state);
+            const bad = /failure|cancel/i.test(state);
+            return (
+              <li key={i}>
+                <a
+                  href={r.url ?? `https://github.com/${repo}/releases`}
+                  target="_blank"
+                  rel="noopener"
+                  className="flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-ink-800/50"
+                >
+                  <span
+                    className={`size-2 shrink-0 rounded-full ${bad ? "bg-crimson-500" : good ? "bg-sage-500" : /progress|queued|open/i.test(state) ? "bg-ember-400" : "bg-ink-600"}`}
+                  />
+                  {r.number && <span className="num shrink-0 text-ivory-500">#{r.number}</span>}
+                  <span className="min-w-0 flex-1 truncate text-ivory-200">{r.title ?? r.displayTitle ?? r.name ?? r.tagName}</span>
+                  {r.workflowName && <span className="hidden shrink-0 text-xs text-ivory-500 sm:inline">{r.workflowName}</span>}
+                  <span className="shrink-0 text-xs text-ivory-500">{state.toLowerCase()}</span>
+                </a>
+              </li>
+            );
+          })}
+          {q.data && !q.data.length && <li className="p-4 text-sm text-ivory-500">{t("gh.empty")}</li>}
+        </ul>
+      )}
     </section>
   );
 }

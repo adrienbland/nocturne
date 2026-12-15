@@ -196,9 +196,12 @@ async function repoStatus(name) {
   return { ...(await repoSummary(name)), files };
 }
 
+const LOG_ARGS = (n) => ["log", "--all", "--date-order", `-n${Math.min(1000, n)}`, "--format=%H%x1f%P%x1f%D%x1f%s%x1f%an%x1f%aI"];
 async function repoLog(name, n = 300) {
-  const r = await git(name, ["log", "--all", "--date-order", `-n${Math.min(1000, n)}`, "--format=%H%x1f%P%x1f%D%x1f%s%x1f%an%x1f%aI"]);
-  return r.stdout
+  return parseLog((await git(name, LOG_ARGS(n))).stdout);
+}
+function parseLog(stdout) {
+  return stdout
     .trim()
     .split("\n")
     .filter(Boolean)
@@ -272,6 +275,27 @@ async function heatmap() {
 
 /* ── GitHub (gh, logged in as this user) ── */
 
+/* Every branch of a GitHub repository, without cloning it into the dev folder:
+   a bare, blob-less mirror (history only) kept in the cache and fetched at most once a minute. */
+const MIRRORS = join(homedir(), ".cache", "nocturne", "gh-mirrors");
+const fetchedAt = new Map();
+const GH_CRED = ["-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"];
+async function ghGraph(slug, n) {
+  const dir = join(MIRRORS, slug.replace("/", "__") + ".git");
+  if (!existsSync(dir)) {
+    await mkdir(MIRRORS, { recursive: true });
+    await gh(["repo", "clone", slug, dir, "--", "--bare", "--filter=blob:none", "--quiet"], { timeout: 300_000 });
+    fetchedAt.set(dir, Date.now());
+  } else if (Date.now() - (fetchedAt.get(dir) ?? 0) > 60_000) {
+    const f = await run("git", [...GH_CRED, "-C", dir, "fetch", "--prune", "--quiet", "origin", "+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"], { timeout: 120_000 });
+    if (!f.ok) throw new Bad((f.stderr || "fetch failed").trim().slice(0, 500), 502);
+    fetchedAt.set(dir, Date.now());
+  }
+  const r = await run("git", ["-C", dir, ...LOG_ARGS(n)]);
+  if (!r.ok) throw new Bad((r.stderr || "log failed").trim().slice(0, 500), 502);
+  return parseLog(r.stdout);
+}
+
 async function gh(args, o) {
   const r = await run("gh", args, { timeout: 90_000, ...o });
   if (!r.ok) throw new Bad((r.stderr || r.stdout).trim().slice(0, 2000) || "gh failed", 502);
@@ -324,6 +348,10 @@ async function github(path, q) {
     );
   if (path === "releases")
     return JSON.parse(await gh(["release", "list", "-R", q.repo, "--limit", "10", "--json", "name,tagName,publishedAt,isDraft,isPrerelease"]));
+  if (path === "graph") {
+    if (!okSlug(q.repo)) throw new Bad("repo required");
+    return ghGraph(q.repo, Number(q.n) || 300);
+  }
   throw new Bad("unknown", 404);
 }
 async function githubAction(b) {

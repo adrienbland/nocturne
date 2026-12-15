@@ -181,11 +181,11 @@ export function registerHostRoutes(app: FastifyInstance, config: AppConfig, db: 
 
   /* ── GitHub (through gh on the server) ── */
 
-  app.get<{ Params: { what: string }; Querystring: { repo?: string } }>("/api/github/:what", async (req, reply) => {
+  app.get<{ Params: { what: string }; Querystring: { repo?: string; n?: string } }>("/api/github/:what", async (req, reply) => {
     if (needAgent(reply)) return;
-    if (!["user", "repos", "pulls", "issues", "runs", "releases"].includes(req.params.what)) return reply.code(404).send({ error: "Not found." });
+    if (!["user", "repos", "pulls", "issues", "runs", "releases", "graph"].includes(req.params.what)) return reply.code(404).send({ error: "Not found." });
     try {
-      return await agent!.get(`/github/${req.params.what}`, { repo: req.query.repo });
+      return await agent!.get(`/github/${req.params.what}`, { repo: req.query.repo, n: req.query.n });
     } catch (e) {
       return fail(reply, e);
     }

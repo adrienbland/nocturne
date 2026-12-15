@@ -23,7 +23,7 @@ interface FileState {
   unstaged: boolean;
   code: string;
 }
-interface Commit {
+export interface Commit {
   hash: string;
   parents: string[];
   refs: string[];
@@ -381,7 +381,7 @@ export function DiffView({ title, text, onClose }: { title: string; text: string
 }
 
 /** The commit graph: one lane per open line of history, merges drawn between lanes. */
-function Graph({ commits, onOpen }: { commits: Commit[]; onOpen: (c: Commit) => void }) {
+export function Graph({ commits, onOpen }: { commits: Commit[]; onOpen: (c: Commit) => void }) {
   const t = useT();
   const rows = useMemo(() => {
     const lanes: (string | null)[] = [];

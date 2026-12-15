@@ -893,10 +893,10 @@ export const fr = {
   "admin.closed": "Lecture seule. Le terminal, les fichiers, les écritures Git et l'alimentation des serveurs demandent le mode admin.",
   "admin.need2fa": "Le mode admin demande la connexion en deux étapes.",
   "admin.codeLabel": "Code à 6 chiffres",
-  "admin.unlock": "Ouvrir 15 min",
+  "admin.unlock": "Ouvrir 30 min",
   "admin.openBtn": "Ouvrir le mode admin",
   "admin.gateTitle": "Mode admin requis",
-  "admin.gateLead": "Ouvre le mode admin avec ton code à deux étapes. Il se referme seul après 15 minutes, et chaque action est notée dans le journal.",
+  "admin.gateLead": "Ouvre le mode admin avec ton code à deux étapes. Il se referme seul après 30 minutes, et chaque action est notée dans le journal.",
   "srv.title": "Serveur",
   "srv.lead": "Le ThinkPad, d'ici : son pouls, tes dépôts, un terminal, les fichiers, les serveurs de jeu et tes apps.",
   "srv.tab.pulse": "Pouls",
@@ -1057,6 +1057,8 @@ export const fr = {
   "conn.saved": "Enregistré",
   "conn.testSent": "Message de test envoyé",
   "srv.gameServer": "Serveur de jeu",
+  "gh.graph": "Branches",
+  "gh.graphLoading": "Lecture de l’historique de toutes les branches… (la première fois peut prendre quelques secondes)",
 } as const;
 
 export type MessageKey = keyof typeof fr;

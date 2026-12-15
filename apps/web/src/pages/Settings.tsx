@@ -388,7 +388,7 @@ function ConnectionsPanel() {
       <div className="flex flex-wrap gap-2 text-sm">
         <input
           className="field h-9 min-w-[14rem] flex-1 text-xs"
-          placeholder={st.data?.pterodactyl.url ?? "https://panel…"}
+          placeholder={st.data?.pterodactyl.url || "http://192.168.x.x:8085"}
           value={ptero.url ?? ""}
           onChange={(e) => setPtero({ ...ptero, url: e.target.value })}
           aria-label={t("conn.pteroUrl")}

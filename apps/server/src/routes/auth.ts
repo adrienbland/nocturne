@@ -13,7 +13,7 @@ import { TwoFactor } from "../services/totp.js";
  */
 export const SESSION_COOKIE = "nocturne_session";
 /** How long a code keeps the admin mode open. */
-export const ADMIN_MS = 15 * 60_000;
+export const ADMIN_MS = 30 * 60_000;
 
 /** One line per sensitive action, kept a year. */
 export function audit(db: Database.Database, ip: string | null, action: string, detail?: string) {
