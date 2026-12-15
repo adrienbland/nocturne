@@ -49,7 +49,7 @@ export interface Source {
 }
 
 const MAX_PER_SOURCE = 18_000;
-const MAX_TOTAL = 60_000;
+const MAX_TOTAL = 45_000;
 
 const html = (s: string) =>
   s

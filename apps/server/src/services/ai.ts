@@ -43,7 +43,29 @@ export const LOCAL_MAX_CHARS = 16_000;
 export function aiClient(c: AiConfig, f: typeof fetch = fetch, o0: { wait?: (ms: number) => Promise<void> } = {}): Chat | null {
   if (!c.gatewayUrl && !c.ollamaUrl) return null;
   const wait = o0.wait ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-  return async (messages, o = {}) => {
+  // One call at a time, and a pause after each long one: the subscription counts tokens per
+  // minute and locks the model for a while when it is exceeded.
+  let chain: Promise<unknown> = Promise.resolve();
+  let nextAt = 0;
+  const paced = <T>(size: number, run: () => Promise<T>): Promise<T> => {
+    const p = chain.then(async () => {
+      const ahead = nextAt - Date.now();
+      if (ahead > 0) await wait(ahead);
+      try {
+        return await run();
+      } finally {
+        nextAt = Date.now() + Math.min(60_000, Math.round(size / 1000) * 1000);
+      }
+    });
+    chain = p.catch(() => undefined);
+    return p;
+  };
+  return (messages, o = {}) =>
+    paced(
+      messages.reduce((n, m) => n + m.content.length, 0),
+      () => ask(messages, o),
+    );
+  async function ask(messages: AiMessage[], o: { json?: boolean; maxTokens?: number }) {
     let first: unknown = null;
     if (c.gatewayUrl)
       // A rate limit (429) passes: wait and try again, twice.
@@ -60,7 +82,7 @@ export function aiClient(c: AiConfig, f: typeof fetch = fetch, o0: { wait?: (ms:
     if (c.ollamaUrl && (!c.gatewayUrl || size <= LOCAL_MAX_CHARS))
       return { text: await call(`${c.ollamaUrl.replace(/\/$/, "")}/v1`, "", c.ollamaModel, messages, o, f), model: c.ollamaModel };
     throw first instanceof Error ? first : new AiError("AI: no model answered");
-  };
+  }
 }
 
 /** A JSON answer, code fences or a sentence around it tolerated. */

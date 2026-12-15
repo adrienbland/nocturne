@@ -644,7 +644,8 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
     let made = 0;
     for (const e of soon.sort((a, b) => a.startsAt.localeCompare(b.startsAt))) {
       for (const u of [...idx.units.values()].filter((x) => x.group === e.group && x.number !== null)) {
-        if (made >= 3) break;
+        // A week before the exam, everything at once (the calls are paced anyway).
+        if (made >= (new Date(e.startsAt).getTime() - Date.now() < 7 * 86_400_000 ? 12 : 3)) break;
         if (busy === u.id || queue.includes(u.id)) continue;
         try {
           if ((await reviseUnit(db, chat, idx, u.id, roots)) === "made") made++;
