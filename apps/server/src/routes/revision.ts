@@ -170,7 +170,10 @@ ${(await Promise.all(units.map(unitDesc))).join("\n")}
 ${(
   await Promise.all(
     papers.map(async (p, i) => {
-      const texts = (await Promise.all(p.papers.slice(0, 3).map(async (f) => `--- ${f.name} ---\n${await paperText(f.path)}`))).join("\n");
+      // Every past paper with text (a scan gives none), each cut to share ~20k characters.
+      const read = (await Promise.all(p.papers.map(async (f) => ({ name: f.name, text: await paperText(f.path) })))).filter((x) => x.text.length > 200);
+      const each = Math.floor(20_000 / Math.max(1, read.length));
+      const texts = read.map((x) => `--- ${x.name} ---\n${x.text.slice(0, each)}`).join("\n");
       return `=== ÉPREUVE ${i} : ${p.title} ===\n${texts || "(pas d'annale : déduis-le du titre de l'épreuve)"}`;
     }),
   )
