@@ -50,6 +50,16 @@ export function pageTitle(file: string): string {
   );
 }
 
+/** "V1", "v1", "_2025", "24-26" are publication versions, not part of the name. */
+const cleanTitle = (t: string) =>
+  t
+    .replace(/\s+v\d+(\s+\d+)?$/i, "")
+    .replace(/\s+(20\d\d|\d\d-\d\d)$/, "")
+    .replace(/\s+v\d+$/i, "")
+    .trim();
+/** A prosit's name from its page: "Mini_prosit_Theorie_des_jeux_V1.html" → "Theorie des jeux". */
+export const unitName = (file: string) => cleanTitle(pageTitle(file).replace(/^(mini\s+)?prosit\s*/i, ""));
+
 export interface ParcoursResult {
   prosits: number;
   pages: number;
@@ -58,7 +68,7 @@ export interface ParcoursResult {
 
 export async function importParcours(
   db: Database.Database,
-  o: { coursesDir: string; index: LibraryIndex; group: number; groupFolder: string; courseId: number },
+  o: { coursesDir: string; index: LibraryIndex; group: number; groupFolder: string; courseId: number; today?: string },
   src: ParcoursSource,
 ): Promise<ParcoursResult> {
   const root = resolve(o.coursesDir);
@@ -72,28 +82,57 @@ export async function importParcours(
   const session = (await r.json()) as Session;
   const pages = Object.keys(session);
   const res: ParcoursResult = { prosits: 0, pages: 0, images: 0 };
+  const today = o.today ?? new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
 
-  // Which prosit each page goes with: "Assemblage" pages list a prosit and its workshop/resources;
-  // otherwise a page follows the last prosit before it.
+  // Which prosit each page goes with. Two publication styles:
+  // - numbered pages ("3_-_Prosit_Sauvegarde.html"): the number is the prosit's;
+  // - unnumbered ("Assemblage_Burnout_V1.html" → phase_1 Prosit_Burnout_V1, phase_2 its workshop…):
+  //   prosits are numbered in the order of their "Assemblage" pages.
+  const phases = (p: string) =>
+    Object.entries(session[p] ?? {})
+      .filter(([k, t]) => /^phase_/.test(k) && typeof t === "object" && t.url)
+      .map(([, t]) => (t as Tab).url!);
+  const isAssembly = (p: string) => /^Assemblages?_/i.test(p) && phases(p).length > 0;
   const owner = new Map<string, number>();
-  for (const p of pages) {
-    const m = UNIT_PAGE.exec(p);
-    if (m) owner.set(p, Number(m[1]));
+  const mainOf = new Map<number, string>();
+  const numbered = pages.some((p) => /prosit/i.test(UNIT_PAGE.exec(p)?.[2] ?? ""));
+  if (numbered) {
+    for (const p of pages) {
+      const m = UNIT_PAGE.exec(p);
+      if (!m) continue;
+      owner.set(p, Number(m[1]));
+      if (/prosit/i.test(m[2]!) && !mainOf.has(Number(m[1]))) mainOf.set(Number(m[1]), p);
+    }
+    for (const p of pages.filter(isAssembly)) {
+      const urls = phases(p);
+      const n = urls.map((u) => UNIT_PAGE.exec(u)).find((m) => m && /prosit/i.test(m[2]!))?.[1];
+      if (n) for (const u of urls) if (!owner.has(u)) owner.set(u, Number(n));
+    }
+    let last: number | null = null;
+    for (const p of pages) {
+      const m = UNIT_PAGE.exec(p);
+      if (m && /prosit/i.test(m[2]!)) last = Number(m[1]);
+      else if (!owner.has(p) && /^Corbeille/i.test(p) && last !== null) owner.set(p, last);
+    }
+  } else {
+    let n = 0;
+    for (const p of pages.filter(isAssembly)) {
+      const [main, ...rest] = phases(p);
+      if (!main || owner.has(main)) continue;
+      n++;
+      owner.set(main, n);
+      mainOf.set(n, main);
+      for (const u of rest) if (!owner.has(u)) owner.set(u, n);
+    }
   }
+  // Other pages that gather pages (preparation, project versions) keep them in one block file.
+  const bundled = new Map<string, string[]>();
   for (const p of pages) {
-    if (!/^Assemblage/i.test(p)) continue;
-    const urls = Object.values(session[p]!)
-      .map((t) => (typeof t === "object" ? t.url : undefined))
-      .filter(Boolean) as string[];
-    const n = urls.map((u) => UNIT_PAGE.exec(u)).find((m) => m && /prosit/i.test(m[2]!))?.[1];
-    if (n) for (const u of urls) if (!owner.has(u)) owner.set(u, Number(n));
+    if (isAssembly(p) || owner.has(p)) continue;
+    const kids = phases(p).filter((u) => !owner.has(u) && u in session);
+    if (kids.length) bundled.set(p, kids);
   }
-  let last: number | null = null;
-  for (const p of pages) {
-    const m = UNIT_PAGE.exec(p);
-    if (m && /prosit/i.test(m[2]!)) last = Number(m[1]);
-    else if (!owner.has(p) && /^Corbeille/i.test(p) && last !== null) owner.set(p, last);
-  }
+  const inBundle = new Set([...bundled.values()].flat());
 
   // Images: downloaded once into "<Bloc>/Parcours/res".
   const resDir = `${o.groupFolder}/Parcours/res`;
@@ -133,6 +172,11 @@ export async function importParcours(
       if (parts.length > 1) body += `<h1 class="page">${decode(pageTitle(part.page))}</h1>`;
       for (const [k, t] of part.tabs) {
         if (!t.text) continue;
+        // Not unlocked yet: its date only, the content comes on the day.
+        if (t.date && t.date > today) {
+          body += `<section class="soon"><h2>${tabLabel(k)} <small>disponible le ${t.date.split("-").reverse().join("/")}</small></h2></section>`;
+          continue;
+        }
         tabs.push(`${part.page}#${k}`);
         body += `<section><h2>${tabLabel(k)}${t.date ? ` <small>débloqué le ${t.date.split("-").reverse().join("/")}</small>` : ""}</h2>${t.text}</section>`;
       }
@@ -151,7 +195,7 @@ export async function importParcours(
     const html = `<!doctype html><html lang="fr"><meta charset="utf-8"><title>${title}</title><style>
 body{font-family:system-ui,sans-serif;max-width:54rem;margin:2rem auto;padding:0 1rem;line-height:1.6;color:#1d1d1f}
 h1{font-size:1.6rem}h1.page{font-size:1.25rem;margin-top:3rem;border-top:1px solid #ddd;padding-top:1.5rem}
-h2{font-size:1.15rem;margin-top:2rem}h2 small{font-weight:400;color:#888;font-size:.8rem;margin-left:.5rem}
+h2{font-size:1.15rem;margin-top:2rem}.soon h2{color:#999;font-weight:500}h2 small{font-weight:400;color:#888;font-size:.8rem;margin-left:.5rem}
 img{max-width:100%;height:auto}.collapsed_co{display:block!important}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:.3rem .5rem}
 </style><body><h1>${title}</h1>${body}</body></html>`;
     // Rewrite in place only if untouched since Nocturne wrote it, else next to it.
@@ -187,10 +231,12 @@ img{max-width:100%;height:auto}.collapsed_co{display:block!important}table{borde
   // Prosits (with their workshops and resource pages).
   const numbers = [...new Set([...owner.values()])].sort((a, b) => a - b);
   for (const n of numbers) {
-    const own = pages.filter((p) => owner.get(p) === n && !/^Assemblage/i.test(p));
-    const main = own.find((p) => /prosit/i.test(UNIT_PAGE.exec(p)?.[2] ?? "")) ?? own[0]!;
+    const own = pages.filter((p) => owner.get(p) === n && !isAssembly(p));
+    const main = mainOf.get(n) ?? own[0]!;
+    if (!main) continue;
     const uid = unitId(o.group, n);
-    const title = `Prosit ${n}${(UNIT_PAGE.exec(main)?.[3] ?? "") ? ` - ${pageTitle(main).replace(/^Prosit\s*/i, "")}` : ""}`;
+    const name = unitName(main);
+    const title = `Prosit ${n}${name ? ` - ${name}` : ""}`;
     const folder = o.index.units.get(uid)?.folder ?? `${o.groupFolder}/${safeFileName(title).slice(0, 90)}`;
     const ordered = [main, ...own.filter((p) => p !== main)];
     await write(
@@ -214,16 +260,11 @@ img{max-width:100%;height:auto}.collapsed_co{display:block!important}table{borde
   }
   // Block pages: introduction, preparation, project, anything not tied to a prosit.
   for (const p of pages) {
-    if (owner.has(p) || /^Assemblage/i.test(p) || !tabsOf(p).length) continue;
-    const title = p === "index.html" ? "Présentation du bloc" : pageTitle(p.replace(/^0_-_/, ""));
-    await write(
-      `scenari:${o.courseId}:${p}`,
-      `${o.groupFolder}/Parcours/${safeFileName(title).slice(0, 90)}.html`,
-      title,
-      [{ page: p, tabs: tabsOf(p) }],
-      unitId(o.group, null),
-      false,
-    );
+    if (owner.has(p) || isAssembly(p) || inBundle.has(p)) continue;
+    const parts = [p, ...(bundled.get(p) ?? [])].map((x) => ({ page: x, tabs: tabsOf(x) })).filter((x) => x.tabs.length);
+    if (!parts.length) continue;
+    const title = p === "index.html" ? "Présentation du bloc" : cleanTitle(pageTitle(p.replace(/^_?\d{1,2}_-_/, "").replace(/^Assemblages?_/i, "")));
+    await write(`scenari:${o.courseId}:${p}`, `${o.groupFolder}/Parcours/${safeFileName(title).slice(0, 90)}.html`, title, parts, unitId(o.group, null), false);
   }
   return res;
 }

@@ -255,6 +255,13 @@ const words = (s: string) =>
   );
 const overlap = (a: Set<string>, b: Set<string>) => [...a].filter((w) => b.has(w)).length;
 
+/** "FISA INFO A3 Génie logiciel 2026-2027" → "FISA INFO A3 Génie logiciel". */
+const cleanCourse = (name: string) =>
+  name
+    .replace(/&amp;/g, "&")
+    .replace(/\s*\b\d{4}\s*[-/]\s*\d{4}\b/g, "")
+    .trim();
+
 export function isCurrentCourse(c: Course, now = new Date()): boolean {
   const name = `${c.fullname} ${c.shortname}`;
   if (c.hidden || c.visible === 0) return false;
@@ -294,11 +301,7 @@ export async function buildPlan(db: Database.Database, deps: MoodleDeps, base: s
   for (const c of courses) {
     const g = groupOf.get(c.id);
     if (g == null || blockName.has(g)) continue;
-    const n = c.fullname
-      .replace(/&amp;/g, "&")
-      .replace(/\s*\b\d{4}\s*[-/]\s*\d{4}\b/g, "")
-      .replace(/^.*?\bA\d\s+/, "")
-      .trim();
+    const n = cleanCourse(c.fullname).replace(/^.*?\bA\d\s+/, "");
     blockName.set(g, safeFileName(n).slice(0, 60));
   }
   const groupFolder = (group: number | null) =>
@@ -325,10 +328,12 @@ export async function buildPlan(db: Database.Database, deps: MoodleDeps, base: s
       const existing = uid ? index.units.get(uid) : undefined;
       const title = titleOf(s.name) || (mods[0] ? titleOf(mods[0].name) : "");
       // Unit tabs go to the unit's folder; every other tab to "<Bloc>/Moodle/<course or tab>".
-      const place = group === null ? `${safeFileName(c.fullname).slice(0, 80)}` : "Moodle";
+      const place = group === null ? safeFileName(cleanCourse(c.fullname)).slice(0, 80) : "Moodle";
+      // A tab named after its block (session course) needs no sub-folder: it is the block's Moodle folder.
+      const own = s.name && !/^(g[ée]n[ée]ralit[ée]s|general)$/i.test(s.name.trim()) && !(group !== null && group !== cgroup);
       const folder = um
         ? (existing?.folder ?? `${groupFolder(group)}/${um.word} ${um.number}${title ? ` - ${safeFileName(title).slice(0, 80)}` : ""}`)
-        : `${groupFolder(group)}/${place}${s.name && !/^(g[ée]n[ée]ralit[ée]s|general)$/i.test(s.name.trim()) ? `/${safeFileName(s.name).slice(0, 80)}` : ""}`;
+        : `${groupFolder(group)}/${place}${own ? `/${safeFileName(s.name).slice(0, 80)}` : ""}`;
       const items: PlanItem[] = [];
       if (stripTags(s.summary || "").length > 40)
         items.push({
