@@ -4,6 +4,9 @@ import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, posix, resolve, sep } from "node:path";
 import { logActivity } from "./activity.js";
 import { safeFileName } from "./inbox.js";
+
+/** A title as a file name: "PKI / VPN" stays whole ("PKI - VPN"). */
+const nameSafe = (t: string) => safeFileName(t.replace(/\s*[\\/]\s*/g, " - "));
 import { unitId, type LibraryIndex } from "./library.js";
 
 /**
@@ -38,7 +41,11 @@ const decode = (s: string) =>
   s
     .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
     .replace(/&amp;/g, "&")
-    .replace(/&apos;|&#39;/g, "'");
+    .replace(/&apos;|&#39;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&nbsp;|&#160;/g, " ")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">");
 export function pageTitle(file: string): string {
   return decode(
     file
@@ -68,7 +75,7 @@ export interface ParcoursResult {
 
 export async function importParcours(
   db: Database.Database,
-  o: { coursesDir: string; index: LibraryIndex; group: number; groupFolder: string; courseId: number; today?: string },
+  o: { coursesDir: string; index: LibraryIndex; group: number; groupFolder: string; courseId: number },
   src: ParcoursSource,
 ): Promise<ParcoursResult> {
   const root = resolve(o.coursesDir);
@@ -82,7 +89,6 @@ export async function importParcours(
   const session = (await r.json()) as Session;
   const pages = Object.keys(session);
   const res: ParcoursResult = { prosits: 0, pages: 0, images: 0 };
-  const today = o.today ?? new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
 
   // Which prosit each page goes with. Two publication styles:
   // - numbered pages ("3_-_Prosit_Sauvegarde.html"): the number is the prosit's;
@@ -172,13 +178,8 @@ export async function importParcours(
       if (parts.length > 1) body += `<h1 class="page">${decode(pageTitle(part.page))}</h1>`;
       for (const [k, t] of part.tabs) {
         if (!t.text) continue;
-        // Not unlocked yet: its date only, the content comes on the day.
-        if (t.date && t.date > today) {
-          body += `<section class="soon"><h2>${tabLabel(k)} <small>disponible le ${t.date.split("-").reverse().join("/")}</small></h2></section>`;
-          continue;
-        }
         tabs.push(`${part.page}#${k}`);
-        body += `<section><h2>${tabLabel(k)}${t.date ? ` <small>débloqué le ${t.date.split("-").reverse().join("/")}</small>` : ""}</h2>${t.text}</section>`;
+        body += `<section><h2>${tabLabel(k)}${t.date ? ` <small>à partir du ${t.date.split("-").reverse().join("/")}</small>` : ""}</h2>${t.text}</section>`;
       }
     }
     if (!tabs.length) return;
@@ -195,7 +196,7 @@ export async function importParcours(
     const html = `<!doctype html><html lang="fr"><meta charset="utf-8"><title>${title}</title><style>
 body{font-family:system-ui,sans-serif;max-width:54rem;margin:2rem auto;padding:0 1rem;line-height:1.6;color:#1d1d1f}
 h1{font-size:1.6rem}h1.page{font-size:1.25rem;margin-top:3rem;border-top:1px solid #ddd;padding-top:1.5rem}
-h2{font-size:1.15rem;margin-top:2rem}.soon h2{color:#999;font-weight:500}h2 small{font-weight:400;color:#888;font-size:.8rem;margin-left:.5rem}
+h2{font-size:1.15rem;margin-top:2rem}h2 small{font-weight:400;color:#888;font-size:.8rem;margin-left:.5rem}
 img{max-width:100%;height:auto}.collapsed_co{display:block!important}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:.3rem .5rem}
 </style><body><h1>${title}</h1>${body}</body></html>`;
     // Rewrite in place only if untouched since Nocturne wrote it, else next to it.
@@ -226,6 +227,25 @@ img{max-width:100%;height:auto}.collapsed_co{display:block!important}table{borde
       logActivity(db, { kind: "prosit-tab", title: `${title} : ${added.join(", ")}`, detail: "Nouvel onglet débloqué", unitId: unit, link });
   };
 
+  // The page's own title ("Théorie de jeux et aide à la décision"), its file name lost the accents.
+  const realTitle = async (page: string): Promise<string | null> => {
+    try {
+      const x = await src.get(new URL(page, src.depot).href);
+      if (!x.ok) return null;
+      const m = /<h1 class="part_ti"[^>]*>([\s\S]*?)<\/h1>/.exec(await x.text());
+      const t = m
+        ? decode(m[1]!.replace(/<[^>]+>/g, ""))
+            .replace(/\s+/g, " ")
+            .trim()
+        : "";
+      return t && t.length <= 120 && !/^(sujet|objectifs?|introduction|pr[ée]requis)$/i.test(t)
+        ? t.replace(/^(mini[\s-]+)?prosit\s*\d*\s*[:\-–]?\s*/i, "") || null
+        : null;
+    } catch {
+      return null;
+    }
+  };
+
   const tabsOf = (p: string) => Object.entries(session[p] ?? {}).filter(([k, t]) => k && typeof t === "object" && (t as Tab).text) as [string, Tab][];
 
   // Prosits (with their workshops and resource pages).
@@ -235,13 +255,13 @@ img{max-width:100%;height:auto}.collapsed_co{display:block!important}table{borde
     const main = mainOf.get(n) ?? own[0]!;
     if (!main) continue;
     const uid = unitId(o.group, n);
-    const name = unitName(main);
+    const name = (await realTitle(main)) ?? unitName(main);
     const title = `Prosit ${n}${name ? ` - ${name}` : ""}`;
-    const folder = o.index.units.get(uid)?.folder ?? `${o.groupFolder}/${safeFileName(title).slice(0, 90)}`;
+    const folder = o.index.units.get(uid)?.folder ?? `${o.groupFolder}/${nameSafe(title).slice(0, 90)}`;
     const ordered = [main, ...own.filter((p) => p !== main)];
     await write(
       `scenari:${o.courseId}:${n}`,
-      `${folder}/Parcours - ${safeFileName(title).slice(0, 90)}.html`,
+      `${folder}/Parcours - ${nameSafe(title).slice(0, 90)}.html`,
       title,
       ordered.map((p) => ({ page: p, tabs: tabsOf(p) })),
       uid,
@@ -263,8 +283,11 @@ img{max-width:100%;height:auto}.collapsed_co{display:block!important}table{borde
     if (owner.has(p) || isAssembly(p) || inBundle.has(p)) continue;
     const parts = [p, ...(bundled.get(p) ?? [])].map((x) => ({ page: x, tabs: tabsOf(x) })).filter((x) => x.tabs.length);
     if (!parts.length) continue;
-    const title = p === "index.html" ? "Présentation du bloc" : cleanTitle(pageTitle(p.replace(/^_?\d{1,2}_-_/, "").replace(/^Assemblages?_/i, "")));
-    await write(`scenari:${o.courseId}:${p}`, `${o.groupFolder}/Parcours/${safeFileName(title).slice(0, 90)}.html`, title, parts, unitId(o.group, null), false);
+    const title =
+      p === "index.html"
+        ? "Présentation du bloc"
+        : ((await realTitle(p)) ?? cleanTitle(pageTitle(p.replace(/^_?\d{1,2}_-_/, "").replace(/^Assemblages?_/i, ""))));
+    await write(`scenari:${o.courseId}:${p}`, `${o.groupFolder}/Parcours/${nameSafe(title).slice(0, 90)}.html`, title, parts, unitId(o.group, null), false);
   }
   return res;
 }

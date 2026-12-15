@@ -11,12 +11,14 @@ import { listTimetable, parseSeances, storeTimetable } from "../src/services/tim
 
 const DEPOT = "https://pub.example.org/scenari/bloc2/";
 
-function parcours(session: unknown) {
+function parcours(session: unknown, html: Record<string, string> = {}) {
   return {
     depot: DEPOT,
     get: async (url: string) => {
       if (url === `${DEPOT}session.txt`) return new Response(JSON.stringify(session), { headers: { "content-type": "text/plain" } });
       if (url === `${DEPOT}res/schema.png`) return new Response("PNG");
+      const page = html[url.slice(DEPOT.length)];
+      if (page) return new Response(page);
       return new Response("no", { status: 404 });
     },
   };
@@ -38,7 +40,7 @@ test("parcours: prosits with their workshop and resources, tab dates, images, ne
   assert.deepEqual(r, { prosits: 1, pages: 2, images: 1 });
   const file = join(courses, "Bloc 2 - SI", "Prosit 1 - SI", "Parcours - Prosit 1 - SI.html");
   const html = readFileSync(file, "utf8");
-  assert.match(html, /Sujet <small>débloqué le 16\/11\/2026/);
+  assert.match(html, /Sujet <small>à partir du 16\/11\/2026/);
   assert.match(html, /Corbeille Securite/); // resources page goes with prosit 1
   assert.match(html, /Workshop Active Directory/);
   assert.match(html, /src="\.\.\/Parcours\/res\/schema\.png"/);
@@ -51,7 +53,7 @@ test("parcours: prosits with their workshop and resources, tab dates, images, ne
   session["1_-_Prosit_SI.html"]!.obj = { text: "<p>Objectifs</p>", date: "2026-11-19" };
   const r2 = await importParcours(db, o, parcours(session));
   assert.equal(r2.pages, 1);
-  assert.match(readFileSync(file, "utf8"), /Objectifs <small>débloqué le 19\/11\/2026/);
+  assert.match(readFileSync(file, "utf8"), /Objectifs <small>à partir du 19\/11\/2026/);
   assert.equal((db.prepare("SELECT ends_on FROM unit_dates").get() as { ends_on: string }).ends_on, "2026-11-19");
   const kinds = listActivity(db).map((a) => [a.kind, a.title]);
   assert.deepEqual(kinds[0], ["prosit-tab", "Prosit 1 - SI : Objectifs"]);
@@ -75,9 +77,18 @@ test("parcours: unnumbered pages numbered in course order, into the existing pro
     "Assemblages_Statistiques_V1.html": { phase_1: { url: "Mini_prosit_Statistiques_V1.html" } },
     "Mini_prosit_Statistiques_V1.html": { topic: t("<p>Stats</p>", "2026-10-11") },
   };
-  const r = await importParcours(db, { coursesDir: courses, index, group: 1, groupFolder: "Bloc 1", courseId: 7 }, parcours(session));
+  const page = '<main><section class="part obj"><h1 class="part_ti"><span>Théorie de jeux &amp; décision</span></h1></section></main>';
+  const r = await importParcours(
+    db,
+    { coursesDir: courses, index, group: 1, groupFolder: "Bloc 1", courseId: 7 },
+    parcours(session, { "Mini_prosit_Theorie_des_jeux_V1.html": page }),
+  );
   assert.deepEqual(r, { prosits: 2, pages: 4, images: 0 });
-  assert.match(readFileSync(join(courses, "Bloc 1", "Prosit 1 - Theorie des jeux", "Parcours - Prosit 1 - Theorie des jeux.html"), "utf8"), /Nash/);
+  // The page's own title, accents included; the file name when the page has none.
+  assert.match(
+    readFileSync(join(courses, "Bloc 1", "Prosit 1 - Théorie de jeux & décision", "Parcours - Prosit 1 - Théorie de jeux & décision.html"), "utf8"),
+    /Nash/,
+  );
   assert.ok(existsSync(join(courses, "Bloc 1", "Prosit_2", "Parcours - Prosit 2 - Statistiques.html")));
   assert.match(readFileSync(join(courses, "Bloc 1", "Parcours", "Sequence de preparation.html"), "utf8"), /Git/);
   assert.deepEqual(db.prepare("SELECT unit_id, starts_on, ends_on FROM unit_dates ORDER BY unit_id").all(), [
@@ -86,22 +97,18 @@ test("parcours: unnumbered pages numbered in course order, into the existing pro
   ]);
 });
 
-test("parcours: a tab is extracted on its unlock day, not before", async () => {
+test("parcours: tabs that open later are put in at once, with their date", async () => {
   const courses = mkdtempSync(join(tmpdir(), "nocturne-parcours-"));
   const db = openDatabase(":memory:");
   const index = buildIndex({ courses, vault: "", vaultCoursesDir: "" });
   const session = {
     "1_-_Prosit_API.html": { topic: { text: "<p>Le sujet</p>", date: "2027-06-01" }, obj: { text: "<p>Les objectifs</p>", date: "2027-06-04" } },
   };
-  const o = { coursesDir: courses, index, group: 5, groupFolder: "Bloc 5", courseId: 3 };
-  assert.deepEqual(await importParcours(db, { ...o, today: "2027-05-20" }, parcours(session)), { prosits: 0, pages: 0, images: 0 });
-  assert.deepEqual(db.prepare("SELECT starts_on, ends_on FROM unit_dates").get(), { starts_on: "2027-06-01", ends_on: "2027-06-04" });
-  await importParcours(db, { ...o, today: "2027-06-01" }, parcours(session));
+  await importParcours(db, { coursesDir: courses, index, group: 5, groupFolder: "Bloc 5", courseId: 3 }, parcours(session));
   const html = readFileSync(join(courses, "Bloc 5", "Prosit 1 - API", "Parcours - Prosit 1 - API.html"), "utf8");
   assert.match(html, /Le sujet/);
-  assert.doesNotMatch(html, /Les objectifs/);
-  assert.match(html, /Objectifs <small>disponible le 04\/06\/2027/);
-  assert.equal(listActivity(db)[0]!.title, "Prosit 1 - API disponible");
+  assert.match(html, /Objectifs <small>à partir du 04\/06\/2027/);
+  assert.deepEqual(db.prepare("SELECT starts_on, ends_on FROM unit_dates").get(), { starts_on: "2027-06-01", ends_on: "2027-06-04" });
 });
 
 test("timetable: stored, then changes in the next two weeks noticed", () => {

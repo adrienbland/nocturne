@@ -8,6 +8,9 @@ import { dirname, extname, join, resolve, sep } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { safeFileName } from "./inbox.js";
+
+/** A title as a file name: "PKI / VPN" stays whole ("PKI - VPN"). */
+const nameSafe = (t: string) => safeFileName(t.replace(/\s*[\\/]\s*/g, " - "));
 import { groupNumber, unitId, unitMatch, type LibraryIndex } from "./library.js";
 
 /**
@@ -302,7 +305,7 @@ export async function buildPlan(db: Database.Database, deps: MoodleDeps, base: s
     const g = groupOf.get(c.id);
     if (g == null || blockName.has(g)) continue;
     const n = cleanCourse(c.fullname).replace(/^.*?\bA\d\s+/, "");
-    blockName.set(g, safeFileName(n).slice(0, 60));
+    blockName.set(g, nameSafe(n).slice(0, 60));
   }
   const groupFolder = (group: number | null) =>
     group === null ? "Divers" : (index.groupFolders.get(group) ?? `Bloc ${group}${blockName.get(group) ? ` - ${blockName.get(group)}` : ""}`);
@@ -328,19 +331,19 @@ export async function buildPlan(db: Database.Database, deps: MoodleDeps, base: s
       const existing = uid ? index.units.get(uid) : undefined;
       const title = titleOf(s.name) || (mods[0] ? titleOf(mods[0].name) : "");
       // Unit tabs go to the unit's folder; every other tab to "<Bloc>/Moodle/<course or tab>".
-      const place = group === null ? safeFileName(cleanCourse(c.fullname)).slice(0, 80) : "Moodle";
+      const place = group === null ? nameSafe(cleanCourse(c.fullname)).slice(0, 80) : "Moodle";
       // A tab named after its block (session course) needs no sub-folder: it is the block's Moodle folder.
       const own = s.name && !/^(g[ée]n[ée]ralit[ée]s|general)$/i.test(s.name.trim()) && !(group !== null && group !== cgroup);
       const folder = um
-        ? (existing?.folder ?? `${groupFolder(group)}/${um.word} ${um.number}${title ? ` - ${safeFileName(title).slice(0, 80)}` : ""}`)
-        : `${groupFolder(group)}/${place}${own ? `/${safeFileName(s.name).slice(0, 80)}` : ""}`;
+        ? (existing?.folder ?? `${groupFolder(group)}/${um.word} ${um.number}${title ? ` - ${nameSafe(title).slice(0, 80)}` : ""}`)
+        : `${groupFolder(group)}/${place}${own ? `/${nameSafe(s.name).slice(0, 80)}` : ""}`;
       const items: PlanItem[] = [];
       if (stripTags(s.summary || "").length > 40)
         items.push({
           kind: "summary",
           key: `section:${s.id}`,
           name: s.name || "Section",
-          path: `${folder}/Moodle - ${safeFileName(s.name || "section").slice(0, 80)}.html`,
+          path: `${folder}/Moodle - ${nameSafe(s.name || "section").slice(0, 80)}.html`,
           html: s.summary,
         });
       for (const mod of mods) {
@@ -358,7 +361,7 @@ export async function buildPlan(db: Database.Database, deps: MoodleDeps, base: s
               name: mod.name,
               url: idx.fileurl,
               timemodified: idx.timemodified,
-              path: `${folder}/${safeFileName(mod.name).slice(0, 100)}.html`,
+              path: `${folder}/${nameSafe(mod.name).slice(0, 100)}.html`,
             });
         } else if (mod.modname === "label" && mod.description && stripTags(mod.description).length > 40)
           items.push({
@@ -366,7 +369,7 @@ export async function buildPlan(db: Database.Database, deps: MoodleDeps, base: s
             key: `label:${mod.id}`,
             name: mod.name,
             html: mod.description,
-            path: `${folder}/Moodle - ${safeFileName(mod.name).slice(0, 60)}.html`,
+            path: `${folder}/Moodle - ${nameSafe(mod.name).slice(0, 60)}.html`,
           });
         else if (mod.modname === "assign") {
           const a = assigns.get(mod.id);
@@ -382,8 +385,8 @@ export async function buildPlan(db: Database.Database, deps: MoodleDeps, base: s
         } else
           for (const f of contents)
             if (f.type === "file" && f.fileurl && f.filename) {
-              const sub = mod.modname === "folder" ? `${safeFileName(mod.name)}/${(f.filepath ?? "/").replace(/^\/|\/$/g, "")}` : "";
-              const rel = [folder, sub.replace(/\/$/, ""), safeFileName(f.filename)].filter(Boolean).join("/");
+              const sub = mod.modname === "folder" ? `${nameSafe(mod.name)}/${(f.filepath ?? "/").replace(/^\/|\/$/g, "")}` : "";
+              const rel = [folder, sub.replace(/\/$/, ""), nameSafe(f.filename)].filter(Boolean).join("/");
               items.push({
                 kind: "file",
                 key: `file:${f.fileurl.replace(/[?&]forcedownload=1/, "")}`,
