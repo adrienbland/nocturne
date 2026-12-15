@@ -81,6 +81,8 @@ export interface SsoSession {
   /** GET (or POST a form) and follow everything: redirects, auto-post forms, the login form. */
   open(url: string): Promise<{ url: string; status: number; html: string; location: string | null }>;
   fetch(url: string, init?: RequestInit): Promise<Response>;
+  /** Every step (method, host, path, status, where it led, page title): no query strings, no form values. */
+  trace: string[];
 }
 
 /**
@@ -90,6 +92,16 @@ export interface SsoSession {
 export function ssoSession(username: string, password: string, f: Fetch = fetch): SsoSession {
   const jar = new Jar();
   let submitted = false;
+  const trace: string[] = [];
+  const short = (x: string | null) => {
+    if (!x) return "";
+    try {
+      const u = new URL(x);
+      return /^https?:$/.test(u.protocol) ? `${u.host}${u.pathname}` : `${u.protocol}…`;
+    } catch {
+      return x.slice(0, 40);
+    }
+  };
 
   const raw = async (url: string, init: RequestInit = {}) => {
     const u = new URL(url);
@@ -105,6 +117,9 @@ export function ssoSession(username: string, password: string, f: Fetch = fetch)
       throw new SsoError(`${u.hostname}: ${e instanceof Error ? e.message : e}`, "network");
     }
     jar.set(u, r.headers);
+    trace.push(
+      `${init.method ?? "GET"} ${u.host}${u.pathname} ${r.status}${r.headers.get("location") ? ` → ${short(new URL(r.headers.get("location")!, u).href)}` : ""}`,
+    );
     return r;
   };
 
@@ -125,6 +140,9 @@ export function ssoSession(username: string, password: string, f: Fetch = fetch)
       if (!type.includes("html")) return { url, status: r.status, html: await r.text(), location: null };
       const html = await r.text();
       const fs = forms(html);
+      trace.push(
+        `  page "${(/<title>([^<]*)/i.exec(html)?.[1] ?? "").trim().slice(0, 80)}" forms: ${fs.map((x) => `${x.method} ${short(new URL(x.action || url, url).href)} [${x.fields.map((y) => `${y.name}:${y.type}`).join(",")}]`).join(" | ") || "none"}`,
+      );
       // 1. The login form: one password field.
       const login = fs.find((x) => x.fields.some((y) => y.type === "password"));
       if (login) {
@@ -172,7 +190,7 @@ export function ssoSession(username: string, password: string, f: Fetch = fetch)
     throw new SsoError("Too many redirects during the school login.", "flow");
   };
 
-  return { open, fetch: (url, init) => raw(url, init) };
+  return { open, fetch: (url, init) => raw(url, init), trace };
 }
 
 function safeTest(pattern: string, s: string): boolean {
@@ -217,8 +235,22 @@ export function loadAccount(db: Database.Database, dataDir: string): { username:
 }
 
 /** Moodle key through the SSO: the mobile-app launch page answers with "moodlemobile://token=…". */
-export async function moodleTokenViaSso(moodleUrl: string, account: { username: string; password: string }, f: Fetch = fetch): Promise<string> {
+export async function moodleTokenViaSso(
+  moodleUrl: string,
+  account: { username: string; password: string },
+  f: Fetch = fetch,
+  onTrace?: (trace: string[]) => void,
+): Promise<string> {
   const s = ssoSession(account.username, account.password, f);
+  try {
+    return await tokenSteps(s, moodleUrl);
+  } catch (e) {
+    onTrace?.(s.trace);
+    throw e;
+  }
+}
+
+async function tokenSteps(s: SsoSession, moodleUrl: string): Promise<string> {
   await s.open(`${moodleUrl}/login/index.php?authCAS=CAS`);
   const r = await s.open(
     `${moodleUrl}/admin/tool/mobile/launch.php?service=moodle_mobile_app&passport=${Math.floor(Math.random() * 1e9)}&urlscheme=moodlemobile`,
