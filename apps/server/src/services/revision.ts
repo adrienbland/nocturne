@@ -24,6 +24,8 @@ export interface QuizQuestion {
   explain: string;
   /** The past paper it comes from. */
   from?: string;
+  /** The paper lost its ticks: the answer was worked out from the marker's comment. */
+  inferred?: boolean;
 }
 export interface Exercise {
   title: string;

@@ -20,6 +20,7 @@ export interface QuizQuestion {
   answer: string;
   explain: string;
   from?: string;
+  inferred?: boolean;
 }
 export interface QuizOptions {
   difficulty: 1 | 2 | 3;
@@ -523,7 +524,16 @@ function Quiz({ unitId, questions }: { unitId: string; questions: QuizQuestion[]
         </span>
       </div>
       <p className="title text-lg text-ivory-50">{q.question}</p>
-      {q.from && <p className="mt-1 text-xs text-ivory-500">{t("rev.q.from", { paper: q.from })}</p>}
+      {q.from && (
+        <p className="mt-1 text-xs text-ivory-500">
+          {t("rev.q.from", { paper: q.from })}
+          {q.inferred && (
+            <span className="ml-2 text-amber-300/80" title={t("rev.q.inferredHint")}>
+              {t("rev.q.inferred")}
+            </span>
+          )}
+        </p>
+      )}
       {q.type === "open" ? (
         <div className="mt-4">
           {!shown ? (

@@ -867,4 +867,6 @@ export const en: Record<MessageKey, string> = {
   "code.sandbox": "Sandbox: no network, 384 MB, 20 s, no access to your files.",
   "code.open": "Open in editor",
   "code.openHint": "Copies this file (or the zip's contents) into a code project",
+  "rev.q.inferred": "inferred answer",
+  "rev.q.inferredHint": "The ticks were missing from this paper: the answer comes from the marker's comment, read by the AI.",
 };

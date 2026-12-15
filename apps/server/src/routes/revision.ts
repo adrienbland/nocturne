@@ -6,7 +6,8 @@ import { resolve } from "node:path";
 import type { AppConfig } from "../config.js";
 import { AiRateLimited, aiClient, parseJson, type Chat } from "../services/ai.js";
 import { examParts } from "../services/exam-parts.js";
-import { pickQuestions, readPaper } from "../services/annales.js";
+import { pickQuestions, readPaper, setAnswerOracle } from "../services/annales.js";
+import { tmpdir } from "node:os";
 import type { LibraryIndex } from "../services/library.js";
 import { completeUnit, missingCompanions, presented, workshopOf } from "../services/companions.js";
 import {
@@ -317,6 +318,7 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
     ollamaUrl: config.ollamaUrl,
     ollamaModel: config.ollamaModel,
   });
+  setAnswerOracle(chat, config.dataDir === ":memory:" ? tmpdir() : resolve(config.dataDir));
   const roots = { courses: config.coursesPath ? resolve(config.coursesPath) : "", vault: config.vaultPath ? resolve(config.vaultPath) : "" };
   const instructionsOf = (unitId: string) => (getState<Record<string, string>>(db, "revision.instructions") ?? {})[unitId] ?? "";
   /** One generation at a time: the model is slow and the subscription has a rate. */

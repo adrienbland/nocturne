@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { paperLabel, parsePaper, pickQuestions } from "../src/services/annales.js";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { paperLabel, parsePaper, pickQuestions, readPaper, setAnswerOracle } from "../src/services/annales.js";
 
 const EXPORT = `Module X : Réseaux et routage (CCTL) - I
 
@@ -91,6 +94,29 @@ test("past papers: without marks, the comment must name one choice", () => {
   assert.equal(quiz.length, 1, "the multiple-answer one is not guessed");
   assert.equal(quiz[0]!.answer, "OSPF");
   assert.equal(parsePaper(bare, "r-x-cctl-r_20250131_090858.pdf").info.session, "rattrapage");
+  assert.equal(parsePaper(bare, "x.pdf").unresolved.length, 1, "left to the AI");
+});
+
+test("past papers: lost ticks worked out once by the AI, kept on disk, marked as inferred", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "nct-an-"));
+  const file = join(dir, "r-x-cctl-r_20250131_090858.txt");
+  writeFileSync(file, EXPORT.replace(/^[☑■]$/gm, ""));
+  let calls = 0;
+  setAnswerOracle(async (msgs) => {
+    calls++;
+    const items = JSON.parse(msgs[1]!.content as string) as { id: number; choices: string[] }[];
+    return { text: JSON.stringify({ answers: items.map((q) => ({ id: q.id, right: [0, 1], sure: true })) }), model: "fake" };
+  }, dir);
+  const first = await readPaper(file, "x.txt");
+  assert.equal(first.quiz.length, 1, "the first read does not wait for the AI");
+  await new Promise((r) => setTimeout(r, 20));
+  const second = await readPaper(file, "x.txt");
+  assert.equal(second.quiz.length, 2);
+  const multi = second.quiz.find((q) => q.inferred)!;
+  assert.deepEqual(multi.answers, ["TCP", "UDP"]);
+  await readPaper(file, "x.txt");
+  assert.equal(calls, 1);
+  assert.ok(existsSync(join(dir, "annales-answers.json")));
 });
 
 test("past papers: a new quiz asks questions not asked last time first, no repeats", () => {

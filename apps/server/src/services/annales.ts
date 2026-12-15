@@ -1,5 +1,7 @@
 import { execFile } from "node:child_process";
-import { statSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { Chat } from "./ai.js";
 import { promisify } from "node:util";
 import type { QuizQuestion } from "./revision.js";
 import { fileText } from "./revision.js";
@@ -37,6 +39,69 @@ async function paperText(abs: string): Promise<string> {
 
 const cache = new Map<string, { mtime: number; info: PaperInfo; quiz: QuizQuestion[] }>();
 
+/** A question whose ticks were lost in the export: its answer is left to the comment and the AI. */
+export interface Unresolved {
+  question: string;
+  choices: string[];
+  explain: string;
+  multi: boolean;
+  from: string;
+}
+
+/* ── Answers worked out by the AI, kept on disk per paper (path + mtime) ── */
+
+let oracle: { chat: Chat; file: string } | null = null;
+let inferred: Record<string, { mtime: number; answers: Record<string, string[]> }> = {};
+const working = new Set<string>();
+export function setAnswerOracle(chat: Chat | null, dataDir: string) {
+  if (!chat) return;
+  const file = join(dataDir, "annales-answers.json");
+  oracle = { chat, file };
+  try {
+    if (existsSync(file)) inferred = JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    inferred = {};
+  }
+}
+
+const qKey = (q: string) => norm(q).slice(0, 160);
+
+/** Asks the AI, once per paper, which choices the comments point to. Runs in the background. */
+async function inferAnswers(abs: string, mtime: number, list: Unresolved[]) {
+  if (!oracle || working.has(abs) || !list.length) return;
+  working.add(abs);
+  try {
+    const items = list.map((q, i) => ({ id: i, multi: q.multi, question: q.question, choices: q.choices, comment: q.explain.slice(0, 1500) }));
+    const { text } = await oracle.chat(
+      [
+        {
+          role: "system",
+          content:
+            'Tu corriges des QCM d\'examen dont les cases cochées ont été perdues. Pour chaque question, déduis la ou les bonnes réponses en t\'appuyant d\'abord sur le commentaire de correction, puis sur tes connaissances. multi=true : plusieurs réponses possibles. Si tu n\'es pas sûr, renvoie une liste vide. Réponds en JSON : {"answers":[{"id":0,"right":[indices des bonnes réponses, à partir de 0],"sure":true|false}]}',
+        },
+        { role: "user", content: JSON.stringify(items) },
+      ],
+      { json: true, maxTokens: 4000 },
+    );
+    const parsed = JSON.parse(text.replace(/^```(json)?|```$/g, "").trim()) as { answers?: { id: number; right: number[]; sure?: boolean }[] };
+    const answers: Record<string, string[]> = {};
+    for (const a of parsed.answers ?? []) {
+      const q = list[a.id];
+      if (!q || a.sure === false || !Array.isArray(a.right) || !a.right.length) continue;
+      const right = a.right.filter((i) => Number.isInteger(i) && q.choices[i] !== undefined).map((i) => q.choices[i]!);
+      if (!right.length || (!q.multi && right.length !== 1)) continue;
+      answers[qKey(q.question)] = right;
+    }
+    inferred[abs] = { mtime, answers };
+    writeFileSync(oracle.file, JSON.stringify(inferred));
+    cache.delete(abs);
+  } catch {
+    /* tried again on the next read */
+  } finally {
+    working.delete(abs);
+  }
+}
+
 /** The paper's info and its questions, cached until the file changes. */
 export async function readPaper(abs: string, name: string): Promise<{ info: PaperInfo; quiz: QuizQuestion[] }> {
   let mtime = 0;
@@ -57,7 +122,29 @@ export async function readPaper(abs: string, name: string): Promise<{ info: Pape
     /* unreadable */
   }
   const parsed = parsePaper(text, name);
-  const v = { mtime, ...parsed };
+  const known = inferred[abs]?.mtime === mtime ? inferred[abs]!.answers : null;
+  if (known) {
+    for (const u of parsed.unresolved) {
+      const right = known[qKey(u.question)];
+      if (!right) continue;
+      parsed.quiz.push(
+        u.multi || right.length > 1
+          ? {
+              type: "multi",
+              question: u.question,
+              choices: u.choices,
+              answer: right.join(" | "),
+              answers: right,
+              explain: u.explain,
+              from: u.from,
+              inferred: true,
+            }
+          : { type: "qcm", question: u.question, choices: u.choices, answer: right[0]!, explain: u.explain, from: u.from, inferred: true },
+      );
+    }
+    parsed.info.usable = parsed.quiz.length;
+  } else void inferAnswers(abs, mtime, parsed.unresolved);
+  const v = { mtime, info: parsed.info, quiz: parsed.quiz };
   cache.set(abs, v);
   return v;
 }
@@ -95,7 +182,7 @@ export function paperLabel(title: string) {
   return clean(s.replace(/\s*-\s*$/, ""));
 }
 
-export function parsePaper(text: string, name: string): { info: PaperInfo; quiz: QuizQuestion[] } {
+export function parsePaper(text: string, name: string): { info: PaperInfo; quiz: QuizQuestion[]; unresolved: Unresolved[] } {
   const lines = text.split(/\r?\n/).map((l) => l.replace(/\f/g, "").trim());
   const head = lines.filter(Boolean);
   const title = head[0] ?? "";
@@ -119,18 +206,21 @@ export function parsePaper(text: string, name: string): { info: PaperInfo; quiz:
   const starts: number[] = [];
   body.forEach((l, i) => /(^|\s)Question \d+\b/.test(l) && !/^Commentaire/.test(l) && starts.push(i));
   const quiz: QuizQuestion[] = [];
+  const unresolved: Unresolved[] = [];
   for (const [k, s] of starts.entries()) {
     const block = body.slice(s, starts[k + 1] ?? body.length);
     const q = parseQuestion(block, label);
-    if (q) quiz.push(q);
+    if (q && "unresolved" in q) {
+      if (!/sans tricher/i.test(q.unresolved.question)) unresolved.push(q.unresolved);
+    } else if (q) quiz.push(q);
   }
   const honest = quiz.filter((q) => !/sans tricher/i.test(q.question));
   const questions = starts.length - (quiz.length - honest.length);
   const format = /[ée]tude de cas/i.test(`${title} ${sub}`) || /etude-de-cas/i.test(name) ? "etude" : "qcm";
-  return { info: { label, session, format, date, questions: Math.max(0, questions), usable: honest.length }, quiz: honest };
+  return { info: { label, session, format, date, questions: Math.max(0, questions), usable: honest.length }, quiz: honest, unresolved };
 }
 
-function parseQuestion(block: string[], from: string): QuizQuestion | null {
+function parseQuestion(block: string[], from: string): QuizQuestion | { unresolved: Unresolved } | null {
   const joined = block.join(" ");
   if (/association/i.test(joined.slice(0, 200)) && /Élément à associer/i.test(joined)) return null;
   const multi = /réponses\s+multiples/i.test(joined.slice(0, 200));
@@ -180,10 +270,13 @@ function parseQuestion(block: string[], from: string): QuizQuestion | null {
   if (!right.length) {
     // No marks in this export: the marker's comment names the answer.
     const e = ` ${norm(explain)} `;
-    // Only for a single answer, and only when the comment names exactly one choice: a guess is worse than nothing.
-    if (multi) return null;
-    right = choices.filter((c) => norm(c.text).length > 1 && e.includes(` ${norm(c.text)} `)).map((c) => c.text);
-    right = right.filter((r) => !right.some((o) => o !== r && norm(o).includes(norm(r))));
+    // Only for a single answer, and only when the comment names exactly one choice; the rest goes to the AI.
+    if (!multi) {
+      right = choices.filter((c) => norm(c.text).length > 1 && e.includes(` ${norm(c.text)} `)).map((c) => c.text);
+      right = right.filter((r) => !right.some((o) => o !== r && norm(o).includes(norm(r))));
+    }
+    if (!right.length || (!multi && right.length !== 1))
+      return explain ? { unresolved: { question: stem, choices: choices.map((c) => c.text), explain, multi, from } } : null;
   }
   if (!right.length || (!multi && right.length !== 1)) return null;
   const texts = choices.map((c) => c.text);

@@ -884,6 +884,8 @@ export const fr = {
   "code.sandbox": "Bac à sable : pas de réseau, 384 Mo, 20 s, aucun accès à tes fichiers.",
   "code.open": "Ouvrir dans l'éditeur",
   "code.openHint": "Copie ce fichier (ou le contenu du zip) dans un projet de code",
+  "rev.q.inferred": "réponse déduite",
+  "rev.q.inferredHint": "Les cases cochées manquaient dans cette annale : la réponse vient du commentaire de correction, lu par l'IA.",
 } as const;
 
 export type MessageKey = keyof typeof fr;
