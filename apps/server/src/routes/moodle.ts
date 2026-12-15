@@ -2,7 +2,8 @@ import type Database from "better-sqlite3";
 import type { FastifyInstance } from "fastify";
 import type { AppConfig } from "../config.js";
 import type { LibraryIndex } from "../services/library.js";
-import { loadAccount, moodleTokenViaSso, saveAccount, SsoError } from "../services/sso.js";
+import { moodleSession } from "../services/moodle-session.js";
+import { loadAccount, saveAccount, SsoError } from "../services/sso.js";
 import { buildPlan, moodleClient, MoodleError, moodleState, parseToken, runSync } from "../services/moodle.js";
 
 /**
@@ -15,6 +16,8 @@ export function registerMoodleRoutes(app: FastifyInstance, config: AppConfig, db
   const token = () => moodleState.get(db, "moodle.token");
   let running: Promise<unknown> | null = null;
   const fail = (e: unknown) => {
+    if (e instanceof SsoError)
+      return { statusCode: e.code === "login" ? 401 : 502, error: e.code === "login" ? "Identifiant ou mot de passe de l'ENT refusé." : e.message, code: e.code };
     const code = e instanceof MoodleError ? e.code : "network";
     if (code === "token") moodleState.set(db, "moodle.lasterror", "token");
     return {
@@ -29,7 +32,7 @@ export function registerMoodleRoutes(app: FastifyInstance, config: AppConfig, db
     return {
       configured: Boolean(base && config.coursesPath),
       url: base || null,
-      connected: Boolean(token()),
+      connected: Boolean(token() || loadAccount(db, config.dataDir)),
       user: moodleState.get(db, "moodle.user"),
       site: moodleState.get(db, "moodle.site"),
       lastRun: moodleState.get(db, "moodle.lastrun"),
@@ -127,16 +130,26 @@ export function registerMoodleRoutes(app: FastifyInstance, config: AppConfig, db
     },
   );
 
-  /** The school (ENT) login: kept encrypted on the server so the key can be renewed by itself. */
+  /**
+   * The school (ENT) login, kept encrypted on the server: each sync signs in again and uses the
+   * Moodle session like the site's own pages do (works when the mobile-app web services are off).
+   */
+  const session = (account: { username: string; password: string }) =>
+    moodleSession(base, account, fetch, (trace) => app.log.warn({ trace }, "school login did not reach Moodle"));
   const viaSchool = async (account: { username: string; password: string }) => {
-    const tok = parseToken(await moodleTokenViaSso(base, account, fetch, (trace) => app.log.warn({ trace }, "school login did not reach Moodle")));
-    if (!tok) throw new SsoError("Moodle handed out an unreadable key.", "flow");
-    const info = await moodleClient(base, tok).call<{ sitename: string; fullname: string }>("core_webservice_get_site_info");
-    moodleState.set(db, "moodle.token", tok);
-    moodleState.set(db, "moodle.user", info.fullname);
-    moodleState.set(db, "moodle.site", info.sitename);
+    const conn = await session(account);
+    moodleState.set(db, "moodle.token", null);
+    moodleState.set(db, "moodle.user", conn.user);
+    moodleState.set(db, "moodle.site", conn.site);
     moodleState.set(db, "moodle.lasterror", null);
-    return { connected: true, user: info.fullname, site: info.sitename };
+    return { connected: true, user: conn.user, site: conn.site };
+  };
+  /** The token if there is one, else a fresh session with the school login. */
+  const connection = async () => {
+    const tok = token();
+    if (tok) return tok;
+    const account = loadAccount(db, config.dataDir);
+    return account ? session(account) : null;
   };
   app.post<{ Body: { username: string; password: string } }>(
     "/api/moodle/school",
@@ -174,10 +187,11 @@ export function registerMoodleRoutes(app: FastifyInstance, config: AppConfig, db
   });
 
   app.get("/api/moodle/preview", async (_req, reply) => {
-    const tok = token();
-    if (!base || !tok) return reply.code(400).send({ error: "Connect Moodle first." });
+    if (!base) return reply.code(400).send({ error: "Connect Moodle first." });
     try {
-      const plan = await buildPlan(db, deps, base, tok);
+      const conn = await connection();
+      if (!conn) return reply.code(400).send({ error: "Connect Moodle first." });
+      const plan = await buildPlan(db, deps, base, conn);
       // The preview stays light: no page HTML.
       return {
         ...plan,
@@ -193,18 +207,13 @@ export function registerMoodleRoutes(app: FastifyInstance, config: AppConfig, db
   });
 
   const sync = async () => {
-    const tok = token();
-    if (!base || !tok || !config.coursesPath) throw new MoodleError("Connect Moodle first.", "setup");
+    if (!base || !config.coursesPath) throw new MoodleError("Connect Moodle first.", "setup");
     if (running) return running;
-    running = runSync(db, deps, base, tok)
-      .catch(async (e) => {
-        // Expired key and the school login is known: get a new key and go again.
-        const account = loadAccount(db, config.dataDir);
-        if (!(e instanceof MoodleError && e.code === "token") || !account) throw e;
-        await viaSchool(account);
-        return runSync(db, deps, base, token()!);
-      })
-      .finally(() => (running = null));
+    running = (async () => {
+      const conn = await connection();
+      if (!conn) throw new MoodleError("Connect Moodle first.", "setup");
+      return runSync(db, deps, base, conn);
+    })().finally(() => (running = null));
     return running;
   };
 
@@ -222,7 +231,7 @@ export function registerMoodleRoutes(app: FastifyInstance, config: AppConfig, db
     const timer = setInterval(() => {
       const last = moodleState.get(db, "moodle.lastrun");
       const today = new Date().toLocaleDateString("sv-SE");
-      if (!token() || new Date().getHours() < 7 || (last && new Date(last).toLocaleDateString("sv-SE") === today)) return;
+      if (!(token() || loadAccount(db, config.dataDir)) || new Date().getHours() < 7 || (last && new Date(last).toLocaleDateString("sv-SE") === today)) return;
       sync().catch((e) => app.log.warn({ err: e instanceof Error ? e.message : e }, "moodle sync failed"));
     }, 3600_000);
     app.addHook("onClose", async () => clearInterval(timer));

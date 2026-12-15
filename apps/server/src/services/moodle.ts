@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
-import { createWriteStream, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { unzip } from "./unzip.js";
 import { dirname, extname, join, resolve, sep } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -47,7 +48,7 @@ export function parseToken(input: string): string | null {
 
 /* ── API ───────────────────────────────────────────────────────── */
 
-type Params = Record<string, string | number | (string | number)[]>;
+export type Params = Record<string, string | number | (string | number)[]>;
 
 export class MoodleError extends Error {
   constructor(
@@ -58,7 +59,16 @@ export class MoodleError extends Error {
   }
 }
 
-export function moodleClient(base: string, token: string, f: typeof fetch = fetch) {
+/** How Nocturne talks to Moodle: the web-service token, or a signed-in browser session (moodle-session.ts). */
+export interface MoodleConn {
+  call<T>(fn: string, params?: Params): Promise<T>;
+  fileUrl(u: string): string;
+  fetch(url: string, init?: RequestInit): Promise<Response>;
+  /** Session mode: pages come with the whole Moodle layout around them. */
+  pages?: "full";
+}
+
+export function moodleClient(base: string, token: string, f: typeof fetch = fetch): MoodleConn {
   const call = async <T>(fn: string, params: Params = {}): Promise<T> => {
     const body = new URLSearchParams({ wstoken: token, wsfunction: fn, moodlewsrestformat: "json" });
     for (const [k, v] of Object.entries(params)) {
@@ -74,7 +84,7 @@ export function moodleClient(base: string, token: string, f: typeof fetch = fetc
   };
   /** pluginfile URLs need the token (webservice/pluginfile.php). */
   const fileUrl = (u: string) => `${u}${u.includes("?") ? "&" : "?"}token=${token}`;
-  return { call, fileUrl, fetch: f };
+  return { call, fileUrl, fetch: (u, init) => f(u, init) };
 }
 
 interface SiteInfo {
@@ -202,8 +212,8 @@ function courseGroup(index: LibraryIndex, c: Course): number | null {
   return best?.n ?? null;
 }
 
-export async function buildPlan(db: Database.Database, deps: MoodleDeps, base: string, token: string): Promise<MoodlePlan> {
-  const m = moodleClient(base, token, deps.fetch);
+export async function buildPlan(db: Database.Database, deps: MoodleDeps, base: string, token: string | MoodleConn): Promise<MoodlePlan> {
+  const m = typeof token === "string" ? moodleClient(base, token, deps.fetch) : token;
   const site = await m.call<SiteInfo>("core_webservice_get_site_info");
   const all = await m.call<Course[]>("core_enrol_get_users_courses", { userid: site.userid });
   const recent = Date.now() / 1000 - 120 * 86400;
@@ -360,9 +370,9 @@ function freeName(abs: string): string {
   for (let i = 2; ; i++) if (!existsSync(`${stem} (${i})${ext}`)) return `${stem} (${i})${ext}`;
 }
 
-export async function runSync(db: Database.Database, deps: MoodleDeps, base: string, token: string): Promise<MoodleSyncResult> {
-  const plan = await buildPlan(db, deps, base, token);
-  const m = moodleClient(base, token, deps.fetch);
+export async function runSync(db: Database.Database, deps: MoodleDeps, base: string, token: string | MoodleConn): Promise<MoodleSyncResult> {
+  const m = typeof token === "string" ? moodleClient(base, token, deps.fetch) : token;
+  const plan = await buildPlan(db, deps, base, m);
   const root = resolve(deps.coursesDir);
   const res: MoodleSyncResult = { files: 0, pages: 0, links: 0, deadlines: 0, folders: 0, skipped: 0, errors: [] };
   const get = db.prepare("SELECT path, size, timemodified FROM moodle_items WHERE key = ?");
@@ -463,6 +473,22 @@ export async function runSync(db: Database.Database, deps: MoodleDeps, base: str
           const { renameSync } = await import("node:fs");
           renameSync(tmp, abs);
           total += n;
+          // Session mode: keep only the page's own content, not the Moodle layout around it.
+          if (it.kind === "page" && m.pages === "full") {
+            const html = readFileSync(abs, "utf8");
+            const main = /<div[^>]*role="main"[^>]*>([\s\S]*?)<\/div>\s*<\/section>/i.exec(html)?.[1] ?? /<section[^>]*id="region-main"[^>]*>([\s\S]*?)<\/section>/i.exec(html)?.[1];
+            if (main)
+              writeFileSync(
+                abs,
+                `<!doctype html><meta charset="utf-8"><title>${it.name}</title><body style="font-family:system-ui;max-width:52rem;margin:2rem auto;line-height:1.55">${main}</body>`,
+              );
+          }
+          // A whole Moodle folder comes as a zip: unpacked next to it.
+          if (it.url?.includes("/mod/folder/download_folder.php") && abs.endsWith(".zip")) {
+            const dir = dirname(abs);
+            await unzip(abs, (zp) => join(dir, dirname(zp)), safeFileName);
+            rmSync(abs, { force: true });
+          }
           put.run(
             it.key,
             it.kind,
