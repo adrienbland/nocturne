@@ -692,4 +692,5 @@ export const en: Record<MessageKey, string> = {
   "tt.companyDay": "Company",
   "tt.today": "today",
   "tt.live": "now",
+  "exams.revise": "Revise for this exam",
 };

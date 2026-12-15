@@ -709,6 +709,7 @@ export const fr = {
   "tt.companyDay": "Entreprise",
   "tt.today": "aujourd'hui",
   "tt.live": "en cours",
+  "exams.revise": "Réviser ce CCTL",
 } as const;
 
 export type MessageKey = keyof typeof fr;

@@ -381,6 +381,10 @@ function ExamPractice({ exam, partId, partTitle }: { exam: ExamItem; partId?: st
           </span>
         )}
       </p>
+      <Link href={`/revision?exam=${exam.id}`} className="pill-red h-8 px-3 text-xs">
+        <Icon name="note" className="size-3.5" />
+        {t("exams.revise")}
+      </Link>
       <button className="pill-line h-8 px-3 text-xs" onClick={() => setOpen("quiz")}>
         <Icon name="grimoire" className="size-3.5" />
         {t("exams.quiz")}

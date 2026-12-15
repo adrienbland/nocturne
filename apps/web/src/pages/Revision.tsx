@@ -48,7 +48,7 @@ export function RevisionPage() {
   const soon = (exams.data ?? [])
     .filter((e) => e.group !== null && new Date(e.startsAt).getTime() > Date.now() - 86_400_000)
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-  const [pick, setPick] = useState<string | null>(null);
+  const [pick, setPick] = useState<string | null>(() => new URLSearchParams(window.location.search).get("exam"));
   const exam = soon.find((e) => e.id === pick) ?? soon[0];
   return (
     <>
