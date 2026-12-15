@@ -6,6 +6,7 @@ import { useT } from "../i18n";
 import { usePrefs } from "../lib/prefs";
 import { setUi } from "../lib/ui";
 import { FocusChip } from "./Focus";
+import { NotifBell } from "./School";
 import { Icon } from "./Icon";
 import { NAV, NAV_GROUPS, SETTINGS, type NavGroup, type NavItem } from "./nav";
 import { useMenu } from "./ContextMenu";
@@ -138,6 +139,7 @@ function Topbar() {
           <button className="pill-ghost size-9 px-0 md:hidden" onClick={() => setUi({ palette: true })} aria-label={t("nav.search")}>
             <Icon name="search" className="size-[18px]" />
           </button>
+          <NotifBell />
           <FocusChip />
           <button className="pill-ghost h-9 gap-2 px-3" onClick={() => setUi({ day: true })} aria-label={t("day.title")}>
             <Icon name="calendar" className="size-[18px]" />

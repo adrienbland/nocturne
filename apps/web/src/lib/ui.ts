@@ -6,11 +6,12 @@ export interface UiState {
   focus: boolean;
   day: boolean;
   scratch: boolean;
+  notifs: boolean;
   /** Contract preselected when the focus sheet opens. */
   focusContractId?: string;
 }
 
-let state: UiState = { palette: false, focus: false, day: false, scratch: false };
+let state: UiState = { palette: false, focus: false, day: false, scratch: false, notifs: false };
 const listeners = new Set<() => void>();
 
 export function setUi(patch: Partial<UiState>) {

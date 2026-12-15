@@ -2,6 +2,8 @@ import type Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
 import { createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { unzip } from "./unzip.js";
+import { logActivity } from "./activity.js";
+import { importParcours, type ParcoursSource } from "./scenari.js";
 import { dirname, extname, join, resolve, sep } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -66,6 +68,8 @@ export interface MoodleConn {
   fetch(url: string, init?: RequestInit): Promise<Response>;
   /** Session mode: pages come with the whole Moodle layout around them. */
   pages?: "full";
+  /** Session mode: the Scenari publication behind a "parcours" activity. */
+  parcours?: (cmid: number) => Promise<ParcoursSource>;
 }
 
 export function moodleClient(base: string, token: string, f: typeof fetch = fetch): MoodleConn {
@@ -99,6 +103,7 @@ interface Course {
   enddate?: number;
   visible?: number;
   hidden?: boolean;
+  coursecategory?: string;
 }
 interface ModContent {
   type: "file" | "url" | "content";
@@ -155,16 +160,22 @@ export interface PlanSection {
   unitId: string | null;
   unitLabel: string | null;
   folder: string | null;
+  /** The block it was filed under (null: "Divers"). */
+  group: number | null;
   items: PlanItem[];
-  /** Sections with no unit in their name are listed but left alone. */
+  /** Only the calendar list: deadlines, no folder. */
   skipped: boolean;
 }
 export interface MoodlePlan {
   site: string;
   user: string;
   courses: { id: number; name: string; group: number | null; sections: number }[];
+  /** Courses left out (other years, other programmes): can be added in Settings. */
+  available: { id: number; name: string }[];
   sections: PlanSection[];
-  totals: { files: number; bytes: number; pages: number; links: number; assignments: number; newFolders: number; skippedSections: number };
+  /** "Parcours" activities (Scenari publications of the prosits), one per block. */
+  parcours: { courseId: number; cmid: number; name: string; group: number; folder: string }[];
+  totals: { files: number; bytes: number; pages: number; links: number; assignments: number; newFolders: number; skippedSections: number; parcours: number };
 }
 
 const stripTags = (html: string) =>
@@ -212,53 +223,127 @@ function courseGroup(index: LibraryIndex, c: Course): number | null {
   return best?.n ?? null;
 }
 
+/** Per-course choices: the block it belongs to, or left out. Guessed, changeable in Settings. */
+export interface CourseChoice {
+  group?: number | null;
+  skip?: boolean;
+  include?: boolean;
+}
+export const courseChoices = (db: Database.Database): Record<string, CourseChoice> => {
+  try {
+    return JSON.parse(state(db, "moodle.courses") ?? "{}");
+  } catch {
+    return {};
+  }
+};
+
+/** "2026-2027" from September to August: the courses of this school year carry it in their name. */
+export function schoolYear(now = new Date()): string[] {
+  const y = now.getMonth() >= 7 ? now.getFullYear() : now.getFullYear() - 1;
+  return [`${y}-${y + 1}`, `${y}/${y + 1}`, `${String(y).slice(2)}-${String(y + 1).slice(2)}`, `${String(y).slice(2)}${String(y + 1).slice(2)}`];
+}
+const norm = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase();
+const words = (s: string) =>
+  new Set(
+    norm(s.replace(/&amp;/g, "&"))
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 3 && !/^(fisa|fise|info|a[1-5]|cpi|bloc|20\d\d)$/.test(w)),
+  );
+const overlap = (a: Set<string>, b: Set<string>) => [...a].filter((w) => b.has(w)).length;
+
+export function isCurrentCourse(c: Course, now = new Date()): boolean {
+  const name = `${c.fullname} ${c.shortname}`;
+  if (c.hidden || c.visible === 0) return false;
+  if (c.enddate && c.enddate * 1000 < now.getTime()) return false;
+  return schoolYear(now).some((y) => name.includes(y)) || (/session/i.test(c.coursecategory ?? "") && !!c.enddate);
+}
+
 export async function buildPlan(db: Database.Database, deps: MoodleDeps, base: string, token: string | MoodleConn): Promise<MoodlePlan> {
   const m = typeof token === "string" ? moodleClient(base, token, deps.fetch) : token;
   const site = await m.call<SiteInfo>("core_webservice_get_site_info");
   const all = await m.call<Course[]>("core_enrol_get_users_courses", { userid: site.userid });
-  const recent = Date.now() / 1000 - 120 * 86400;
-  const courses = all.filter((c) => !c.hidden && c.visible !== 0 && (!c.enddate || c.enddate > recent));
+  const choices = courseChoices(db);
+  const courses = all.filter((c) => (choices[c.id]?.skip ? false : choices[c.id]?.include || isCurrentCourse(c)));
   const index = deps.index();
   const assigns = new Map<number, Assignment>();
   try {
     const a = await m.call<{ courses: { id: number; assignments: Assignment[] }[] }>("mod_assign_get_assignments", { courseids: courses.map((c) => c.id) });
     for (const c of a.courses) for (const x of c.assignments) assigns.set(x.cmid, x);
   } catch {
-    /* assignments not available to this token: files and links still work */
+    /* not available (session mode): due dates come from the calendar */
   }
+  const groupOf = new Map<number, number | null>();
+  for (const c of courses) groupOf.set(c.id, choices[c.id] && "group" in choices[c.id]! ? (choices[c.id]!.group ?? null) : courseGroup(index, c));
+  /** A tab named after a block ("S.I - Sécurité et administration" in the session course) belongs to it. */
+  const blockCourses = courses.filter((c) => groupOf.get(c.id) != null).map((c) => ({ g: groupOf.get(c.id)!, w: words(c.fullname) }));
+  const sectionGroup = (name: string, fallback: number | null) => {
+    const w = words(name);
+    let best: { g: number; n: number } | null = null;
+    for (const b of blockCourses) {
+      const n = overlap(w, b.w);
+      if (n >= 2 && (!best || n > best.n)) best = { g: b.g, n };
+    }
+    return best?.g ?? fallback;
+  };
+  // A block with no folder yet: "Bloc 3 - Génie logiciel", from its course name.
+  const blockName = new Map<number, string>();
+  for (const c of courses) {
+    const g = groupOf.get(c.id);
+    if (g == null || blockName.has(g)) continue;
+    const n = c.fullname
+      .replace(/&amp;/g, "&")
+      .replace(/\s*\b\d{4}\s*[-/]\s*\d{4}\b/g, "")
+      .replace(/^.*?\bA\d\s+/, "")
+      .trim();
+    blockName.set(g, safeFileName(n).slice(0, 60));
+  }
+  const groupFolder = (group: number | null) =>
+    group === null ? "Divers" : (index.groupFolders.get(group) ?? `Bloc ${group}${blockName.get(group) ? ` - ${blockName.get(group)}` : ""}`);
 
   const out: PlanSection[] = [];
   const planCourses: MoodlePlan["courses"] = [];
+  const parcours: MoodlePlan["parcours"] = [];
+  const cmPlace = new Map<number, { group: number | null; unitId: string | null; section: string }>();
   const unitOfName = (name: string, group: number | null) => {
     const um = unitMatch(name);
     return um ? unitId(group, um.number) : null;
   };
   for (const c of courses) {
-    const group = courseGroup(index, c);
+    const cgroup = groupOf.get(c.id) ?? null;
     const sections = await m.call<Section[]>("core_course_get_contents", { courseid: c.id });
-    planCourses.push({ id: c.id, name: c.fullname, group, sections: sections.length });
+    planCourses.push({ id: c.id, name: c.fullname, group: cgroup, sections: sections.length });
     for (const s of sections) {
       if (s.uservisible === false) continue;
       const mods = s.modules.filter((x) => x.uservisible !== false);
+      const group = sectionGroup(s.name, cgroup);
       const um = unitMatch(s.name) ?? (mods.length ? unitMatch(mods[0]!.name) : null);
       const uid = um ? unitId(group, um.number) : null;
       const existing = uid ? index.units.get(uid) : undefined;
-      const gFolder =
-        group === null ? "Divers" : (index.groupFolders.get(group) ?? `${index.overview.groups.find((g) => g.number === group)?.label || `Bloc ${group}`}`);
       const title = titleOf(s.name) || (mods[0] ? titleOf(mods[0].name) : "");
-      const folder = um ? (existing?.folder ?? `${gFolder}/${um.word} ${um.number}${title ? ` - ${safeFileName(title).slice(0, 80)}` : ""}`) : null;
+      // Unit tabs go to the unit's folder; every other tab to "<Bloc>/Moodle/<course or tab>".
+      const place = group === null ? `${safeFileName(c.fullname).slice(0, 80)}` : "Moodle";
+      const folder = um
+        ? (existing?.folder ?? `${groupFolder(group)}/${um.word} ${um.number}${title ? ` - ${safeFileName(title).slice(0, 80)}` : ""}`)
+        : `${groupFolder(group)}/${place}${s.name && !/^(g[ée]n[ée]ralit[ée]s|general)$/i.test(s.name.trim()) ? `/${safeFileName(s.name).slice(0, 80)}` : ""}`;
       const items: PlanItem[] = [];
       if (stripTags(s.summary || "").length > 40)
         items.push({
           kind: "summary",
           key: `section:${s.id}`,
           name: s.name || "Section",
-          path: folder ? `${folder}/Moodle - ${safeFileName(s.name || "section").slice(0, 80)}.html` : undefined,
+          path: `${folder}/Moodle - ${safeFileName(s.name || "section").slice(0, 80)}.html`,
           html: s.summary,
         });
       for (const mod of mods) {
         const contents = mod.contents ?? [];
-        if (mod.modname === "url" && contents[0]?.fileurl) items.push({ kind: "link", key: `url:${mod.id}`, name: mod.name, url: contents[0].fileurl });
+        cmPlace.set(mod.id, { group, unitId: uid ?? unitOfName(mod.name, group), section: s.name });
+        if (mod.modname === "lti" && /parcours/i.test(mod.name) && group !== null)
+          parcours.push({ courseId: c.id, cmid: mod.id, name: mod.name, group, folder: groupFolder(group) });
+        else if (mod.modname === "url" && contents[0]?.fileurl) items.push({ kind: "link", key: `url:${mod.id}`, name: mod.name, url: contents[0].fileurl });
         else if (mod.modname === "page") {
           const idx = contents.find((x) => x.filename === "index.html");
           if (idx?.fileurl)
@@ -268,7 +353,7 @@ export async function buildPlan(db: Database.Database, deps: MoodleDeps, base: s
               name: mod.name,
               url: idx.fileurl,
               timemodified: idx.timemodified,
-              path: folder ? `${folder}/${safeFileName(mod.name).slice(0, 100)}.html` : undefined,
+              path: `${folder}/${safeFileName(mod.name).slice(0, 100)}.html`,
             });
         } else if (mod.modname === "label" && mod.description && stripTags(mod.description).length > 40)
           items.push({
@@ -276,11 +361,19 @@ export async function buildPlan(db: Database.Database, deps: MoodleDeps, base: s
             key: `label:${mod.id}`,
             name: mod.name,
             html: mod.description,
-            path: folder ? `${folder}/Moodle - ${safeFileName(mod.name).slice(0, 60)}.html` : undefined,
+            path: `${folder}/Moodle - ${safeFileName(mod.name).slice(0, 60)}.html`,
           });
         else if (mod.modname === "assign") {
           const a = assigns.get(mod.id);
-          if (a?.duedate) items.push({ kind: "assign", key: `assign:${a.id}`, name: a.name, dueAt: new Date(a.duedate * 1000).toISOString(), url: mod.url });
+          if (a?.duedate)
+            items.push({
+              kind: "assign",
+              key: `assign:${a.id}`,
+              name: a.name,
+              dueAt: new Date(a.duedate * 1000).toISOString(),
+              url: mod.url,
+              unitId: uid ?? unitOfName(a.name, group),
+            });
         } else
           for (const f of contents)
             if (f.type === "file" && f.fileurl && f.filename) {
@@ -293,40 +386,47 @@ export async function buildPlan(db: Database.Database, deps: MoodleDeps, base: s
                 url: f.fileurl,
                 size: f.filesize,
                 timemodified: f.timemodified,
-                path: folder ? rel : undefined,
+                path: rel,
               });
             }
       }
-      // Deadlines count wherever they sit ("Session locale", "Rendus"…): tied to the unit named in them if any.
-      if (!um) for (const it of items) if (it.kind === "assign") it.unitId = unitOfName(it.name, group);
-      out.push({ course: c.fullname, section: s.name, unitId: uid, unitLabel: um ? `${um.word} ${um.number}` : null, folder, items, skipped: !um });
+      out.push({ course: c.fullname, section: s.name, unitId: uid, unitLabel: um ? `${um.word} ${um.number}` : null, group, folder, items, skipped: false });
     }
   }
-  // Everything else Moodle has a due date for (quizzes, workshops, other activities), from the calendar.
+  // Everything with a due date in the Moodle calendar (assignments, quizzes…), placed by the tab it sits in.
   try {
     const seen = new Set(out.flatMap((s) => s.items.filter((i) => i.kind === "assign").map((i) => i.key)));
     const ev = await m.call<{
       events: { id: number; name: string; timesort: number; url?: string; modulename?: string; instance?: number; course?: { id: number; fullname: string } }[];
-    }>("core_calendar_get_action_events_by_timesort", { timesortfrom: Math.floor(Date.now() / 1000) - 30 * 86400, limittonum: 50 });
+    }>("core_calendar_get_action_events_by_timesort", { timesortfrom: Math.floor(Date.now() / 1000) - 30 * 86400, limitnum: 50 });
     const items: PlanItem[] = [];
     for (const e of ev.events) {
       const key = e.modulename === "assign" && e.instance ? `assign:${e.instance}` : `event:${e.id}`;
       if (seen.has(key)) continue;
       seen.add(key);
+      const cmid = Number(/[?&]id=(\d+)/.exec(e.url ?? "")?.[1] ?? 0);
+      const place = cmPlace.get(cmid);
       const c = courses.find((x) => x.id === e.course?.id);
-      const name = e.name.replace(/\s+(est à remettre|is due|doit être terminé|closes|ferme)\b.*$/i, "").trim();
+      const group = place?.group ?? (c ? (groupOf.get(c.id) ?? null) : null);
+      const name = e.name
+        .replace(/\s+(est à remettre|doit être rendu|is due|doit être terminé|closes|ferme)\b.*$/i, "")
+        .replace(/\s*🔄️?\s*MAJ.*$/i, "")
+        .trim();
+      const unit = place?.unitId ?? unitOfName(name, group);
+      // "Livrable 2" alone says little: the block's name goes with it.
+      const where = !unit && place?.section && !/g[ée]n[ée]ralit/i.test(place.section) ? ` — ${place.section}` : "";
       items.push({
         kind: "assign",
         key,
-        name,
+        name: `${name}${where}`,
         dueAt: new Date(e.timesort * 1000).toISOString(),
         url: e.url,
-        unitId: unitOfName(`${e.name}`, c ? courseGroup(index, c) : null),
+        unitId: unit ?? (group !== null ? unitId(group, null) : null),
       });
     }
-    if (items.length) out.push({ course: "", section: "Calendrier", unitId: null, unitLabel: null, folder: null, items, skipped: true });
+    if (items.length) out.push({ course: "", section: "Calendrier", unitId: null, unitLabel: null, group: null, folder: null, items, skipped: true });
   } catch {
-    /* calendar not available to this token */
+    /* calendar not available */
   }
   const active = out.filter((s) => !s.skipped);
   const known = (key: string) => !!db.prepare("SELECT 1 FROM moodle_items WHERE key = ?").get(key);
@@ -335,7 +435,12 @@ export async function buildPlan(db: Database.Database, deps: MoodleDeps, base: s
     site: site.sitename,
     user: site.fullname,
     courses: planCourses,
+    available: all
+      .filter((c) => !courses.some((x) => x.id === c.id))
+      .map((c) => ({ id: c.id, name: c.fullname }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
     sections: out,
+    parcours,
     totals: {
       files: files.length,
       bytes: files.reduce((n, f) => n + (f.size ?? 0), 0),
@@ -343,7 +448,8 @@ export async function buildPlan(db: Database.Database, deps: MoodleDeps, base: s
       links: active.flatMap((s) => s.items.filter((i) => i.kind === "link")).length,
       assignments: out.flatMap((s) => s.items.filter((i) => i.kind === "assign")).length,
       newFolders: new Set(active.filter((s) => s.folder && !existsSync(join(deps.coursesDir, s.folder))).map((s) => s.folder)).size,
-      skippedSections: out.filter((s) => s.skipped && s.items.length).length,
+      skippedSections: 0,
+      parcours: parcours.length,
     },
   };
 }
@@ -358,6 +464,8 @@ export interface MoodleSyncResult {
   folders: number;
   skipped: number;
   errors: string[];
+  /** Prosits that appeared in a parcours. */
+  prosits?: number;
 }
 
 const MAX_FILE = 300 * 1024 ** 2;
@@ -399,8 +507,16 @@ export async function runSync(db: Database.Database, deps: MoodleDeps, base: str
   const deadline = (it: PlanItem, unit: string | null) => {
     const row = db.prepare("SELECT ref_id FROM moodle_items WHERE key = ?").get(it.key) as { ref_id: string | null } | undefined;
     const exists = row?.ref_id && db.prepare("SELECT 1 FROM deadlines WHERE id = ?").get(row.ref_id);
-    if (exists) db.prepare("UPDATE deadlines SET due_at = ? WHERE id = ? AND completed = 0").run(it.dueAt, row!.ref_id);
-    else if (!row) {
+    if (exists) {
+      const was = db.prepare("SELECT due_at FROM deadlines WHERE id = ?").get(row!.ref_id) as { due_at: string } | undefined;
+      if (
+        was &&
+        it.dueAt &&
+        was.due_at !== it.dueAt &&
+        db.prepare("UPDATE deadlines SET due_at = ? WHERE id = ? AND completed = 0").run(it.dueAt, row!.ref_id).changes
+      )
+        logActivity(db, { kind: "deadline-moved", title: it.name, detail: it.dueAt, unitId: unit, link: "/deadlines" });
+    } else if (!row) {
       const id = randomUUID();
       db.prepare("INSERT INTO deadlines (id, title, category, due_at, url, unit_id) VALUES (?, ?, 'academic', ?, ?, ?)").run(
         id,
@@ -411,11 +527,13 @@ export async function runSync(db: Database.Database, deps: MoodleDeps, base: str
       );
       put.run(it.key, "assign", unit, null, null, null, id);
       res.deadlines++;
+      logActivity(db, { kind: "deadline", title: it.name, detail: it.dueAt ?? null, unitId: unit, link: "/deadlines" });
     }
   };
   for (const s of plan.sections) {
     for (const it of s.items) if (it.kind === "assign") deadline(it, s.unitId ?? it.unitId ?? null);
-    if (s.skipped || !s.folder || !s.unitId) continue;
+    if (s.skipped || !s.folder) continue;
+    const sUnit: string = s.unitId ?? unitId(s.group, null);
     const folderAbs = inside(s.folder);
     if (!existsSync(folderAbs)) {
       mkdirSync(folderAbs, { recursive: true });
@@ -425,8 +543,8 @@ export async function runSync(db: Database.Database, deps: MoodleDeps, base: str
       try {
         const prev = get.get(it.key) as { path: string | null; size: number | null; timemodified: number | null } | undefined;
         if (it.kind === "link") {
-          if (link.run(randomUUID(), s.unitId, it.url!, it.name.slice(0, 200), new Date().toISOString()).changes) res.links++;
-          put.run(it.key, "link", s.unitId, null, null, null, null);
+          if (link.run(randomUUID(), sUnit, it.url!, it.name.slice(0, 200), new Date().toISOString()).changes) res.links++;
+          put.run(it.key, "link", sUnit, null, null, null, null);
         } else if (it.kind === "assign") {
           continue;
         } else if (it.kind === "summary") {
@@ -437,7 +555,7 @@ export async function runSync(db: Database.Database, deps: MoodleDeps, base: str
           put.run(
             it.key,
             "summary",
-            s.unitId,
+            sUnit,
             abs
               .slice(root.length + 1)
               .split(sep)
@@ -476,7 +594,9 @@ export async function runSync(db: Database.Database, deps: MoodleDeps, base: str
           // Session mode: keep only the page's own content, not the Moodle layout around it.
           if (it.kind === "page" && m.pages === "full") {
             const html = readFileSync(abs, "utf8");
-            const main = /<div[^>]*role="main"[^>]*>([\s\S]*?)<\/div>\s*<\/section>/i.exec(html)?.[1] ?? /<section[^>]*id="region-main"[^>]*>([\s\S]*?)<\/section>/i.exec(html)?.[1];
+            const main =
+              /<div[^>]*role="main"[^>]*>([\s\S]*?)<\/div>\s*<\/section>/i.exec(html)?.[1] ??
+              /<section[^>]*id="region-main"[^>]*>([\s\S]*?)<\/section>/i.exec(html)?.[1];
             if (main)
               writeFileSync(
                 abs,
@@ -492,7 +612,7 @@ export async function runSync(db: Database.Database, deps: MoodleDeps, base: str
           put.run(
             it.key,
             it.kind,
-            s.unitId,
+            sUnit,
             abs
               .slice(root.length + 1)
               .split(sep)
@@ -501,6 +621,13 @@ export async function runSync(db: Database.Database, deps: MoodleDeps, base: str
             it.timemodified ?? null,
             null,
           );
+          logActivity(db, {
+            kind: prev ? "file-updated" : "file",
+            title: it.name,
+            detail: s.folder,
+            unitId: sUnit,
+            link: s.unitId ? `/courses/${s.unitId}` : "/courses",
+          });
           if (it.kind === "page") res.pages++;
           else res.files++;
         }
@@ -509,6 +636,21 @@ export async function runSync(db: Database.Database, deps: MoodleDeps, base: str
       }
     }
   }
+  // Each block's parcours: prosits and their tabs, as they unlock.
+  if (m.parcours)
+    for (const p of plan.parcours) {
+      try {
+        const r = await importParcours(
+          db,
+          { coursesDir: deps.coursesDir, index: deps.index(), group: p.group, groupFolder: p.folder, courseId: p.courseId },
+          await m.parcours(p.cmid),
+        );
+        res.pages += r.pages;
+        res.prosits = (res.prosits ?? 0) + r.prosits;
+      } catch (e) {
+        res.errors.push(`${p.name}: ${e instanceof Error ? e.message : e}`);
+      }
+    }
   setState(db, "moodle.lastrun", new Date().toISOString());
   setState(db, "moodle.lastresult", JSON.stringify(res));
   deps.index(true);

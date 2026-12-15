@@ -92,6 +92,7 @@ export interface SsoSession {
 export function ssoSession(username: string, password: string, f: Fetch = fetch): SsoSession {
   const jar = new Jar();
   let submitted = false;
+  const identSent = new Set<string>();
   const trace: string[] = [];
   const short = (x: string | null) => {
     if (!x) return "";
@@ -175,6 +176,28 @@ export function ssoSession(username: string, password: string, f: Fetch = fetch)
         for (const x of auto.fields) if (x.type === "hidden") body.set(x.name, x.value);
         url = new URL(auto.action || url, url).href;
         init = { method: "POST", body };
+        continue;
+      }
+      // 3. Identifier first ("enter your login, then the password on the next page"): one text field, no password.
+      const ident = fs.find((x) => {
+        const texts = x.fields.filter((y) => y.type === "text" || y.type === "email");
+        return texts.length === 1 && /user|login|mail|ident/i.test(texts[0]!.name) && !x.fields.some((y) => y.type === "password");
+      });
+      const identKey = ident ? `${ident.method} ${new URL(ident.action || url, url).href}` : "";
+      if (ident && !identSent.has(identKey)) {
+        identSent.add(identKey);
+        const body = new URLSearchParams();
+        for (const x of ident.fields)
+          if (x.type === "text" || x.type === "email") body.set(x.name, username);
+          else if (x.type === "hidden") body.set(x.name, x.value);
+        const action = new URL(ident.action || url, url);
+        if (ident.method === "post") {
+          url = action.href;
+          init = { method: "POST", body };
+        } else {
+          for (const [k, v] of body) action.searchParams.set(k, v);
+          url = action.href;
+        }
         continue;
       }
       // 3. Identity provider chooser: the link whose mail pattern matches the username.

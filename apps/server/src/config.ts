@@ -51,6 +51,8 @@ export interface AppConfig {
   desktopDownloadUrl: string;
   /** The school's Moodle (https://…), for the course sync. The token is pasted in Settings. */
   moodleUrl: string;
+  /** The school portal (ENT) behind the same login, for the timetable (https://…). */
+  portalUrl: string;
   localConfig: Record<string, unknown>;
 }
 
@@ -101,6 +103,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       insecure: nodeEnv !== "production" && bool(env.MAIL_IMAP_INSECURE, false),
     },
     discordWebhookUrl: env.DISCORD_WEBHOOK_URL ?? "",
+    portalUrl: /^https:\/\/[^/]+/.test(env.SCHOOL_PORTAL_URL ?? "") ? env.SCHOOL_PORTAL_URL!.replace(/\/+$/, "") : "",
     moodleUrl: /^https:\/\/[^/]+/.test(env.MOODLE_URL ?? "") ? env.MOODLE_URL!.replace(/\/+$/, "") : "",
     desktopDownloadUrl: /^https:\/\//.test(env.DESKTOP_DOWNLOAD_URL ?? "") ? env.DESKTOP_DOWNLOAD_URL! : "",
     localConfig: loadLocalJson(),

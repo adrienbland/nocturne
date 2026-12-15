@@ -4,6 +4,8 @@ import { BossCard } from "../components/Bosses";
 import { AddContract, ContractRow } from "../components/Contracts";
 import { DeadlineRow, Runway } from "../components/Deadlines";
 import { DayTimeline } from "../components/Drawers";
+import { mergeBlocks, seanceBlocks, useTimetable } from "../lib/school";
+import { todayLocal } from "../lib/date";
 import { FocusPanel } from "../components/Focus";
 import { HabitRow, WeekHeader } from "../components/Habits";
 import { MoonRing } from "../components/MoonRing";
@@ -77,6 +79,7 @@ export function Home() {
   const { data: d, isLoading, isError, refetch } = useToday();
   const wide = useMinWidth(1024);
   const { nav } = useBadges(t as never);
+  const tt = useTimetable();
 
   if (isError) return <LoadError onRetry={() => void refetch()} />;
   if (isLoading || !d)
@@ -91,6 +94,7 @@ export function Home() {
     );
 
   const openDeadlines = d.deadlines.filter((x) => !x.completed);
+  const dayBlocks = mergeBlocks(d.dayBlocks, seanceBlocks(tt.data?.seances, todayLocal()));
   const focus = (
     <section aria-labelledby="h-focus">
       <SectionTitle action={<span className="text-xs text-ivory-500">{t("focus.today", { n: d.focus.minutesToday })}</span>}>
@@ -188,7 +192,7 @@ export function Home() {
             >
               <span id="h-day">{t("day.title")}</span>
             </SectionTitle>
-            {d.dayBlocks.length === 0 ? <p className="text-sm text-ivory-500">{t("day.empty")}</p> : <DayTimeline blocks={d.dayBlocks} compact />}
+            {dayBlocks.length === 0 ? <p className="text-sm text-ivory-500">{t("day.empty")}</p> : <DayTimeline blocks={dayBlocks} compact />}
           </section>
         </div>
       </div>

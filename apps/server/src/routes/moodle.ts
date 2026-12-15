@@ -3,8 +3,10 @@ import type { FastifyInstance } from "fastify";
 import type { AppConfig } from "../config.js";
 import type { LibraryIndex } from "../services/library.js";
 import { moodleSession } from "../services/moodle-session.js";
+import { listActivity } from "../services/activity.js";
+import { listTimetable, syncTimetable } from "../services/timetable.js";
 import { loadAccount, saveAccount, SsoError } from "../services/sso.js";
-import { buildPlan, moodleClient, MoodleError, moodleState, parseToken, runSync } from "../services/moodle.js";
+import { courseChoices, buildPlan, moodleClient, MoodleError, moodleState, parseToken, runSync } from "../services/moodle.js";
 
 /**
  * /api/moodle: connect with a token (pasted in Settings), preview what a sync would take,
@@ -17,7 +19,11 @@ export function registerMoodleRoutes(app: FastifyInstance, config: AppConfig, db
   let running: Promise<unknown> | null = null;
   const fail = (e: unknown) => {
     if (e instanceof SsoError)
-      return { statusCode: e.code === "login" ? 401 : 502, error: e.code === "login" ? "Identifiant ou mot de passe de l'ENT refusé." : e.message, code: e.code };
+      return {
+        statusCode: e.code === "login" ? 401 : 502,
+        error: e.code === "login" ? "Identifiant ou mot de passe de l'ENT refusé." : e.message,
+        code: e.code,
+      };
     const code = e instanceof MoodleError ? e.code : "network";
     if (code === "token") moodleState.set(db, "moodle.lasterror", "token");
     return {
@@ -168,6 +174,11 @@ export function registerMoodleRoutes(app: FastifyInstance, config: AppConfig, db
       try {
         const r = await viaSchool(req.body);
         saveAccount(db, config.dataDir, req.body);
+        // First fill right away, in the background.
+        setTimeout(() => {
+          sync().catch((e) => app.log.warn({ err: e instanceof Error ? e.message : e }, "moodle sync failed"));
+          if (config.portalUrl) syncTt().catch((e) => app.log.warn({ err: e instanceof Error ? e.message : e }, "timetable sync failed"));
+        }, 100);
         return r;
       } catch (e) {
         if (e instanceof SsoError)
@@ -226,14 +237,100 @@ export function registerMoodleRoutes(app: FastifyInstance, config: AppConfig, db
     }
   });
 
-  // Daily, at the first check after 7:00 (checked every hour).
+  /* ── Timetable (school portal) ── */
+  let ttRunning: Promise<unknown> | null = null;
+  const syncTt = async () => {
+    const account = loadAccount(db, config.dataDir);
+    if (!config.portalUrl || !account) throw new MoodleError("Timetable: school login or SCHOOL_PORTAL_URL missing.", "setup");
+    if (ttRunning) return ttRunning;
+    ttRunning = syncTimetable(db, config.portalUrl, account)
+      .then((r) => {
+        moodleState.set(db, "timetable.lastrun", new Date().toISOString());
+        moodleState.set(db, "timetable.lasterror", null);
+        return r;
+      })
+      .catch((e) => {
+        moodleState.set(db, "timetable.lasterror", e instanceof Error ? e.message : String(e));
+        throw e;
+      })
+      .finally(() => (ttRunning = null));
+    return ttRunning;
+  };
+  app.get<{ Querystring: { from?: string; to?: string } }>("/api/timetable", async (req) => {
+    const from = req.query.from ?? new Date(Date.now() - 7 * 86400_000).toISOString();
+    const to = req.query.to ?? new Date(Date.now() + 60 * 86400_000).toISOString();
+    return {
+      seances: listTimetable(db, from, to),
+      lastRun: moodleState.get(db, "timetable.lastrun"),
+      lastError: moodleState.get(db, "timetable.lasterror"),
+      available: Boolean(config.portalUrl),
+    };
+  });
+  app.post("/api/timetable/sync", async (_req, reply) => {
+    try {
+      return await syncTt();
+    } catch (e) {
+      const f = fail(e);
+      return reply.code(f.statusCode).send({ error: f.error, code: f.code });
+    }
+  });
+
+  /* ── Notifications space ── */
+  app.get("/api/activity", async () => listActivity(db));
+  app.post("/api/activity/read", async () => {
+    db.prepare("UPDATE activity SET read = 1 WHERE read = 0").run();
+    return { ok: true };
+  });
+
+  /** Course choices from Settings: a block number, or left out / added. */
+  app.post<{ Body: { id: number; group?: number | null; skip?: boolean; include?: boolean } }>(
+    "/api/moodle/courses",
+    {
+      schema: {
+        body: {
+          type: "object",
+          required: ["id"],
+          additionalProperties: false,
+          properties: {
+            id: { type: "integer" },
+            group: { type: ["integer", "null"], minimum: 1, maximum: 20 },
+            skip: { type: "boolean" },
+            include: { type: "boolean" },
+          },
+        },
+      },
+    },
+    async (req) => {
+      const all = courseChoices(db);
+      const { id, ...choice } = req.body;
+      all[id] = { ...all[id], ...choice };
+      moodleState.set(db, "moodle.courses", JSON.stringify(all));
+      return all;
+    },
+  );
+
+  // Every 2 hours from 6:00 to 23:00 (checked every 10 minutes): Moodle, then the timetable.
+  const due = (key: string, hours: number) => {
+    const last = moodleState.get(db, key);
+    return !last || Date.now() - new Date(last).getTime() > hours * 3600_000;
+  };
+  const tick = () => {
+    const h = Number(new Date().toLocaleString("en-GB", { timeZone: "Europe/Paris", hour: "2-digit", hour12: false }));
+    if (h < 6 || h >= 23 || !(token() || loadAccount(db, config.dataDir))) return;
+    if (due("moodle.lastrun", 2))
+      sync().catch((e) => {
+        app.log.warn({ err: e instanceof Error ? e.message : e }, "moodle sync failed");
+        moodleState.set(db, "moodle.lastrun", new Date().toISOString());
+      });
+    if (config.portalUrl && loadAccount(db, config.dataDir) && due("timetable.lastrun", 2))
+      syncTt().catch((e) => {
+        app.log.warn({ err: e instanceof Error ? e.message : e }, "timetable sync failed");
+        moodleState.set(db, "timetable.lastrun", new Date().toISOString());
+      });
+  };
   if (config.nodeEnv !== "test") {
-    const timer = setInterval(() => {
-      const last = moodleState.get(db, "moodle.lastrun");
-      const today = new Date().toLocaleDateString("sv-SE");
-      if (!(token() || loadAccount(db, config.dataDir)) || new Date().getHours() < 7 || (last && new Date(last).toLocaleDateString("sv-SE") === today)) return;
-      sync().catch((e) => app.log.warn({ err: e instanceof Error ? e.message : e }, "moodle sync failed"));
-    }, 3600_000);
-    app.addHook("onClose", async () => clearInterval(timer));
+    const timer = setInterval(tick, 10 * 60_000);
+    const first = setTimeout(tick, 60_000);
+    app.addHook("onClose", async () => (clearInterval(timer), clearTimeout(first)));
   }
 }

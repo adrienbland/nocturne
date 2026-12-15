@@ -7,6 +7,7 @@ import { setUi, useUi } from "../lib/ui";
 import { Icon } from "./Icon";
 import { Drawer } from "./Overlay";
 import { Empty, Field, PlusIcon } from "./ui";
+import { mergeBlocks, seanceBlocks, useTimetable } from "../lib/school";
 
 const KINDS: DayBlockKind[] = ["school", "work", "focus", "personal"];
 const kindBar: Record<DayBlockKind, string> = {
@@ -39,7 +40,7 @@ export function DayTimeline({ blocks, compact = false }: { blocks: DayBlock[]; c
               {!compact && <span className="text-xs text-ivory-500">{t(`day.kind.${b.kind}`)}{b.weekday !== undefined ? ` · ${t("day.repeat").toLowerCase()}` : ""}</span>}
             </span>
             {current && <span className="self-center rounded-full bg-crimson-500 px-2 py-0.5 text-[11px] font-semibold text-white">{t("day.now")}</span>}
-            {!compact && (
+            {!compact && !b.id.startsWith("tt:") && (
               <button className="pill-ghost size-8 self-center px-0 text-ivory-500 opacity-0 focus:opacity-100 group-hover:opacity-100" onClick={() => del.mutate(b.id)} aria-label={`${t("common.delete")} ${b.title}`}>
                 <Icon name="trash" className="size-4" />
               </button>
@@ -107,11 +108,13 @@ export function DayDrawer() {
   const t = useT();
   const ui = useUi();
   const { data } = useDay(todayLocal());
+  const tt = useTimetable();
   if (!ui.day) return null;
+  const blocks = mergeBlocks(data ?? [], seanceBlocks(tt.data?.seances, todayLocal()));
   return (
     <Drawer title={t("day.title")} onClose={() => setUi({ day: false })}>
       <div className="space-y-6">
-        {data && data.length > 0 ? <DayTimeline blocks={data} /> : <Empty>{t("day.empty")}</Empty>}
+        {blocks.length > 0 ? <DayTimeline blocks={blocks} /> : <Empty>{t("day.empty")}</Empty>}
         <AddBlock />
       </div>
     </Drawer>

@@ -1,4 +1,5 @@
 import { MoodleError, type MoodleConn, type Params } from "./moodle.js";
+import type { ParcoursSource } from "./scenari.js";
 import { SsoError, ssoSession, type SsoSession } from "./sso.js";
 
 /**
@@ -28,7 +29,12 @@ interface StateCm {
   visible?: boolean;
 }
 
-export async function moodleSession(base: string, account: { username: string; password: string }, f: typeof fetch = fetch, onTrace?: (t: string[]) => void): Promise<MoodleConn & { user: string; site: string }> {
+export async function moodleSession(
+  base: string,
+  account: { username: string; password: string },
+  f: typeof fetch = fetch,
+  onTrace?: (t: string[]) => void,
+): Promise<MoodleConn & { user: string; site: string; parcours: (cmid: number) => Promise<ParcoursSource> }> {
   const s = ssoSession(account.username, account.password, f);
   let page: { url: string; html: string };
   try {
@@ -45,7 +51,11 @@ export async function moodleSession(base: string, account: { username: string; p
   }
   const site = (/<title>([^<]*)<\/title>/i.exec(page.html)?.[1] ?? "Moodle").split("|").pop()!.trim();
   const user =
-    decodeHtml(/class="[^"]*\busertext\b[^"]*"[^>]*>\s*([^<]+)</i.exec(page.html)?.[1] ?? /<img[^>]*class="[^"]*userpicture[^"]*"[^>]*alt="([^"]+)"/i.exec(page.html)?.[1] ?? "")
+    decodeHtml(
+      /class="[^"]*\busertext\b[^"]*"[^>]*>\s*([^<]+)</i.exec(page.html)?.[1] ??
+        /<img[^>]*class="[^"]*userpicture[^"]*"[^>]*alt="([^"]+)"/i.exec(page.html)?.[1] ??
+        "",
+    )
       .replace(/^(Image de|Picture of)\s+/i, "")
       .trim() || account.username;
 
@@ -56,7 +66,8 @@ export async function moodleSession(base: string, account: { username: string; p
       body: JSON.stringify([{ index: 0, methodname: fn, args }]),
     });
     if (!r.ok) throw new MoodleError(`Moodle answered ${r.status} to ${fn}.`, "http");
-    const data = (await r.json()) as { error?: boolean | string; data?: unknown; exception?: { message?: string; errorcode?: string } }[] | { error: string; errorcode?: string };
+    const data = (await r.json()) as
+      { error?: boolean | string; data?: unknown; exception?: { message?: string; errorcode?: string } }[] | { error: string; errorcode?: string };
     const one = Array.isArray(data) ? data[0] : data;
     if (!one || (one as { error?: unknown }).error) {
       const ex = (one as { exception?: { message?: string; errorcode?: string } })?.exception;
@@ -101,7 +112,13 @@ export async function moodleSession(base: string, account: { username: string; p
         const cm = cms.get(String(id));
         if (!cm || cm.uservisible === false) continue;
         const view = cm.url ?? `${base}/mod/${cm.module}/view.php?id=${cm.id}`;
-        const mod: { id: number; name: string; modname: string; url: string; contents: { type: "file" | "url"; filename: string; fileurl: string; filepath?: string; timemodified?: number }[] } = {
+        const mod: {
+          id: number;
+          name: string;
+          modname: string;
+          url: string;
+          contents: { type: "file" | "url"; filename: string; fileurl: string; filepath?: string; timemodified?: number }[];
+        } = {
           id: Number(cm.id),
           name: cm.name,
           modname: cm.module,
@@ -122,7 +139,13 @@ export async function moodleSession(base: string, account: { username: string; p
         }
         modules.push(mod);
       }
-      out.push({ id: Number(sec.id), name: sec.title ?? sec.name ?? "", summary: "", uservisible: sec.uservisible !== false && sec.visible !== false, modules });
+      out.push({
+        id: Number(sec.id),
+        name: sec.title ?? sec.name ?? "",
+        summary: "",
+        uservisible: sec.uservisible !== false && sec.visible !== false,
+        modules,
+      });
     }
     return out;
   };
@@ -134,7 +157,7 @@ export async function moodleSession(base: string, account: { username: string; p
       case "core_enrol_get_users_courses": {
         const r = await ajax<{ courses: { id: number; fullname: string; shortname: string; enddate?: number; hidden?: boolean; visible?: boolean }[] }>(
           "core_course_get_enrolled_courses_by_timeline_classification",
-          { offset: 0, limit: 0, classification: "all", sort: "fullname", customfieldname: "", customfieldvalue: "" }
+          { offset: 0, limit: 0, classification: "all", sort: "fullname", customfieldname: "", customfieldvalue: "" },
         );
         return r.courses.map((c) => ({ ...c, visible: c.visible === false ? 0 : 1 })) as T;
       }
@@ -158,6 +181,29 @@ export async function moodleSession(base: string, account: { username: string; p
     pages: "full",
     user,
     site,
+    /** Opens a "parcours" LTI activity and returns its Scenari publication. */
+    parcours: async (cmid: number): Promise<ParcoursSource> => {
+      const player = await s.open(`${base}/mod/lti/launch.php?id=${cmid}&triggerview=0`);
+      const origin = new URL(player.url).origin;
+      const r = await s.fetch(
+        `${origin}/~~distrib/run/u/distribEngine?cdaction=GetSessionInfo&options=${encodeURIComponent(JSON.stringify({ "project.comps": true }))}`,
+      );
+      if (!r.ok) throw new MoodleError(`Parcours: HTTP ${r.status}`, "http");
+      const info = JSON.stringify(await r.json());
+      const conn = new URL(player.url).searchParams.get("ltiConnectionId");
+      const paths = [...info.matchAll(/"depotPath":"([^"]+?\/index\.html)"/g)].map((m) => m[1]!);
+      const path = paths.find((p) => conn && info.indexOf(p) > info.indexOf(`"${conn}"`)) ?? paths[0];
+      if (!path) throw new MoodleError("Parcours: no publication found.", "http");
+      const depot = new URL(path.replace(/index\.html$/, ""), origin).href;
+      return {
+        depot,
+        get: async (url: string) => {
+          const { res } = await follow(url);
+          if (!res) throw new MoodleError("Redirected outside the parcours.", "http");
+          return res;
+        },
+      };
+    },
   };
 }
 

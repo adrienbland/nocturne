@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect } from "react";
 import { Route, Switch } from "wouter";
 import { CommandPalette } from "./components/CommandPalette";
 import { DayDrawer, ScratchDrawer } from "./components/Drawers";
+import { NotificationsDrawer } from "./components/School";
 import { FocusSheet } from "./components/Focus";
 import { Shell } from "./components/Shell";
 import { UpdatePrompt } from "./components/UpdatePrompt";
@@ -67,6 +68,7 @@ function Gate() {
       <FocusSheet />
       <DayDrawer />
       <ScratchDrawer />
+      <NotificationsDrawer />
       <XpLayer />
       <UpdatePrompt />
       <ContextMenuHost />
