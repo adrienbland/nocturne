@@ -2,25 +2,14 @@ import type Database from "better-sqlite3";
 import type { FastifyInstance } from "fastify";
 import type { AppConfig } from "../config.js";
 import type { LibraryIndex } from "../services/library.js";
-import {
-  buildPlan,
-  moodleClient,
-  MoodleError,
-  moodleState,
-  parseToken,
-  runSync,
-} from "../services/moodle.js";
+import { loadAccount, moodleTokenViaSso, saveAccount, SsoError } from "../services/sso.js";
+import { buildPlan, moodleClient, MoodleError, moodleState, parseToken, runSync } from "../services/moodle.js";
 
 /**
  * /api/moodle: connect with a token (pasted in Settings), preview what a sync would take,
  * sync now, and a daily sync once connected.
  */
-export function registerMoodleRoutes(
-  app: FastifyInstance,
-  config: AppConfig,
-  db: Database.Database,
-  index: (fresh?: boolean) => LibraryIndex,
-) {
+export function registerMoodleRoutes(app: FastifyInstance, config: AppConfig, db: Database.Database, index: (fresh?: boolean) => LibraryIndex) {
   const base = config.moodleUrl;
   const deps = { index, coursesDir: config.coursesPath };
   const token = () => moodleState.get(db, "moodle.token");
@@ -30,12 +19,7 @@ export function registerMoodleRoutes(
     if (code === "token") moodleState.set(db, "moodle.lasterror", "token");
     return {
       statusCode: code === "token" ? 401 : 502,
-      error:
-        code === "token"
-          ? "Moodle refused the token (expired or revoked): connect again."
-          : e instanceof Error
-            ? e.message
-            : String(e),
+      error: code === "token" ? "Moodle refused the token (expired or revoked): connect again." : e instanceof Error ? e.message : String(e),
       code,
     };
   };
@@ -51,6 +35,7 @@ export function registerMoodleRoutes(
       lastRun: moodleState.get(db, "moodle.lastrun"),
       lastResult: last ? JSON.parse(last) : null,
       lastError: moodleState.get(db, "moodle.lasterror"),
+      schoolAccount: loadAccount(db, config.dataDir)?.username ?? null,
       // Where the user gets a token: the login page hands it to the "app" (see Settings).
       launchUrl: base
         ? `${base}/admin/tool/mobile/launch.php?service=moodle_mobile_app&passport=${Math.floor(Math.random() * 1e9)}&urlscheme=moodlemobile`
@@ -79,8 +64,7 @@ export function registerMoodleRoutes(
       },
     },
     async (req, reply) => {
-      if (!base)
-        return reply.code(501).send({ error: "MOODLE_URL is not configured." });
+      if (!base) return reply.code(501).send({ error: "MOODLE_URL is not configured." });
       let raw = req.body.token ?? "";
       if (!raw && req.body.username && req.body.password) {
         try {
@@ -99,30 +83,20 @@ export function registerMoodleRoutes(
             errorcode?: string;
           };
           if (!data.token)
-            return reply
-              .code(401)
-              .send({
-                error:
-                  data.errorcode === "invalidlogin"
-                    ? "Identifiant ou mot de passe refusé par Moodle."
-                    : (data.error ?? "Moodle refused the login."),
-                code: data.errorcode ?? "login",
-              });
+            return reply.code(401).send({
+              error: data.errorcode === "invalidlogin" ? "Identifiant ou mot de passe refusé par Moodle." : (data.error ?? "Moodle refused the login."),
+              code: data.errorcode ?? "login",
+            });
           raw = data.token;
         } catch (e) {
-          return reply
-            .code(502)
-            .send({
-              error: e instanceof Error ? e.message : String(e),
-              code: "network",
-            });
+          return reply.code(502).send({
+            error: e instanceof Error ? e.message : String(e),
+            code: "network",
+          });
         }
       }
       const tok = parseToken(raw);
-      if (!tok)
-        return reply
-          .code(400)
-          .send({ error: "This does not look like a Moodle token." });
+      if (!tok) return reply.code(400).send({ error: "This does not look like a Moodle token." });
       try {
         const info = await moodleClient(base, tok).call<{
           sitename: string;
@@ -140,21 +114,53 @@ export function registerMoodleRoutes(
     },
   );
 
+  /** The school (ENT) login: kept encrypted on the server so the key can be renewed by itself. */
+  const viaSchool = async (account: { username: string; password: string }) => {
+    const tok = parseToken(await moodleTokenViaSso(base, account));
+    if (!tok) throw new SsoError("Moodle handed out an unreadable key.", "flow");
+    const info = await moodleClient(base, tok).call<{ sitename: string; fullname: string }>("core_webservice_get_site_info");
+    moodleState.set(db, "moodle.token", tok);
+    moodleState.set(db, "moodle.user", info.fullname);
+    moodleState.set(db, "moodle.site", info.sitename);
+    moodleState.set(db, "moodle.lasterror", null);
+    return { connected: true, user: info.fullname, site: info.sitename };
+  };
+  app.post<{ Body: { username: string; password: string } }>(
+    "/api/moodle/school",
+    {
+      schema: {
+        body: {
+          type: "object",
+          required: ["username", "password"],
+          additionalProperties: false,
+          properties: { username: { type: "string", minLength: 3, maxLength: 200 }, password: { type: "string", minLength: 1, maxLength: 500 } },
+        },
+      },
+    },
+    async (req, reply) => {
+      if (!base) return reply.code(501).send({ error: "MOODLE_URL is not configured." });
+      try {
+        const r = await viaSchool(req.body);
+        saveAccount(db, config.dataDir, req.body);
+        return r;
+      } catch (e) {
+        if (e instanceof SsoError)
+          return reply.code(e.code === "login" ? 401 : 502).send({ error: e.code === "login" ? "Identifiant ou mot de passe de l'ENT refusé." : e.message, code: e.code });
+        const f = fail(e);
+        return reply.code(f.statusCode).send({ error: f.error, code: f.code });
+      }
+    }
+  );
+
   app.delete("/api/moodle/token", async () => {
-    for (const k of [
-      "moodle.token",
-      "moodle.user",
-      "moodle.site",
-      "moodle.lasterror",
-    ])
-      moodleState.set(db, k, null);
+    saveAccount(db, config.dataDir, null);
+    for (const k of ["moodle.token", "moodle.user", "moodle.site", "moodle.lasterror"]) moodleState.set(db, k, null);
     return { connected: false };
   });
 
   app.get("/api/moodle/preview", async (_req, reply) => {
     const tok = token();
-    if (!base || !tok)
-      return reply.code(400).send({ error: "Connect Moodle first." });
+    if (!base || !tok) return reply.code(400).send({ error: "Connect Moodle first." });
     try {
       const plan = await buildPlan(db, deps, base, tok);
       // The preview stays light: no page HTML.
@@ -173,10 +179,17 @@ export function registerMoodleRoutes(
 
   const sync = async () => {
     const tok = token();
-    if (!base || !tok || !config.coursesPath)
-      throw new MoodleError("Connect Moodle first.", "setup");
+    if (!base || !tok || !config.coursesPath) throw new MoodleError("Connect Moodle first.", "setup");
     if (running) return running;
-    running = runSync(db, deps, base, tok).finally(() => (running = null));
+    running = runSync(db, deps, base, tok)
+      .catch(async (e) => {
+        // Expired key and the school login is known: get a new key and go again.
+        const account = loadAccount(db, config.dataDir);
+        if (!(e instanceof MoodleError && e.code === "token") || !account) throw e;
+        await viaSchool(account);
+        return runSync(db, deps, base, token()!);
+      })
+      .finally(() => (running = null));
     return running;
   };
 
@@ -194,18 +207,8 @@ export function registerMoodleRoutes(
     const timer = setInterval(() => {
       const last = moodleState.get(db, "moodle.lastrun");
       const today = new Date().toLocaleDateString("sv-SE");
-      if (
-        !token() ||
-        new Date().getHours() < 7 ||
-        (last && new Date(last).toLocaleDateString("sv-SE") === today)
-      )
-        return;
-      sync().catch((e) =>
-        app.log.warn(
-          { err: e instanceof Error ? e.message : e },
-          "moodle sync failed",
-        ),
-      );
+      if (!token() || new Date().getHours() < 7 || (last && new Date(last).toLocaleDateString("sv-SE") === today)) return;
+      sync().catch((e) => app.log.warn({ err: e instanceof Error ? e.message : e }, "moodle sync failed"));
     }, 3600_000);
     app.addHook("onClose", async () => clearInterval(timer));
   }

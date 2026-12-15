@@ -27,6 +27,7 @@ interface MoodleStatus {
   lastError: string | null;
   launchUrl: string | null;
   keysUrl: string | null;
+  schoolAccount: string | null;
 }
 interface PlanItem {
   kind: "file" | "page" | "link" | "assign" | "summary";
@@ -60,8 +61,7 @@ interface Plan {
   };
 }
 
-const err = (e: unknown, fallback: string) =>
-  e instanceof ApiError && e.status !== 0 ? e.message : fallback;
+const err = (e: unknown, fallback: string) => (e instanceof ApiError && e.status !== 0 ? e.message : fallback);
 
 /** Settings: connect Moodle with a token, see what it holds, sync (also runs every morning). */
 export function MoodlePanel() {
@@ -91,19 +91,16 @@ export function MoodlePanel() {
   };
   const connect = () =>
     run("connect", async () => {
-      const r = await api<{ user: string }>("/api/moodle/token", {
-        body: token.trim() ? { token } : login,
-      });
+      const r = token.trim()
+        ? await api<{ user: string }>("/api/moodle/token", { body: { token } })
+        : await api<{ user: string }>("/api/moodle/school", { body: login });
       setToken("");
       setLogin({ username: "", password: "" });
       toast(t("moodle.connected", { user: r.user }));
     });
   const sync = () =>
     run("sync", async () => {
-      const r = await api<NonNullable<MoodleStatus["lastResult"]>>(
-        "/api/moodle/sync",
-        { method: "POST" },
-      );
+      const r = await api<NonNullable<MoodleStatus["lastResult"]>>("/api/moodle/sync", { method: "POST" });
       toast(
         t("moodle.synced", {
           files: r.files,
@@ -116,16 +113,13 @@ export function MoodlePanel() {
       );
       void qc.invalidateQueries();
     });
-  const preview = () =>
-    run("plan", async () => setPlan(await api<Plan>("/api/moodle/preview")));
+  const preview = () => run("plan", async () => setPlan(await api<Plan>("/api/moodle/preview")));
 
   return (
     <section>
       <SectionTitle>Moodle</SectionTitle>
       {!s.configured ? (
-        <p className="text-sm leading-relaxed text-ivory-400">
-          {t("moodle.notConfigured")}
-        </p>
+        <p className="text-sm leading-relaxed text-ivory-400">{t("moodle.notConfigured")}</p>
       ) : !s.connected ? (
         <div className="space-y-4 text-sm leading-relaxed text-ivory-300">
           <p>{t("moodle.intro")}</p>
@@ -153,26 +147,16 @@ export function MoodlePanel() {
               aria-label={t("moodle.password")}
               autoComplete="current-password"
             />
-            <button
-              className="pill-red"
-              disabled={!login.username || !login.password || busy !== null}
-            >
+            <button className="pill-red" disabled={!login.username || !login.password || busy !== null}>
               {busy === "connect" ? t("common.loading") : t("moodle.connect")}
             </button>
           </form>
           <p className="text-xs text-ivory-500">{t("moodle.passwordNote")}</p>
           <details className="text-ivory-500">
-            <summary className="cursor-pointer text-ivory-400">
-              {t("moodle.altTitle")}
-            </summary>
+            <summary className="cursor-pointer text-ivory-400">{t("moodle.altTitle")}</summary>
             <p className="mt-2">
               {t("moodle.alt")}{" "}
-              <a
-                className="text-crimson-300 underline-offset-2 hover:underline"
-                href={s.launchUrl!}
-                target="_blank"
-                rel="noopener"
-              >
+              <a className="text-crimson-300 underline-offset-2 hover:underline" href={s.launchUrl!} target="_blank" rel="noopener">
                 {t("moodle.altLink")}
               </a>
             </p>
@@ -192,10 +176,7 @@ export function MoodlePanel() {
                 autoComplete="off"
                 spellCheck={false}
               />
-              <button
-                className="pill-red"
-                disabled={token.trim().length < 10 || busy !== null}
-              >
+              <button className="pill-red" disabled={token.trim().length < 10 || busy !== null}>
                 {busy === "connect" ? t("common.loading") : t("moodle.connect")}
               </button>
             </form>
@@ -205,16 +186,10 @@ export function MoodlePanel() {
         <div className="space-y-3 text-sm">
           <p className="text-ivory-300">
             {t("moodle.as", { user: s.user ?? "", site: s.site ?? "" })}
-            {s.lastRun && (
-              <span className="text-ivory-500">
-                {" "}
-                · {t("moodle.lastRun", { ago: fmtAgo(s.lastRun) })}
-              </span>
-            )}
+            {s.lastRun && <span className="text-ivory-500"> · {t("moodle.lastRun", { ago: fmtAgo(s.lastRun) })}</span>}
+            {s.schoolAccount && <span className="block text-xs text-ivory-500">{t("moodle.viaSchool", { user: s.schoolAccount })}</span>}
           </p>
-          {s.lastError === "token" && (
-            <p className="text-crimson-300">{t("moodle.tokenExpired")}</p>
-          )}
+          {s.lastError === "token" && <p className="text-crimson-300">{t("moodle.tokenExpired")}</p>}
           {s.lastResult && (
             <p className="num text-xs text-ivory-500">
               {t("moodle.synced", {
@@ -224,34 +199,19 @@ export function MoodlePanel() {
                 deadlines: s.lastResult.deadlines,
                 folders: s.lastResult.folders,
               })}
-              {s.lastResult.errors.length > 0 &&
-                ` · ${t("moodle.errors", { n: s.lastResult.errors.length })}`}
+              {s.lastResult.errors.length > 0 && ` · ${t("moodle.errors", { n: s.lastResult.errors.length })}`}
             </p>
           )}
           <div className="flex flex-wrap gap-2">
-            <button
-              className="pill-line"
-              onClick={() => void preview()}
-              disabled={busy !== null}
-            >
+            <button className="pill-line" onClick={() => void preview()} disabled={busy !== null}>
               {busy === "plan" ? t("common.loading") : t("moodle.preview")}
             </button>
-            <button
-              className="pill-red"
-              onClick={() => void sync()}
-              disabled={busy !== null}
-            >
+            <button className="pill-red" onClick={() => void sync()} disabled={busy !== null}>
               {busy === "sync" ? t("moodle.syncing") : t("moodle.sync")}
             </button>
             <button
               className="pill-ghost text-ivory-400"
-              onClick={() =>
-                void run(
-                  null,
-                  async () =>
-                    void (await api("/api/moodle/token", { method: "DELETE" })),
-                )
-              }
+              onClick={() => void run(null, async () => void (await api("/api/moodle/token", { method: "DELETE" })))}
             >
               {t("moodle.disconnect")}
             </button>
@@ -259,36 +219,17 @@ export function MoodlePanel() {
           <p className="text-xs text-ivory-600">{t("moodle.daily")}</p>
         </div>
       )}
-      {plan && (
-        <PlanSheet
-          plan={plan}
-          onClose={() => setPlan(null)}
-          onSync={() => (setPlan(null), void sync())}
-        />
-      )}
+      {plan && <PlanSheet plan={plan} onClose={() => setPlan(null)} onSync={() => (setPlan(null), void sync())} />}
     </section>
   );
 }
 
-function PlanSheet({
-  plan,
-  onClose,
-  onSync,
-}: {
-  plan: Plan;
-  onClose: () => void;
-  onSync: () => void;
-}) {
+function PlanSheet({ plan, onClose, onSync }: { plan: Plan; onClose: () => void; onSync: () => void }) {
   const t = useT();
   const k = plan.totals;
-  const count = (items: PlanItem[], kind: PlanItem["kind"][]) =>
-    items.filter((i) => kind.includes(i.kind)).length;
+  const count = (items: PlanItem[], kind: PlanItem["kind"][]) => items.filter((i) => kind.includes(i.kind)).length;
   return (
-    <Sheet
-      title={t("moodle.planTitle", { site: plan.site })}
-      onClose={onClose}
-      wide
-    >
+    <Sheet title={t("moodle.planTitle", { site: plan.site })} onClose={onClose} wide>
       <p className="mb-4 text-sm leading-relaxed text-ivory-300">
         {t("moodle.planTotals", {
           files: k.files,
@@ -298,39 +239,21 @@ function PlanSheet({
           assign: k.assignments,
           folders: k.newFolders,
         })}
-        {k.skippedSections > 0 && (
-          <span className="text-ivory-500">
-            {" "}
-            {t("moodle.planSkipped", { n: k.skippedSections })}
-          </span>
-        )}
+        {k.skippedSections > 0 && <span className="text-ivory-500"> {t("moodle.planSkipped", { n: k.skippedSections })}</span>}
       </p>
       <div className="scrollbar-thin -mx-1 max-h-[55vh] overflow-y-auto px-1">
         {plan.courses.map((c) => (
           <div key={c.id} className="mb-5">
             <h3 className="mb-1.5 text-xs font-medium text-ivory-500">
-              {c.name}{" "}
-              {c.group !== null
-                ? `· Bloc ${c.group}`
-                : `· ${t("moodle.noGroup")}`}
+              {c.name} {c.group !== null ? `· Bloc ${c.group}` : `· ${t("moodle.noGroup")}`}
             </h3>
             <ul className="divide-y divide-ink-800 border-y border-ink-800">
               {plan.sections
                 .filter((s) => s.course === c.name && s.items.length)
                 .map((s, i) => (
-                  <li
-                    key={i}
-                    className={`flex items-center gap-3 py-2 text-sm ${s.skipped ? "text-ivory-500" : "text-ivory-100"}`}
-                  >
-                    <span
-                      className={`w-20 shrink-0 text-xs ${s.skipped ? "text-ivory-600" : "text-crimson-300"}`}
-                    >
-                      {s.unitLabel ?? t("moodle.ignored")}
-                    </span>
-                    <span
-                      className="min-w-0 flex-1 truncate"
-                      title={s.folder ?? undefined}
-                    >
+                  <li key={i} className={`flex items-center gap-3 py-2 text-sm ${s.skipped ? "text-ivory-500" : "text-ivory-100"}`}>
+                    <span className={`w-20 shrink-0 text-xs ${s.skipped ? "text-ivory-600" : "text-crimson-300"}`}>{s.unitLabel ?? t("moodle.ignored")}</span>
+                    <span className="min-w-0 flex-1 truncate" title={s.folder ?? undefined}>
                       {s.section || "—"}
                     </span>
                     <span className="num shrink-0 text-[11px] text-ivory-500">

@@ -512,7 +512,9 @@ export const en: Record<MessageKey, string> = {
   "moodle.short.p": "{n} pages",
   "moodle.short.l": "{n} links",
   "moodle.short.d": "{n} tasks",
-  "moodle.username": "Moodle username",
-  "moodle.password": "Moodle password",
-  "moodle.passwordNote": "Your direct Moodle account, not the school portal. The password is used once to get an access key and is never stored.",
+  "moodle.username": "School login (e-mail address)",
+  "moodle.password": "School password",
+  "moodle.passwordNote": "The same login as the school's sign-in page. Kept encrypted on your server, used to renew the Moodle access by itself. Does not work with two-factor sign-in.",
+
+  "moodle.viaSchool": "Access renewed automatically with the account {user}.",
 };
