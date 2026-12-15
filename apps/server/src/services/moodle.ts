@@ -258,6 +258,18 @@ const words = (s: string) =>
   );
 const overlap = (a: Set<string>, b: Set<string>) => [...a].filter((w) => b.has(w)).length;
 
+/** The block a name belongs to ("UE 5.3 Génie logiciel" → 3), from the block courses' names. */
+export function blockOfName(db: Database.Database, name: string): number | null {
+  const blocks = JSON.parse(state(db, "moodle.blocks") ?? "{}") as Record<string, number>;
+  const w = words(name);
+  let best: { g: number; n: number } | null = null;
+  for (const [course, g] of Object.entries(blocks)) {
+    const n = overlap(w, words(course));
+    if (n >= 2 && (!best || n > best.n)) best = { g, n };
+  }
+  return best?.g ?? null;
+}
+
 /** "FISA INFO A3 Génie logiciel 2026-2027" → "FISA INFO A3 Génie logiciel". */
 const cleanCourse = (name: string) =>
   name
@@ -307,6 +319,8 @@ export async function buildPlan(db: Database.Database, deps: MoodleDeps, base: s
     const n = cleanCourse(c.fullname).replace(/^.*?\bA\d\s+/, "");
     blockName.set(g, nameSafe(n).slice(0, 60));
   }
+  // Remembered for the grades: a teaching unit is matched to its block by these names.
+  setState(db, "moodle.blocks", JSON.stringify(Object.fromEntries(courses.filter((c) => groupOf.get(c.id) != null).map((c) => [c.fullname, groupOf.get(c.id)]))));
   const groupFolder = (group: number | null) =>
     group === null ? "Divers" : (index.groupFolders.get(group) ?? `Bloc ${group}${blockName.get(group) ? ` - ${blockName.get(group)}` : ""}`);
 

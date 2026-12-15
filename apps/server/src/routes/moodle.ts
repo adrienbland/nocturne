@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import type { AppConfig } from "../config.js";
 import type { LibraryIndex } from "../services/library.js";
 import { moodleSession } from "../services/moodle-session.js";
+import { listGrades, syncGrades } from "../services/grades.js";
 import { listActivity } from "../services/activity.js";
 import { listTimetable, syncTimetable } from "../services/timetable.js";
 import { loadAccount, saveAccount, SsoError } from "../services/sso.js";
@@ -177,6 +178,7 @@ export function registerMoodleRoutes(app: FastifyInstance, config: AppConfig, db
         // First fill right away, in the background.
         setTimeout(() => {
           sync().catch((e) => app.log.warn({ err: e instanceof Error ? e.message : e }, "moodle sync failed"));
+          if (config.portalUrl) syncGr().catch((e) => app.log.warn({ err: e instanceof Error ? e.message : e }, "grades sync failed"));
           if (config.portalUrl) syncTt().catch((e) => app.log.warn({ err: e instanceof Error ? e.message : e }, "timetable sync failed"));
         }, 100);
         return r;
@@ -275,6 +277,40 @@ export function registerMoodleRoutes(app: FastifyInstance, config: AppConfig, db
     }
   });
 
+  /* ── Grades (semester reports on the school portal) ── */
+  let gradesRunning: Promise<unknown> | null = null;
+  const syncGr = async () => {
+    const account = loadAccount(db, config.dataDir);
+    if (!config.portalUrl || !account) throw new MoodleError("Grades: school login or SCHOOL_PORTAL_URL missing.", "setup");
+    if (gradesRunning) return gradesRunning;
+    gradesRunning = syncGrades(db, config.portalUrl, account, config.coursesPath)
+      .then((r) => {
+        moodleState.set(db, "grades.lastrun", new Date().toISOString());
+        moodleState.set(db, "grades.lasterror", null);
+        return r;
+      })
+      .catch((e) => {
+        moodleState.set(db, "grades.lasterror", e instanceof Error ? e.message : String(e));
+        throw e;
+      })
+      .finally(() => (gradesRunning = null));
+    return gradesRunning;
+  };
+  app.get("/api/grades", async () => ({
+    units: listGrades(db),
+    lastRun: moodleState.get(db, "grades.lastrun"),
+    lastError: moodleState.get(db, "grades.lasterror"),
+    available: Boolean(config.portalUrl),
+  }));
+  app.post("/api/grades/sync", async (_req, reply) => {
+    try {
+      return await syncGr();
+    } catch (e) {
+      const f = fail(e);
+      return reply.code(f.statusCode).send({ error: f.error, code: f.code });
+    }
+  });
+
   /* ── Notifications space ── */
   app.get("/api/activity", async () => listActivity(db));
   app.post("/api/activity/read", async () => {
@@ -321,6 +357,11 @@ export function registerMoodleRoutes(app: FastifyInstance, config: AppConfig, db
       sync().catch((e) => {
         app.log.warn({ err: e instanceof Error ? e.message : e }, "moodle sync failed");
         moodleState.set(db, "moodle.lastrun", new Date().toISOString());
+      });
+    if (config.portalUrl && loadAccount(db, config.dataDir) && due("grades.lastrun", 6))
+      syncGr().catch((e) => {
+        app.log.warn({ err: e instanceof Error ? e.message : e }, "grades sync failed");
+        moodleState.set(db, "grades.lastrun", new Date().toISOString());
       });
     if (config.portalUrl && loadAccount(db, config.dataDir) && due("timetable.lastrun", 2))
       syncTt().catch((e) => {

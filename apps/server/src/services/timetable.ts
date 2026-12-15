@@ -4,7 +4,7 @@ import { ssoSession } from "./sso.js";
 
 /**
  * The school timetable, read from the student portal (ENT) with the school login: the same JSON
- * the portal's calendar loads ("/api/seance/all", at most ~48 days per request). Stored locally;
+ * the portal's calendar loads ("/api/seance/all", at most 30 days per request). Stored locally;
  * changes in the next two weeks (added, cancelled, moved, other room) go to the notifications.
  */
 

@@ -554,6 +554,12 @@ export const fr = {
   "tt.sync": "Récupérer maintenant",
   "tt.synced": "Emploi du temps : {n} créneaux.",
   "tt.company": "Pas de cours cette semaine : semaine en entreprise.",
+  "grades.title": "Notes",
+  "grades.semester": "Semestre {n}",
+  "grades.progress": "{graded} évaluation(s) notée(s) sur {total}",
+  "grades.ects": "{n} ECTS",
+  "grades.coeff": "coeff. {n}",
+  "grades.synced": "Notes à jour.",
 } as const;
 
 export type MessageKey = keyof typeof fr;

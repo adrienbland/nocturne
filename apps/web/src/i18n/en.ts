@@ -539,4 +539,10 @@ export const en: Record<MessageKey, string> = {
   "tt.sync": "Fetch now",
   "tt.synced": "Timetable: {n} sessions.",
   "tt.company": "No classes this week: a week at the company.",
+  "grades.title": "Grades",
+  "grades.semester": "Semester {n}",
+  "grades.progress": "{graded} of {total} assessments graded",
+  "grades.ects": "{n} ECTS",
+  "grades.coeff": "weight {n}",
+  "grades.synced": "Grades up to date.",
 };

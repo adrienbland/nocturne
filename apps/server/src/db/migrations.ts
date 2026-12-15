@@ -249,6 +249,30 @@ export const MIGRATIONS: readonly string[] = [
   );
   CREATE INDEX IF NOT EXISTS timetable_start ON timetable(starts_at);
   `,
+  // 10: grades from the school's semester reports
+  `
+  CREATE TABLE IF NOT EXISTS grade_units (
+    semester INTEGER NOT NULL,
+    code TEXT NOT NULL,
+    title TEXT NOT NULL,
+    grade TEXT,
+    ects REAL,
+    group_num INTEGER,
+    PRIMARY KEY (semester, code)
+  );
+  CREATE TABLE IF NOT EXISTS grades (
+    semester INTEGER NOT NULL,
+    ue TEXT NOT NULL,
+    pos INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    kind TEXT,
+    grade TEXT,
+    note REAL,
+    coeff REAL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (semester, ue, pos)
+  );
+  `,
 ];
 
 export function migrate(db: Database.Database): void {

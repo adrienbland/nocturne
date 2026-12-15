@@ -19,7 +19,7 @@ export interface TimetableData {
   available: boolean;
 }
 
-export type ActivityKind = "file" | "file-updated" | "prosit" | "prosit-tab" | "deadline" | "deadline-moved" | "timetable" | "exam" | "sync-error";
+export type ActivityKind = "file" | "file-updated" | "prosit" | "prosit-tab" | "deadline" | "deadline-moved" | "timetable" | "exam" | "grade" | "sync-error";
 export interface Activity {
   id: string;
   at: string;
@@ -66,3 +66,36 @@ export function seanceBlocks(seances: Seance[] | undefined, day: string): DayBlo
 }
 
 export const mergeBlocks = (a: DayBlock[], b: DayBlock[]) => [...a, ...b].sort((x, y) => x.start.localeCompare(y.start));
+
+export interface GradeItem {
+  title: string;
+  kind: string | null;
+  grade: string | null;
+  note: number | null;
+  coeff: number | null;
+}
+export interface GradeUnit {
+  semester: number;
+  code: string;
+  title: string;
+  grade: string | null;
+  ects: number | null;
+  group: number | null;
+  items: GradeItem[];
+}
+export interface GradesData {
+  units: GradeUnit[];
+  lastRun: string | null;
+  lastError: string | null;
+  available: boolean;
+}
+
+export function useGrades() {
+  return useQuery({ queryKey: ["grades"], queryFn: () => api<GradesData>("/api/grades"), staleTime: 10 * 60_000 });
+}
+
+/** A block's CCTL grades, for the exam they belong to. */
+export function cctlGrades(units: GradeUnit[] | undefined, group: number | null): GradeItem[] {
+  if (group === null) return [];
+  return (units ?? []).filter((u) => u.group === group).flatMap((u) => u.items.filter((i) => /cctl/i.test(i.kind ?? "")));
+}

@@ -96,6 +96,7 @@ const KIND_ICON: Record<Activity["kind"], IconName> = {
   "deadline-moved": "deadlines",
   timetable: "calendar",
   exam: "exam",
+  grade: "exam",
   "sync-error": "refresh",
 };
 

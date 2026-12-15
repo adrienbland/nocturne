@@ -7,6 +7,8 @@ import { Sheet } from "../components/Overlay";
 import { FileView, ViewerActions, type ViewerTarget } from "../components/Viewer";
 import { WaxSeal } from "../components/WaxSeal";
 import { Empty, Field, LoadError, PageHeader, PlusIcon, Skeleton } from "../components/ui";
+import { GradeBadge, GradesSection } from "../components/Grades";
+import { cctlGrades, useGrades } from "../lib/school";
 import { useT, type MessageKey } from "../i18n";
 import { api } from "../lib/api";
 import { getPrefs } from "../lib/prefs";
@@ -34,6 +36,7 @@ const daysUntil = (iso: string) => {
 export function ExamsPage() {
   const t = useT();
   const exams = useExams();
+  const grades = useGrades();
   const [editing, setEditing] = useState<ExamItem | "new" | MailItem | null>(null);
 
   // Deep link from the timeline: /exams#<id>
@@ -63,7 +66,15 @@ export function ExamsPage() {
       ) : !exams.data ? (
         <Skeleton className="h-64" />
       ) : !exams.data.length ? (
-        <Empty action={<button className="pill-red" onClick={() => setEditing("new")}>{t("exams.add")}</button>}>{t("exams.empty")}</Empty>
+        <Empty
+          action={
+            <button className="pill-red" onClick={() => setEditing("new")}>
+              {t("exams.add")}
+            </button>
+          }
+        >
+          {t("exams.empty")}
+        </Empty>
       ) : (
         <>
           <ol className="space-y-6">
@@ -77,10 +88,25 @@ export function ExamsPage() {
               <ul className="divide-y divide-ink-800 border-y border-ink-800">
                 {past.map((e) => (
                   <li key={e.id} id={`exam-${e.id}`} className="flex items-center gap-4 py-3 text-sm">
-                    <span className="num w-24 shrink-0 text-ivory-500">{new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short", year: "2-digit" }).format(new Date(e.startsAt))}</span>
+                    <span className="num w-24 shrink-0 text-ivory-500">
+                      {new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short", year: "2-digit" }).format(new Date(e.startsAt))}
+                    </span>
                     <span className="min-w-0 flex-1 truncate text-ivory-300">{e.title}</span>
-                    {e.boss && <span className="num text-xs text-ivory-500">{e.boss.defeated ? t("exams.bossDown") : `${e.boss.maxHp - e.boss.currentHp}/${e.boss.maxHp}`}</span>}
-                    <button className="pill-ghost h-8 px-3 text-xs" onClick={() => setEditing(e)}>{t("common.edit")}</button>
+                    {cctlGrades(grades.data?.units, e.group)
+                      .filter((g) => g.grade || g.note !== null)
+                      .map((g, k) => (
+                        <span key={k} title={g.title}>
+                          <GradeBadge grade={g.grade} note={g.note} />
+                        </span>
+                      ))}
+                    {e.boss && (
+                      <span className="num text-xs text-ivory-500">
+                        {e.boss.defeated ? t("exams.bossDown") : `${e.boss.maxHp - e.boss.currentHp}/${e.boss.maxHp}`}
+                      </span>
+                    )}
+                    <button className="pill-ghost h-8 px-3 text-xs" onClick={() => setEditing(e)}>
+                      {t("common.edit")}
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -88,6 +114,7 @@ export function ExamsPage() {
           )}
         </>
       )}
+      <GradesSection />
       {editing && (
         <ExamSheet
           exam={editing === "new" || "subject" in editing ? null : editing}
@@ -121,12 +148,25 @@ function ExamCard({ exam: e, lead, onEdit }: { exam: ExamItem; lead: boolean; on
   const summary = () => [e.title, fmtDateTime(e.startsAt), e.room ? `${t("exams.room")} ${e.room}` : "", e.notes ?? ""].filter(Boolean).join("\n");
   const build = (): MenuEntry[] => [
     { label: t("common.edit"), icon: "note", run: onEdit },
-    { label: t("menu.addCalendar"), icon: "calendar", run: () => downloadIcs({ title: e.title, start: e.startsAt, durationMin: e.durationMin, location: e.room, description: e.notes }) },
-    units.length > 0 && { label: t("menu.openUnit"), icon: "courses", children: units.map((u) => ({ label: `${u.label}${u.title ? ` — ${u.title}` : ""}`, run: () => go(`/courses/${u.id}`) })) },
+    {
+      label: t("menu.addCalendar"),
+      icon: "calendar",
+      run: () => downloadIcs({ title: e.title, start: e.startsAt, durationMin: e.durationMin, location: e.room, description: e.notes }),
+    },
+    units.length > 0 && {
+      label: t("menu.openUnit"),
+      icon: "courses",
+      children: units.map((u) => ({ label: `${u.label}${u.title ? ` — ${u.title}` : ""}`, run: () => go(`/courses/${u.id}`) })),
+    },
     { label: t("menu.onTimeline"), icon: "timeline", run: () => go("/timeline") },
     { label: t("menu.copyDetails"), run: () => void copyText(summary(), t("ops.copied")) },
     "sep",
-    { label: t("common.delete"), icon: "trash", danger: true, run: () => void run(() => api(`/api/exams/${e.id}`, { method: "DELETE" }), t("menu.deleted", { title: e.title })) },
+    {
+      label: t("common.delete"),
+      icon: "trash",
+      danger: true,
+      run: () => void run(() => api(`/api/exams/${e.id}`, { method: "DELETE" }), t("menu.deleted", { title: e.title })),
+    },
   ];
   const menu = useMenu(build, e.title);
 
@@ -145,13 +185,32 @@ function ExamCard({ exam: e, lead, onEdit }: { exam: ExamItem; lead: boolean; on
               <p className="text-xs text-ivory-500">{kindLabel(t, e.kind)}</p>
               <h2 className="title mt-1 text-2xl text-ivory-50">{e.title}</h2>
             </div>
-            <button className="pill-ghost h-8 px-3 text-xs" onClick={onEdit}>{t("common.edit")}</button>
+            <button className="pill-ghost h-8 px-3 text-xs" onClick={onEdit}>
+              {t("common.edit")}
+            </button>
           </div>
 
           <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
-            <Meta label={t("exams.date")} value={<span className="capitalize-first">{new Intl.DateTimeFormat(locale(), { weekday: "long", day: "numeric", month: "long" }).format(start)}</span>} />
-            <Meta label={t("exams.time")} value={`${localTime(start)}${e.durationMin ? `–${localTime(new Date(start.getTime() + e.durationMin * 60_000))}` : ""}`} />
-            <Meta label={t("exams.duration")} value={e.durationMin ? (e.durationMin < 60 ? `${e.durationMin} min` : `${Math.floor(e.durationMin / 60)} h${e.durationMin % 60 ? pad(e.durationMin % 60) : ""}`) : "—"} />
+            <Meta
+              label={t("exams.date")}
+              value={
+                <span className="capitalize-first">{new Intl.DateTimeFormat(locale(), { weekday: "long", day: "numeric", month: "long" }).format(start)}</span>
+              }
+            />
+            <Meta
+              label={t("exams.time")}
+              value={`${localTime(start)}${e.durationMin ? `–${localTime(new Date(start.getTime() + e.durationMin * 60_000))}` : ""}`}
+            />
+            <Meta
+              label={t("exams.duration")}
+              value={
+                e.durationMin
+                  ? e.durationMin < 60
+                    ? `${e.durationMin} min`
+                    : `${Math.floor(e.durationMin / 60)} h${e.durationMin % 60 ? pad(e.durationMin % 60) : ""}`
+                  : "—"
+              }
+            />
             <Meta label={t("exams.room")} value={e.room ?? "—"} />
           </dl>
 
@@ -160,7 +219,12 @@ function ExamCard({ exam: e, lead, onEdit }: { exam: ExamItem; lead: boolean; on
               <p className="mb-2 text-xs text-ivory-500">{t("exams.covers")}</p>
               <div className="flex flex-wrap gap-2">
                 {units.map((u) => (
-                  <Link key={u.id} href={`/courses/${u.id}`} className="rounded-full border border-ink-600 px-3 py-1 text-[13px] text-ivory-200 hover:border-ivory-400 hover:text-white" title={u.title}>
+                  <Link
+                    key={u.id}
+                    href={`/courses/${u.id}`}
+                    className="rounded-full border border-ink-600 px-3 py-1 text-[13px] text-ivory-200 hover:border-ivory-400 hover:text-white"
+                    title={u.title}
+                  >
                     {u.label}
                     {u.title && <span className="hidden text-ivory-500 md:inline"> · {u.title.length > 28 ? `${u.title.slice(0, 27)}…` : u.title}</span>}
                   </Link>
@@ -218,7 +282,10 @@ function PastPapers({ group }: { group: number | null }) {
       <ul className="flex flex-wrap gap-2">
         {papers.data.map((f) => (
           <li key={f.path}>
-            <button className="inline-flex items-center gap-2 rounded-lg border border-ink-700 px-3 py-1.5 text-[13px] text-ivory-200 hover:border-ivory-400" onClick={() => setOpen({ root: "courses", path: f.path, name: f.name, preview: f.preview, kind: f.kind })}>
+            <button
+              className="inline-flex items-center gap-2 rounded-lg border border-ink-700 px-3 py-1.5 text-[13px] text-ivory-200 hover:border-ivory-400"
+              onClick={() => setOpen({ root: "courses", path: f.path, name: f.name, preview: f.preview, kind: f.kind })}
+            >
               <Icon name="file" className="size-3.5 text-ivory-500" />
               {f.name}
             </button>
@@ -229,7 +296,9 @@ function PastPapers({ group }: { group: number | null }) {
         <Sheet title={open.name} onClose={() => setOpen(null)} wide>
           <div className="max-h-[75vh] overflow-auto">
             <FileView target={open} />
-            <div className="mt-3"><ViewerActions target={open} /></div>
+            <div className="mt-3">
+              <ViewerActions target={open} />
+            </div>
           </div>
         </Sheet>
       )}
@@ -261,7 +330,10 @@ function ExamSheet({ exam, fromMail, onClose }: { exam: ExamItem | null; fromMai
   const groups = lib.data?.groups.filter((g) => g.units.some((u) => u.number !== null)) ?? [];
   const groupUnits = groups.find((g) => g.number === group)?.units.filter((u) => u.number !== null) ?? [];
   const finished = (g: number) =>
-    groups.find((x) => x.number === g)?.units.filter((u) => u.number !== null && (u.hasReturn || /termin|done|fini/i.test(u.status ?? ""))).map((u) => u.id) ?? [];
+    groups
+      .find((x) => x.number === g)
+      ?.units.filter((u) => u.number !== null && (u.hasReturn || /termin|done|fini/i.test(u.status ?? "")))
+      .map((u) => u.id) ?? [];
   // From a mail: preselect the block's finished units once the library is loaded.
   useEffect(() => {
     if (fromMail && group !== null && !unitIds.length && groups.length) setUnitIds(finished(group));
@@ -289,7 +361,16 @@ function ExamSheet({ exam, fromMail, onClose }: { exam: ExamItem | null; fromMai
 
   const save = useAction(async () => {
     const startsAt = new Date(`${date}T${time || "09:00"}`).toISOString();
-    const base = { title: title.trim(), kind, startsAt, durationMin: duration ? Number(duration) : null, room: room.trim() || null, notes: notes.trim() || null, group, unitIds };
+    const base = {
+      title: title.trim(),
+      kind,
+      startsAt,
+      durationMin: duration ? Number(duration) : null,
+      room: room.trim() || null,
+      notes: notes.trim() || null,
+      group,
+      unitIds,
+    };
     if (exam) return api<ExamItem>(`/api/exams/${exam.id}`, { method: "PATCH", body: base });
     const label = (id: string) => groupUnits.find((u) => u.id === id)?.label ?? id;
     const bossSteps = boss ? [...unitIds.map((id) => `${t("exams.step.revise")} ${label(id)}`), t("exams.step.paper"), t("exams.step.sheet")] : undefined;
@@ -317,11 +398,17 @@ function ExamSheet({ exam, fromMail, onClose }: { exam: ExamItem | null; fromMai
         )}
         {!exam && !fromMail && (
           <div className="rounded-lg border border-dashed border-ink-600 p-3">
-            <label className="text-xs text-ivory-400" htmlFor="paste">{t("exams.paste")}</label>
+            <label className="text-xs text-ivory-400" htmlFor="paste">
+              {t("exams.paste")}
+            </label>
             <textarea id="paste" className="field mt-2 h-24 py-2" value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={t("exams.pastePh")} />
             <div className="mt-2 flex items-center gap-3">
-              <button type="button" className="pill-line h-8 text-xs" onClick={() => void read()} disabled={!paste.trim()}>{t("exams.read")}</button>
-              {parsed && <span className="text-xs text-ivory-500">{parsed.found.length ? t("exams.foundN", { n: parsed.found.length }) : t("exams.foundNone")}</span>}
+              <button type="button" className="pill-line h-8 text-xs" onClick={() => void read()} disabled={!paste.trim()}>
+                {t("exams.read")}
+              </button>
+              {parsed && (
+                <span className="text-xs text-ivory-500">{parsed.found.length ? t("exams.foundN", { n: parsed.found.length }) : t("exams.foundNone")}</span>
+              )}
             </div>
           </div>
         )}
@@ -332,7 +419,11 @@ function ExamSheet({ exam, fromMail, onClose }: { exam: ExamItem | null; fromMai
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Field label={t("exams.kindL")}>
             <select className="field" value={kind} onChange={(e) => setKind(e.target.value as ExamKind)}>
-              {KINDS.map((k) => <option key={k} value={k}>{kindLabel(t, k)}</option>)}
+              {KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {kindLabel(t, k)}
+                </option>
+              ))}
             </select>
           </Field>
           <Field label={t("exams.date")}>
@@ -350,9 +441,21 @@ function ExamSheet({ exam, fromMail, onClose }: { exam: ExamItem | null; fromMai
             <input className="field" value={room} onChange={(e) => setRoom(e.target.value)} maxLength={60} />
           </Field>
           <Field label={t("import.group")}>
-            <select className="field" value={group ?? ""} onChange={(e) => { setGroup(e.target.value === "" ? null : Number(e.target.value)); setUnitIds([]); }}>
+            <select
+              className="field"
+              value={group ?? ""}
+              onChange={(e) => {
+                setGroup(e.target.value === "" ? null : Number(e.target.value));
+                setUnitIds([]);
+              }}
+            >
               <option value="">—</option>
-              {groups.map((g) => <option key={g.label} value={g.number ?? ""}>{g.label}{g.title ? ` · ${g.title}` : ""}</option>)}
+              {groups.map((g) => (
+                <option key={g.label} value={g.number ?? ""}>
+                  {g.label}
+                  {g.title ? ` · ${g.title}` : ""}
+                </option>
+              ))}
             </select>
           </Field>
         </div>
@@ -364,9 +467,14 @@ function ExamSheet({ exam, fromMail, onClose }: { exam: ExamItem | null; fromMai
               {groupUnits.map((u) => {
                 const on = unitIds.includes(u.id);
                 return (
-                  <button type="button" key={u.id} aria-pressed={on} title={u.title}
+                  <button
+                    type="button"
+                    key={u.id}
+                    aria-pressed={on}
+                    title={u.title}
                     onClick={() => setUnitIds((ids) => (on ? ids.filter((x) => x !== u.id) : [...ids, u.id]))}
-                    className={`rounded-full border px-3 py-1 text-[13px] ${on ? "border-crimson-500 bg-crimson-950/60 text-white" : "border-ink-600 text-ivory-400 hover:text-ivory-100"}`}>
+                    className={`rounded-full border px-3 py-1 text-[13px] ${on ? "border-crimson-500 bg-crimson-950/60 text-white" : "border-ink-600 text-ivory-400 hover:text-ivory-100"}`}
+                  >
                     {u.label}
                   </button>
                 );
@@ -389,15 +497,27 @@ function ExamSheet({ exam, fromMail, onClose }: { exam: ExamItem | null; fromMai
           </label>
         )}
 
-        {error && <p className="text-sm text-crimson-300" role="alert">{error}</p>}
+        {error && (
+          <p className="text-sm text-crimson-300" role="alert">
+            {error}
+          </p>
+        )}
         <div className="flex items-center justify-between gap-3 pt-2">
           {exam ? (
-            <button type="button" className="pill-ghost text-crimson-300" onClick={() => confirm(t("exams.confirmDelete")) && remove.mutate(undefined, { onSuccess: onClose })}>
+            <button
+              type="button"
+              className="pill-ghost text-crimson-300"
+              onClick={() => confirm(t("exams.confirmDelete")) && remove.mutate(undefined, { onSuccess: onClose })}
+            >
               <Icon name="trash" className="size-4" />
               {t("common.delete")}
             </button>
-          ) : <span />}
-          <button type="submit" className="pill-red" disabled={save.isPending}>{exam ? t("common.save") : t("exams.add")}</button>
+          ) : (
+            <span />
+          )}
+          <button type="submit" className="pill-red" disabled={save.isPending}>
+            {exam ? t("common.save") : t("exams.add")}
+          </button>
         </div>
       </form>
     </Sheet>
