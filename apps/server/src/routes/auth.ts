@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { createHash, randomBytes } from "node:crypto";
 import type { AppConfig } from "../config.js";
 import { verifyPassword } from "../lib/password.js";
+import { TwoFactor } from "../services/totp.js";
 
 /**
  * Single-user auth. Login with the password whose hash is in AUTH_PASSWORD_HASH;
@@ -31,15 +32,18 @@ function readToken(req: FastifyRequest): string | undefined {
 
 export function registerAuth(app: FastifyInstance, config: AppConfig, db: Database.Database) {
   const failures = new Map<string, { count: number; since: number }>();
+  const twoFactor = new TwoFactor(db, config.dataDir);
+  const fail = (ip: string, now: number) => {
+    const f = failures.get(ip);
+    const fresh = !f || now - f.since >= FAILURE_WINDOW_MS;
+    failures.set(ip, { count: fresh ? 1 : f.count + 1, since: fresh ? now : f.since });
+  };
 
-  const cookieAttrs = (maxAge: number) =>
-    `Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${config.cookieSecure ? "; Secure" : ""}`;
+  const cookieAttrs = (maxAge: number) => `Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${config.cookieSecure ? "; Secure" : ""}`;
 
   const isValidSession = (token: string | undefined): boolean => {
     if (!token) return false;
-    const row = db.prepare("SELECT expires_at FROM sessions WHERE token_hash = ?").get(sha256(token)) as
-      | { expires_at: string }
-      | undefined;
+    const row = db.prepare("SELECT expires_at FROM sessions WHERE token_hash = ?").get(sha256(token)) as { expires_at: string } | undefined;
     return Boolean(row && row.expires_at > new Date().toISOString());
   };
 
@@ -49,7 +53,7 @@ export function registerAuth(app: FastifyInstance, config: AppConfig, db: Databa
     if (!isValidSession(readToken(req))) return reply.code(401).send({ error: "Authentication required." });
   });
 
-  app.post<{ Body: { password: string } }>(
+  app.post<{ Body: { password: string; code?: string } }>(
     "/api/auth/login",
     {
       schema: {
@@ -57,7 +61,7 @@ export function registerAuth(app: FastifyInstance, config: AppConfig, db: Databa
           type: "object",
           required: ["password"],
           additionalProperties: false,
-          properties: { password: { type: "string", minLength: 1, maxLength: 256 } },
+          properties: { password: { type: "string", minLength: 1, maxLength: 256 }, code: { type: "string", maxLength: 32 } },
         },
       },
     },
@@ -69,10 +73,20 @@ export function registerAuth(app: FastifyInstance, config: AppConfig, db: Databa
       }
 
       if (!config.passwordHash || !verifyPassword(req.body.password, config.passwordHash)) {
-        const fresh = !f || now - f.since >= FAILURE_WINDOW_MS;
-        failures.set(req.ip, { count: fresh ? 1 : f.count + 1, since: fresh ? now : f.since });
+        fail(req.ip, now);
         req.log.warn({ ip: req.ip }, "failed login");
         return reply.code(401).send({ error: "Invalid password." });
+      }
+      // Second step: the code from the authenticator app (or a recovery code).
+      if (twoFactor.enabled()) {
+        if (!req.body.code) return reply.code(401).send({ error: "Code required.", twoFactor: true });
+        const how = twoFactor.check(req.body.code);
+        if (!how) {
+          fail(req.ip, now);
+          req.log.warn({ ip: req.ip }, "failed login code");
+          return reply.code(401).send({ error: "Invalid code.", twoFactor: true });
+        }
+        if (how === "recovery") req.log.warn({ ip: req.ip, left: twoFactor.recoveryLeft() }, "login with a recovery code");
       }
       failures.delete(req.ip);
 
@@ -82,12 +96,12 @@ export function registerAuth(app: FastifyInstance, config: AppConfig, db: Databa
       db.prepare("INSERT INTO sessions (token_hash, expires_at, user_agent) VALUES (?, ?, ?)").run(
         sha256(token),
         expiresAt,
-        (req.headers["user-agent"] ?? "").slice(0, 200)
+        (req.headers["user-agent"] ?? "").slice(0, 200),
       );
 
       reply.header("Set-Cookie", `${SESSION_COOKIE}=${token}; ${cookieAttrs(SESSION_DAYS * 86_400)}`);
       return { token, expiresAt };
-    }
+    },
   );
 
   app.post("/api/auth/logout", async (req, reply) => {
@@ -104,4 +118,34 @@ export function registerAuth(app: FastifyInstance, config: AppConfig, db: Databa
   });
 
   app.get("/api/auth/me", async () => ({ authenticated: true }));
+
+  /* ── Two-step login ── */
+
+  app.get("/api/auth/2fa", async () => ({ enabled: twoFactor.enabled(), recoveryLeft: twoFactor.recoveryLeft() }));
+
+  app.post("/api/auth/2fa/setup", async (_req, reply) => {
+    if (twoFactor.enabled()) return reply.code(409).send({ error: "Already on: turn it off first." });
+    return twoFactor.setup();
+  });
+
+  const CODE = {
+    type: "object",
+    required: ["code"],
+    additionalProperties: false,
+    properties: { code: { type: "string", minLength: 6, maxLength: 32 } },
+  } as const;
+
+  app.post<{ Body: { code: string } }>("/api/auth/2fa/enable", { schema: { body: CODE } }, async (req, reply) => {
+    const codes = twoFactor.enable(req.body.code);
+    if (!codes) return reply.code(400).send({ error: "Invalid code." });
+    return { enabled: true, recovery: codes };
+  });
+
+  /** Off only with a valid code: a stolen session alone can't remove it. */
+  app.post<{ Body: { code: string } }>("/api/auth/2fa/disable", { schema: { body: CODE } }, async (req, reply) => {
+    if (!twoFactor.enabled()) return { enabled: false };
+    if (!twoFactor.check(req.body.code)) return reply.code(400).send({ error: "Invalid code." });
+    twoFactor.disable();
+    return { enabled: false };
+  });
 }

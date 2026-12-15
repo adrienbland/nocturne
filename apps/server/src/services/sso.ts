@@ -226,7 +226,7 @@ function safeTest(pattern: string, s: string): boolean {
 
 /* ── The school account, encrypted at rest ─────────────────────── */
 
-function key(dataDir: string): Buffer {
+export function secretKey(dataDir: string): Buffer {
   const p = join(dataDir, "secret.key");
   if (!existsSync(p)) writeFileSync(p, randomBytes(32).toString("base64"), { mode: 0o600 });
   return Buffer.from(readFileSync(p, "utf8").trim(), "base64");
@@ -238,7 +238,7 @@ export function saveAccount(db: Database.Database, dataDir: string, account: { u
     return;
   }
   const iv = randomBytes(12);
-  const c = createCipheriv("aes-256-gcm", key(dataDir), iv);
+  const c = createCipheriv("aes-256-gcm", secretKey(dataDir), iv);
   const enc = Buffer.concat([c.update(JSON.stringify(account), "utf8"), c.final()]);
   const value = [iv, c.getAuthTag(), enc].map((b) => b.toString("base64")).join(".");
   db.prepare("INSERT OR REPLACE INTO app_state (key, value) VALUES ('sso.account', ?)").run(value);
@@ -249,7 +249,7 @@ export function loadAccount(db: Database.Database, dataDir: string): { username:
   if (!row) return null;
   try {
     const [iv, tag, enc] = row.value.split(".").map((x) => Buffer.from(x, "base64"));
-    const d = createDecipheriv("aes-256-gcm", key(dataDir), iv!);
+    const d = createDecipheriv("aes-256-gcm", secretKey(dataDir), iv!);
     d.setAuthTag(tag!);
     return JSON.parse(Buffer.concat([d.update(enc!), d.final()]).toString("utf8"));
   } catch {

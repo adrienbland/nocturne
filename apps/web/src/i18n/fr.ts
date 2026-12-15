@@ -824,6 +824,23 @@ export const fr = {
   "study.statement": "Énoncé",
   "rev.wsUnit": "fichiers",
   "rev.wsHint": "Énoncé et corrigé du workshop",
+  "auth.codeLabel": "Code de ton application d'authentification",
+  "auth.codeHint": "Ou un code de secours, si tu as perdu ton téléphone.",
+  "auth.wrongCode": "Code incorrect ou déjà utilisé.",
+  "tfa.title": "Double authentification",
+  "tfa.lead": "En plus du mot de passe, un code à 6 chiffres de ton téléphone (Google Authenticator, Aegis…). Obligatoire avant d'exécuter du code dans l'app.",
+  "tfa.turnOn": "Activer",
+  "tfa.turnOff": "Désactiver",
+  "tfa.scan": "Scanne ce QR code avec ton application, puis entre le code qu'elle affiche.",
+  "tfa.manual": "Ou saisis la clé :",
+  "tfa.code": "Code à 6 chiffres",
+  "tfa.confirm": "Confirmer",
+  "tfa.badCode": "Code incorrect.",
+  "tfa.on": "Activée. {n} codes de secours restants.",
+  "tfa.recoveryTitle": "Tes codes de secours",
+  "tfa.recoveryLead": "Chacun remplace une fois le code du téléphone. Garde-les dans Vaultwarden : ils ne seront plus affichés.",
+  "tfa.copy": "Copier",
+  "tfa.saved": "Je les ai gardés",
 } as const;
 
 export type MessageKey = keyof typeof fr;
