@@ -34,7 +34,7 @@ export function GradesSection() {
   const { data } = useGrades();
   const [busy, setBusy] = useState(false);
   if (!data?.available || (!data.units.length && !data.lastError && !data.lastRun)) return null;
-  const semesters = [...new Set(data.units.map((u) => u.semester))].sort((a, b) => b - a);
+  const semesters = [...new Set(data.units.map((u) => u.semester))].sort((a, b) => a - b);
   return (
     <section className="mt-14" aria-labelledby="h-grades">
       <div className="mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">

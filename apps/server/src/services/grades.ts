@@ -10,7 +10,7 @@ import { ssoSession } from "./sso.js";
  * Grades from the school portal's "dossier de synthèse" (one PDF per semester): teaching units
  * (UE) with their grade and credits, and each assessment (EE: CCTL, deliverable, defence…) with
  * its grade and weight. Read every few hours; new grades go to the notifications, the PDFs are
- * kept in "<courses>/Notes".
+ * kept in "<courses>/Divers/Notes".
  */
 
 export interface PdfItem {
@@ -266,9 +266,10 @@ export async function syncGrades(
     const key = `grades.pdf.${n}`;
     const prev = db.prepare("SELECT value FROM app_state WHERE key = ?").get(key) as { value: string } | undefined;
     if (prev?.value !== hash && coursesDir) {
-      const dir = resolve(coursesDir, "Notes");
+      // "S5", not "semestre 5": the library would read a block number in it.
+      const dir = resolve(coursesDir, "Divers", "Notes");
       mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, `Dossier de synthèse - semestre ${n}.pdf`), data);
+      writeFileSync(join(dir, `Dossier de synthèse S${n}.pdf`), data);
       db.prepare("INSERT OR REPLACE INTO app_state (key, value) VALUES (?, ?)").run(key, hash);
     }
   }
