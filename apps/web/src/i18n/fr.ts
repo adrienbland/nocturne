@@ -498,11 +498,11 @@ export const fr = {
   "badge.staleN": "{n} contrat(s) qui traînent depuis 3 jours ou plus",
   "badge.enragedN": "{n} boss enragé(s)",
   "moodle.notConfigured": "Ajoute MOODLE_URL (l'adresse de ton Moodle) dans le fichier .env du serveur pour activer la synchronisation des cours.",
-  "moodle.intro": "Nocturne lit ton Moodle comme l'application mobile officielle : tous les cours, tous les onglets, fichiers, pages, liens et devoirs. Il lui faut ta clé personnelle, jamais ton mot de passe.",
+  "moodle.intro": "Nocturne lit ton Moodle comme l'application mobile officielle : tous les cours, tous les onglets, fichiers, pages, liens et devoirs.",
   "moodle.step1": "Connecte-toi à Moodle, puis ouvre",
   "moodle.keysPage": "Préférences › Clés de sécurité",
   "moodle.step2": "Copie la clé de la ligne « Moodle mobile web service » et colle-la ci-dessous.",
-  "moodle.altTitle": "La page des clés n'existe pas chez toi ?",
+  "moodle.altTitle": "Autre méthode : coller une clé",
   "moodle.alt": "Ouvre ce lien une fois connecté : le navigateur tente d'ouvrir une adresse « moodlemobile://token=… » (visible dans la barre d'adresse ou un message d'erreur). Copie-la entière et colle-la ci-dessous.",
   "moodle.altLink": "Obtenir la clé",
   "moodle.placeholder": "Clé Moodle ou adresse moodlemobile://…",
@@ -527,6 +527,9 @@ export const fr = {
   "moodle.short.p": "{n} pages",
   "moodle.short.l": "{n} liens",
   "moodle.short.d": "{n} devoirs",
+  "moodle.username": "Identifiant Moodle",
+  "moodle.password": "Mot de passe Moodle",
+  "moodle.passwordNote": "Le compte Moodle direct, pas celui de l'ENT. Le mot de passe sert une seule fois à obtenir une clé d'accès, il n'est jamais enregistré.",
 } as const;
 
 export type MessageKey = keyof typeof fr;
