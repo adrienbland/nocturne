@@ -49,18 +49,59 @@ export function listBosses(db: Database.Database, aliveOnly = false): BossFight[
   const rows = db
     .prepare(
       `SELECT id, title, max_hp, current_hp, stat, due_at, defeated, subtasks_json FROM boss_fights
-       ${aliveOnly ? "WHERE defeated = 0" : ""} ORDER BY defeated ASC, created_at DESC`
+       ${aliveOnly ? "WHERE defeated = 0" : ""} ORDER BY defeated ASC, created_at DESC`,
     )
     .all() as BossRow[];
   return rows.map((r) => mapBoss(r));
 }
 
 const getBoss = (db: Database.Database, id: string) => {
-  const row = db
-    .prepare("SELECT id, title, max_hp, current_hp, stat, due_at, defeated, subtasks_json FROM boss_fights WHERE id = ?")
-    .get(id) as BossRow | undefined;
+  const row = db.prepare("SELECT id, title, max_hp, current_hp, stat, due_at, defeated, subtasks_json FROM boss_fights WHERE id = ?").get(id) as
+    BossRow | undefined;
   return row && mapBoss(row);
 };
+
+type StepRow = { id: string; title: string; max_hp: number; stat: RpgStat; defeated: number; subtasks_json: string };
+
+/** Ticks (or unticks) a step: the boss loses (or heals) its damage, XP follows. */
+export function toggleBossStep(db: Database.Database, row: StepRow, subId: string, done?: boolean) {
+  const subtasks = JSON.parse(row.subtasks_json) as BossSubtask[];
+  const target = subtasks.find((s) => s.id === subId);
+  if (!target) return null;
+  target.done = done ?? !target.done;
+  const totalDamage = subtasks.filter((s) => s.done).reduce((sum, s) => sum + s.damage, 0);
+  const currentHp = Math.max(0, row.max_hp - totalDamage);
+  const defeated = currentHp === 0;
+
+  const result = db.transaction(() => {
+    db.prepare("UPDATE boss_fights SET current_hp = ?, defeated = ?, subtasks_json = ? WHERE id = ?").run(
+      currentHp,
+      defeated ? 1 : 0,
+      JSON.stringify(subtasks),
+      row.id,
+    );
+    const hitRef = `boss:${row.id}:${subId}`;
+    const defeatRef = `boss:${row.id}:defeat`;
+    const hit = target.done ? awardXp(db, { stat: row.stat, deltaXp: HIT_XP, source: "boss_hit", label: target.title, ref: hitRef }) : revokeXp(db, hitRef);
+    const bonus = defeated
+      ? awardXp(db, { stat: row.stat, deltaXp: DEFEAT_BONUS_XP, source: "boss_defeated", label: row.title, ref: defeatRef })
+      : revokeXp(db, defeatRef);
+    return bonus ?? hit;
+  })();
+
+  return { id: row.id, currentHp, defeated, subtasks, rpg: result };
+}
+
+/** Ticks the alive bosses' steps with this exact title ("Réviser Prosit 3"), once. */
+export function strikeBossSteps(db: Database.Database, title: string) {
+  const rows = db.prepare("SELECT id, title, max_hp, stat, defeated, subtasks_json FROM boss_fights WHERE defeated = 0").all() as StepRow[];
+  let n = 0;
+  for (const row of rows) {
+    const step = (JSON.parse(row.subtasks_json) as BossSubtask[]).find((s) => s.title === title && !s.done);
+    if (step && toggleBossStep(db, row, step.id, true)) n++;
+  }
+  return n;
+}
 
 export function registerBossRoutes(app: FastifyInstance, db: Database.Database) {
   app.get("/api/bosses", async () => listBosses(db));
@@ -101,12 +142,18 @@ export function registerBossRoutes(app: FastifyInstance, db: Database.Database) 
       const maxHp = subtasks.reduce((acc, s) => acc + s.damage, 0) || 100;
       const id = randomUUID();
 
-      db.prepare(
-        `INSERT INTO boss_fights (id, title, max_hp, current_hp, stat, due_at, subtasks_json) VALUES (?, ?, ?, ?, ?, ?, ?)`
-      ).run(id, title.trim(), maxHp, maxHp, stat, dueAt ? new Date(dueAt).toISOString() : null, JSON.stringify(subtasks));
+      db.prepare(`INSERT INTO boss_fights (id, title, max_hp, current_hp, stat, due_at, subtasks_json) VALUES (?, ?, ?, ?, ?, ?, ?)`).run(
+        id,
+        title.trim(),
+        maxHp,
+        maxHp,
+        stat,
+        dueAt ? new Date(dueAt).toISOString() : null,
+        JSON.stringify(subtasks),
+      );
 
       return reply.code(201).send(getBoss(db, id));
-    }
+    },
   );
 
   app.post<{ Params: { id: string; subId: string } }>(
@@ -123,39 +170,13 @@ export function registerBossRoutes(app: FastifyInstance, db: Database.Database) 
     async (req, reply) => {
       const { id, subId } = req.params;
       const row = db.prepare("SELECT id, title, max_hp, stat, defeated, subtasks_json FROM boss_fights WHERE id = ?").get(id) as
-        | { id: string; title: string; max_hp: number; stat: RpgStat; defeated: number; subtasks_json: string }
-        | undefined;
+        { id: string; title: string; max_hp: number; stat: RpgStat; defeated: number; subtasks_json: string } | undefined;
       if (!row) return reply.code(404).send({ error: "Boss fight not found." });
 
-      const subtasks = JSON.parse(row.subtasks_json) as BossSubtask[];
-      const target = subtasks.find((s) => s.id === subId);
-      if (!target) return reply.code(404).send({ error: "Subtask not found." });
-
-      target.done = !target.done;
-      const totalDamage = subtasks.filter((s) => s.done).reduce((sum, s) => sum + s.damage, 0);
-      const currentHp = Math.max(0, row.max_hp - totalDamage);
-      const defeated = currentHp === 0;
-
-      const result = db.transaction(() => {
-        db.prepare("UPDATE boss_fights SET current_hp = ?, defeated = ?, subtasks_json = ? WHERE id = ?").run(
-          currentHp,
-          defeated ? 1 : 0,
-          JSON.stringify(subtasks),
-          id
-        );
-        const hitRef = `boss:${id}:${subId}`;
-        const defeatRef = `boss:${id}:defeat`;
-        const hit = target.done
-          ? awardXp(db, { stat: row.stat, deltaXp: HIT_XP, source: "boss_hit", label: target.title, ref: hitRef })
-          : revokeXp(db, hitRef);
-        const bonus = defeated
-          ? awardXp(db, { stat: row.stat, deltaXp: DEFEAT_BONUS_XP, source: "boss_defeated", label: row.title, ref: defeatRef })
-          : revokeXp(db, defeatRef);
-        return bonus ?? hit;
-      })();
-
-      return { id, currentHp, defeated, subtasks, rpg: result };
-    }
+      const r = toggleBossStep(db, row, subId);
+      if (!r) return reply.code(404).send({ error: "Subtask not found." });
+      return r;
+    },
   );
 
   app.delete<{ Params: { id: string } }>("/api/bosses/:id", { schema: { params: idParams } }, async (req, reply) => {
@@ -185,12 +206,15 @@ export function registerBossRoutes(app: FastifyInstance, db: Database.Database) 
       const sub: BossSubtask = { id: randomUUID(), title: req.body.title.trim(), damage: req.body.damage ?? 25, done: false };
 
       const rpg = db.transaction(() => {
-        db.prepare(
-          "UPDATE boss_fights SET max_hp = max_hp + ?, current_hp = current_hp + ?, defeated = 0, subtasks_json = ? WHERE id = ?"
-        ).run(sub.damage, sub.damage, JSON.stringify([...boss.subtasks, sub]), id);
+        db.prepare("UPDATE boss_fights SET max_hp = max_hp + ?, current_hp = current_hp + ?, defeated = 0, subtasks_json = ? WHERE id = ?").run(
+          sub.damage,
+          sub.damage,
+          JSON.stringify([...boss.subtasks, sub]),
+          id,
+        );
         return boss.defeated ? revokeXp(db, `boss:${id}:defeat`) : null;
       })();
       return reply.code(201).send({ ...getBoss(db, id), rpg });
-    }
+    },
   );
 }

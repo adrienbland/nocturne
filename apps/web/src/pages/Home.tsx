@@ -1,3 +1,4 @@
+import { TodayReview } from "../components/Revision";
 import type { TodaySummary } from "@nocturne/shared";
 import { Link } from "wouter";
 import { BossCard } from "../components/Bosses";
@@ -57,14 +58,17 @@ function Hero({ d }: { d: TodaySummary }) {
         </p>
       </div>
       <div className="flex items-center gap-5 md:flex-col md:items-center md:gap-3">
-        <MoonRing progress={progress} className="size-28 sm:size-36 md:size-[200px]" bloodmoon={bloodmoon} label={`${t("home.level", { n: p.level })}, ${t(`moon.${moonPhaseName(moonPhase())}`)}`} />
+        <MoonRing
+          progress={progress}
+          className="size-28 sm:size-36 md:size-[200px]"
+          bloodmoon={bloodmoon}
+          label={`${t("home.level", { n: p.level })}, ${t(`moon.${moonPhaseName(moonPhase())}`)}`}
+        />
         <div className="md:text-center">
           <p className="title text-lg sm:text-xl">
             {t("home.level", { n: p.level })} <span className="text-ivory-400">{t(`rank.${p.rank}`)}</span>
           </p>
-          <p className="mt-1 text-sm text-ivory-400">
-            {t("home.toNext", { n: p.nextLevelEssence - p.essence, level: p.level + 1 })}
-          </p>
+          <p className="mt-1 text-sm text-ivory-400">{t("home.toNext", { n: p.nextLevelEssence - p.essence, level: p.level + 1 })}</p>
           <p className={`mt-0.5 text-sm ${p.streakDays > 0 ? "text-crimson-400" : "text-ivory-500"}`}>
             {p.streakDays === 0 ? t("home.streakNone") : t(p.streakDays === 1 ? "home.streak" : "home.streakMany", { n: p.streakDays })}
           </p>
@@ -109,13 +113,17 @@ export function Home() {
     <div className="space-y-12 md:space-y-16">
       <Hero d={d} />
       <AttentionList />
+      <TodayReview />
       {!wide && focus}
 
       <div className="grid gap-12 lg:grid-cols-12 lg:gap-10">
         <div className="space-y-12 lg:col-span-7">
           <section aria-labelledby="h-contracts">
             <SectionTitle action={<SeeAll href="/contracts" />}>
-              <span id="h-contracts" className="inline-flex items-center gap-2">{t("contracts.title")}<Dot badge={nav["/contracts"]} count={false} /></span>
+              <span id="h-contracts" className="inline-flex items-center gap-2">
+                {t("contracts.title")}
+                <Dot badge={nav["/contracts"]} count={false} />
+              </span>
             </SectionTitle>
             <AddContract />
             {d.contracts.length === 0 ? (
@@ -131,10 +139,21 @@ export function Home() {
 
           <section aria-labelledby="h-deadlines">
             <SectionTitle action={<SeeAll href="/deadlines" />}>
-              <span id="h-deadlines" className="inline-flex items-center gap-2">{t("deadlines.title")}<Dot badge={nav["/deadlines"]} count={false} /></span>
+              <span id="h-deadlines" className="inline-flex items-center gap-2">
+                {t("deadlines.title")}
+                <Dot badge={nav["/deadlines"]} count={false} />
+              </span>
             </SectionTitle>
             {openDeadlines.length === 0 ? (
-              <Empty action={<Link href="/deadlines" className="pill-line">{t("deadlines.add")}</Link>}>{t("deadlines.empty")}</Empty>
+              <Empty
+                action={
+                  <Link href="/deadlines" className="pill-line">
+                    {t("deadlines.add")}
+                  </Link>
+                }
+              >
+                {t("deadlines.empty")}
+              </Empty>
             ) : (
               <>
                 <Runway items={d.deadlines} />
@@ -169,7 +188,15 @@ export function Home() {
               <span id="h-habits">{t("habits.title")}</span>
             </SectionTitle>
             {d.habits.length === 0 ? (
-              <Empty action={<Link href="/habits" className="pill-line">{t("habits.add")}</Link>}>{t("habits.empty")}</Empty>
+              <Empty
+                action={
+                  <Link href="/habits" className="pill-line">
+                    {t("habits.add")}
+                  </Link>
+                }
+              >
+                {t("habits.empty")}
+              </Empty>
             ) : (
               <>
                 <WeekHeader />

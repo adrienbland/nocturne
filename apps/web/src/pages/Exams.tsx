@@ -1,6 +1,7 @@
 import type { ConvocationParse, ExamItem, ExamKind, LibraryUnitSummary, MailItem } from "@nocturne/shared";
 import { MailPanel } from "../components/MailBox";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { MasteryChip, useMasteries } from "../components/Revision";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useLocation } from "wouter";
 import { Icon } from "../components/Icon";
@@ -285,6 +286,73 @@ function partLabel(title: string, all: string[]) {
   return t.replace(/\s*\((CCTL|Etude de cas|Étude de cas)\)$/i, "");
 }
 
+interface ScopeData {
+  available: boolean;
+  scope: { partId: string; unitId: string; weight: number; why: string | null; byUser: boolean }[];
+  estimatedAt: string | null;
+}
+const WEIGHT_KEY = ["scope.w0", "scope.w1", "scope.w2", "scope.w3"] as const;
+
+/** Which prosits a paper covers (0–3), estimated from past papers; a click changes a weight. */
+function ExamScope({ exam, partId }: { exam: ExamItem; partId: string }) {
+  const t = useT();
+  const qc = useQueryClient();
+  const lib = useLibrary();
+  const mastery = useMasteries();
+  const q = useQuery({ queryKey: ["exam-scope", exam.id], queryFn: () => api<ScopeData>(`/api/exams/${exam.id}/scope`), staleTime: 60_000 });
+  const done = () => void qc.invalidateQueries({ queryKey: ["exam-scope", exam.id] });
+  const estimate = useMutation({ mutationFn: () => api(`/api/exams/${exam.id}/scope/estimate`, { method: "POST" }), onSuccess: done });
+  const set = useMutation({
+    mutationFn: (b: { unitId: string; weight: number }) => api(`/api/exams/${exam.id}/scope`, { method: "PUT", body: { partId, ...b } }),
+    onSuccess: done,
+  });
+  const units = (lib.data?.groups.flatMap((g) => g.units) ?? [])
+    .filter((u) => u.group === exam.group && u.number !== null)
+    .sort((a, b) => a.number! - b.number!);
+  if (!q.data || !units.length) return null;
+  const rows = q.data.scope.filter((s) => s.partId === partId);
+  const weight = (id: string) => rows.find((r) => r.unitId === id);
+  const sorted = rows.length ? [...units].sort((a, b) => (weight(b.id)?.weight ?? -1) - (weight(a.id)?.weight ?? -1)) : units;
+  return (
+    <div className="mt-5">
+      <div className="mb-2 flex flex-wrap items-center gap-3">
+        <p className="text-xs text-ivory-500">{t("scope.title")}</p>
+        {q.data.available && (
+          <button className="pill-ghost ml-auto h-7 px-3 text-xs" disabled={estimate.isPending} onClick={() => estimate.mutate()}>
+            <Icon name="refresh" className={`size-3.5 ${estimate.isPending ? "animate-spin" : ""}`} />
+            {estimate.isPending ? t("scope.estimating") : t("scope.estimate")}
+          </button>
+        )}
+      </div>
+      {!rows.length && <p className="mb-2 text-sm text-ivory-500">{t("scope.none")}</p>}
+      <ul className="divide-y divide-ink-800">
+        {sorted.map((u) => {
+          const w = weight(u.id);
+          const n = w?.weight ?? null;
+          return (
+            <li key={u.id} className={`flex items-center gap-3 py-2 ${n === 0 ? "opacity-45" : ""}`}>
+              <button
+                className="flex gap-1 rounded p-1 hover:bg-ink-800"
+                title={`${n === null ? "—" : t(WEIGHT_KEY[n]!)}${w?.why ? ` — ${w.why}` : ""}\n${t("scope.hint")}`}
+                onClick={() => set.mutate({ unitId: u.id, weight: ((n ?? 0) + 1) % 4 })}
+              >
+                {[1, 2, 3].map((k) => (
+                  <span key={k} className={`size-2 rounded-full ${n !== null && n >= k ? "bg-crimson-500" : "bg-ink-600"}`} />
+                ))}
+              </button>
+              <Link href={`/courses/${u.id}`} className="min-w-0 flex-1 truncate text-sm text-ivory-200 hover:text-ivory-50">
+                <span className="text-ivory-500">{u.label}</span> {u.title}
+              </Link>
+              {w?.byUser && <Icon name="note" className="size-3 text-ivory-500" />}
+              <MasteryChip m={mastery.data?.units[u.id]} />
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 /** The exam's papers ("épreuves"), one tab each with its grade and its past papers. */
 function ExamParts({ exam }: { exam: ExamItem }) {
   const t = useT();
@@ -312,7 +380,12 @@ function ExamParts({ exam }: { exam: ExamItem }) {
       ))}
     </ul>
   );
-  if (!parts.length && !otherPapers.length) return null;
+  if (!parts.length && !otherPapers.length)
+    return exam.group !== null ? (
+      <div className="border-t border-ink-700 px-5 py-4 sm:px-6">
+        <ExamScope exam={exam} partId="" />
+      </div>
+    ) : null;
   return (
     <div className="border-t border-ink-700 px-5 py-4 sm:px-6">
       {parts.length > 0 && (
@@ -342,6 +415,7 @@ function ExamParts({ exam }: { exam: ExamItem }) {
               ) : (
                 <p className="text-sm text-ivory-500">{t("exams.noPapers")}</p>
               )}
+              <ExamScope exam={exam} partId={part.id} />
             </div>
           )}
         </>
@@ -350,6 +424,7 @@ function ExamParts({ exam }: { exam: ExamItem }) {
         <>
           <p className="mb-2 text-xs text-ivory-500">{parts.length ? t("exams.otherPapers") : t("exams.papers")}</p>
           {list(otherPapers)}
+          {!parts.length && <ExamScope exam={exam} partId="" />}
         </>
       )}
       {open && (

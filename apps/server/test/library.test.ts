@@ -199,3 +199,11 @@ test("library: a prosit folder without a title takes it from its parcours page",
   assert.equal(idx.units.get("b1-u2")?.title, "Statistique descriptive");
   assert.equal(idx.units.has("b6-general"), false);
 });
+
+test("library: everything in a past-papers folder is a past paper", () => {
+  const courses = mkdtempSync(join(tmpdir(), "nocturne-lib-"));
+  mkdirSync(join(courses, "Bloc 2", "Moodle", "Sujet CCTL"), { recursive: true });
+  writeFileSync(join(courses, "Bloc 2", "Moodle", "Sujet CCTL", "r-securite-et-filtrage-etude-de-cas-r_2025.pdf"), "%PDF");
+  const idx = buildIndex({ courses, vault: "", vaultCoursesDir: "" });
+  assert.equal(idx.units.get("b2-general")?.files[0]?.kind, "past_exam");
+});

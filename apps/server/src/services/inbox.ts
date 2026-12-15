@@ -67,12 +67,65 @@ export async function extractPdf(data: Uint8Array): Promise<Extracted> {
         links.push({ url: a.url, label });
       }
     }
-    const text = parts.join("\n").replace(/[ \t]+/g, " ").slice(0, MAX_TEXT);
+    const text = parts
+      .join("\n")
+      .replace(/[ \t]+/g, " ")
+      .slice(0, MAX_TEXT);
     for (const m of text.match(URL_RE) ?? []) links.push({ url: m, label: "" });
     return { text, links: dedupeLinks(links) };
   } finally {
     await task.destroy();
   }
+}
+
+/**
+ * The text of a PowerPoint (slide by slide) or Word file, read from its XML parts.
+ * `max` bounds the text kept (long decks: the start is enough for a preview, not for revision).
+ */
+export async function officeText(absPath: string, ext: "pptx" | "docx", max = 200_000): Promise<string> {
+  const yauzl = (await import("yauzl")).default;
+  const zip = await yauzl.openPromise(absPath, { lazyEntries: true, validateEntrySizes: true });
+  const parts = new Map<string, string>();
+  const want = ext === "pptx" ? /^ppt\/slides\/slide(\d+)\.xml$/ : /^word\/document\.xml$/;
+  try {
+    await new Promise<void>((res, rej) => {
+      zip.on("entry", (e: import("yauzl").Entry) => {
+        if (!want.test(e.fileName) || e.uncompressedSize > 20_000_000) return zip.readEntry();
+        zip.openReadStream(e, (err, stream) => {
+          if (err || !stream) return rej(err);
+          const chunks: Buffer[] = [];
+          stream.on("data", (c: Buffer) => chunks.push(c));
+          stream.on("end", () => (parts.set(e.fileName, Buffer.concat(chunks).toString("utf8")), zip.readEntry()));
+          stream.on("error", rej);
+        });
+      });
+      zip.on("end", () => res());
+      zip.on("error", rej);
+      zip.readEntry();
+    });
+  } finally {
+    zip.close();
+  }
+  const num = (n: string) => Number(/(\d+)\.xml$/.exec(n)?.[1] ?? 0);
+  const xmlText = (x: string, para: RegExp, run: RegExp) =>
+    x
+      .split(para)
+      .map((p) => [...p.matchAll(run)].map((m) => m[1]).join(""))
+      .filter((l) => l.trim())
+      .join("\n")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'")
+      .replace(/&amp;/g, "&");
+  const out =
+    ext === "pptx"
+      ? [...parts]
+          .sort((a, b) => num(a[0]) - num(b[0]))
+          .map(([n, x]) => `[Diapo ${num(n)}]\n${xmlText(x, /<\/a:p>/, /<a:t>([^<]*)<\/a:t>/g)}`)
+          .join("\n\n")
+      : xmlText(parts.get("word/document.xml") ?? "", /<\/w:p>/, /<w:t[^>]*>([^<]*)<\/w:t>/g);
+  return out.slice(0, max);
 }
 
 /** Never throws: an unreadable document just gives no text. */
@@ -89,11 +142,20 @@ export async function extractDocument(absPath: string): Promise<Extracted> {
         .slice(0, MAX_TEXT);
       return { text, links: dedupeLinks((text.match(URL_RE) ?? []).map((url) => ({ url, label: "" }))) };
     }
+    if (ext === "pptx" || ext === "docx") {
+      const text = (await officeText(absPath, ext)).slice(0, MAX_TEXT);
+      return { text, links: dedupeLinks((text.match(URL_RE) ?? []).map((url) => ({ url, label: "" }))) };
+    }
     if (["md", "txt", "csv", "html", "htm"].includes(ext)) {
       const raw = (await readFile(absPath, "utf8")).slice(0, 200_000);
-      const text = (ext.startsWith("htm") ? raw.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<[^>]+>/gi, " ") : raw).replace(/\s+/g, " ").slice(0, MAX_TEXT);
+      const text = (ext.startsWith("htm") ? raw.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<[^>]+>/gi, " ") : raw)
+        .replace(/\s+/g, " ")
+        .slice(0, MAX_TEXT);
       const md = [...raw.matchAll(/\[([^\]]{1,200})\]\((https?:\/\/[^)\s]+)\)/g)].map((m) => ({ url: m[2]!, label: m[1]! }));
-      const href = [...raw.matchAll(/<a\s[^>]*href="(https?:\/\/[^"]+)"[^>]*>([\s\S]{0,300}?)<\/a>/gi)].map((m) => ({ url: m[1]!, label: m[2]!.replace(/<[^>]+>/g, " ") }));
+      const href = [...raw.matchAll(/<a\s[^>]*href="(https?:\/\/[^"]+)"[^>]*>([\s\S]{0,300}?)<\/a>/gi)].map((m) => ({
+        url: m[1]!,
+        label: m[2]!.replace(/<[^>]+>/g, " "),
+      }));
       return { text, links: dedupeLinks([...md, ...href, ...(raw.match(URL_RE) ?? []).map((url) => ({ url, label: "" }))]) };
     }
   } catch {
@@ -118,7 +180,12 @@ export function suggest(index: LibraryIndex, name: string, text: string): Librar
   if ((kind === "document" || kind === "other") && /\b(prosit|sujet)\s+aller\b|probl[eé]matique|mots[- ]cl[eé]s/i.test(head)) kind = "subject";
   if ((kind === "document" || kind === "slides") && /\bretour\b/i.test(name + " " + head.slice(0, 300))) kind = "return";
 
-  const make = (group: number | null, unit: number | null, confidence: LibrarySuggestion["confidence"], reason: LibrarySuggestion["reason"]): LibrarySuggestion => ({
+  const make = (
+    group: number | null,
+    unit: number | null,
+    confidence: LibrarySuggestion["confidence"],
+    reason: LibrarySuggestion["reason"],
+  ): LibrarySuggestion => ({
     group,
     unit,
     unitId: group === null && unit === null ? null : unitId(group, unit),
@@ -141,7 +208,13 @@ export function suggest(index: LibraryIndex, name: string, text: string): Librar
   let best: { id: string; group: number | null; number: number | null; score: number } | null = null;
   for (const u of index.units.values()) {
     if (u.number === null || !u.title) continue;
-    const words = [...new Set(norm(u.title).split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOP.has(w)))];
+    const words = [
+      ...new Set(
+        norm(u.title)
+          .split(/[^a-z0-9]+/)
+          .filter((w) => w.length >= 3 && !STOP.has(w)),
+      ),
+    ];
     if (!words.length) continue;
     const hits = words.filter((w) => new RegExp(`\\b${w}\\b`).test(hay)).length;
     const score = hits / words.length + hits * 0.05;

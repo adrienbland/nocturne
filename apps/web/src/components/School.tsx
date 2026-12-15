@@ -101,6 +101,7 @@ const KIND_ICON: Record<Activity["kind"], IconName> = {
   timetable: "calendar",
   exam: "exam",
   grade: "exam",
+  revision: "grimoire",
   "sync-error": "refresh",
 };
 
