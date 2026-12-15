@@ -20,6 +20,8 @@ export interface QuizQuestion {
   choices?: string[];
   answer: string;
   explain: string;
+  /** The past paper it comes from. */
+  from?: string;
 }
 export interface Exercise {
   title: string;
@@ -61,7 +63,7 @@ const html = (s: string) =>
     .replace(/\n\s*\n+/g, "\n")
     .trim();
 
-async function fileText(abs: string): Promise<string> {
+export async function fileText(abs: string): Promise<string> {
   const ext = extname(abs).slice(1).toLowerCase();
   if (ext === "pptx" || ext === "docx") return officeText(abs, ext);
   if (ext === "pdf") return (await extractPdf(new Uint8Array(readFileSync(abs)))).text;
@@ -78,8 +80,19 @@ async function fileText(abs: string): Promise<string> {
 export async function unitSources(index: LibraryIndex, unitId: string, roots: { courses: string; vault: string }): Promise<Source[]> {
   const u = index.units.get(unitId);
   if (!u) return [];
+  const ai = (name: string) => /\(IA\)/.test(name);
   const rank = (f: { name: string; kind: string; ext: string }) =>
-    /^Parcours - /.test(f.name) ? 1 : f.kind === "return" || f.ext === "pptx" ? 0 : f.kind === "subject" ? 1 : f.ext === "docx" || f.ext === "pdf" ? 2 : 3;
+    ai(f.name)
+      ? 2
+      : /^Parcours - /.test(f.name)
+        ? 1
+        : f.kind === "return" || f.ext === "pptx"
+          ? 0
+          : f.kind === "subject"
+            ? 1
+            : f.ext === "docx" || f.ext === "pdf"
+              ? 2
+              : 3;
   const files = u.files
     .filter((f) => f.root === "courses" && /^(pptx|docx|pdf|html|md|txt|ipynb)$/.test(f.ext) && !/^Révision - /.test(f.name) && f.size < 30_000_000)
     // Of two versions of the same deck, the latest one.
@@ -103,7 +116,7 @@ export async function unitSources(index: LibraryIndex, unitId: string, roots: { 
     if (deck) seenDecks.add(deck);
     try {
       add(
-        `${f.name} (${f.kind === "return" || f.ext === "pptx" ? "travail de l'étudiant" : /^Parcours - /.test(f.name) ? "sujet et objectifs du prosit" : "document"})`,
+        `${f.name} (${ai(f.name) ? "rédigé par l'IA après la présentation" : f.kind === "return" || f.ext === "pptx" ? "travail de l'étudiant" : /^Parcours - /.test(f.name) ? "sujet et objectifs du prosit" : "document"})`,
         await fileText(resolve(roots.courses, f.path)),
       );
     } catch {
@@ -127,8 +140,20 @@ const SYSTEM = `Tu es un tuteur pour un étudiant ingénieur en informatique (en
 Tu écris en français, clairement, sans remplissage.
 Règle absolue : tu t'appuies uniquement sur les sources fournies. Le sujet et les objectifs du prosit disent ce qui est attendu ; le support de retour (PowerPoint) et les documents de l'étudiant disent ce qui a été vu. Si une notion attendue par les objectifs manque dans le travail de l'étudiant, ou si les deux se contredisent, tu le signales au lieu d'inventer.`;
 
-export async function generateRevision(chat: Chat, unit: { label: string; title: string }, sources: Source[]) {
+/** Cards a unit should end up with. */
+export const CARDS_PER_UNIT = 25;
+
+const asked = (instructions?: string) =>
+  instructions?.trim() ? `\n\nConsignes de l'étudiant pour cette version (à suivre en priorité) : ${instructions.trim().slice(0, 1500)}` : "";
+
+export async function generateRevision(
+  chat: Chat,
+  unit: { label: string; title: string },
+  sources: Source[],
+  o: { instructions?: string; haveCards?: string[] } = {},
+) {
   const name = `${unit.label}${unit.title ? ` — ${unit.title}` : ""}`;
+  const want = Math.max(0, CARDS_PER_UNIT - (o.haveCards?.length ?? 0));
   const fiche = await chat(
     [
       { role: "system", content: SYSTEM },
@@ -150,7 +175,7 @@ Plan :
 ## À vérifier
 (points attendus par les objectifs mais absents ou incertains dans les sources ; écris "Rien à signaler." s'il n'y en a pas)
 
-Commence directement par "## Objectifs". 600 à 1200 mots.`,
+Commence directement par "## Objectifs". 600 à 1200 mots.${asked(o.instructions)}`,
       },
     ],
     { maxTokens: 3500 },
@@ -169,7 +194,14 @@ Pour le ${name}, écris l'entraînement au CCTL, en JSON exactement de cette for
 {"quiz":[{"type":"qcm","question":"…","choices":["…","…","…","…"],"answer":"le texte exact du bon choix","explain":"pourquoi, en une ou deux phrases"},{"type":"vf","question":"affirmation","answer":"Vrai","explain":"…"},{"type":"open","question":"…","answer":"réponse attendue, courte","explain":"…"}],
 "exercises":[{"title":"…","statement":"énoncé complet, comme à l'examen (Markdown)","solution":"correction détaillée (Markdown)"}],
 "cards":[{"front":"question ou terme","back":"réponse courte"}]}
-Quantités : 12 questions de quiz (6 qcm, 3 vf, 3 open), 3 exercices de difficulté croissante, 15 cartes. Tout doit être vérifiable dans les sources.`,
+Quantités : 12 questions de quiz (6 qcm, 3 vf, 3 open), 3 exercices de difficulté croissante, ${want} cartes${want ? "" : ' ("cards":[])'}. Tout doit être vérifiable dans les sources.${
+          o.haveCards?.length
+            ? `\nCartes que l'étudiant a déjà (n'en refais pas de semblables) :\n${o.haveCards
+                .map((f) => `- ${f}`)
+                .join("\n")
+                .slice(0, 4000)}`
+            : ""
+        }${asked(o.instructions)}`,
       },
     ],
     { json: true, maxTokens: 6000 },
@@ -177,7 +209,7 @@ Quantités : 12 questions de quiz (6 qcm, 3 vf, 3 open), 3 exercices de difficul
   const p = parseJson<{ quiz?: QuizQuestion[]; exercises?: Exercise[]; cards?: Card[] }>(practice.text);
   const quiz = (p.quiz ?? []).filter((q) => q?.question && q.answer && (q.type !== "qcm" || (q.choices?.length ?? 0) >= 2)).slice(0, 20);
   const exercises = (p.exercises ?? []).filter((e) => e?.statement && e.solution).slice(0, 6);
-  const cards = (p.cards ?? []).filter((c) => c?.front && c.back).slice(0, 40);
+  const cards = (p.cards ?? []).filter((c) => c?.front && c.back).slice(0, Math.max(want, 0) + 5);
   return { fiche: fiche.text.trim(), quiz, exercises, cards, model: fiche.model };
 }
 
@@ -210,24 +242,25 @@ export async function reviseUnit(
   index: LibraryIndex,
   unitId: string,
   roots: { courses: string; vault: string },
-  o: { force?: boolean } = {},
+  o: { force?: boolean; instructions?: string } = {},
 ): Promise<"made" | "unchanged" | "no-sources"> {
   const u = index.units.get(unitId);
   if (!u || u.number === null) return "no-sources";
   const sources = await unitSources(index, unitId, roots);
   if (!sources.length) return "no-sources";
-  const hash = sourcesHash(sources);
+  const hash = sourcesHash(o.instructions?.trim() ? [...sources, { label: "consignes", text: o.instructions.trim() }] : sources);
   const prev = db.prepare("SELECT source_hash FROM revision WHERE unit_id = ?").get(unitId) as { source_hash: string } | undefined;
   if (prev?.source_hash === hash && !o.force) return "unchanged";
   const label = u.label || `Prosit ${u.number}`;
-  const r = await generateRevision(chat, { label, title: u.title ?? "" }, sources);
+  const haveCards = (db.prepare("SELECT front FROM flashcards WHERE source_note = ?").all(unitId) as { front: string }[]).map((c) => c.front);
+  const r = await generateRevision(chat, { label, title: u.title ?? "" }, sources, { instructions: o.instructions, haveCards });
   const now = new Date().toISOString();
   db.transaction(() => {
     db.prepare(
       "INSERT OR REPLACE INTO revision (unit_id, source_hash, model, generated_at, fiche, quiz_json, exercises_json, sources_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     ).run(unitId, hash, r.model, now, r.fiche, JSON.stringify(r.quiz), JSON.stringify(r.exercises), JSON.stringify(sources.map((s) => s.label)));
     // Cards: new ones added; those already being learnt keep their progress.
-    const have = new Set((db.prepare("SELECT front FROM flashcards WHERE source_note = ?").all(unitId) as { front: string }[]).map((c) => c.front));
+    const have = new Set(haveCards);
     const put = db.prepare("INSERT INTO flashcards (id, source_note, front, back) VALUES (?, ?, ?, ?)");
     for (const c of r.cards) if (!have.has(c.front)) put.run(randomUUID(), unitId, c.front, c.back);
   })();
@@ -253,4 +286,102 @@ export async function reviseUnit(
     link: `/courses/${unitId}`,
   });
   return "made";
+}
+
+/* ── A quiz made on demand ──────────────────────────────────────────────── */
+
+export interface QuizOptions {
+  /** 1 easy, 2 like the exam, 3 hard. */
+  difficulty: 1 | 2 | 3;
+  /** 0 the prosit only, 1 neighbouring notions, 2 further out. */
+  breadth: 0 | 1 | 2;
+  count: number;
+  /** "annales": only questions taken from the past papers. */
+  source: "prosit" | "annales";
+}
+export interface Paper {
+  name: string;
+  text: string;
+}
+
+const LEVEL = [
+  "",
+  "facile : définitions et reconnaissance",
+  "niveau examen : application et justification",
+  "difficile : cas pratiques, pièges, raisonnement en plusieurs étapes",
+];
+const BREADTH = [
+  "reste strictement dans les notions du prosit",
+  "ajoute des notions voisines que le cours suppose (environ un tiers des questions), en le disant dans l'explication",
+  "élargis aux sujets liés au-delà du cours (environ la moitié des questions), en le disant dans l'explication",
+];
+
+export async function makeQuiz(chat: Chat, what: string, sources: Source[], papers: Paper[], o: QuizOptions, avoid: string[] = []): Promise<QuizQuestion[]> {
+  const n = Math.max(5, Math.min(30, Math.round(o.count)));
+  const ann = papers.length ? `\n\n${papers.map((p) => `=== ANNALE : ${p.name} ===\n${p.text}`).join("\n\n")}` : "";
+  const task =
+    o.source === "annales"
+      ? `Écris un quiz de ${n} questions sur ${what} en reprenant uniquement les questions des annales ci-dessus qui portent sur ce sujet : garde leur énoncé (adapté au format qcm, vf ou open), et indique dans "from" le nom de l'annale. Une question d'annale à plusieurs sous-questions peut donner plusieurs questions. S'il y en a moins de ${n}, arrête-toi là : n'invente rien. Les réponses s'appuient sur les sources du cours.`
+      : `Écris un quiz de ${n} questions sur ${what}, ${LEVEL[o.difficulty]} ; ${BREADTH[o.breadth]}. Mélange qcm (la moitié), vf et open.`;
+  const r = await chat(
+    [
+      {
+        role: "system",
+        content: SYSTEM.replace(
+          "Règle absolue : tu t'appuies uniquement sur les sources fournies.",
+          o.breadth > 0 && o.source === "prosit"
+            ? "Tu t'appuies d'abord sur les sources fournies."
+            : "Règle absolue : tu t'appuies uniquement sur les sources fournies.",
+        ),
+      },
+      {
+        role: "user",
+        content: `${sourcesBlock(sources)}${ann}
+
+${task}${
+          avoid.length
+            ? `\nNe reprends pas ces questions déjà posées :\n${avoid
+                .map((q) => `- ${q}`)
+                .join("\n")
+                .slice(0, 3000)}`
+            : ""
+        }
+Réponds en JSON : {"quiz":[{"type":"qcm","question":"…","choices":["…","…","…","…"],"answer":"le texte exact du bon choix","explain":"…","from":"annale ou vide"},{"type":"vf","question":"affirmation","answer":"Vrai","explain":"…"},{"type":"open","question":"…","answer":"réponse attendue","explain":"…"}]}`,
+      },
+    ],
+    { json: true, maxTokens: 7000 },
+  );
+  const p = parseJson<{ quiz?: (QuizQuestion & { from?: string })[] }>(r.text);
+  return (p.quiz ?? [])
+    .filter((q) => q?.question && q.answer && (q.type !== "qcm" || (q.choices?.length ?? 0) >= 2))
+    .map((q) => (q.type === "vf" ? { ...q, answer: /^v/i.test(q.answer) ? "Vrai" : "Faux" } : q))
+    .slice(0, n);
+}
+
+/** Cards for a whole exam, from its past papers and the sheets of the prosits it covers. */
+export async function makeExamCards(chat: Chat, what: string, sheets: Source[], papers: Paper[], have: string[], want: number): Promise<Card[]> {
+  if (want <= 0) return [];
+  const r = await chat(
+    [
+      { role: "system", content: SYSTEM },
+      {
+        role: "user",
+        content: `${sourcesBlock(sheets)}
+
+${papers.map((p) => `=== ANNALE : ${p.name} ===\n${p.text}`).join("\n\n")}
+
+Écris ${want} cartes de révision pour ${what} : ce que les annales demandent le plus souvent (définitions, commandes, schémas, comparaisons), avec la réponse tirée des fiches.${
+          have.length
+            ? `\nCartes déjà faites (n'en refais pas de semblables) :\n${have
+                .map((f) => `- ${f}`)
+                .join("\n")
+                .slice(0, 4000)}`
+            : ""
+        }
+Réponds en JSON : {"cards":[{"front":"question ou terme","back":"réponse courte"}]}`,
+      },
+    ],
+    { json: true, maxTokens: 5000 },
+  );
+  return (parseJson<{ cards?: Card[] }>(r.text).cards ?? []).filter((c) => c?.front && c.back).slice(0, want);
 }

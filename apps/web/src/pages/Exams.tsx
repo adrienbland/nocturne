@@ -1,7 +1,7 @@
 import type { ConvocationParse, ExamItem, ExamKind, LibraryUnitSummary, MailItem } from "@nocturne/shared";
 import { MailPanel } from "../components/MailBox";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MasteryChip, useMasteries } from "../components/Revision";
+import { CardDeck, MasteryChip, QuizMaker, useMasteries, type CustomQuiz, type Mastery } from "../components/Revision";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useLocation } from "wouter";
 import { Icon } from "../components/Icon";
@@ -353,6 +353,79 @@ function ExamScope({ exam, partId }: { exam: ExamItem; partId: string }) {
   );
 }
 
+/** Practice for the whole exam (or the part shown): a quiz made of past questions, the exam's own deck. */
+function ExamPractice({ exam, partId, partTitle }: { exam: ExamItem; partId?: string; partTitle?: string }) {
+  const t = useT();
+  const qc = useQueryClient();
+  const [open, setOpen] = useState<null | "quiz" | "cards">(null);
+  const key = ["exam-revision", exam.id];
+  const q = useQuery({
+    queryKey: key,
+    queryFn: () => api<{ available: boolean; customQuiz: CustomQuiz | null; mastery: Mastery | null; makingCards: boolean }>(`/api/exams/${exam.id}/revision`),
+    staleTime: 30_000,
+  });
+  const cards = useMutation({
+    mutationFn: () => api<{ added: number }>(`/api/exams/${exam.id}/cards`, { method: "POST" }),
+    onSuccess: () => (void qc.invalidateQueries({ queryKey: key }), void qc.invalidateQueries({ queryKey: ["cards-due"] })),
+  });
+  if (!q.data?.available) return null;
+  const m = q.data.mastery;
+  const total = m?.cardsTotal ?? 0;
+  return (
+    <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-ink-800 pt-4">
+      <p className="mr-auto text-xs text-ivory-500">
+        {t("exams.practice")}
+        {m?.bestScore != null && (
+          <span className="num ml-2 text-ivory-300">
+            {t("rev.best")} {Math.round(m.bestScore * 100)} %
+          </span>
+        )}
+      </p>
+      <button className="pill-line h-8 px-3 text-xs" onClick={() => setOpen("quiz")}>
+        <Icon name="grimoire" className="size-3.5" />
+        {t("exams.quiz")}
+      </button>
+      {total > 0 ? (
+        <button className="pill-line h-8 px-3 text-xs" onClick={() => setOpen("cards")}>
+          {t("exams.cards", { due: m?.cardsDue ?? 0, n: total })}
+        </button>
+      ) : (
+        <button className="pill-ghost h-8 px-3 text-xs" disabled={cards.isPending || q.data.makingCards} onClick={() => cards.mutate()}>
+          {cards.isPending || q.data.makingCards ? <span className="size-2.5 animate-pulse rounded-full bg-current" /> : null}
+          {cards.isPending || q.data.makingCards ? t("exams.makingCards") : t("exams.makeCards")}
+        </button>
+      )}
+      {open && (
+        <Sheet title={`${exam.title}${open === "quiz" && partTitle ? ` — ${partTitle}` : ""}`} onClose={() => setOpen(null)} wide>
+          <div className="max-h-[75vh] overflow-auto">
+            {open === "quiz" ? (
+              <QuizMaker
+                scoreKey={`exam:${exam.id}`}
+                base={[]}
+                custom={q.data.customQuiz}
+                endpoint={`/api/exams/${exam.id}/quiz/new`}
+                queryKey={key}
+                partId={partId}
+              />
+            ) : (
+              <>
+                <CardDeck unitId={`exam:${exam.id}`} />
+                {total < 25 && (
+                  <p className="mt-4 text-center">
+                    <button className="pill-ghost h-7 px-3 text-xs" disabled={cards.isPending} onClick={() => cards.mutate()}>
+                      {cards.isPending ? t("exams.makingCards") : t("exams.moreCards")}
+                    </button>
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        </Sheet>
+      )}
+    </div>
+  );
+}
+
 /** The exam's papers ("épreuves"), one tab each with its grade and its past papers. */
 function ExamParts({ exam }: { exam: ExamItem }) {
   const t = useT();
@@ -384,6 +457,7 @@ function ExamParts({ exam }: { exam: ExamItem }) {
     return exam.group !== null ? (
       <div className="border-t border-ink-700 px-5 py-4 sm:px-6">
         <ExamScope exam={exam} partId="" />
+        <ExamPractice exam={exam} />
       </div>
     ) : null;
   return (
@@ -427,6 +501,7 @@ function ExamParts({ exam }: { exam: ExamItem }) {
           {!parts.length && <ExamScope exam={exam} partId="" />}
         </>
       )}
+      {exam.group !== null && <ExamPractice exam={exam} partId={part?.id} partTitle={part ? partLabel(part.title, titles) : undefined} />}
       {open && (
         <Sheet title={open.name} onClose={() => setOpen(null)} wide>
           <div className="max-h-[75vh] overflow-auto">

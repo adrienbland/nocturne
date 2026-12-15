@@ -17,6 +17,19 @@ export interface QuizQuestion {
   choices?: string[];
   answer: string;
   explain: string;
+  from?: string;
+}
+export interface QuizOptions {
+  difficulty: 1 | 2 | 3;
+  breadth: 0 | 1 | 2;
+  count: number;
+  source: "prosit" | "annales";
+  partId?: string;
+}
+export interface CustomQuiz {
+  options: QuizOptions;
+  quiz: QuizQuestion[];
+  at: string;
 }
 interface Exercise {
   title: string;
@@ -39,6 +52,10 @@ interface RevisionData {
   error: string | null;
   mastery: Mastery | null;
   revision: { fiche: string; quiz: QuizQuestion[]; exercises: Exercise[]; cards: number; sources: string[]; model: string; generatedAt: string } | null;
+  instructions: string;
+  customQuiz: CustomQuiz | null;
+  companions: { presented: boolean; missing: ("aller" | "retour" | "workshop")[] } | null;
+  completing: boolean;
 }
 export interface FlashCard {
   id: string;
@@ -54,7 +71,7 @@ export function useRevision(unitId: string) {
   return useQuery({
     queryKey: ["revision", unitId],
     queryFn: () => api<RevisionData>(`/api/revision/${unitId}`),
-    refetchInterval: (q) => (busy(q.state.data?.state) ? 4000 : false),
+    refetchInterval: (q) => (busy(q.state.data?.state) || q.state.data?.completing ? 4000 : false),
   });
 }
 /** Every unit's mastery, for chips and the home page. */
@@ -107,40 +124,76 @@ export function RevisionPanel({ unitId, label }: { unitId: string; label: string
   const q = useRevision(unitId);
   const [tab, setTab] = useState<Tab>("fiche");
   const gen = useMutation({
-    mutationFn: () => api<{ state: State }>(`/api/revision/${unitId}/generate`, { method: "POST" }),
+    mutationFn: (instructions?: string) =>
+      api<{ state: State }>(`/api/revision/${unitId}/generate`, instructions === undefined ? { method: "POST" } : { body: { instructions } }),
+    onSuccess: () => (setAsking(false), void qc.invalidateQueries({ queryKey: ["revision", unitId] })),
+  });
+  const complete = useMutation({
+    mutationFn: () => api<{ started: boolean }>(`/api/revision/${unitId}/complete`, { method: "POST" }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["revision", unitId] }),
   });
+  const [asking, setAsking] = useState(false);
   const d = q.data;
   if (!d) return null;
   const r = d.revision;
   const working = busy(d.state) || gen.isPending;
+  const missing = d.companions?.missing ?? [];
+  const companions = missing.length > 0 && (
+    <div className="flex flex-wrap items-center gap-3 border-b border-ink-700 bg-ink-950/40 px-5 py-3 text-sm">
+      <Icon name="file" className="size-4 text-ivory-400" />
+      <span className="min-w-0 flex-1 text-ivory-300">
+        {d.companions!.presented
+          ? t("rev.missingDocs", { list: missing.map((m) => t(`rev.doc.${m}`)).join(", ") })
+          : t("rev.missingLater", { list: missing.map((m) => t(`rev.doc.${m}`)).join(", ") })}
+      </span>
+      {d.companions!.presented && d.available && (
+        <button className="pill-line h-8 px-3 text-xs" disabled={d.completing || complete.isPending} onClick={() => complete.mutate()}>
+          {d.completing || complete.isPending ? <span className="size-2.5 animate-pulse rounded-full bg-current" /> : <Icon name="file" className="size-3.5" />}
+          {d.completing || complete.isPending ? t("rev.writingDocs") : t("rev.addDocs")}
+        </button>
+      )}
+    </div>
+  );
+  const askBox = asking && (
+    <Instructions initial={d.instructions} pending={gen.isPending} onCancel={() => setAsking(false)} onSend={(text) => gen.mutate(text)} />
+  );
 
   if (!r)
     return (
-      <section className="panel mb-8 flex flex-wrap items-center gap-4 p-5">
-        <div className="min-w-0 flex-1">
-          <h2 className="title text-lg text-ivory-50">{t("rev.title")}</h2>
-          <p className="mt-1 text-sm text-ivory-400">
-            {working ? t("rev.working") : !d.available ? t("rev.noAi") : d.state === "failed" ? t("rev.failed", { e: d.error ?? "" }) : t("rev.none")}
-          </p>
+      <section className="panel mb-8 overflow-hidden">
+        {companions}
+        <div className="flex flex-wrap items-center gap-4 p-5">
+          <div className="min-w-0 flex-1">
+            <h2 className="title text-lg text-ivory-50">{t("rev.title")}</h2>
+            <p className="mt-1 text-sm text-ivory-400">
+              {working ? t("rev.working") : !d.available ? t("rev.noAi") : d.state === "failed" ? t("rev.failed", { e: d.error ?? "" }) : t("rev.none")}
+            </p>
+          </div>
+          {d.available && (
+            <div className="flex gap-2">
+              <button className="pill-ghost" disabled={working} onClick={() => setAsking((a) => !a)}>
+                {t("rev.withInstructions")}
+              </button>
+              <button className="pill-red" disabled={working} onClick={() => gen.mutate(undefined)}>
+                {working ? <span className="size-3 animate-pulse rounded-full bg-current" /> : <Icon name="grimoire" className="size-4" />}
+                {working ? t("rev.generating") : t("rev.generate")}
+              </button>
+            </div>
+          )}
         </div>
-        {d.available && (
-          <button className="pill-red" disabled={working} onClick={() => gen.mutate()}>
-            {working ? <span className="size-3 animate-pulse rounded-full bg-current" /> : <Icon name="grimoire" className="size-4" />}
-            {working ? t("rev.generating") : t("rev.generate")}
-          </button>
-        )}
+        {askBox}
       </section>
     );
 
   const tabs: [Tab, string, number | null][] = [
     ["fiche", t("rev.tab.fiche"), null],
-    ["quiz", t("rev.tab.quiz"), r.quiz.length],
+    ["quiz", t("rev.tab.quiz"), (d.customQuiz?.quiz ?? r.quiz).length],
     ["exos", t("rev.tab.exos"), r.exercises.length],
     ["cards", t("rev.tab.cards"), d.mastery?.cardsDue ?? 0],
   ];
   return (
     <section className="panel mb-8 overflow-hidden">
+      {companions}
       <header className="flex flex-wrap items-center gap-x-5 gap-y-3 border-b border-ink-700 px-5 pt-4">
         <h2 className="title mr-auto pb-3 text-lg text-ivory-50">{t("rev.title")}</h2>
         <dl className="flex gap-5 pb-3 text-xs text-ivory-400">
@@ -172,23 +225,203 @@ export function RevisionPanel({ unitId, label }: { unitId: string; label: string
       </header>
       <div className="p-5 sm:p-6">
         {tab === "fiche" && <Fiche md={r.fiche} />}
-        {tab === "quiz" && <Quiz key={r.generatedAt} unitId={unitId} questions={r.quiz} />}
+        {tab === "quiz" && (
+          <QuizMaker scoreKey={unitId} base={r.quiz} custom={d.customQuiz} endpoint={`/api/revision/${unitId}/quiz/new`} queryKey={["revision", unitId]} />
+        )}
         {tab === "exos" && <Exercises items={r.exercises} />}
         {tab === "cards" && <CardDeck unitId={unitId} />}
       </div>
       <footer className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-ink-700 px-5 py-3 text-xs text-ivory-500">
         <span title={r.sources.join("\n")}>{t("rev.from", { n: r.sources.length, model: r.model, ago: fmtAgo(r.generatedAt) })}</span>
+        {d.instructions && (
+          <span className="truncate text-ivory-400" title={d.instructions}>
+            {t("rev.withThese", { text: d.instructions })}
+          </span>
+        )}
+        <button className="pill-ghost ml-auto h-7 px-3 text-xs" disabled={working || !d.available} onClick={() => setAsking((a) => !a)}>
+          {t("rev.withInstructions")}
+        </button>
         <button
-          className="pill-ghost ml-auto h-7 px-3 text-xs"
+          className="pill-ghost h-7 px-3 text-xs"
           disabled={working || !d.available}
-          onClick={() => gen.mutate()}
+          onClick={() => gen.mutate(undefined)}
           title={t("rev.regenHint", { label })}
         >
           <Icon name="refresh" className={`size-3.5 ${working ? "animate-spin" : ""}`} />
           {working ? t("rev.generating") : t("rev.regen")}
         </button>
       </footer>
+      {askBox}
     </section>
+  );
+}
+
+/** What the student wants changed, kept for the next versions too. */
+function Instructions({ initial, pending, onSend, onCancel }: { initial: string; pending: boolean; onSend: (s: string) => void; onCancel: () => void }) {
+  const t = useT();
+  const [text, setText] = useState(initial);
+  return (
+    <form
+      className="border-t border-ink-700 p-5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSend(text);
+      }}
+    >
+      <label className="text-sm text-ivory-200" htmlFor="rev-instr">
+        {t("rev.instrLabel")}
+      </label>
+      <textarea
+        id="rev-instr"
+        className="field mt-2 min-h-24 w-full"
+        maxLength={1500}
+        value={text}
+        placeholder={t("rev.instrPlaceholder")}
+        onChange={(e) => setText(e.target.value)}
+        autoFocus
+      />
+      <p className="mt-1 text-xs text-ivory-500">{t("rev.instrHint")}</p>
+      <div className="mt-3 flex justify-end gap-2">
+        <button type="button" className="pill-ghost h-8 px-3 text-xs" onClick={onCancel}>
+          {t("rev.cancel")}
+        </button>
+        <button className="pill-red h-8 px-3 text-xs" disabled={pending}>
+          {t("rev.remake")}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/* ── Quiz on demand ──────────────────────────────────────────────────── */
+
+const Seg = <T extends string | number>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) => (
+  <fieldset className="flex flex-wrap items-center gap-2">
+    <legend className="sr-only">{label}</legend>
+    <span className="w-20 text-xs text-ivory-500" aria-hidden>
+      {label}
+    </span>
+    <div className="flex overflow-hidden rounded-full border border-ink-600">
+      {options.map(([v, name]) => (
+        <button
+          key={String(v)}
+          type="button"
+          aria-pressed={value === v}
+          onClick={() => onChange(v)}
+          className={`px-3 py-1 text-xs ${value === v ? "bg-ivory-100 text-ink-950" : "text-ivory-300 hover:bg-ink-800"}`}
+        >
+          {name}
+        </button>
+      ))}
+    </div>
+  </fieldset>
+);
+
+/**
+ * The quiz of a unit or an exam: the last one made (or the base one), and a way to ask for
+ * another at a chosen level, breadth and length, or made of the past papers' own questions.
+ */
+export function QuizMaker({
+  scoreKey,
+  base,
+  custom,
+  endpoint,
+  queryKey,
+  partId,
+}: {
+  scoreKey: string;
+  base: QuizQuestion[];
+  custom: CustomQuiz | null;
+  endpoint: string;
+  queryKey: unknown[];
+  partId?: string;
+}) {
+  const t = useT();
+  const qc = useQueryClient();
+  const [o, setO] = useState<QuizOptions>(custom?.options ?? { difficulty: 2, breadth: 0, count: 12, source: "prosit" });
+  const [setup, setSetup] = useState(!custom && !base.length);
+  const make = useMutation({
+    mutationFn: () => api<CustomQuiz>(endpoint, { body: { ...o, ...(partId !== undefined ? { partId } : {}) } }),
+    onSuccess: () => (setSetup(false), void qc.invalidateQueries({ queryKey })),
+  });
+  const questions = custom?.quiz ?? base;
+  const describe = (x: QuizOptions) =>
+    x.source === "annales"
+      ? t("rev.q.descAnnales", { n: x.count })
+      : t("rev.q.desc", { n: x.count, level: t(`rev.q.level${x.difficulty}`), breadth: t(`rev.q.breadth${x.breadth}`) });
+  return (
+    <div>
+      <div className="mb-5 flex flex-wrap items-center gap-3 border-b border-ink-800 pb-4">
+        <p className="min-w-0 flex-1 text-xs text-ivory-500">{custom ? describe(custom.options) : t("rev.q.base")}</p>
+        <button className="pill-line h-8 px-3 text-xs" onClick={() => setSetup((v) => !v)} aria-expanded={setup}>
+          <Icon name="refresh" className="size-3.5" />
+          {t("rev.q.new")}
+        </button>
+      </div>
+      {setup && (
+        <form
+          className="mb-6 grid gap-3 rounded-xl border border-ink-700 bg-ink-950/40 p-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            make.mutate();
+          }}
+        >
+          <Seg
+            label={t("rev.q.source")}
+            value={o.source}
+            onChange={(source) => setO({ ...o, source })}
+            options={[
+              ["prosit", t("rev.q.sourceCourse")],
+              ["annales", t("rev.q.sourcePapers")],
+            ]}
+          />
+          {o.source === "prosit" && (
+            <>
+              <Seg
+                label={t("rev.q.level")}
+                value={o.difficulty}
+                onChange={(difficulty) => setO({ ...o, difficulty })}
+                options={[
+                  [1, t("rev.q.level1")],
+                  [2, t("rev.q.level2")],
+                  [3, t("rev.q.level3")],
+                ]}
+              />
+              <Seg
+                label={t("rev.q.breadth")}
+                value={o.breadth}
+                onChange={(breadth) => setO({ ...o, breadth })}
+                options={[
+                  [0, t("rev.q.breadth0")],
+                  [1, t("rev.q.breadth1")],
+                  [2, t("rev.q.breadth2")],
+                ]}
+              />
+            </>
+          )}
+          <Seg
+            label={t("rev.q.count")}
+            value={o.count}
+            onChange={(count) => setO({ ...o, count })}
+            options={[
+              [10, "10"],
+              [15, "15"],
+              [20, "20"],
+              [30, "30"],
+            ]}
+          />
+          {o.source === "annales" && <p className="text-xs text-ivory-500">{t("rev.q.papersHint")}</p>}
+          {make.error && <p className="text-sm text-crimson-300">{(make.error as Error).message}</p>}
+          <div className="flex justify-end">
+            <button className="pill-red h-8 px-4 text-xs" disabled={make.isPending}>
+              {make.isPending ? <span className="size-2.5 animate-pulse rounded-full bg-current" /> : <Icon name="grimoire" className="size-3.5" />}
+              {make.isPending ? t("rev.q.making") : t("rev.q.make")}
+            </button>
+          </div>
+        </form>
+      )}
+      {!make.isPending && <Quiz key={custom?.at ?? "base"} unitId={scoreKey} questions={questions} />}
+    </div>
   );
 }
 
@@ -219,7 +452,7 @@ function Quiz({ unitId, questions }: { unitId: string; questions: QuizQuestion[]
   const [picked, setPicked] = useState<string | null>(null);
   const [shown, setShown] = useState(false);
   const [right, setRight] = useState(0);
-  const save = useAction((b: { score: number; total: number }) => api<{ struck: number }>(`/api/revision/${unitId}/quiz`, { body: b }));
+  const save = useAction((b: { score: number; total: number }) => api<{ struck: number }>(`/api/revision/${encodeURIComponent(unitId)}/quiz`, { body: b }));
   const done = i >= questions.length;
   useEffect(() => {
     if (done && questions.length && !save.isPending && !save.data) save.mutate({ score: right, total: questions.length });
@@ -263,6 +496,7 @@ function Quiz({ unitId, questions }: { unitId: string; questions: QuizQuestion[]
         </span>
       </div>
       <p className="title text-lg text-ivory-50">{q.question}</p>
+      {q.from && <p className="mt-1 text-xs text-ivory-500">{t("rev.q.from", { paper: q.from })}</p>}
       {q.type === "open" ? (
         <div className="mt-4">
           {!shown ? (

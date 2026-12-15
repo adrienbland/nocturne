@@ -6,9 +6,9 @@ import { resolve } from "node:path";
 import type { AppConfig } from "../config.js";
 import { aiClient, parseJson, type Chat } from "../services/ai.js";
 import { examParts } from "../services/exam-parts.js";
-import { extractPdf } from "../services/inbox.js";
 import type { LibraryIndex } from "../services/library.js";
-import { getRevision, reviseUnit } from "../services/revision.js";
+import { completeUnit, missingCompanions, presented, workshopOf } from "../services/companions.js";
+import { fileText, getRevision, makeExamCards, makeQuiz, reviseUnit, unitSources, type Paper, type QuizOptions, type Source } from "../services/revision.js";
 import { awardXp } from "../services/rpg.service.js";
 import { moodleState } from "../services/moodle.js";
 import { listExams } from "./exams.js";
@@ -143,7 +143,7 @@ export async function estimateScope(db: Database.Database, chat: Chat, index: Li
   const papers = parts.length ? parts.map((p) => ({ ...p, papers: [...p.papers, ...otherPapers] })) : [{ id: "", title: exam.title, papers: otherPapers }];
   const paperText = async (path: string) => {
     try {
-      return (await extractPdf(new Uint8Array(readFileSync(resolve(coursesRoot, path))))).text.slice(0, 5000);
+      return (await fileText(resolve(coursesRoot, path))).slice(0, 5000);
     } catch {
       return "";
     }
@@ -211,6 +211,60 @@ Réponds en JSON : {"parts":[{"index":0,"units":[{"id":"…","weight":0,"why":"u
   return n;
 }
 
+/** The past papers that bear on a unit (its exam parts where it weighs), or on an exam part. */
+export async function papersFor(
+  db: Database.Database,
+  index: LibraryIndex,
+  coursesRoot: string,
+  t: { unitId: string } | { examId: string; partId?: string },
+  budget = 40_000,
+): Promise<Paper[]> {
+  const paths = new Map<string, string>();
+  const take = (examId: string, partId?: string, unitId?: string) => {
+    const { parts, otherPapers } = examParts(db, index, examId);
+    const scope = listScope(db, examId);
+    for (const p of parts) {
+      if (partId !== undefined && p.id !== partId) continue;
+      const w = unitId ? scope.find((s) => s.partId === p.id && s.unitId === unitId)?.weight : undefined;
+      if (unitId && w === 0) continue;
+      for (const f of p.papers) paths.set(f.path, f.name);
+    }
+    for (const f of otherPapers) paths.set(f.path, f.name);
+  };
+  if ("examId" in t) take(t.examId, t.partId || undefined);
+  else {
+    const u = index.units.get(t.unitId);
+    if (u?.group != null) for (const e of listExams(db).filter((x) => x.group === u.group)) take(e.id, undefined, t.unitId);
+  }
+  const read = (
+    await Promise.all(
+      [...paths].map(async ([path, name]) => {
+        try {
+          return { name, text: (await fileText(resolve(coursesRoot, path))).replace(/\n{3,}/g, "\n\n").trim() };
+        } catch {
+          return { name, text: "" };
+        }
+      }),
+    )
+  ).filter((p) => p.text.length > 200);
+  const each = Math.floor(budget / Math.max(1, read.length));
+  return read.map((p) => ({ name: p.name, text: p.text.slice(0, each) }));
+}
+
+const QUIZ_BODY = {
+  type: "object",
+  properties: {
+    difficulty: { type: "integer", minimum: 1, maximum: 3, default: 2 },
+    breadth: { type: "integer", minimum: 0, maximum: 2, default: 0 },
+    count: { type: "integer", minimum: 5, maximum: 30, default: 12 },
+    source: { type: "string", enum: ["prosit", "annales"], default: "prosit" },
+    partId: { type: "string", maxLength: 64 },
+  },
+} as const;
+
+/** Cards an exam's deck should end up with. */
+const CARDS_PER_EXAM = 25;
+
 /* ── Routes ───────────────────────────────────────────────────────────────── */
 
 export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, db: Database.Database, index: (fresh?: boolean) => LibraryIndex) {
@@ -222,6 +276,7 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
     ollamaModel: config.ollamaModel,
   });
   const roots = { courses: config.coursesPath ? resolve(config.coursesPath) : "", vault: config.vaultPath ? resolve(config.vaultPath) : "" };
+  const instructionsOf = (unitId: string) => (getState<Record<string, string>>(db, "revision.instructions") ?? {})[unitId] ?? "";
   /** One generation at a time: the model is slow and the subscription has a rate. */
   const queue: string[] = [];
   const failed = new Map<string, string>();
@@ -233,7 +288,7 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
     busy = unitId;
     try {
       failed.delete(unitId);
-      await reviseUnit(db, chat, index(), unitId, roots, { force: true });
+      await reviseUnit(db, chat, index(), unitId, roots, { force: true, instructions: instructionsOf(unitId) });
     } catch (e) {
       failed.set(unitId, e instanceof Error ? e.message : String(e));
       app.log.warn({ err: e, unitId }, "revision failed");
@@ -255,15 +310,93 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
 
   app.get<{ Params: { unitId: string } }>("/api/revision/:unitId", async (req) => {
     const id = req.params.unitId;
-    return { available: !!chat, state: stateOf(id), error: failed.get(id) ?? null, revision: getRevision(db, id), mastery: masteryByUnit(db).get(id) ?? null };
+    const u = index().units.get(id);
+    let companions: { presented: boolean; missing: string[] } | null = null;
+    if (u) {
+      const page = u.files.find((f) => /^Parcours - /.test(f.name) && f.root === "courses");
+      let ws = false;
+      try {
+        ws = !!page && !!workshopOf(readFileSync(resolve(roots.courses, page.path), "utf8"));
+      } catch {
+        /* moved */
+      }
+      companions = page ? { presented: presented(db, id), missing: missingCompanions(u.files, ws) } : null;
+    }
+    return {
+      available: !!chat,
+      state: stateOf(id),
+      error: failed.get(id) ?? null,
+      revision: getRevision(db, id),
+      mastery: masteryByUnit(db).get(id) ?? null,
+      instructions: instructionsOf(id),
+      customQuiz: getState(db, `quiz.custom:${id}`),
+      companions,
+      completing: completing.has(id),
+    };
   });
 
-  app.post<{ Params: { unitId: string } }>("/api/revision/:unitId/generate", async (req, reply) => {
+  /** The missing aller, retour and workshop of a presented unit; its revision follows. */
+  const completing = new Set<string>();
+  app.post<{ Params: { unitId: string } }>("/api/revision/:unitId/complete", async (req, reply) => {
+    const id = req.params.unitId;
     if (!chat) return reply.code(503).send({ error: "No AI model is set up (AI_GATEWAY_URL or OLLAMA_URL)." });
-    if (!index().units.has(req.params.unitId)) return reply.code(404).send({ error: "Unit not found." });
-    enqueue(req.params.unitId);
-    return { state: stateOf(req.params.unitId) };
+    if (!index().units.has(id)) return reply.code(404).send({ error: "Unit not found." });
+    if (!presented(db, id)) return reply.code(409).send({ error: "Not presented yet." });
+    if (completing.has(id)) return { started: false };
+    completing.add(id);
+    void completeUnit(db, chat, index(), id, roots)
+      .then((w) => {
+        if (w.length) {
+          index(true);
+          enqueue(id);
+        }
+      })
+      .catch((e) => app.log.warn({ err: e, unitId: id }, "complete failed"))
+      .finally(() => completing.delete(id));
+    return { started: true };
   });
+
+  const newQuiz = async (key: string, what: string, sources: Source[], papers: Paper[], o: QuizOptions) => {
+    const prev = getState<{ quiz: { question: string }[] }>(db, `quiz.custom:${key}`);
+    const quiz = await makeQuiz(chat!, what, sources, papers, o, prev?.quiz.map((q) => q.question) ?? []);
+    const v = { options: o, quiz, at: new Date().toISOString() };
+    setState(db, `quiz.custom:${key}`, v);
+    return v;
+  };
+
+  /** A new quiz on a unit, at the level and breadth asked, or only from the past papers. */
+  app.post<{ Params: { unitId: string }; Body: QuizOptions }>("/api/revision/:unitId/quiz/new", { schema: { body: QUIZ_BODY } }, async (req, reply) => {
+    if (!chat) return reply.code(503).send({ error: "No AI model is set up (AI_GATEWAY_URL or OLLAMA_URL)." });
+    const id = req.params.unitId;
+    const idx = index();
+    const u = idx.units.get(id);
+    if (!u) return reply.code(404).send({ error: "Unit not found." });
+    const papers = req.body.source === "annales" ? await papersFor(db, idx, roots.courses, { unitId: id }) : [];
+    if (req.body.source === "annales" && !papers.length) return reply.code(409).send({ error: "No past paper with text for this unit." });
+    try {
+      const sources = await unitSources(idx, id, roots);
+      return await newQuiz(id, `le ${u.label}${u.title ? ` — ${u.title}` : ""}`, sources, papers, req.body);
+    } catch (e) {
+      return reply.code(502).send({ error: e instanceof Error ? e.message : String(e) });
+    }
+  });
+
+  app.post<{ Params: { unitId: string }; Body: { instructions?: string } | undefined }>(
+    "/api/revision/:unitId/generate",
+    { schema: { body: { type: ["object", "null"], properties: { instructions: { type: "string", maxLength: 1500 } } } } },
+    async (req, reply) => {
+      if (!chat) return reply.code(503).send({ error: "No AI model is set up (AI_GATEWAY_URL or OLLAMA_URL)." });
+      if (!index().units.has(req.params.unitId)) return reply.code(404).send({ error: "Unit not found." });
+      if (typeof req.body?.instructions === "string") {
+        const all = getState<Record<string, string>>(db, "revision.instructions") ?? {};
+        if (req.body.instructions.trim()) all[req.params.unitId] = req.body.instructions.trim();
+        else delete all[req.params.unitId];
+        setState(db, "revision.instructions", all);
+      }
+      enqueue(req.params.unitId);
+      return { state: stateOf(req.params.unitId) };
+    },
+  );
 
   /** A finished quiz: kept for the mastery, XP once a day per unit, the boss step at 80 %. */
   app.post<{ Params: { unitId: string }; Body: { score: number; total: number } }>(
@@ -338,6 +471,79 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
     },
   );
 
+  /** The sheets of the prosits an exam (or one part) covers, heaviest first. */
+  const examSheets = (examId: string, partId?: string): Source[] => {
+    const w = new Map<string, number>();
+    for (const s of listScope(db, examId)) if (partId === undefined || s.partId === partId) w.set(s.unitId, Math.max(w.get(s.unitId) ?? 0, s.weight));
+    const exam = listExams(db).find((e) => e.id === examId);
+    const units = [...index().units.values()].filter((u) => u.group === exam?.group && u.number !== null && (w.get(u.id) ?? 1) > 0);
+    units.sort((a, b) => (w.get(b.id) ?? 1) - (w.get(a.id) ?? 1));
+    const per = Math.floor(40_000 / Math.max(1, units.length));
+    return units.flatMap((u) => {
+      const r = getRevision(db, u.id);
+      return r ? [{ label: `Fiche ${u.label}${u.title ? ` — ${u.title}` : ""}`, text: r.fiche.slice(0, per) }] : [];
+    });
+  };
+
+  app.get<{ Params: { id: string } }>("/api/exams/:id/revision", async (req) => {
+    const key = `exam:${req.params.id}`;
+    return {
+      available: !!chat,
+      customQuiz: getState(db, `quiz.custom:${key}`),
+      mastery: masteryByUnit(db).get(key) ?? null,
+      makingCards: makingCards.has(req.params.id),
+    };
+  });
+
+  app.post<{ Params: { id: string }; Body: QuizOptions & { partId?: string } }>(
+    "/api/exams/:id/quiz/new",
+    { schema: { body: QUIZ_BODY } },
+    async (req, reply) => {
+      if (!chat) return reply.code(503).send({ error: "No AI model is set up (AI_GATEWAY_URL or OLLAMA_URL)." });
+      const exam = listExams(db).find((e) => e.id === req.params.id);
+      if (!exam) return reply.code(404).send({ error: "Exam not found." });
+      const partId = req.body.partId || undefined;
+      const papers = req.body.source === "annales" ? await papersFor(db, index(), roots.courses, { examId: exam.id, partId }) : [];
+      if (req.body.source === "annales" && !papers.length) return reply.code(409).send({ error: "No past paper with text for this exam." });
+      const part = partId ? examParts(db, index(), exam.id).parts.find((p) => p.id === partId)?.title : null;
+      try {
+        return await newQuiz(`exam:${exam.id}`, `l'examen « ${exam.title}${part ? ` — ${part}` : ""} »`, examSheets(exam.id, partId), papers, req.body);
+      } catch (e) {
+        return reply.code(502).send({ error: e instanceof Error ? e.message : String(e) });
+      }
+    },
+  );
+
+  /** An exam's own deck: what its past papers ask most, answered from the prosits' sheets. */
+  const makingCards = new Set<string>();
+  const examCards = async (examId: string) => {
+    const exam = listExams(db).find((e) => e.id === examId);
+    if (!exam || !chat) return 0;
+    const key = `exam:${examId}`;
+    const have = (db.prepare("SELECT front FROM flashcards WHERE source_note = ?").all(key) as { front: string }[]).map((c) => c.front);
+    const sheets = examSheets(examId);
+    const papers = await papersFor(db, index(), roots.courses, { examId }, 30_000);
+    if (!sheets.length && !papers.length) return 0;
+    const cards = await makeExamCards(chat, `l'examen « ${exam.title} »`, sheets, papers, have, CARDS_PER_EXAM - have.length);
+    const put = db.prepare("INSERT INTO flashcards (id, source_note, front, back) VALUES (?, ?, ?, ?)");
+    const seen = new Set(have);
+    let n = 0;
+    for (const c of cards) if (!seen.has(c.front)) (put.run(randomUUID(), key, c.front, c.back), seen.add(c.front), n++);
+    return n;
+  };
+  app.post<{ Params: { id: string } }>("/api/exams/:id/cards", async (req, reply) => {
+    if (!chat) return reply.code(503).send({ error: "No AI model is set up (AI_GATEWAY_URL or OLLAMA_URL)." });
+    if (makingCards.has(req.params.id)) return { started: false };
+    makingCards.add(req.params.id);
+    try {
+      return { added: await examCards(req.params.id) };
+    } catch (e) {
+      return reply.code(502).send({ error: e instanceof Error ? e.message : String(e) });
+    } finally {
+      makingCards.delete(req.params.id);
+    }
+  });
+
   app.get<{ Params: { id: string } }>("/api/exams/:id/scope", async (req) => ({
     available: !!chat,
     scope: listScope(db, req.params.id),
@@ -389,7 +595,22 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
     const soon = listExams(db).filter(
       (e) => e.group !== null && new Date(e.startsAt).getTime() > Date.now() && new Date(e.startsAt).getTime() - Date.now() < 60 * 86_400_000,
     );
-    const idx = index();
+    let idx = index();
+    // Presented prosits missing their aller, retour or workshop: a few each time.
+    let completed = 0;
+    for (const u of [...idx.units.values()].filter((x) => x.number !== null).sort((a, b) => (b.group ?? 0) - (a.group ?? 0))) {
+      if (completed >= 3) break;
+      if (completing.has(u.id) || !presented(db, u.id)) continue;
+      completing.add(u.id);
+      try {
+        if ((await completeUnit(db, chat, idx, u.id, roots)).length) completed++;
+      } catch (err) {
+        app.log.warn({ err, unitId: u.id }, "complete failed");
+      } finally {
+        completing.delete(u.id);
+      }
+    }
+    if (completed) idx = index(true);
     let made = 0;
     for (const e of soon.sort((a, b) => a.startsAt.localeCompare(b.startsAt))) {
       for (const u of [...idx.units.values()].filter((x) => x.group === e.group && x.number !== null)) {
@@ -408,6 +629,21 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
           setState(db, "scope.at", { ...at, [e.id]: new Date().toISOString() });
         } catch {
           /* next time */
+        }
+      const deck = (db.prepare("SELECT COUNT(*) n FROM flashcards WHERE source_note = ?").get(`exam:${e.id}`) as { n: number }).n;
+      if (
+        deck < CARDS_PER_EXAM &&
+        !makingCards.has(e.id) &&
+        e.group !== null &&
+        [...idx.units.values()].some((u) => u.group === e.group && getRevision(db, u.id))
+      )
+        try {
+          makingCards.add(e.id);
+          await examCards(e.id);
+        } catch {
+          /* next time */
+        } finally {
+          makingCards.delete(e.id);
         }
     }
   };
