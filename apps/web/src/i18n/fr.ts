@@ -618,6 +618,7 @@ export const fr = {
   "scope.w1": "un peu",
   "scope.w2": "important",
   "scope.w3": "le cœur",
+  "event.card": "Carte retenue : {label}",
 } as const;
 
 export type MessageKey = keyof typeof fr;

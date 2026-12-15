@@ -41,18 +41,30 @@ export function ContractsPage() {
         <section className="lg:col-span-7">
           <AddContract autoFocus />
           {q.isError ? (
-            <div className="mt-4"><LoadError onRetry={() => void q.refetch()} /></div>
+            <div className="mt-4">
+              <LoadError onRetry={() => void q.refetch()} />
+            </div>
           ) : q.isLoading ? (
-            <div className="mt-4"><ListSkeleton /></div>
+            <div className="mt-4">
+              <ListSkeleton />
+            </div>
           ) : open.length === 0 ? (
             <p className="mt-5 text-sm text-ivory-500">{t("contracts.empty")}</p>
           ) : (
-            <ul className="mt-2">{open.map((c) => <ContractRow key={c.id} c={c} />)}</ul>
+            <ul className="mt-2">
+              {open.map((c) => (
+                <ContractRow key={c.id} c={c} />
+              ))}
+            </ul>
           )}
           {doneToday.length > 0 && (
             <div className="mt-10">
               <SectionTitle>{t("contracts.doneToday")}</SectionTitle>
-              <ul>{doneToday.map((c) => <ContractRow key={c.id} c={c} />)}</ul>
+              <ul>
+                {doneToday.map((c) => (
+                  <ContractRow key={c.id} c={c} />
+                ))}
+              </ul>
             </div>
           )}
         </section>
@@ -93,7 +105,7 @@ function NewDeadline({ onClose }: { onClose: () => void }) {
           e.preventDefault();
           create.mutate(
             { title: title.trim(), category, dueAt: new Date(due).toISOString(), ...(url.trim() ? { url: url.trim() } : {}) },
-            { onSuccess: onClose }
+            { onSuccess: onClose },
           );
         }}
       >
@@ -103,7 +115,13 @@ function NewDeadline({ onClose }: { onClose: () => void }) {
         <Field label={t("deadlines.category")}>
           <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
             {(["academic", "project", "renewal", "personal"] as const).map((c) => (
-              <button key={c} type="button" aria-pressed={category === c} onClick={() => setCategory(c)} className={`h-9 rounded-lg border text-sm ${category === c ? "border-crimson-500 bg-crimson-950 text-ivory-100" : "border-ink-600 text-ivory-400"}`}>
+              <button
+                key={c}
+                type="button"
+                aria-pressed={category === c}
+                onClick={() => setCategory(c)}
+                className={`h-9 rounded-lg border text-sm ${category === c ? "border-crimson-500 bg-crimson-950 text-ivory-100" : "border-ink-600 text-ivory-400"}`}
+              >
                 {t(`deadlines.cat.${c}`)}
               </button>
             ))}
@@ -116,7 +134,9 @@ function NewDeadline({ onClose }: { onClose: () => void }) {
           <input type="url" className="field" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://" />
         </Field>
         {create.isError && <p className="text-sm text-crimson-400">{create.error.message}</p>}
-        <button className="pill-red w-full" disabled={!title.trim() || !due || create.isPending}>{t("deadlines.add")}</button>
+        <button className="pill-red w-full" disabled={!title.trim() || !due || create.isPending}>
+          {t("deadlines.add")}
+        </button>
       </form>
     </Sheet>
   );
@@ -130,22 +150,51 @@ export function DeadlinesPage() {
   const done = q.data?.filter((d) => d.completed) ?? [];
   return (
     <>
-      <PageHeader title={t("deadlines.title")} lead={t("deadlines.lead")} action={<button className="pill-red" onClick={() => setAdding(true)}><PlusIcon />{t("deadlines.add")}</button>} />
+      <PageHeader
+        title={t("deadlines.title")}
+        lead={t("deadlines.lead")}
+        action={
+          <button className="pill-red" onClick={() => setAdding(true)}>
+            <PlusIcon />
+            {t("deadlines.add")}
+          </button>
+        }
+      />
       {q.isError ? (
         <LoadError onRetry={() => void q.refetch()} />
       ) : q.isLoading ? (
         <ListSkeleton />
       ) : open.length === 0 && done.length === 0 ? (
-        <Empty action={<button className="pill-line" onClick={() => setAdding(true)}>{t("deadlines.add")}</button>}>{t("deadlines.empty")}</Empty>
+        <Empty
+          action={
+            <button className="pill-line" onClick={() => setAdding(true)}>
+              {t("deadlines.add")}
+            </button>
+          }
+        >
+          {t("deadlines.empty")}
+        </Empty>
       ) : (
         <div className="grid gap-12 lg:grid-cols-12">
           <div className="lg:col-span-8">
             <Runway items={open} span={30} />
-            <ul className="mt-4">{open.map((d) => <DeadlineRow key={d.id} d={d} />)}</ul>
+            <ul className="mt-4">
+              {open.map((d) => (
+                <DeadlineRow key={d.id} d={d} />
+              ))}
+            </ul>
           </div>
           <div className="lg:col-span-4">
             <SectionTitle>{t("deadlines.done")}</SectionTitle>
-            {done.length > 0 ? <ul>{done.map((d) => <DeadlineRow key={d.id} d={d} />)}</ul> : <p className="text-sm text-ivory-500">–</p>}
+            {done.length > 0 ? (
+              <ul>
+                {done.map((d) => (
+                  <DeadlineRow key={d.id} d={d} />
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-ivory-500">–</p>
+            )}
           </div>
         </div>
       )}
@@ -162,7 +211,10 @@ function NewBoss({ onClose }: { onClose: () => void }) {
   const [stat, setStat] = useState<RpgStat>("arcana");
   const [due, setDue] = useState("");
   const create = useAction(actions.createBoss);
-  const lines = steps.split("\n").map((s) => s.trim()).filter(Boolean);
+  const lines = steps
+    .split("\n")
+    .map((s) => s.trim())
+    .filter(Boolean);
   return (
     <Sheet title={t("bosses.add")} onClose={onClose} wide>
       <form
@@ -171,21 +223,36 @@ function NewBoss({ onClose }: { onClose: () => void }) {
           e.preventDefault();
           create.mutate(
             { title: title.trim(), stat, ...(due ? { dueAt: new Date(due).toISOString() } : {}), subtasks: lines.map((l) => ({ title: l })) },
-            { onSuccess: onClose }
+            { onSuccess: onClose },
           );
         }}
       >
         <Field label={t("bosses.name")}>
-          <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t("bosses.namePlaceholder")} required maxLength={200} autoFocus />
+          <input
+            className="field"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder={t("bosses.namePlaceholder")}
+            required
+            maxLength={200}
+            autoFocus
+          />
         </Field>
         <StatPicker value={stat} onChange={setStat} />
         <Field label={t("deadlines.due")} hint={t("common.optional")}>
           <input type="datetime-local" className="field num" value={due} onChange={(e) => setDue(e.target.value)} />
         </Field>
         <Field label={t("bosses.steps")}>
-          <textarea className="field h-32 resize-y py-2 leading-relaxed" value={steps} onChange={(e) => setSteps(e.target.value)} placeholder={t("bosses.stepsPlaceholder")} />
+          <textarea
+            className="field h-32 resize-y py-2 leading-relaxed"
+            value={steps}
+            onChange={(e) => setSteps(e.target.value)}
+            placeholder={t("bosses.stepsPlaceholder")}
+          />
         </Field>
-        <button className="pill-red w-full" disabled={!title.trim() || create.isPending}>{t("bosses.add")}</button>
+        <button className="pill-red w-full" disabled={!title.trim() || create.isPending}>
+          {t("bosses.add")}
+        </button>
       </form>
     </Sheet>
   );
@@ -197,15 +264,36 @@ export function BossesPage() {
   const [adding, setAdding] = useState(false);
   return (
     <>
-      <PageHeader title={t("bosses.title")} lead={t("bosses.lead")} action={<button className="pill-red" onClick={() => setAdding(true)}><PlusIcon />{t("bosses.add")}</button>} />
+      <PageHeader
+        title={t("bosses.title")}
+        lead={t("bosses.lead")}
+        action={
+          <button className="pill-red" onClick={() => setAdding(true)}>
+            <PlusIcon />
+            {t("bosses.add")}
+          </button>
+        }
+      />
       {q.isError ? (
         <LoadError onRetry={() => void q.refetch()} />
       ) : q.isLoading ? (
         <ListSkeleton />
       ) : !q.data?.length ? (
-        <Empty action={<button className="pill-line" onClick={() => setAdding(true)}>{t("bosses.add")}</button>}>{t("bosses.empty")}</Empty>
+        <Empty
+          action={
+            <button className="pill-line" onClick={() => setAdding(true)}>
+              {t("bosses.add")}
+            </button>
+          }
+        >
+          {t("bosses.empty")}
+        </Empty>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-2">{q.data.map((b) => <BossCard key={b.id} boss={b} />)}</div>
+        <div className="grid gap-4 lg:grid-cols-2">
+          {q.data.map((b) => (
+            <BossCard key={b.id} boss={b} />
+          ))}
+        </div>
       )}
       {adding && <NewBoss onClose={() => setAdding(false)} />}
     </>
@@ -230,15 +318,32 @@ export function HabitsPage() {
             if (name.trim()) create.mutate({ name: name.trim(), stat }, { onSuccess: () => setName("") });
           }}
         >
-          <input className="h-10 min-w-[12rem] flex-1 bg-transparent px-2 text-[15px] placeholder:text-ivory-600 focus:outline-none" value={name} onChange={(e) => setName(e.target.value)} placeholder={t("habits.placeholder")} aria-label={t("habits.add")} maxLength={200} />
+          <input
+            className="h-10 min-w-[12rem] flex-1 bg-transparent px-2 text-[15px] placeholder:text-ivory-600 focus:outline-none"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={t("habits.placeholder")}
+            aria-label={t("habits.add")}
+            maxLength={200}
+          />
           <div className="flex gap-1">
             {STATS.map((s) => (
-              <button key={s} type="button" aria-pressed={stat === s} onClick={() => setStat(s)} aria-label={t(`stat.${s}`)} title={t(`stat.${s}`)} className={`grid h-8 w-9 place-items-center rounded ${stat === s ? "bg-ink-700 text-ivory-100" : "text-ivory-500 hover:text-ivory-100"}`}>
+              <button
+                key={s}
+                type="button"
+                aria-pressed={stat === s}
+                onClick={() => setStat(s)}
+                aria-label={t(`stat.${s}`)}
+                title={t(`stat.${s}`)}
+                className={`grid h-8 w-9 place-items-center rounded ${stat === s ? "bg-ink-700 text-ivory-100" : "text-ivory-500 hover:text-ivory-100"}`}
+              >
                 <StatGlyph stat={s} className="size-3.5" />
               </button>
             ))}
           </div>
-          <button className="pill-red h-9" disabled={!name.trim() || create.isPending}>{t("common.add")}</button>
+          <button className="pill-red h-9" disabled={!name.trim() || create.isPending}>
+            {t("common.add")}
+          </button>
         </form>
         {q.isError ? (
           <LoadError onRetry={() => void q.refetch()} />
@@ -249,7 +354,11 @@ export function HabitsPage() {
         ) : (
           <>
             <WeekHeader editable />
-            <ul>{q.data.map((h) => <HabitRow key={h.id} h={h} editable />)}</ul>
+            <ul>
+              {q.data.map((h) => (
+                <HabitRow key={h.id} h={h} editable />
+              ))}
+            </ul>
           </>
         )}
       </div>
@@ -297,6 +406,7 @@ function eventLabel(e: RpgEvent, t: ReturnType<typeof useT>): string {
     case "deadline":
     case "boss_hit":
     case "boss_defeated":
+    case "card":
       return t(`event.${e.source}`, { label: e.label });
     case "focus":
       return e.label ? t("event.focusOn", { n: e.deltaXp, label: e.label }) : t("event.focus", { n: e.deltaXp });
