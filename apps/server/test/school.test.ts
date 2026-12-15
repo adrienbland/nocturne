@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -56,6 +56,52 @@ test("parcours: prosits with their workshop and resources, tab dates, images, ne
   const kinds = listActivity(db).map((a) => [a.kind, a.title]);
   assert.deepEqual(kinds[0], ["prosit-tab", "Prosit 1 - SI : Objectifs"]);
   assert.ok(kinds.some(([k, t]) => k === "prosit" && t === "Prosit 1 - SI disponible"));
+});
+
+test("parcours: unnumbered pages numbered in course order, into the existing prosit folder", async () => {
+  const courses = mkdtempSync(join(tmpdir(), "nocturne-parcours-"));
+  mkdirSync(join(courses, "Bloc 1", "Prosit_2"), { recursive: true });
+  writeFileSync(join(courses, "Bloc 1", "Prosit_2", "notes.md"), "# Prosit 2"); // a folder counts once it holds a file
+  const db = openDatabase(":memory:");
+  const index = buildIndex({ courses, vault: "", vaultCoursesDir: "" });
+  const t = (text: string, date = "2026-10-10") => ({ text, date });
+  const session = {
+    "index.html": { intro: t("<p>Bloc</p>") },
+    "Sequence_de_preparation.html": { topic: t("<p>Prépa</p>"), phase_1: { url: "Corbeille_Installation_Git.html", date: "2026-10-10" } },
+    "Corbeille_Installation_Git.html": { topic: t("<p>Git</p>") },
+    "Assemblage_Theorie_des_jeux_V1.html": { phase_1: { url: "Mini_prosit_Theorie_des_jeux_V1.html" }, phase_2: { url: "Corbeille_Nash_V1.html" } },
+    "Mini_prosit_Theorie_des_jeux_V1.html": { topic: t("<p>Jeux</p>"), obj: t("<p>Obj</p>", "2026-10-13") },
+    "Corbeille_Nash_V1.html": { topic: t("<p>Nash</p>") },
+    "Assemblages_Statistiques_V1.html": { phase_1: { url: "Mini_prosit_Statistiques_V1.html" } },
+    "Mini_prosit_Statistiques_V1.html": { topic: t("<p>Stats</p>", "2026-10-11") },
+  };
+  const r = await importParcours(db, { coursesDir: courses, index, group: 1, groupFolder: "Bloc 1", courseId: 7 }, parcours(session));
+  assert.deepEqual(r, { prosits: 2, pages: 4, images: 0 });
+  assert.match(readFileSync(join(courses, "Bloc 1", "Prosit 1 - Theorie des jeux", "Parcours - Prosit 1 - Theorie des jeux.html"), "utf8"), /Nash/);
+  assert.ok(existsSync(join(courses, "Bloc 1", "Prosit_2", "Parcours - Prosit 2 - Statistiques.html")));
+  assert.match(readFileSync(join(courses, "Bloc 1", "Parcours", "Sequence de preparation.html"), "utf8"), /Git/);
+  assert.deepEqual(db.prepare("SELECT unit_id, starts_on, ends_on FROM unit_dates ORDER BY unit_id").all(), [
+    { unit_id: "b1-u1", starts_on: "2026-10-10", ends_on: "2026-10-13" },
+    { unit_id: "b1-u2", starts_on: "2026-10-11", ends_on: null },
+  ]);
+});
+
+test("parcours: a tab is extracted on its unlock day, not before", async () => {
+  const courses = mkdtempSync(join(tmpdir(), "nocturne-parcours-"));
+  const db = openDatabase(":memory:");
+  const index = buildIndex({ courses, vault: "", vaultCoursesDir: "" });
+  const session = {
+    "1_-_Prosit_API.html": { topic: { text: "<p>Le sujet</p>", date: "2027-06-01" }, obj: { text: "<p>Les objectifs</p>", date: "2027-06-04" } },
+  };
+  const o = { coursesDir: courses, index, group: 5, groupFolder: "Bloc 5", courseId: 3 };
+  assert.deepEqual(await importParcours(db, { ...o, today: "2027-05-20" }, parcours(session)), { prosits: 0, pages: 0, images: 0 });
+  assert.deepEqual(db.prepare("SELECT starts_on, ends_on FROM unit_dates").get(), { starts_on: "2027-06-01", ends_on: "2027-06-04" });
+  await importParcours(db, { ...o, today: "2027-06-01" }, parcours(session));
+  const html = readFileSync(join(courses, "Bloc 5", "Prosit 1 - API", "Parcours - Prosit 1 - API.html"), "utf8");
+  assert.match(html, /Le sujet/);
+  assert.doesNotMatch(html, /Les objectifs/);
+  assert.match(html, /Objectifs <small>disponible le 04\/06\/2027/);
+  assert.equal(listActivity(db)[0]!.title, "Prosit 1 - API disponible");
 });
 
 test("timetable: stored, then changes in the next two weeks noticed", () => {

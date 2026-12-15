@@ -164,7 +164,7 @@ export async function moodleSession(
       case "core_course_get_contents":
         return (await contents(Number(params.courseid))) as T;
       case "core_calendar_get_action_events_by_timesort":
-        return ajax<T>(fn, { timesortfrom: params.timesortfrom, limittonum: params.limittonum ?? 50 });
+        return ajax<T>(fn, { timesortfrom: params.timesortfrom, limitnum: params.limitnum ?? 50 });
       default:
         throw new MoodleError(`${fn} is not available without the web services.`, "unavailable");
     }
@@ -189,10 +189,11 @@ export async function moodleSession(
         `${origin}/~~distrib/run/u/distribEngine?cdaction=GetSessionInfo&options=${encodeURIComponent(JSON.stringify({ "project.comps": true }))}`,
       );
       if (!r.ok) throw new MoodleError(`Parcours: HTTP ${r.status}`, "http");
-      const info = JSON.stringify(await r.json());
+      // The portal session keeps every activity opened so far: take this launch's project.
+      const info = (await r.json()) as { projects?: Record<string, { comps?: { depotPath?: string }[] }> };
       const conn = new URL(player.url).searchParams.get("ltiConnectionId");
-      const paths = [...info.matchAll(/"depotPath":"([^"]+?\/index\.html)"/g)].map((m) => m[1]!);
-      const path = paths.find((p) => conn && info.indexOf(p) > info.indexOf(`"${conn}"`)) ?? paths[0];
+      const comps = (conn && info.projects?.[conn]?.comps) || [];
+      const path = comps.map((c) => c.depotPath).find((p) => p && /\/index\.html$/.test(p));
       if (!path) throw new MoodleError("Parcours: no publication found.", "http");
       const depot = new URL(path.replace(/index\.html$/, ""), origin).href;
       return {
