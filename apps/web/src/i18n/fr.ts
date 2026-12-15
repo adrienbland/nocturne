@@ -527,9 +527,11 @@ export const fr = {
   "moodle.short.p": "{n} pages",
   "moodle.short.l": "{n} liens",
   "moodle.short.d": "{n} devoirs",
-  "moodle.username": "Identifiant Moodle",
-  "moodle.password": "Mot de passe Moodle",
-  "moodle.passwordNote": "Le compte Moodle direct, pas celui de l'ENT. Le mot de passe sert une seule fois à obtenir une clé d'accès, il n'est jamais enregistré.",
+  "moodle.username": "Identifiant de l'école (adresse e-mail)",
+  "moodle.password": "Mot de passe de l'école",
+  "moodle.passwordNote": "Les mêmes identifiants que sur la page de connexion de l'école. Ils restent chiffrés sur ton serveur et servent à renouveler l'accès à Moodle tout seul. Ne fonctionne pas avec une double authentification.",
+
+  "moodle.viaSchool": "Accès renouvelé automatiquement avec le compte {user}.",
 } as const;
 
 export type MessageKey = keyof typeof fr;
