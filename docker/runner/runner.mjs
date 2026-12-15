@@ -121,6 +121,10 @@ function run(b) {
       "DOTNET_CLI_TELEMETRY_OPTOUT=1",
       "-e",
       "POWERSHELL_TELEMETRY_OPTOUT=1",
+      "-e",
+      "NO_COLOR=1",
+      "-e",
+      "TERM=dumb",
       "-w",
       "/tmp",
       lang.image,
@@ -151,7 +155,9 @@ function run(b) {
     }, TIMEOUT_MS);
     p.on("close", (code) => {
       clearTimeout(timer);
-      resolve({ exitCode: code, stdout: out, stderr: err, timedOut, truncated, ms: Date.now() - started });
+      // Colour codes (PowerShell errors) would show as noise in the page.
+      const plain = (x) => x.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
+      resolve({ exitCode: code, stdout: plain(out), stderr: plain(err), timedOut, truncated, ms: Date.now() - started });
     });
     p.stdin.on("error", () => {});
     p.stdin.end(tar(files));
