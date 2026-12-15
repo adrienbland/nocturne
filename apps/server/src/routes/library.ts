@@ -74,7 +74,7 @@ function sendSafe(reply: FastifyReply, absPath: string, download: boolean) {
   }
   // Same-origin embedding for the viewer; never scriptable (Chrome's PDF viewer breaks under CSP sandbox).
   reply.header("X-Frame-Options", "SAMEORIGIN");
-  if (ext !== "pdf") reply.header("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'");
+  if (ext !== "pdf") reply.header("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self' data:; font-src 'self' data:; style-src 'unsafe-inline'");
   reply.header("Content-Length", statSync(absPath).size);
   return reply.send(createReadStream(absPath));
 }
@@ -386,7 +386,7 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
             name: { type: "string", minLength: 1, maxLength: 180 },
             kind: {
               type: "string",
-              enum: ["subject", "return", "workshop", "past_exam", "slides", "document", "notebook", "image", "code", "data", "archive", "other"],
+              enum: ["subject", "aller", "return", "workshop", "past_exam", "slides", "document", "notebook", "image", "code", "data", "archive", "other"],
             },
           },
         },
@@ -463,7 +463,7 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
             path: { type: "string", minLength: 1, maxLength: 1024 },
             kind: {
               type: "string",
-              enum: ["subject", "return", "workshop", "past_exam", "slides", "document", "notebook", "image", "code", "data", "archive", "other"],
+              enum: ["subject", "aller", "return", "workshop", "past_exam", "slides", "document", "notebook", "image", "code", "data", "archive", "other"],
             },
           },
         },

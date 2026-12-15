@@ -10,7 +10,7 @@ import type {
   PreviewMode,
 } from "@nocturne/shared";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, extname, join, normalize, relative, resolve, sep } from "node:path";
 
 /**
  * Course library: indexes a folder of course files and a folder of notes, and links them by the
@@ -91,6 +91,7 @@ export function previewMode(ext: string, size: number): PreviewMode {
   if (IMAGE.has(ext)) return "image";
   if (ext === "ipynb") return size <= 25_000_000 ? "notebook" : "none";
   if (ext === "md") return "markdown";
+  if (ext === "html" || ext === "htm") return size <= 20_000_000 ? "html" : "none";
   if (TEXT.has(ext)) return size <= MAX_TEXT_PREVIEW ? "text" : "none";
   return "none";
 }
@@ -102,8 +103,12 @@ export function fileKind(name: string, ext: string): LibraryFileKind {
   const n = name.toLowerCase();
   // A past exam paper, its correction included ("…-securite-du-s-i-cctl_Correction-1.pdf").
   if (/(^|[^a-z])cctl([^a-z]|$)|annale|past[ _-]?exam|partiel|examen[ _-]?blanc|sujet[ _-]?d['’ _-]?examen/.test(n)) return "past_exam";
-  if (/\bretour\b|[_ -]retour|return|correction|corrig[eé]/.test(n)) return "return";
-  if (/\baller\b|[_ -]aller|sujet|subject|[eé]nonc[eé]/.test(n)) return "subject";
+  // The school's page of a prosit holds its subject.
+  if (/^parcours - prosit/.test(n)) return "subject";
+  if (/\bretour\b|[_ -]retour|return|correction|corrig[eé]|^pr\d*\.|^pr[ _-]/.test(n)) return "return";
+  // The student's own aller (analysis of the subject), not the subject itself.
+  if (/\baller\b|[_ -]aller|^pa\d*\.|^pa[ _-]/.test(n)) return "aller";
+  if (/sujet|subject|[eé]nonc[eé]/.test(n)) return "subject";
   if (/annale|past[ _-]?exam|partiel|examen[ _-]?blanc|sujet[ _-]?d['’ _-]?examen/.test(n)) return "past_exam";
   if (/workshop|\bws[ _-]?\d|^ws\d|atelier/.test(n)) return "workshop";
   return EXT_KIND[ext] ?? "other";
@@ -305,6 +310,42 @@ export function buildIndex(roots: LibraryRoots): LibraryIndex {
     }
   }
 
+  // 3. The files a prosit's page links to (its workshop's statement and solution, kept in "Parcours/res").
+  if (roots.courses && existsSync(roots.courses))
+    for (const u of units.values())
+      for (const page of u.files.filter((f) => f.root === "courses" && /^parcours - /i.test(f.name) && f.ext === "html" && f.size < 20_000_000)) {
+        let html = "";
+        try {
+          html = readFileSync(join(roots.courses, page.path), "utf8");
+        } catch {
+          continue;
+        }
+        for (const m of html.matchAll(/href="([^"#?:]+\.(pdf|docx?|pptx?|xlsx?|zip|ipynb|py|sql|csv))"/gi)) {
+          const rel = normalize(join(dirname(page.path), decodeURIComponent(m[1]!.replace(/&amp;/g, "&"))))
+            .split(sep)
+            .join("/");
+          if (rel.startsWith("..") || u.files.some((f) => f.path === rel)) continue;
+          let st;
+          try {
+            st = statSync(join(roots.courses, rel));
+          } catch {
+            continue;
+          }
+          const name = basename(rel);
+          const ext = extname(name).slice(1).toLowerCase();
+          u.files.push({
+            root: "courses",
+            path: rel,
+            name,
+            ext,
+            size: st.size,
+            mtime: st.mtime.toISOString(),
+            kind: "workshop",
+            preview: previewMode(ext, st.size),
+          });
+        }
+      }
+
   const out = new Map<string, LibraryUnit>();
   const groups = new Map<number | null, LibraryGroup>();
   for (const [g, info] of groupInfo) {
@@ -320,6 +361,7 @@ export function buildIndex(roots: LibraryRoots): LibraryIndex {
     if (u.number === null && !u.files.length && !u.notes.length) continue;
     const kindOrder: LibraryFileKind[] = [
       "subject",
+      "aller",
       "return",
       "workshop",
       "past_exam",
@@ -461,4 +503,6 @@ export const MIME: Record<string, string> = {
   webp: "image/webp",
   bmp: "image/bmp",
   svg: "image/svg+xml",
+  html: "text/html; charset=utf-8",
+  htm: "text/html; charset=utf-8",
 };

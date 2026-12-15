@@ -39,7 +39,7 @@ export function missingCompanions(files: { name: string; kind: string; ext: stri
   const out: CompanionKind[] = [];
   const aller = mine.some(
     (f) =>
-      f.kind === "subject" || /aller/i.test(f.name) || f.ext === "docx" || (/^prosit/i.test(f.name) && f.kind !== "return" && /^(ipynb|md|pdf)$/.test(f.ext)),
+      f.kind === "aller" || /aller/i.test(f.name) || f.ext === "docx" || (/^prosit/i.test(f.name) && f.kind !== "return" && /^(ipynb|md|pdf)$/.test(f.ext)),
   );
   const retour = mine.some((f) => f.kind === "return" || f.ext === "pptx");
   const workshop = mine.some((f) => /workshop|^ws[\s_\d]/i.test(f.name));

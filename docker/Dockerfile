@@ -20,6 +20,8 @@ RUN pnpm build \
  && rm -rf /out/dist && cp -r apps/server/dist /out/dist
 
 FROM node:22-bookworm-slim AS runtime
+# pdftotext: reads past papers with their ☑ marks.
+RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production DATA_DIR=/app/data WEB_DIST=/app/web
 WORKDIR /app/server
 COPY --from=build /out ./

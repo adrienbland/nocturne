@@ -41,7 +41,10 @@ test("library links course files and notes by group and unit numbers", () => {
   const u3 = idx.units.get("b1-u3")!;
   assert.equal(u3.hasReturn, true);
   assert.equal(u3.files.length, 1, "hidden folders are skipped");
-  assert.equal(fileKind("Prosit 1 aller.pdf", "pdf"), "subject");
+  assert.equal(fileKind("Prosit 1 aller.pdf", "pdf"), "aller");
+  assert.equal(fileKind("PA.docx", "docx"), "aller");
+  assert.equal(fileKind("PR.docx", "docx"), "return");
+  assert.equal(fileKind("Parcours - Prosit 5 - Sécurité.html", "html"), "subject");
   assert.equal(fileKind("WS4_v2.ipynb", "ipynb"), "workshop");
   assert.equal(fileKind("r-administration-du-s-i-securite-du-s-i-cctl_Correction-1.pdf", "pdf"), "past_exam");
   assert.equal(fileKind("Prosit 3 correction.pdf", "pdf"), "return");
@@ -64,8 +67,11 @@ test("library file route stays inside its root and never serves active content",
   assert.equal((await get("courses", "Bloc 2/Prosit 7/escape.txt")).statusCode, 404, "symlink escaping the root");
   const html = await get("courses", "Bloc 2/Prosit 7/page.html");
   assert.equal(html.statusCode, 200);
-  assert.match(String(html.headers["content-type"]), /^text\/plain/);
-  assert.match(String(html.headers["content-security-policy"]), /sandbox/);
+  // Shown as a page, but never scripted: sandboxed, nothing loads but its own images and styles.
+  assert.match(String(html.headers["content-type"]), /^text\/html/);
+  assert.match(String(html.headers["content-security-policy"]), /sandbox;/);
+  assert.match(String(html.headers["content-security-policy"]), /default-src 'none'/);
+  assert.doesNotMatch(String(html.headers["content-security-policy"]), /allow-scripts|script-src/);
   const note = await get("vault", "School/Bloc 2/Units/Prosit 7 - Automation.md");
   assert.equal(note.statusCode, 200);
   assert.equal((await app.inject({ url: "/api/library/units/b2-u7" })).json().notes.length, 1);
@@ -93,7 +99,7 @@ test("import: upload goes to the inbox with a suggestion, filing moves it and ke
   const items = up.json().inbox;
   assert.equal(items.length, 2);
   const sujet = items.find((i: { name: string }) => i.name === "Prosit 7 aller.md");
-  assert.deepEqual([sujet.suggestion.group, sujet.suggestion.unit, sujet.suggestion.kind], [2, 7, "subject"]);
+  assert.deepEqual([sujet.suggestion.group, sujet.suggestion.unit, sujet.suggestion.kind], [2, 7, "aller"]);
   assert.equal(sujet.links[0].label, "Cours AD");
   assert.equal(items.find((i: { name: string }) => i.name !== sujet.name).name, "evil.txt");
   assert.equal((await app.inject({ url: "/api/library" })).json().inboxCount, 2);
@@ -101,7 +107,7 @@ test("import: upload goes to the inbox with a suggestion, filing moves it and ke
   const filed = await app.inject({ method: "POST", url: `/api/library/inbox/${sujet.id}/file`, payload: { group: 2, unit: 7 } });
   assert.equal(filed.json().path, "Bloc 2/Prosit 7/Prosit 7 aller.md");
   const unit = (await app.inject({ url: "/api/library/units/b2-u7" })).json();
-  assert.ok(unit.files.some((f: { name: string; kind: string }) => f.name === "Prosit 7 aller.md" && f.kind === "subject"));
+  assert.ok(unit.files.some((f: { name: string; kind: string }) => f.name === "Prosit 7 aller.md" && f.kind === "aller"));
   assert.equal(unit.links[0].url, "https://moodle.example/mod/resource/view.php?id=42");
 
   // Straight into a new unit: folder follows the library's convention.

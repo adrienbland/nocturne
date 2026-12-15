@@ -748,4 +748,5 @@ export const en: Record<MessageKey, string> = {
   "path.phase.past": "Done",
   "path.progress": "{d} of {n} prosits done",
   "path.phase.revising": "Revising",
+  "courses.kind.aller": "Prosit aller",
 };

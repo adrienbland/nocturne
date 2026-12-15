@@ -171,6 +171,7 @@ export interface PortalApp {
 export type LibraryRoot = "courses" | "vault" | "inbox";
 export type LibraryFileKind =
   | "subject"
+  | "aller"
   | "return"
   | "workshop"
   | "past_exam"
@@ -182,7 +183,7 @@ export type LibraryFileKind =
   | "data"
   | "archive"
   | "other";
-export type PreviewMode = "pdf" | "office" | "image" | "notebook" | "markdown" | "text" | "none";
+export type PreviewMode = "pdf" | "office" | "image" | "notebook" | "markdown" | "html" | "text" | "none";
 
 export interface LibraryFile {
   root: LibraryRoot;

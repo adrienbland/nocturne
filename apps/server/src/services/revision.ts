@@ -15,10 +15,12 @@ import type { LibraryIndex } from "./library.js";
  */
 
 export interface QuizQuestion {
-  type: "qcm" | "vf" | "open";
+  /** multi: several right choices (past papers' "réponses multiples"), in `answers`. */
+  type: "qcm" | "vf" | "open" | "multi";
   question: string;
   choices?: string[];
   answer: string;
+  answers?: string[];
   explain: string;
   /** The past paper it comes from. */
   from?: string;
@@ -88,7 +90,7 @@ export async function unitSources(index: LibraryIndex, unitId: string, roots: { 
         ? 1
         : f.kind === "return" || f.ext === "pptx"
           ? 0
-          : f.kind === "subject"
+          : f.kind === "subject" || f.kind === "aller"
             ? 1
             : f.ext === "docx" || f.ext === "pdf"
               ? 2

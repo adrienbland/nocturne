@@ -15,7 +15,7 @@ import { Icon } from "./Icon";
 import { Sheet } from "./Overlay";
 import { FileView, type ViewerTarget } from "./Viewer";
 
-export const KINDS: LibraryFileKind[] = ["subject", "return", "workshop", "past_exam", "slides", "document", "notebook", "code", "image", "data", "archive", "other"];
+export const KINDS: LibraryFileKind[] = ["subject", "aller", "return", "workshop", "past_exam", "slides", "document", "notebook", "code", "image", "data", "archive", "other"];
 export const sizeLabel = (b: number) => (b < 1024 ? `${b} o` : b < 1_048_576 ? `${Math.round(b / 1024)} Ko` : `${(b / 1_048_576).toFixed(1)} Mo`);
 
 /* ── Upload: drop anywhere on the page, paste, or pick files / a folder ── */

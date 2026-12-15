@@ -7,7 +7,7 @@ import { askText, copyText, toast, type MenuEntry } from "../lib/menu";
 import { fileUrl, libraryActions as lib, parseUnitId, useLibrary } from "../lib/queries";
 import type { ViewerTarget } from "./Viewer";
 
-const KINDS: LibraryFileKind[] = ["subject", "return", "workshop", "past_exam", "slides", "document", "notebook", "code", "image", "data", "archive", "other"];
+const KINDS: LibraryFileKind[] = ["subject", "aller", "return", "workshop", "past_exam", "slides", "document", "notebook", "code", "image", "data", "archive", "other"];
 
 /**
  * Everything one can do to a course file, an inbox item or a unit, shared by the right-click menus,

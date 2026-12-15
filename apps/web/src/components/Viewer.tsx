@@ -53,7 +53,10 @@ DOMPurify.addHook("afterSanitizeAttributes", (node) => {
 /** Strips frontmatter, turns [[wikilinks]] into quiet spans, renders maths, sanitises. */
 export function renderMarkdown(src: string): string {
   const body = src.replace(/^---\n[\s\S]*?\n---\n?/, "");
-  const linked = body.replace(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g, (_m, target: string, alias?: string) => `<span class="wikilink">${(alias ?? target).trim()}</span>`);
+  const linked = body.replace(
+    /\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g,
+    (_m, target: string, alias?: string) => `<span class="wikilink">${(alias ?? target).trim()}</span>`,
+  );
   return DOMPurify.sanitize(md.parse(linked, { async: false }) as string);
 }
 
@@ -122,13 +125,14 @@ function PdfView({ url }: { url: string }) {
           });
         }
       },
-      { root: null, rootMargin: "800px 0px" }
+      { root: null, rootMargin: "800px 0px" },
     );
     root.querySelectorAll("canvas").forEach((c) => io.observe(c));
     return () => io.disconnect();
   }, [pages]);
 
-  if (error !== null) return <Centered>{error === 502 || error === 501 ? t("courses.convertFailed") : error === 413 ? t("courses.tooBig") : t("common.error")}</Centered>;
+  if (error !== null)
+    return <Centered>{error === 502 || error === 501 ? t("courses.convertFailed") : error === 413 ? t("courses.tooBig") : t("common.error")}</Centered>;
   if (!pages)
     return (
       <Centered>
@@ -157,7 +161,7 @@ interface NbCell {
   source: string | string[];
   outputs?: { output_type: string; text?: string | string[]; data?: Record<string, string | string[]> }[];
 }
-const joinSrc = (s: string | string[] | undefined) => (Array.isArray(s) ? s.join("") : s ?? "");
+const joinSrc = (s: string | string[] | undefined) => (Array.isArray(s) ? s.join("") : (s ?? ""));
 
 function NotebookView({ url }: { url: string }) {
   const t = useT();
@@ -176,10 +180,14 @@ function NotebookView({ url }: { url: string }) {
               const png = o.data?.["image/png"];
               if (png) return <img key={j} alt="" className="max-w-full rounded bg-white" src={`data:image/png;base64,${joinSrc(png).trim()}`} />;
               const text = o.text ?? o.data?.["text/plain"];
-              return text ? <pre key={j} className="code-output">{joinSrc(text).slice(0, 20_000)}</pre> : null;
+              return text ? (
+                <pre key={j} className="code-output">
+                  {joinSrc(text).slice(0, 20_000)}
+                </pre>
+              ) : null;
             })}
           </div>
-        ) : null
+        ) : null,
       )}
     </div>
   );
@@ -197,7 +205,10 @@ function MarkdownView({ url }: { url: string }) {
 }
 
 function parseCsv(text: string, max = 200): string[][] {
-  const lines = text.split(/\r?\n/).filter(Boolean).slice(0, max + 1);
+  const lines = text
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .slice(0, max + 1);
   const sep = (lines[0]?.split(";").length ?? 0) > (lines[0]?.split(",").length ?? 0) ? ";" : ",";
   return lines.map((l) => l.split(sep).map((c) => c.replace(/^"|"$/g, "")));
 }
@@ -214,11 +225,23 @@ function TextView({ url, name }: { url: string; name: string }) {
         <div className="scrollbar-thin overflow-auto rounded-lg border border-ink-700">
           <table className="num w-full border-collapse text-xs">
             <thead className="sticky top-0 bg-ink-850 text-ivory-200">
-              <tr>{rows[0]?.map((h, i) => <th key={i} className="border-b border-ink-700 px-3 py-2 text-left font-medium">{h}</th>)}</tr>
+              <tr>
+                {rows[0]?.map((h, i) => (
+                  <th key={i} className="border-b border-ink-700 px-3 py-2 text-left font-medium">
+                    {h}
+                  </th>
+                ))}
+              </tr>
             </thead>
             <tbody className="text-ivory-300">
               {rows.slice(1).map((r, i) => (
-                <tr key={i} className="odd:bg-ink-900/60">{r.map((c, j) => <td key={j} className="whitespace-nowrap px-3 py-1.5">{c}</td>)}</tr>
+                <tr key={i} className="odd:bg-ink-900/60">
+                  {r.map((c, j) => (
+                    <td key={j} className="whitespace-nowrap px-3 py-1.5">
+                      {c}
+                    </td>
+                  ))}
+                </tr>
               ))}
             </tbody>
           </table>
@@ -250,6 +273,9 @@ export function FileView({ target }: { target: ViewerTarget }) {
       return <NotebookView url={raw} />;
     case "markdown":
       return <MarkdownView url={raw} />;
+    case "html":
+      // The school's pages: shown as pages, never scripted (the server sandboxes them too).
+      return <iframe key={raw} src={raw} title={target.name} sandbox="allow-same-origin" className="block h-[78vh] w-full rounded-b-xl bg-white" />;
     case "text":
       return <TextView url={raw} name={target.name} />;
     default:
@@ -282,7 +308,12 @@ export function ViewerActions({ target, obsidianVault }: { target: ViewerTarget;
       <a className="pill-ghost size-9 px-0" href={openUrl} target="_blank" rel="noopener" title={t("courses.open")} aria-label={t("courses.open")}>
         <Icon name="external" className="size-[18px]" />
       </a>
-      <a className="pill-ghost size-9 px-0" href={fileUrl(target.root, target.path, { download: true })} title={t("courses.download")} aria-label={t("courses.download")}>
+      <a
+        className="pill-ghost size-9 px-0"
+        href={fileUrl(target.root, target.path, { download: true })}
+        title={t("courses.download")}
+        aria-label={t("courses.download")}
+      >
         <Icon name="download" className="size-[18px]" />
       </a>
     </div>

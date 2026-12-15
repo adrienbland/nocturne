@@ -266,7 +266,7 @@ const hitHref = (h: LibrarySearchHit) => `/courses/${h.unitId}${h.path ? `?f=${e
 
 /* ── Unit ─────────────────────────────────────────────── */
 
-const ORDER: LibraryFileKind[] = ["subject", "return", "workshop", "past_exam", "slides", "document", "notebook", "code", "image", "data", "archive", "other"];
+const ORDER: LibraryFileKind[] = ["subject", "aller", "return", "workshop", "past_exam", "slides", "document", "notebook", "code", "image", "data", "archive", "other"];
 const COLLAPSE_AT = 6;
 
 export function UnitPage({ id }: { id: string }) {
