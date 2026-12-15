@@ -11,14 +11,12 @@ import { listTimetable, parseSeances, storeTimetable } from "../src/services/tim
 
 const DEPOT = "https://pub.example.org/scenari/bloc2/";
 
-function parcours(session: unknown, html: Record<string, string> = {}) {
+function parcours(session: unknown) {
   return {
     depot: DEPOT,
     get: async (url: string) => {
       if (url === `${DEPOT}session.txt`) return new Response(JSON.stringify(session), { headers: { "content-type": "text/plain" } });
       if (url === `${DEPOT}res/schema.png`) return new Response("PNG");
-      const page = html[url.slice(DEPOT.length)];
-      if (page) return new Response(page);
       return new Response("no", { status: 404 });
     },
   };
@@ -72,23 +70,15 @@ test("parcours: unnumbered pages numbered in course order, into the existing pro
     "Sequence_de_preparation.html": { topic: t("<p>Prépa</p>"), phase_1: { url: "Corbeille_Installation_Git.html", date: "2026-10-10" } },
     "Corbeille_Installation_Git.html": { topic: t("<p>Git</p>") },
     "Assemblage_Theorie_des_jeux_V1.html": { phase_1: { url: "Mini_prosit_Theorie_des_jeux_V1.html" }, phase_2: { url: "Corbeille_Nash_V1.html" } },
-    "Mini_prosit_Theorie_des_jeux_V1.html": { topic: t("<p>Jeux</p>"), obj: t("<p>Obj</p>", "2026-10-13") },
+    "Mini_prosit_Theorie_des_jeux_V1.html": { topic: t("<p>La th&eacute;orie des jeux, des choix, là où la décision</p>"), obj: t("<p>Obj</p>", "2026-10-13") },
     "Corbeille_Nash_V1.html": { topic: t("<p>Nash</p>") },
     "Assemblages_Statistiques_V1.html": { phase_1: { url: "Mini_prosit_Statistiques_V1.html" } },
     "Mini_prosit_Statistiques_V1.html": { topic: t("<p>Stats</p>", "2026-10-11") },
   };
-  const page = '<main><section class="part obj"><h1 class="part_ti"><span>Théorie de jeux &amp; décision</span></h1></section></main>';
-  const r = await importParcours(
-    db,
-    { coursesDir: courses, index, group: 1, groupFolder: "Bloc 1", courseId: 7 },
-    parcours(session, { "Mini_prosit_Theorie_des_jeux_V1.html": page }),
-  );
+  const r = await importParcours(db, { coursesDir: courses, index, group: 1, groupFolder: "Bloc 1", courseId: 7 }, parcours(session));
   assert.deepEqual(r, { prosits: 2, pages: 4, images: 0 });
-  // The page's own title, accents included; the file name when the page has none.
-  assert.match(
-    readFileSync(join(courses, "Bloc 1", "Prosit 1 - Théorie de jeux & décision", "Parcours - Prosit 1 - Théorie de jeux & décision.html"), "utf8"),
-    /Nash/,
-  );
+  // Accents put back from the course's own words ("théorie" in the text).
+  assert.match(readFileSync(join(courses, "Bloc 1", "Prosit 1 - Théorie des jeux", "Parcours - Prosit 1 - Théorie des jeux.html"), "utf8"), /Nash/);
   assert.ok(existsSync(join(courses, "Bloc 1", "Prosit_2", "Parcours - Prosit 2 - Statistiques.html")));
   assert.match(readFileSync(join(courses, "Bloc 1", "Parcours", "Sequence de preparation.html"), "utf8"), /Git/);
   assert.deepEqual(db.prepare("SELECT unit_id, starts_on, ends_on FROM unit_dates ORDER BY unit_id").all(), [

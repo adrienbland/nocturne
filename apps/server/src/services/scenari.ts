@@ -34,12 +34,18 @@ const TAB_LABEL: Record<string, string> = {
   synth: "Synthèse",
   eval: "Évaluation",
 };
+const TAB_ORDER = ["intro", "pre", "topic", "res", "obj", "synth", "eval"];
 const tabLabel = (k: string) => TAB_LABEL[k] ?? k.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 
 const UNIT_PAGE = /^(\d{1,2})_-_(Prosit|Workshop|TP|Cours|Atelier)_?(.*)\.html$/i;
+const MARK: Record<string, string> = { acute: "\u0301", grave: "\u0300", circ: "\u0302", uml: "\u0308", cedil: "\u0327", tilde: "\u0303", ring: "\u030a" };
+const NAMED: Record<string, string> = { oelig: "œ", aelig: "æ", rsquo: "’", lsquo: "‘", laquo: "«", raquo: "»", hellip: "…", ndash: "–", mdash: "—" };
 const decode = (s: string) =>
   s
     .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+    // Named accents (&eacute; &Ccedil; …), as the publications write them.
+    .replace(/&([a-zA-Z])(acute|grave|circ|uml|cedil|tilde|ring);/g, (_, l: string, k: string) => (l + MARK[k]).normalize("NFC"))
+    .replace(/&(oelig|aelig|rsquo|lsquo|laquo|raquo|hellip|ndash|mdash);/g, (_, n: string) => NAMED[n]!)
     .replace(/&amp;/g, "&")
     .replace(/&apos;|&#39;/g, "'")
     .replace(/&quot;/g, '"')
@@ -66,6 +72,34 @@ const cleanTitle = (t: string) =>
     .trim();
 /** A prosit's name from its page: "Mini_prosit_Theorie_des_jeux_V1.html" → "Theorie des jeux". */
 export const unitName = (file: string) => cleanTitle(pageTitle(file).replace(/^(mini\s+)?prosit\s*/i, ""));
+
+const plain = (w: string) =>
+  w
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+/**
+ * "Theorie des graphes" → "Théorie des graphes", "Problemes d optimisation" → "Problèmes
+ * d'optimisation": each word takes the spelling the text uses most ("la" stays "la").
+ */
+export function accentFixer(text: string): (name: string) => string {
+  const counts = new Map<string, Map<string, number>>();
+  const words = decode(text.replace(/<[^>]+>/g, " ")).match(/[\p{L}]+/gu) ?? [];
+  for (const w of words) {
+    const low = w.toLowerCase();
+    const m = counts.get(plain(low)) ?? new Map<string, number>();
+    m.set(low, (m.get(low) ?? 0) + 1);
+    counts.set(plain(low), m);
+  }
+  return (name) =>
+    name.replace(/\b([dlDL]) (?=[aeiouyhéèêAEIOUYHÉ])/g, "$1'").replace(/\p{L}+/gu, (w) => {
+      const m = counts.get(plain(w));
+      if (!m || w !== plain(w).replace(/^./, (c) => (w[0] === w[0]!.toUpperCase() ? c.toUpperCase() : c))) return w;
+      const best = [...m].sort((a, b) => b[1] - a[1])[0]![0];
+      return w[0] === w[0]!.toUpperCase() ? best[0]!.toUpperCase() + best.slice(1) : best;
+    });
+}
 
 export interface ParcoursResult {
   prosits: number;
@@ -227,26 +261,23 @@ img{max-width:100%;height:auto}.collapsed_co{display:block!important}table{borde
       logActivity(db, { kind: "prosit-tab", title: `${title} : ${added.join(", ")}`, detail: "Nouvel onglet débloqué", unitId: unit, link });
   };
 
-  // The page's own title ("Théorie de jeux et aide à la décision"), its file name lost the accents.
-  const realTitle = async (page: string): Promise<string | null> => {
-    try {
-      const x = await src.get(new URL(page, src.depot).href);
-      if (!x.ok) return null;
-      const m = /<h1 class="part_ti"[^>]*>([\s\S]*?)<\/h1>/.exec(await x.text());
-      const t = m
-        ? decode(m[1]!.replace(/<[^>]+>/g, ""))
-            .replace(/\s+/g, " ")
-            .trim()
-        : "";
-      return t && t.length <= 120 && !/^(sujet|objectifs?|introduction|pr[ée]requis)$/i.test(t)
-        ? t.replace(/^(mini[\s-]+)?prosit\s*\d*\s*[:\-–]?\s*/i, "") || null
-        : null;
-    } catch {
-      return null;
-    }
-  };
+  // File names lost their accents and apostrophes: put them back from the course's own words.
+  const fix = accentFixer(
+    Object.values(session)
+      .flatMap((tabs) => Object.values(tabs))
+      .map((t) => (typeof t === "object" && t.text ? t.text : ""))
+      .join(" "),
+  );
 
-  const tabsOf = (p: string) => Object.entries(session[p] ?? {}).filter(([k, t]) => k && typeof t === "object" && (t as Tab).text) as [string, Tab][];
+  // Reading order: introduction, prerequisites, subject, then objectives.
+  const rank = (k: string) => {
+    const i = TAB_ORDER.indexOf(k);
+    return i < 0 ? TAB_ORDER.length : i;
+  };
+  const tabsOf = (p: string) =>
+    (Object.entries(session[p] ?? {}).filter(([k, t]) => k && typeof t === "object" && (t as Tab).text) as [string, Tab][]).sort(
+      (a, b) => rank(a[0]) - rank(b[0]),
+    );
 
   // Prosits (with their workshops and resource pages).
   const numbers = [...new Set([...owner.values()])].sort((a, b) => a - b);
@@ -255,7 +286,7 @@ img{max-width:100%;height:auto}.collapsed_co{display:block!important}table{borde
     const main = mainOf.get(n) ?? own[0]!;
     if (!main) continue;
     const uid = unitId(o.group, n);
-    const name = (await realTitle(main)) ?? unitName(main);
+    const name = fix(unitName(main));
     const title = `Prosit ${n}${name ? ` - ${name}` : ""}`;
     const folder = o.index.units.get(uid)?.folder ?? `${o.groupFolder}/${nameSafe(title).slice(0, 90)}`;
     const ordered = [main, ...own.filter((p) => p !== main)];
@@ -283,10 +314,7 @@ img{max-width:100%;height:auto}.collapsed_co{display:block!important}table{borde
     if (owner.has(p) || isAssembly(p) || inBundle.has(p)) continue;
     const parts = [p, ...(bundled.get(p) ?? [])].map((x) => ({ page: x, tabs: tabsOf(x) })).filter((x) => x.tabs.length);
     if (!parts.length) continue;
-    const title =
-      p === "index.html"
-        ? "Présentation du bloc"
-        : ((await realTitle(p)) ?? cleanTitle(pageTitle(p.replace(/^_?\d{1,2}_-_/, "").replace(/^Assemblages?_/i, ""))));
+    const title = p === "index.html" ? "Présentation du bloc" : fix(cleanTitle(pageTitle(p.replace(/^_?\d{1,2}_-_/, "").replace(/^Assemblages?_/i, ""))));
     await write(`scenari:${o.courseId}:${p}`, `${o.groupFolder}/Parcours/${nameSafe(title).slice(0, 90)}.html`, title, parts, unitId(o.group, null), false);
   }
   return res;
