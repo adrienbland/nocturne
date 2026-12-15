@@ -60,7 +60,7 @@ export function WeekTimetable() {
         </div>
       </div>
       {shown.length === 0 ? (
-        <p className="text-sm text-ivory-500">{t("tt.empty")}</p>
+        <p className="text-sm text-ivory-500">{t("tt.company")}</p>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           {shown.map((d) => (

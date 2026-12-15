@@ -416,6 +416,7 @@ export async function buildPlan(db: Database.Database, deps: MoodleDeps, base: s
       const name = e.name
         .replace(/\s+(est à remettre|doit être rendu|is due|doit être terminé|closes|ferme)\b.*$/i, "")
         .replace(/\s*🔄️?\s*MAJ.*$/i, "")
+        .replace(/[\s\-–—]+$/, "")
         .trim();
       const unit = place?.unitId ?? unitOfName(name, group);
       // "Livrable 2" alone says little: the block's name goes with it.

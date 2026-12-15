@@ -542,7 +542,6 @@ export const fr = {
   "tt.prev": "Semaine précédente",
   "tt.next": "Semaine suivante",
   "tt.now": "Aujourd'hui",
-  "tt.empty": "Aucun cours ces 7 jours.",
   "notifs.title": "Notifications",
   "notifs.empty": "Rien de nouveau pour l'instant. Ce qui arrive tout seul (fichiers, prosits, échéances, emploi du temps) s'affichera ici.",
   "notifs.unread": "{n} notification(s) non lue(s)",
@@ -554,6 +553,7 @@ export const fr = {
   "moodle.addCourse": "Ajouter un autre cours…",
   "tt.sync": "Récupérer maintenant",
   "tt.synced": "Emploi du temps : {n} créneaux.",
+  "tt.company": "Pas de cours cette semaine : semaine en entreprise.",
 } as const;
 
 export type MessageKey = keyof typeof fr;

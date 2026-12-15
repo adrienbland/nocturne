@@ -527,7 +527,6 @@ export const en: Record<MessageKey, string> = {
   "tt.prev": "Previous week",
   "tt.next": "Next week",
   "tt.now": "Today",
-  "tt.empty": "No classes in these 7 days.",
   "notifs.title": "Notifications",
   "notifs.empty": "Nothing new yet. What arrives by itself (files, units, deadlines, timetable) shows up here.",
   "notifs.unread": "{n} unread notification(s)",
@@ -539,4 +538,5 @@ export const en: Record<MessageKey, string> = {
   "moodle.addCourse": "Add another course…",
   "tt.sync": "Fetch now",
   "tt.synced": "Timetable: {n} sessions.",
+  "tt.company": "No classes this week: a week at the company.",
 };
