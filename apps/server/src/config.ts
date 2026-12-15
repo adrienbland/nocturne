@@ -32,7 +32,7 @@ export interface AppConfig {
   webDist: string;
   appOrigin: string;
   /** true, or the number of proxies in front (1: only the last X-Forwarded-For entry is believed). */
-  trustProxy: boolean | number;
+  trustProxy: boolean | number | string;
   passwordHash: string;
   authDisabled: boolean;
   cookieSecure: boolean;
@@ -83,7 +83,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     dataDir: env.DATA_DIR ?? "./data",
     webDist: env.WEB_DIST ?? "",
     appOrigin: env.APP_ORIGIN ?? "",
-    trustProxy: /^\d+$/.test(env.TRUST_PROXY ?? "") ? Number(env.TRUST_PROXY) : bool(env.TRUST_PROXY, false),
+    // A hop count, the proxies' own addresses ("172.25.0.1", CIDR allowed), or true / false.
+    trustProxy: /^\d+$/.test(env.TRUST_PROXY ?? "")
+      ? Number(env.TRUST_PROXY)
+      : /^[\d.:/a-f, ]+$/i.test(env.TRUST_PROXY ?? "") && /[.:]/.test(env.TRUST_PROXY ?? "")
+        ? env.TRUST_PROXY!
+        : bool(env.TRUST_PROXY, false),
     passwordHash: env.AUTH_PASSWORD_HASH ?? "",
     // Only honoured outside production: never ship an open API.
     authDisabled: nodeEnv !== "production" && bool(env.AUTH_DISABLED, false),
