@@ -128,7 +128,8 @@ test("aiClient: a rate limit is waited out; a big prompt does not fall back to t
   let limited = 1;
   const f = (async (url: string) => {
     calls.push(String(url));
-    if (String(url).includes("gateway") && limited-- > 0) return new Response(JSON.stringify({ error: { message: "cooling down" } }), { status: 429 });
+    if (String(url).includes("gateway") && limited-- > 0)
+      return new Response(JSON.stringify({ error: { message: "cooling down", reset_seconds: 40 } }), { status: 429 });
     if (String(url).includes("gateway") && limited < -1) return new Response("{}", { status: 500 });
     return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }));
   }) as unknown as typeof fetch;
@@ -137,7 +138,7 @@ test("aiClient: a rate limit is waited out; a big prompt does not fall back to t
     wait: async (ms) => void waits.push(ms),
   })!;
   assert.deepEqual(await chat([{ role: "user", content: "hi" }]), { text: "ok", model: "m" });
-  assert.deepEqual(waits, [30_000]);
+  assert.deepEqual(waits, [45_000]); // the time the gateway gave, and a margin
   // Gateway down: a short prompt goes local, a long one fails.
   limited = -5;
   assert.equal((await chat([{ role: "user", content: "hi" }])).model, "q");

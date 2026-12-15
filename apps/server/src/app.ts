@@ -13,7 +13,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 
 /** Builds the Fastify app (no listen) so tests can use `app.inject`. */
 export async function buildApp(config: AppConfig, db: Database.Database, opts: { logger?: boolean } = {}) {
-  const app = Fastify({ logger: opts.logger ?? true, trustProxy: config.trustProxy, bodyLimit: 1_048_576 });
+  const app = Fastify({ logger: opts.logger ?? true, trustProxy: config.trustProxy as boolean /* or a hop count */, bodyLimit: 1_048_576 });
 
   app.addHook("onSend", async (_req, reply) => {
     reply.header("X-Content-Type-Options", "nosniff");

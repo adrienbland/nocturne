@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { AppConfig } from "../config.js";
-import { aiClient, parseJson, type Chat } from "../services/ai.js";
+import { AiRateLimited, aiClient, parseJson, type Chat } from "../services/ai.js";
 import { examParts } from "../services/exam-parts.js";
 import type { LibraryIndex } from "../services/library.js";
 import { completeUnit, missingCompanions, presented, workshopOf } from "../services/companions.js";
@@ -636,6 +636,7 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
         if ((await completeUnit(db, chat, idx, u.id, roots)).length) completed++;
       } catch (err) {
         app.log.warn({ err, unitId: u.id }, "complete failed");
+        if (err instanceof AiRateLimited) return;
       } finally {
         completing.delete(u.id);
       }
@@ -651,6 +652,8 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
           if ((await reviseUnit(db, chat, idx, u.id, roots)) === "made") made++;
         } catch (err) {
           failed.set(u.id, err instanceof Error ? err.message : String(err));
+          // The model is resting: the next run goes on.
+          if (err instanceof AiRateLimited) return;
         }
       }
       const at = getState<Record<string, string>>(db, "scope.at") ?? {};

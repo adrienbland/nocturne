@@ -17,6 +17,15 @@ export interface AiMessage {
 export type Chat = (messages: AiMessage[], o?: { json?: boolean; maxTokens?: number }) => Promise<{ text: string; model: string }>;
 
 export class AiError extends Error {}
+/** The gateway's rate limit: the model comes back after `retryAfterMs`. */
+export class AiRateLimited extends AiError {
+  constructor(
+    message: string,
+    readonly retryAfterMs: number,
+  ) {
+    super(message);
+  }
+}
 
 async function call(url: string, key: string, model: string, messages: AiMessage[], o: { json?: boolean; maxTokens?: number }, f: typeof fetch) {
   const r = await f(`${url.replace(/\/$/, "")}/chat/completions`, {
@@ -31,7 +40,14 @@ async function call(url: string, key: string, model: string, messages: AiMessage
     }),
     signal: AbortSignal.timeout(180_000),
   });
-  const body = (await r.json().catch(() => null)) as { choices?: { message?: { content?: string } }[]; error?: { message?: string } } | null;
+  const body = (await r.json().catch(() => null)) as {
+    choices?: { message?: { content?: string } }[];
+    error?: { message?: string; reset_seconds?: number };
+  } | null;
+  if (r.status === 429) {
+    const after = Number(body?.error?.reset_seconds) || Number(r.headers.get("retry-after")) || 60;
+    throw new AiRateLimited(`AI: 429 ${body?.error?.message ?? "rate limited"}`.slice(0, 200), after * 1000);
+  }
   const text = body?.choices?.[0]?.message?.content;
   if (!r.ok || !text) throw new AiError(`AI: ${r.status} ${body?.error?.message ?? "no answer"}`.slice(0, 200));
   return text;
@@ -68,14 +84,15 @@ export function aiClient(c: AiConfig, f: typeof fetch = fetch, o0: { wait?: (ms:
   async function ask(messages: AiMessage[], o: { json?: boolean; maxTokens?: number }) {
     let first: unknown = null;
     if (c.gatewayUrl)
-      // A rate limit (429) passes: wait and try again, twice.
-      for (const pause of [0, 30_000, 90_000]) {
-        if (pause) await wait(pause);
+      // A short rate limit is waited out, once, for the time the gateway gives: asking again
+      // sooner only makes it longer.
+      for (let attempt = 0; attempt < 2; attempt++) {
         try {
           return { text: await call(c.gatewayUrl, c.gatewayKey, c.model, messages, o, f), model: c.model };
         } catch (e) {
           first = e;
-          if (!(e instanceof AiError && / 429 /.test(e.message))) break;
+          if (!(e instanceof AiRateLimited) || attempt > 0 || e.retryAfterMs > 3 * 60_000) break;
+          await wait(e.retryAfterMs + 5_000);
         }
       }
     const size = messages.reduce((n, m) => n + m.content.length, 0);
