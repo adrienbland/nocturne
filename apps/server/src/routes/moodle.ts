@@ -129,7 +129,7 @@ export function registerMoodleRoutes(app: FastifyInstance, config: AppConfig, db
 
   /** The school (ENT) login: kept encrypted on the server so the key can be renewed by itself. */
   const viaSchool = async (account: { username: string; password: string }) => {
-    const tok = parseToken(await moodleTokenViaSso(base, account));
+    const tok = parseToken(await moodleTokenViaSso(base, account, fetch, (trace) => app.log.warn({ trace }, "school login did not reach Moodle")));
     if (!tok) throw new SsoError("Moodle handed out an unreadable key.", "flow");
     const info = await moodleClient(base, tok).call<{ sitename: string; fullname: string }>("core_webservice_get_site_info");
     moodleState.set(db, "moodle.token", tok);
@@ -158,11 +158,13 @@ export function registerMoodleRoutes(app: FastifyInstance, config: AppConfig, db
         return r;
       } catch (e) {
         if (e instanceof SsoError)
-          return reply.code(e.code === "login" ? 401 : 502).send({ error: e.code === "login" ? "Identifiant ou mot de passe de l'ENT refusé." : e.message, code: e.code });
+          return reply
+            .code(e.code === "login" ? 401 : 502)
+            .send({ error: e.code === "login" ? "Identifiant ou mot de passe de l'ENT refusé." : e.message, code: e.code });
         const f = fail(e);
         return reply.code(f.statusCode).send({ error: f.error, code: f.code });
       }
-    }
+    },
   );
 
   app.delete("/api/moodle/token", async () => {
