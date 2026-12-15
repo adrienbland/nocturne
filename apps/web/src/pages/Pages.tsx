@@ -12,6 +12,9 @@ import { StatGlyph } from "../components/StatGlyph";
 import { Empty, Field, LoadError, PageHeader, PlusIcon, SectionTitle, Skeleton, StatPicker, STATS } from "../components/ui";
 import { useT } from "../i18n";
 import { fmtDateTime, fmtShortDate, todayLocal } from "../lib/date";
+import { NAV_GROUPS } from "../components/nav";
+import { Dot } from "../components/Dot";
+import { useBadges } from "../lib/badges";
 import { actions, useAction, useBosses, useContracts, useDeadlines, useEvents, useHabits, useHistory, useRpg } from "../lib/queries";
 
 function ListSkeleton() {
@@ -400,43 +403,47 @@ export function MorePage() {
   const t = useT();
   const rpg = useRpg();
   const habits = useHabits();
+  const { nav } = useBadges(t as never);
   const today = todayLocal();
   const doneToday = habits.data?.filter((h) => h.completedDates.includes(today)).length ?? 0;
   const p = rpg.data;
+  // The bottom bar already has these.
+  const bar = ["/", "/contracts", "/timeline", "/courses"];
+  const sub: Record<string, string | undefined> = {
+    "/habits": habits.data ? `${doneToday} / ${habits.data.length}` : undefined,
+    "/grimoire": p ? `${t("home.level", { n: p.level })} · ${t(`rank.${p.rank}`)}` : undefined,
+  };
   return (
     <>
       <PageHeader title={t("nav.more")} />
-      <div className="space-y-3">
-        <Link href="/grimoire" className="flex items-center gap-4 rounded-xl border border-ink-700 bg-ink-900/80 p-4">
-          {p && <Radar stats={p.stats} className="size-24 shrink-0" />}
-          <div className="min-w-0">
-            <p className="title text-lg">{t("nav.grimoire")}</p>
-            {p && (
-              <p className="mt-1 text-sm text-ivory-400">
-                {t("home.level", { n: p.level })} · {t(`rank.${p.rank}`)}
-              </p>
-            )}
-          </div>
-        </Link>
-        <Link href="/bosses" className="flex items-center gap-4 rounded-xl border border-ink-700 bg-ink-900/80 p-4">
-          <span className="grid size-12 shrink-0 place-items-center rounded-lg bg-ink-800 text-ivory-200">
-            <Icon name="bosses" className="size-6" />
-          </span>
-          <p className="title text-lg">{t("nav.bosses")}</p>
-        </Link>
-        <Link href="/habits" className="flex items-center gap-4 rounded-xl border border-ink-700 bg-ink-900/80 p-4">
-          <span className="grid size-12 shrink-0 place-items-center rounded-lg bg-ink-800 text-ivory-200">
-            <Icon name="habits" className="size-6" />
-          </span>
-          <div className="min-w-0">
-            <p className="title text-lg">{t("nav.habits")}</p>
-            {habits.data && (
-              <p className="num mt-1 text-sm text-ivory-400">
-                {doneToday} / {habits.data.length}
-              </p>
-            )}
-          </div>
-        </Link>
+      <div className="space-y-6">
+        {NAV_GROUPS.map((g) => {
+          const items = g.items.filter((n) => !bar.includes(n.path));
+          if (!items.length) return null;
+          return (
+            <section key={g.id}>
+              {g.label && <h2 className="mb-2 px-1 text-[13px] font-medium text-ivory-500">{t(g.label)}</h2>}
+              <div className="divide-y divide-ink-800 overflow-hidden rounded-xl border border-ink-700 bg-ink-900/80">
+                {items.map((n) => (
+                  <Link key={n.path} href={n.path} className="flex items-center gap-4 p-4 active:bg-ink-850">
+                    {n.path === "/grimoire" && p ? (
+                      <Radar stats={p.stats} className="size-12 shrink-0" />
+                    ) : (
+                      <span className="grid size-12 shrink-0 place-items-center rounded-lg bg-ink-800 text-ivory-200">
+                        <Icon name={n.icon} className="size-6" />
+                      </span>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="title text-lg">{t(n.label)}</p>
+                      {sub[n.path] && <p className="num mt-0.5 text-sm text-ivory-400">{sub[n.path]}</p>}
+                    </div>
+                    <Dot badge={nav[n.path]} />
+                  </Link>
+                ))}
+              </div>
+            </section>
+          );
+        })}
         <Link href="/settings" className="flex h-14 items-center gap-4 px-4 text-[16px] text-ivory-200">
           <Icon name="settings" className="size-5 text-ivory-400" />
           {t("nav.settings")}

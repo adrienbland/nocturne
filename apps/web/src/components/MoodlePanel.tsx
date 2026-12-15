@@ -75,15 +75,19 @@ export function MoodlePanel() {
   const [login, setLogin] = useState({ username: "", password: "" });
   const [busy, setBusy] = useState<"connect" | "sync" | "plan" | null>(null);
   const [plan, setPlan] = useState<Plan | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   const s = status.data;
   if (!s) return null;
 
   const run = async (kind: typeof busy, fn: () => Promise<void>) => {
+    setFailure(null);
     setBusy(kind);
     try {
       await fn();
     } catch (e) {
-      toast(err(e, t("common.error")), { tone: "err", ms: 8000 });
+      const msg = err(e, t("common.error"));
+      setFailure(msg);
+      toast(msg, { tone: "err", ms: 8000 });
     } finally {
       setBusy(null);
       void qc.invalidateQueries({ queryKey: ["moodle"] });
@@ -151,6 +155,11 @@ export function MoodlePanel() {
               {busy === "connect" ? t("common.loading") : t("moodle.connect")}
             </button>
           </form>
+          {failure && (
+            <p role="alert" className="rounded-md border border-crimson-500/40 bg-crimson-500/10 px-3 py-2 text-sm text-crimson-200">
+              {failure}
+            </p>
+          )}
           <p className="text-xs text-ivory-500">{t("moodle.passwordNote")}</p>
           <details className="text-ivory-500">
             <summary className="cursor-pointer text-ivory-400">{t("moodle.altTitle")}</summary>
