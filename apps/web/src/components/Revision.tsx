@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useT } from "../i18n";
 import { api } from "../lib/api";
 import { fmtAgo } from "../lib/date";
-import { useAction } from "../lib/queries";
+import { useAction, useUnit } from "../lib/queries";
 import { emitXp } from "../lib/xp";
 import { Icon } from "./Icon";
 import { Sheet } from "./Overlay";
@@ -123,6 +123,7 @@ export function RevisionPanel({ unitId, label }: { unitId: string; label: string
   const qc = useQueryClient();
   const q = useRevision(unitId);
   const [room, setRoom] = useState<StudyTarget | null>(null);
+  const unitQ = useUnit(unitId);
   const gen = useMutation({
     mutationFn: (instructions?: string) =>
       api<{ state: State }>(`/api/revision/${unitId}/generate`, instructions === undefined ? { method: "POST" } : { body: { instructions } }),
@@ -189,6 +190,7 @@ export function RevisionPanel({ unitId, label }: { unitId: string; label: string
   const go = (mode: UnitMode) => setRoom({ kind: "unit", unitId, title, mode });
   const ready = readiness(d.mastery);
   const quizN = (d.customQuiz?.quiz ?? r.quiz).length;
+  const workshops = (unitQ.data?.files ?? []).filter((f) => f.kind === "workshop").length;
   return (
     <section className="panel mb-8 overflow-hidden">
       {companions}
@@ -205,7 +207,7 @@ export function RevisionPanel({ unitId, label }: { unitId: string; label: string
           <ReadyBar value={ready} />
         </div>
       </header>
-      <div className="grid grid-cols-2 gap-3 p-5 sm:p-6 lg:grid-cols-4">
+      <div className={`grid grid-cols-2 gap-3 p-5 sm:p-6 ${workshops ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}>
         <Tile figure={<Icon name="note" className="size-8" />} title={t("study.fiche")} hint={t("rev.ficheHint")} onClick={() => go("fiche")} />
         <Tile
           figure={d.mastery?.bestScore != null ? Math.round(d.mastery.bestScore * 100) : quizN}
@@ -215,6 +217,7 @@ export function RevisionPanel({ unitId, label }: { unitId: string; label: string
           onClick={() => go("quiz")}
         />
         <Tile figure={r.exercises.length} unit={t("rev.exosUnit")} title={t("study.exos")} hint={t("rev.exosHint")} onClick={() => go("exos")} />
+        {workshops > 0 && <Tile figure={workshops} unit={t("rev.wsUnit")} title={t("study.workshop")} hint={t("rev.wsHint")} onClick={() => go("workshop")} />}
         <Tile
           figure={d.mastery?.cardsDue ?? 0}
           unit={t("revp.due")}
@@ -644,8 +647,10 @@ export function CardDeck({ unitId }: { unitId?: string }) {
     if (due.data && queue === null) setQueue(due.data.cards);
   }, [due.data, queue]);
   const review = useMutation({
-    mutationFn: ({ id, grade }: { id: string; grade: number }) => api<{ rpg: Parameters<typeof emitXp>[0] }>(`/api/cards/${id}/review`, { body: { grade } }),
-    onSuccess: (r) => emitXp(r.rpg),
+    mutationFn: ({ id, grade }: { id: string; grade: number }) =>
+      api<{ rpg: Parameters<typeof emitXp>[0]; goal: Parameters<typeof emitXp>[0] }>(`/api/cards/${id}/review`, { body: { grade } }),
+    // The day's goal reached on this card: its XP too.
+    onSuccess: (r) => (emitXp(r.rpg), r.goal && emitXp(r.goal), void qc.invalidateQueries({ queryKey: ["study"] })),
   });
   const card = queue?.[0];
   const grade = (g: number) => {

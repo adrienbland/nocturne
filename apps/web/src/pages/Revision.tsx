@@ -3,8 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "wouter";
 import { Icon, type IconName } from "../components/Icon";
-import { Sheet } from "../components/Overlay";
-import { CardDeck, useDueCards, useMasteries } from "../components/Revision";
+import { useMasteries } from "../components/Revision";
+import { StudyTracker } from "../components/StudyTracker";
 import { ReadyBar, StudyRoom, Tile, groupPapers, readiness, useExamRevision, type Paper, type StudyTarget } from "../components/Study";
 import { Empty, PageHeader, Skeleton } from "../components/ui";
 import { useT, type MessageKey } from "../i18n";
@@ -38,7 +38,7 @@ export function RevisionPage() {
   return (
     <>
       <PageHeader title={t("nav.revision")} lead={t("revp.lead")} />
-      <TodayCards />
+      <StudyTracker examId={exam?.id} />
       {!exams.data ? (
         <Skeleton className="h-80" />
       ) : !exam ? (
@@ -75,31 +75,6 @@ export function RevisionPage() {
         </>
       )}
     </>
-  );
-}
-
-function TodayCards() {
-  const t = useT();
-  const due = useDueCards();
-  const [open, setOpen] = useState(false);
-  const n = due.data?.totalDue ?? 0;
-  if (!n) return null;
-  return (
-    <div className="mb-8 flex flex-wrap items-center gap-4 rounded-xl border border-crimson-700/60 bg-crimson-950/30 p-4">
-      <span className="display text-[40px] leading-none text-crimson-300">{n}</span>
-      <div className="min-w-0 flex-1">
-        <p className="title text-ivory-50">{t("rev.today")}</p>
-        <p className="text-sm text-ivory-400">{t("revp.todayLead")}</p>
-      </div>
-      <button className="pill-red" onClick={() => setOpen(true)}>
-        {t("rev.start")}
-      </button>
-      {open && (
-        <Sheet title={t("rev.today")} onClose={() => setOpen(false)} wide>
-          <CardDeck />
-        </Sheet>
-      )}
-    </div>
   );
 }
 

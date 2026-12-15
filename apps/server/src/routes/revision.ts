@@ -26,6 +26,8 @@ import { awardXp } from "../services/rpg.service.js";
 import { moodleState } from "../services/moodle.js";
 import { listExams } from "./exams.js";
 import { strikeBossSteps } from "./bosses.js";
+import { checkGoal, logReview, setGoal, studyStats } from "../services/study.js";
+import { localDate } from "../lib/time.js";
 
 const getState = <T>(db: Database.Database, key: string): T | null => {
   const v = moodleState.get(db, key);
@@ -496,13 +498,15 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
       if (score > total) return reply.code(400).send({ error: "score > total" });
       const id = req.params.unitId;
       const u = index().units.get(id);
-      db.prepare("INSERT INTO quiz_attempts (id, unit_id, at, score, total) VALUES (?, ?, ?, ?, ?)").run(
+      db.prepare("INSERT INTO quiz_attempts (id, unit_id, at, score, total, local_date) VALUES (?, ?, ?, ?, ?, ?)").run(
         randomUUID(),
         id,
         new Date().toISOString(),
         score,
         total,
+        localDate(),
       );
+      const goal = checkGoal(db);
       const day = new Date().toISOString().slice(0, 10);
       const rpg = awardXp(db, {
         stat: "arcana",
@@ -517,7 +521,7 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
       const titles = exams.map((e) => e.title);
       let struck = u && score / total >= MASTERED ? strikeBossSteps(db, `Réviser ${u.label}`, titles) : 0;
       if (examId && score / total >= 0.5 && req.body.papers) struck += strikeBossSteps(db, "Faire une annale", titles);
-      return { rpg, struck, mastery: masteryByUnit(db).get(id) ?? null };
+      return { rpg, struck, goal, mastery: masteryByUnit(db).get(id) ?? null };
     },
   );
 
@@ -550,10 +554,66 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
         next.due,
         c.id,
       );
+      const goal = logReview(db, c.id, r.source_note ?? null, req.body.grade);
       const day = new Date().toISOString().slice(0, 10);
       const rpg =
         req.body.grade >= 3 ? awardXp(db, { stat: "arcana", deltaXp: CARD_XP, source: "card", label: c.front.slice(0, 80), ref: `card:${c.id}:${day}` }) : null;
-      return { card: { ...c, ...next }, rpg };
+      return { card: { ...c, ...next }, rpg, goal };
+    },
+  );
+
+  /**
+   * The study log: today against the goal, the streak, the last months day by day, and for each
+   * coming exam what is left (cards to learn, weak prosits) spread over the days before it.
+   */
+  app.get("/api/study", async () => {
+    const stats = studyStats(db);
+    const m = masteryByUnit(db);
+    const now = Date.now();
+    const units = [...index().units.values()].filter((u) => u.number !== null && u.group !== null);
+    const plans = listExams(db)
+      .filter((e) => e.group !== null && Date.parse(e.startsAt) > now)
+      .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+      .slice(0, 4)
+      .map((e) => {
+        const own = units.filter((u) => u.group === e.group);
+        const ms = [...own.map((u) => m.get(u.id)), m.get(`exam:${e.id}`)].filter((x): x is NonNullable<typeof x> => !!x);
+        const cards = ms.reduce((n, x) => n + x.cardsTotal, 0);
+        const learnt = ms.reduce((n, x) => n + x.cardsLearnt, 0);
+        const weak = own
+          .filter((u) => (m.get(u.id)?.bestScore ?? 0) < 0.8)
+          .map((u) => ({ id: u.id, label: u.label, title: u.title, best: m.get(u.id)?.bestScore ?? null }));
+        const days = Math.max(1, Math.ceil((Date.parse(e.startsAt) - now) / 86_400_000));
+        return {
+          examId: e.id,
+          title: e.title,
+          startsAt: e.startsAt,
+          days,
+          cards,
+          learnt,
+          cardsPerDay: Math.ceil((cards - learnt) / days),
+          weak,
+          quizzesPerDay: Math.ceil(weak.length / days),
+        };
+      });
+    return { ...stats, plans };
+  });
+
+  app.put<{ Body: { cards: number; quizzes: number } }>(
+    "/api/study/goal",
+    {
+      schema: {
+        body: {
+          type: "object",
+          required: ["cards", "quizzes"],
+          additionalProperties: false,
+          properties: { cards: { type: "integer", minimum: 0, maximum: 500 }, quizzes: { type: "integer", minimum: 0, maximum: 20 } },
+        },
+      },
+    },
+    async (req) => {
+      setGoal(db, req.body);
+      return studyStats(db);
     },
   );
 

@@ -48,8 +48,7 @@ export const useBosses = () => useQuery({ queryKey: qk.bosses, queryFn: () => ap
 export const useHabits = () => useQuery({ queryKey: qk.habits, queryFn: () => api<HabitItem[]>("/api/habits") });
 export const useRpg = () => useQuery({ queryKey: qk.rpg, queryFn: () => api<RpgProfile>("/api/rpg") });
 export const useEvents = () => useQuery({ queryKey: qk.events, queryFn: () => api<RpgEvent[]>("/api/rpg/events?limit=40") });
-export const useActiveFocus = () =>
-  useQuery({ queryKey: qk.focus, queryFn: () => api<FocusSession | null>("/api/focus/active"), refetchInterval: 60_000 });
+export const useActiveFocus = () => useQuery({ queryKey: qk.focus, queryFn: () => api<FocusSession | null>("/api/focus/active"), refetchInterval: 60_000 });
 export const useDay = (date: string) => useQuery({ queryKey: qk.day(date), queryFn: () => api<DayBlock[]>(`/api/day?date=${date}`) });
 export const useScratchpad = () => useQuery({ queryKey: qk.scratch, queryFn: () => api<Scratchpad>("/api/scratchpad"), staleTime: Infinity });
 
@@ -73,15 +72,13 @@ export const actions = {
     api<DailyContract>(`/api/contracts/${id}`, { method: "PATCH", body: b }),
   deleteContract: (id: string) => api(`/api/contracts/${id}`, { method: "DELETE" }),
 
-  createDeadline: (b: { title: string; category: DeadlineItem["category"]; dueAt: string; url?: string }) =>
-    api<DeadlineItem>("/api/deadlines", { body: b }),
+  createDeadline: (b: { title: string; category: DeadlineItem["category"]; dueAt: string; url?: string }) => api<DeadlineItem>("/api/deadlines", { body: b }),
   toggleDeadline: (id: string) => api<{ id: string; completed: boolean; rpg: XpChange | null }>(`/api/deadlines/${id}/toggle`, { method: "POST" }),
   deleteDeadline: (id: string) => api(`/api/deadlines/${id}`, { method: "DELETE" }),
 
   createBoss: (b: { title: string; stat: RpgStat; dueAt?: string; subtasks: Array<{ title: string; damage?: number }> }) =>
     api<BossFight>("/api/bosses", { body: b }),
-  toggleSubtask: (id: string, subId: string) =>
-    api<{ rpg: XpChange | null }>(`/api/bosses/${id}/subtasks/${subId}/toggle`, { method: "POST" }),
+  toggleSubtask: (id: string, subId: string) => api<{ rpg: XpChange | null }>(`/api/bosses/${id}/subtasks/${subId}/toggle`, { method: "POST" }),
   addSubtask: (id: string, b: { title: string; damage?: number }) => api(`/api/bosses/${id}/subtasks`, { body: b }),
   deleteBoss: (id: string) => api(`/api/bosses/${id}`, { method: "DELETE" }),
 
@@ -104,7 +101,12 @@ export const actions = {
 export const useLibrary = () =>
   useQuery({ queryKey: ["library"], queryFn: () => api<import("@nocturne/shared").LibraryOverview>("/api/library"), staleTime: 60_000 });
 export const useUnit = (id: string) =>
-  useQuery({ queryKey: ["library", "unit", id], queryFn: () => api<import("@nocturne/shared").LibraryUnit>(`/api/library/units/${id}`), staleTime: 60_000 });
+  useQuery({
+    queryKey: ["library", "unit", id],
+    queryFn: () => api<import("@nocturne/shared").LibraryUnit>(`/api/library/units/${id}`),
+    staleTime: 60_000,
+    enabled: !!id,
+  });
 export const useLibrarySearch = (q: string) =>
   useQuery({
     queryKey: ["library", "search", q],
@@ -119,8 +121,7 @@ export function fileUrl(root: string, path: string, opts: { download?: boolean; 
   return `/api/library/${opts.preview ? "preview" : "file"}?${q}`;
 }
 
-export const useInbox = () =>
-  useQuery({ queryKey: ["library", "inbox"], queryFn: () => api<import("@nocturne/shared").InboxItem[]>("/api/library/inbox") });
+export const useInbox = () => useQuery({ queryKey: ["library", "inbox"], queryFn: () => api<import("@nocturne/shared").InboxItem[]>("/api/library/inbox") });
 
 export interface UploadResult {
   inbox: import("@nocturne/shared").InboxItem[];

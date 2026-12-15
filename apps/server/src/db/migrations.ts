@@ -322,6 +322,21 @@ export const MIGRATIONS: readonly string[] = [
     SELECT substr(unit_id, 1, instr(unit_id, '-')), starts_on FROM unit_dates GROUP BY 1, 2 HAVING COUNT(*) >= 3
   );
   `,
+  // 14: every card review, for the study log (goals, streaks); quiz attempts get their local day.
+  `
+  CREATE TABLE IF NOT EXISTS card_reviews (
+    id TEXT PRIMARY KEY,
+    card_id TEXT NOT NULL,
+    source TEXT,
+    grade INTEGER NOT NULL,
+    at TEXT NOT NULL,
+    local_date TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS card_reviews_day ON card_reviews(local_date);
+  ALTER TABLE quiz_attempts ADD COLUMN local_date TEXT;
+  CREATE INDEX IF NOT EXISTS quiz_attempts_day ON quiz_attempts(local_date);
+  UPDATE quiz_attempts SET local_date = substr(at, 1, 10) WHERE local_date IS NULL;
+  `,
 ];
 
 export function migrate(db: Database.Database): void {

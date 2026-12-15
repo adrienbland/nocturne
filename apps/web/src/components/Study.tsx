@@ -1,7 +1,9 @@
+import type { LibraryFile } from "@nocturne/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { useT } from "../i18n";
 import { api } from "../lib/api";
+import { useUnit } from "../lib/queries";
 import { fmtAgo } from "../lib/date";
 import { Icon, type IconName } from "./Icon";
 import { CardDeck, Exercises, Fiche, QuizMaker, useRevision, type CustomQuiz, type Mastery } from "./Revision";
@@ -12,7 +14,7 @@ import { FileView, ViewerActions, type ViewerTarget } from "./Viewer";
  * the exercises, the cards, the past papers), with the switch between them always in view.
  */
 
-export type UnitMode = "fiche" | "quiz" | "exos" | "cards";
+export type UnitMode = "fiche" | "quiz" | "exos" | "cards" | "workshop";
 export type ExamMode = "fiche" | "quiz" | "annales" | "papers" | "cards";
 export type StudyTarget =
   { kind: "unit"; unitId: string; title: string; mode: UnitMode } | { kind: "exam"; examId: string; title: string; partId?: string; mode: ExamMode };
@@ -77,6 +79,8 @@ export function StudyRoom({
   papers?: Paper[];
 }) {
   const t = useT();
+  const unit = useUnit(target.kind === "unit" ? target.unitId : "");
+  const workshops = target.kind === "unit" ? (unit.data?.files ?? []).filter((f) => f.kind === "workshop") : [];
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && !(e.target as HTMLElement).closest("input, textarea") && onClose();
     window.addEventListener("keydown", k);
@@ -94,6 +98,7 @@ export function StudyRoom({
           ["quiz", "grimoire", t("study.quiz")],
           ["exos", "contracts", t("study.exos")],
           ["cards", "habits", t("study.cards")],
+          ...(workshops.length ? ([["workshop", "courses", t("study.workshop")]] as [string, IconName, string][]) : []),
         ]
       : [
           ["fiche", "note", t("study.examFiche")],
@@ -128,10 +133,62 @@ export function StudyRoom({
       </header>
       <main className="scrollbar-thin flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl px-5 py-8 text-[16px] sm:px-8 sm:py-12">
-          {target.kind === "unit" ? <UnitStudy unitId={target.unitId} mode={target.mode} /> : <ExamStudy target={target} papers={papers} onChange={onChange} />}
+          {target.kind === "unit" ? (
+            target.mode === "workshop" ? (
+              <WorkshopStudy files={workshops} />
+            ) : (
+              <UnitStudy unitId={target.unitId} mode={target.mode} />
+            )
+          ) : (
+            <ExamStudy target={target} papers={papers} onChange={onChange} />
+          )}
         </div>
       </main>
     </div>
+  );
+}
+
+/** A prosit's workshop: its statement, notebooks and solutions, one open at a time; solutions last. */
+function WorkshopStudy({ files }: { files: LibraryFile[] }) {
+  const t = useT();
+  const solution = (n: string) => /corrig|correction|solution/i.test(n);
+  const sorted = [...files].sort((a, b) => Number(solution(a.name)) - Number(solution(b.name)) || a.name.localeCompare(b.name));
+  const [open, setOpen] = useState(sorted[0] ?? null);
+  if (!sorted.length) return <p className="text-ivory-400">{t("study.noWorkshop")}</p>;
+  const target = (f: (typeof sorted)[number]): ViewerTarget => ({
+    root: f.root,
+    path: f.path,
+    name: f.name,
+    preview: f.preview as ViewerTarget["preview"],
+    kind: f.kind as ViewerTarget["kind"],
+  });
+  return (
+    <>
+      <h2 className="title mb-1 text-2xl text-ivory-50">{t("study.workshop")}</h2>
+      <p className="mb-5 text-sm text-ivory-400">{t("study.workshopLead")}</p>
+      <div className="mb-4 flex flex-wrap gap-2">
+        {sorted.map((f) => (
+          <button
+            key={f.path}
+            onClick={() => setOpen(f)}
+            aria-pressed={open?.path === f.path}
+            className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm ${open?.path === f.path ? "border-ivory-200 bg-ivory-100 text-ink-950" : "border-ink-600 text-ivory-200 hover:border-ivory-400"}`}
+          >
+            {solution(f.name) ? t("study.solution") : t("study.statement")}
+            <span className="max-w-[22ch] truncate text-xs opacity-70">{f.name}</span>
+          </button>
+        ))}
+      </div>
+      {open && (
+        <div className="overflow-hidden rounded-xl border border-ink-700">
+          <div className="flex items-center justify-between border-b border-ink-700 px-4 py-2 text-sm text-ivory-300">
+            <span className="truncate">{open.name}</span>
+            <ViewerActions target={target(open)} />
+          </div>
+          <FileView target={target(open)} />
+        </div>
+      )}
+    </>
   );
 }
 
@@ -141,6 +198,7 @@ function UnitStudy({ unitId, mode }: { unitId: string; mode: UnitMode }) {
   const r = q.data?.revision;
   if (!q.data) return <Loading />;
   if (mode === "cards") return <CardDeck key={unitId} unitId={unitId} />;
+  if (mode === "workshop") return null;
   if (!r) return <p className="text-ivory-400">{t("study.notReady")}</p>;
   if (mode === "fiche") return <Fiche md={r.fiche} open />;
   if (mode === "exos") return <Exercises items={r.exercises} />;
