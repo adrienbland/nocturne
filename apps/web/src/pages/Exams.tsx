@@ -1,5 +1,6 @@
 import type { ConvocationParse, ExamItem, ExamKind, LibraryUnitSummary, MailItem } from "@nocturne/shared";
 import { MailPanel } from "../components/MailBox";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useLocation } from "wouter";
 import { Icon } from "../components/Icon";
@@ -13,7 +14,7 @@ import { useT, type MessageKey } from "../i18n";
 import { api } from "../lib/api";
 import { getPrefs } from "../lib/prefs";
 import { fmtDateTime } from "../lib/date";
-import { actions, useAction, useBosses, useExams, useLibrary, usePastExams } from "../lib/queries";
+import { actions, useAction, useBosses, useExams, useLibrary } from "../lib/queries";
 import { useMenu } from "../components/ContextMenu";
 import { useRun } from "../components/ItemMenus";
 import { copyText, type MenuEntry } from "../lib/menu";
@@ -257,7 +258,7 @@ function ExamCard({ exam: e, lead, onEdit }: { exam: ExamItem; lead: boolean; on
         </div>
       )}
 
-      <PastPapers group={e.group} />
+      <ExamParts exam={e} />
     </li>
   );
 }
@@ -271,27 +272,86 @@ function Meta({ label, value }: { label: string; value: React.ReactNode }) {
   );
 }
 
-function PastPapers({ group }: { group: number | null }) {
+type Paper = { name: string; path: string; preview: string; kind: string };
+interface PartsData {
+  parts: { id: string; title: string; grade: string | null; note: number | null; papers: Paper[] }[];
+  otherPapers: Paper[];
+}
+
+/** "Administration du S.I. - Sécurité du S.I. (CCTL)" among its siblings → "Sécurité du S.I.". */
+function partLabel(title: string, all: string[]) {
+  const prefix = /^(.+?) - /.exec(title)?.[1];
+  const t = prefix && all.every((x) => x.startsWith(`${prefix} - `)) ? title.slice(prefix.length + 3) : title;
+  return t.replace(/\s*\((CCTL|Etude de cas|Étude de cas)\)$/i, "");
+}
+
+/** The exam's papers ("épreuves"), one tab each with its grade and its past papers. */
+function ExamParts({ exam }: { exam: ExamItem }) {
   const t = useT();
-  const papers = usePastExams(group);
+  const q = useQuery({ queryKey: ["exam-parts", exam.id], queryFn: () => api<PartsData>(`/api/exams/${exam.id}/parts`), staleTime: 60_000 });
+  const [tab, setTab] = useState(0);
   const [open, setOpen] = useState<ViewerTarget | null>(null);
-  if (!papers.data?.length) return null;
+  if (!q.data) return null;
+  const { parts, otherPapers } = q.data;
+  const part = parts[Math.min(tab, parts.length - 1)];
+  const titles = parts.map((p) => p.title);
+  const list = (papers: Paper[]) => (
+    <ul className="flex flex-wrap gap-2">
+      {papers.map((f) => (
+        <li key={f.path}>
+          <button
+            className="inline-flex max-w-full items-center gap-2 rounded-lg border border-ink-700 px-3 py-1.5 text-left text-[13px] text-ivory-200 hover:border-ivory-400"
+            onClick={() =>
+              setOpen({ root: "courses", path: f.path, name: f.name, preview: f.preview as ViewerTarget["preview"], kind: f.kind as ViewerTarget["kind"] })
+            }
+          >
+            <Icon name="file" className="size-3.5 shrink-0 text-ivory-500" />
+            <span className="truncate">{f.name}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+  if (!parts.length && !otherPapers.length) return null;
   return (
     <div className="border-t border-ink-700 px-5 py-4 sm:px-6">
-      <p className="mb-2 text-xs text-ivory-500">{t("exams.papers")}</p>
-      <ul className="flex flex-wrap gap-2">
-        {papers.data.map((f) => (
-          <li key={f.path}>
-            <button
-              className="inline-flex items-center gap-2 rounded-lg border border-ink-700 px-3 py-1.5 text-[13px] text-ivory-200 hover:border-ivory-400"
-              onClick={() => setOpen({ root: "courses", path: f.path, name: f.name, preview: f.preview, kind: f.kind })}
-            >
-              <Icon name="file" className="size-3.5 text-ivory-500" />
-              {f.name}
-            </button>
-          </li>
-        ))}
-      </ul>
+      {parts.length > 0 && (
+        <>
+          <p className="mb-2 text-xs text-ivory-500">{t("exams.parts", { n: parts.length })}</p>
+          <div role="tablist" className="mb-3 flex flex-wrap gap-2">
+            {parts.map((p, i) => (
+              <button
+                key={p.id}
+                role="tab"
+                aria-selected={p === part}
+                onClick={() => setTab(i)}
+                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm ${p === part ? "border-ivory-300 bg-ivory-100/10 text-ivory-50" : "border-ink-700 text-ivory-300 hover:border-ink-600"}`}
+              >
+                {partLabel(p.title, titles)}
+                {(p.grade || p.note !== null) && <GradeBadge grade={p.grade} note={p.note} />}
+              </button>
+            ))}
+          </div>
+          {part && (
+            <div role="tabpanel" className="mb-4">
+              {part.papers.length ? (
+                <>
+                  <p className="mb-2 text-xs text-ivory-500">{t("exams.papers")}</p>
+                  {list(part.papers)}
+                </>
+              ) : (
+                <p className="text-sm text-ivory-500">{t("exams.noPapers")}</p>
+              )}
+            </div>
+          )}
+        </>
+      )}
+      {otherPapers.length > 0 && (
+        <>
+          <p className="mb-2 text-xs text-ivory-500">{parts.length ? t("exams.otherPapers") : t("exams.papers")}</p>
+          {list(otherPapers)}
+        </>
+      )}
       {open && (
         <Sheet title={open.name} onClose={() => setOpen(null)} wide>
           <div className="max-h-[75vh] overflow-auto">

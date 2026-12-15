@@ -560,6 +560,9 @@ export const fr = {
   "grades.ects": "{n} ECTS",
   "grades.coeff": "coeff. {n}",
   "grades.synced": "Notes à jour.",
+  "exams.parts": "{n} épreuves",
+  "exams.noPapers": "Pas encore d'annale pour cette épreuve.",
+  "exams.otherPapers": "Autres annales du bloc",
 } as const;
 
 export type MessageKey = keyof typeof fr;

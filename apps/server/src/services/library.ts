@@ -97,6 +97,8 @@ export function previewMode(ext: string, size: number): PreviewMode {
 
 export function fileKind(name: string, ext: string): LibraryFileKind {
   const n = name.toLowerCase();
+  // A past exam paper, its correction included ("…-securite-du-s-i-cctl_Correction-1.pdf").
+  if (/(^|[^a-z])cctl([^a-z]|$)|annale|past[ _-]?exam|partiel|examen[ _-]?blanc|sujet[ _-]?d['’ _-]?examen/.test(n)) return "past_exam";
   if (/\bretour\b|[_ -]retour|return|correction|corrig[eé]/.test(n)) return "return";
   if (/\baller\b|[_ -]aller|sujet|subject|[eé]nonc[eé]/.test(n)) return "subject";
   if (/annale|past[ _-]?exam|partiel|examen[ _-]?blanc|sujet[ _-]?d['’ _-]?examen/.test(n)) return "past_exam";
