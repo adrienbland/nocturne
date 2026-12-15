@@ -281,6 +281,12 @@ img{max-width:100%;height:auto}.collapsed_co{display:block!important}table{borde
 
   // Prosits (with their workshops and resource pages).
   const numbers = [...new Set([...owner.values()])].sort((a, b) => a - b);
+  // A publication that unlocks every prosit on the same day gives no dates.
+  const topicDays = numbers.map((n) => {
+    const m = mainOf.get(n);
+    return m ? (Object.entries(session[m] ?? {}).find(([k]) => k === "topic")?.[1] as Tab | undefined)?.date : undefined;
+  });
+  const sameDay = topicDays.filter((d) => d && topicDays.filter((x) => x === d).length >= 3).length >= 3;
   for (const n of numbers) {
     const own = pages.filter((p) => owner.get(p) === n && !isAssembly(p));
     const main = mainOf.get(n) ?? own[0]!;
@@ -302,11 +308,16 @@ img{max-width:100%;height:auto}.collapsed_co{display:block!important}table{borde
     // Dates: subject unlocked = start ("aller"), objectives unlocked = end ("retour"); never over the user's own.
     const topic = tabsOf(main).find(([k]) => k === "topic")?.[1].date ?? null;
     const obj = tabsOf(main).find(([k]) => k === "obj")?.[1].date ?? null;
-    if (topic || obj) {
+    if ((topic || obj) && !sameDay) {
       const row = db.prepare("SELECT starts_on, ends_on FROM unit_dates WHERE unit_id = ?").get(uid) as
         { starts_on: string | null; ends_on: string | null } | undefined;
       if (!row) db.prepare("INSERT INTO unit_dates (unit_id, starts_on, ends_on) VALUES (?, ?, ?)").run(uid, topic, obj);
-      else db.prepare("UPDATE unit_dates SET starts_on = COALESCE(starts_on, ?), ends_on = COALESCE(ends_on, ?) WHERE unit_id = ?").run(topic, obj, uid);
+      else
+        db.prepare("UPDATE unit_dates SET starts_on = COALESCE(starts_on, ?), ends_on = COALESCE(ends_on, ?) WHERE unit_id = ? AND origin = 'parcours'").run(
+          topic,
+          obj,
+          uid,
+        );
     }
   }
   // Block pages: introduction, preparation, project, anything not tied to a prosit.

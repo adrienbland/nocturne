@@ -491,7 +491,7 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
       const e = req.body.endsOn || null;
       if (s && e && e < s) return reply.code(400).send({ error: "The return date is before the start date." });
       if (!s && !e) db.prepare("DELETE FROM unit_dates WHERE unit_id = ?").run(req.params.id);
-      else db.prepare("INSERT OR REPLACE INTO unit_dates (unit_id, starts_on, ends_on) VALUES (?, ?, ?)").run(req.params.id, s, e);
+      else db.prepare("INSERT OR REPLACE INTO unit_dates (unit_id, starts_on, ends_on, origin) VALUES (?, ?, ?, 'user')").run(req.params.id, s, e);
       return datesOf(req.params.id);
     },
   );

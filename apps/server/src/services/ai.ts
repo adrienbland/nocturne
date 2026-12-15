@@ -37,17 +37,28 @@ async function call(url: string, key: string, model: string, messages: AiMessage
   return text;
 }
 
-export function aiClient(c: AiConfig, f: typeof fetch = fetch): Chat | null {
+/** Past this many characters, a small local model only times out: the gateway or nothing. */
+export const LOCAL_MAX_CHARS = 16_000;
+
+export function aiClient(c: AiConfig, f: typeof fetch = fetch, o0: { wait?: (ms: number) => Promise<void> } = {}): Chat | null {
   if (!c.gatewayUrl && !c.ollamaUrl) return null;
+  const wait = o0.wait ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   return async (messages, o = {}) => {
     let first: unknown = null;
     if (c.gatewayUrl)
-      try {
-        return { text: await call(c.gatewayUrl, c.gatewayKey, c.model, messages, o, f), model: c.model };
-      } catch (e) {
-        first = e;
+      // A rate limit (429) passes: wait and try again, twice.
+      for (const pause of [0, 30_000, 90_000]) {
+        if (pause) await wait(pause);
+        try {
+          return { text: await call(c.gatewayUrl, c.gatewayKey, c.model, messages, o, f), model: c.model };
+        } catch (e) {
+          first = e;
+          if (!(e instanceof AiError && / 429 /.test(e.message))) break;
+        }
       }
-    if (c.ollamaUrl) return { text: await call(`${c.ollamaUrl.replace(/\/$/, "")}/v1`, "", c.ollamaModel, messages, o, f), model: c.ollamaModel };
+    const size = messages.reduce((n, m) => n + m.content.length, 0);
+    if (c.ollamaUrl && (!c.gatewayUrl || size <= LOCAL_MAX_CHARS))
+      return { text: await call(`${c.ollamaUrl.replace(/\/$/, "")}/v1`, "", c.ollamaModel, messages, o, f), model: c.ollamaModel };
     throw first instanceof Error ? first : new AiError("AI: no model answered");
   };
 }

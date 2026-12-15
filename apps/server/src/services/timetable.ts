@@ -62,13 +62,14 @@ export async function syncTimetable(
   account: { username: string; password: string },
   f: typeof fetch = fetch,
   now = new Date(),
+  since?: Date,
 ) {
   const s = ssoSession(account.username, account.password, f);
   await s.open(`${portal}/`);
   const page = await s.open(`${portal}/mon-emploi-du-temps`);
   const person = /data-code-personne-courante="(\d+)"/.exec(page.html)?.[1];
   if (!person) throw new Error("Timetable: the portal page did not open (login?).");
-  const from = new Date(now.getTime() - 7 * 86400_000);
+  const from = since ?? new Date(now.getTime() - 7 * 86400_000);
   const to = new Date(now.getTime() + 120 * 86400_000);
   const all: Seance[] = [];
   for (let a = from; a < to;) {
@@ -153,6 +154,63 @@ export function storeTimetable(db: Database.Database, seances: Seance[], from: D
       });
   })();
   return changes;
+}
+
+/** September 1st of the current school year. */
+export function schoolYearStart(now = new Date()): Date {
+  return new Date(now.getMonth() >= 7 ? now.getFullYear() : now.getFullYear() - 1, 8, 1);
+}
+
+/**
+ * Unit dates from the timetable's own titles ("Prosit 7 Retour", "Prosit 8 Aller"): the aller is
+ * the start, the retour the end. The block is the one of the first exam after the session (blocks
+ * end with their exam); dates set by hand stay. Returns the units changed.
+ */
+/** Which unit a session is ("Prosit 7 Retour" before the block-2 exam → b2-u7), and which side. */
+export function seanceUnits(db: Database.Database) {
+  const exams = (
+    db.prepare("SELECT starts_at, group_num FROM exams WHERE group_num IS NOT NULL ORDER BY starts_at").all() as { starts_at: string; group_num: number }[]
+  ).map((e) => ({ at: e.starts_at, group: e.group_num }));
+  return (s: { startsAt: string; title: string; theme: string | null }) => {
+    const re = /^\s*prosit\s*(\d{1,2})\b(?:.*?\b(aller|retour)\b)?/i;
+    const m = re.exec(s.title) ?? re.exec(s.theme ?? "");
+    if (!m) return null;
+    const group = exams.find((e) => e.at >= s.startsAt)?.group;
+    if (group === undefined) return null;
+    return { unitId: `b${group}-u${Number(m[1])}`, side: (m[2]?.toLowerCase() ?? null) as "aller" | "retour" | null };
+  };
+}
+
+export function unitDatesFromTimetable(db: Database.Database): number {
+  const unitOf = seanceUnits(db);
+  const found = new Map<string, { aller?: string; retour?: string }>();
+  for (const r of db.prepare("SELECT starts_at, title, theme FROM timetable ORDER BY starts_at").all() as {
+    starts_at: string;
+    title: string;
+    theme: string | null;
+  }[]) {
+    const u = unitOf({ startsAt: r.starts_at, title: r.title, theme: r.theme });
+    if (!u?.side) continue;
+    const id = u.unitId;
+    const day = new Date(r.starts_at).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+    const f = found.get(id) ?? {};
+    // The first aller, the last retour.
+    if (u.side === "aller") f.aller ??= day;
+    else f.retour = day;
+    found.set(id, f);
+  }
+  let n = 0;
+  const get = db.prepare("SELECT starts_on, ends_on, origin FROM unit_dates WHERE unit_id = ?");
+  for (const [id, f] of found) {
+    const row = get.get(id) as { starts_on: string | null; ends_on: string | null; origin: string } | undefined;
+    if (row?.origin === "user") continue;
+    const s = f.aller ?? (row?.origin === "ent" ? row.starts_on : null) ?? row?.starts_on ?? null;
+    const e = f.retour ?? (row?.origin === "ent" ? row.ends_on : null) ?? null;
+    if (row && row.starts_on === s && row.ends_on === e && row.origin === "ent") continue;
+    db.prepare("INSERT OR REPLACE INTO unit_dates (unit_id, starts_on, ends_on, origin) VALUES (?, ?, ?, 'ent')").run(id, s, e && s && e < s ? null : e);
+    n++;
+  }
+  return n;
 }
 
 export function listTimetable(db: Database.Database, from: string, to: string): Seance[] {

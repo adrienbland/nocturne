@@ -11,6 +11,8 @@ export interface Seance {
   theme: string | null;
   room: string | null;
   teacher: string | null;
+  /** The prosit a session is about ("Prosit 7 Retour"). */
+  unitId?: string | null;
 }
 export interface TimetableData {
   seances: Seance[];
@@ -19,7 +21,8 @@ export interface TimetableData {
   available: boolean;
 }
 
-export type ActivityKind = "file" | "file-updated" | "prosit" | "prosit-tab" | "deadline" | "deadline-moved" | "timetable" | "exam" | "grade" | "revision" | "sync-error";
+export type ActivityKind =
+  "file" | "file-updated" | "prosit" | "prosit-tab" | "deadline" | "deadline-moved" | "timetable" | "exam" | "grade" | "revision" | "sync-error";
 export interface Activity {
   id: string;
   at: string;
@@ -32,10 +35,12 @@ export interface Activity {
 }
 
 /** Two weeks back to two months ahead: enough for the day, the week and reminders. */
-export function useTimetable() {
+/** The timetable; a range (ISO dates) for another week than the coming ones. */
+export function useTimetable(range?: { from: string; to: string }) {
   return useQuery({
-    queryKey: ["timetable"],
-    queryFn: () => api<TimetableData>("/api/timetable"),
+    queryKey: ["timetable", range?.from ?? "", range?.to ?? ""],
+    queryFn: () => api<TimetableData>(`/api/timetable${range ? `?from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}` : ""}`),
+    placeholderData: (prev) => prev,
     staleTime: 5 * 60_000,
     refetchInterval: 15 * 60_000,
   });

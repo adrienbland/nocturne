@@ -328,6 +328,7 @@ export function QuizMaker({
   endpoint,
   queryKey,
   partId,
+  preset,
 }: {
   scoreKey: string;
   base: QuizQuestion[];
@@ -335,11 +336,13 @@ export function QuizMaker({
   endpoint: string;
   queryKey: unknown[];
   partId?: string;
+  /** Opens the form with these options (e.g. the past papers' quiz). */
+  preset?: Partial<QuizOptions>;
 }) {
   const t = useT();
   const qc = useQueryClient();
-  const [o, setO] = useState<QuizOptions>(custom?.options ?? { difficulty: 2, breadth: 0, count: 12, source: "prosit" });
-  const [setup, setSetup] = useState(!custom && !base.length);
+  const [o, setO] = useState<QuizOptions>({ ...(custom?.options ?? { difficulty: 2, breadth: 0, count: 12, source: "prosit" }), ...preset });
+  const [setup, setSetup] = useState((!custom && !base.length) || (!!preset && preset.source !== custom?.options.source));
   const make = useMutation({
     mutationFn: () => api<CustomQuiz>(endpoint, { body: { ...o, ...(partId !== undefined ? { partId } : {}) } }),
     onSuccess: () => (setSetup(false), void qc.invalidateQueries({ queryKey })),
@@ -425,7 +428,7 @@ export function QuizMaker({
   );
 }
 
-function Fiche({ md }: { md: string }) {
+export function Fiche({ md }: { md: string }) {
   const t = useT();
   const html = useMemo(() => renderMarkdown(md), [md]);
   const [open, setOpen] = useState(false);

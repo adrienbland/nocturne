@@ -121,3 +121,25 @@ test("revision API: a quiz at 80 % strikes the boss step, cards are reviewed", a
   assert.equal(rev.card.repetitions, 1);
   assert.equal((await app.inject({ url: "/api/cards/due" })).json().totalDue, 0);
 });
+
+test("aiClient: a rate limit is waited out; a big prompt does not fall back to the local model", async () => {
+  const { aiClient } = await import("../src/services/ai.js");
+  const calls: string[] = [];
+  let limited = 1;
+  const f = (async (url: string) => {
+    calls.push(String(url));
+    if (String(url).includes("gateway") && limited-- > 0) return new Response(JSON.stringify({ error: { message: "cooling down" } }), { status: 429 });
+    if (String(url).includes("gateway") && limited < -1) return new Response("{}", { status: 500 });
+    return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }));
+  }) as unknown as typeof fetch;
+  const waits: number[] = [];
+  const chat = aiClient({ gatewayUrl: "http://gateway/v1", gatewayKey: "k", model: "m", ollamaUrl: "http://local", ollamaModel: "q" }, f, {
+    wait: async (ms) => void waits.push(ms),
+  })!;
+  assert.deepEqual(await chat([{ role: "user", content: "hi" }]), { text: "ok", model: "m" });
+  assert.deepEqual(waits, [30_000]);
+  // Gateway down: a short prompt goes local, a long one fails.
+  limited = -5;
+  assert.equal((await chat([{ role: "user", content: "hi" }])).model, "q");
+  await assert.rejects(chat([{ role: "user", content: "x".repeat(20_000) }]));
+});

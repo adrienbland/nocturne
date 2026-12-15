@@ -131,3 +131,36 @@ test("timetable: stored, then changes in the next two weeks noticed", () => {
   assert.ok(titles.includes("Projet modifié | Salle : A 205 → B 101"));
   assert.ok(titles.some((x) => x.startsWith("CCTL annulé")));
 });
+
+test("unitDatesFromTimetable: prosit sessions date their units, in the block of the next exam; hand-set dates stay", async () => {
+  const { unitDatesFromTimetable } = await import("../src/services/timetable.js");
+  const { createExam } = await import("../src/routes/exams.js");
+  const db = openDatabase(":memory:");
+  createExam(db, { title: "CCTL SI", kind: "exam", startsAt: "2026-12-17T08:30:00+01:00", group: 2 } as never);
+  createExam(db, { title: "CCTL GL", kind: "exam", startsAt: "2027-02-25T08:30:00+01:00", group: 3 } as never);
+  const s = (code: string, start: string, title: string) => ({ code, title, start, end: start, matiere: "Prosit" });
+  const from = new Date("2026-09-01");
+  const to = new Date("2027-06-01");
+  storeTimetable(
+    db,
+    parseSeances([
+      s("1", "2026-12-02T08:30:00+01", "Prosit 7 Aller"),
+      s("2", "2026-12-09T08:30:00+01", "Prosit 7 Retour"),
+      s("3", "2026-12-09T09:30:00+01", "Prosit 8 Aller"),
+      s("4", "2027-01-27T08:30:00+01", "Prosit 1 Aller"),
+      s("5", "2026-12-11T08:30:00+01", "Prosit 2 Retour"),
+    ]),
+    from,
+    to,
+  );
+  db.prepare("INSERT INTO unit_dates (unit_id, starts_on, ends_on, origin) VALUES ('b2-u7', '2026-12-02', '2026-12-05', 'parcours')").run();
+  db.prepare("INSERT INTO unit_dates (unit_id, starts_on, ends_on, origin) VALUES ('b2-u2', '2026-11-18', '2026-11-21', 'user')").run();
+  unitDatesFromTimetable(db);
+  const rows = Object.fromEntries(
+    (db.prepare("SELECT unit_id, starts_on, ends_on, origin FROM unit_dates").all() as { unit_id: string }[]).map((r) => [r.unit_id, r]),
+  );
+  assert.deepEqual(rows["b2-u7"], { unit_id: "b2-u7", starts_on: "2026-12-02", ends_on: "2026-12-09", origin: "ent" });
+  assert.deepEqual(rows["b2-u8"], { unit_id: "b2-u8", starts_on: "2026-12-09", ends_on: null, origin: "ent" });
+  assert.equal(rows["b3-u1"].starts_on, "2027-01-27");
+  assert.equal(rows["b2-u2"].ends_on, "2026-11-21"); // set by hand
+});

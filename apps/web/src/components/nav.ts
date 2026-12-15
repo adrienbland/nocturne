@@ -43,6 +43,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { path: "/courses", label: "nav.courses", icon: "courses", key: "o" },
       { path: "/exams", label: "nav.exams", icon: "exam", key: "e" },
+      { path: "/revision", label: "nav.revision", icon: "note", key: "r" },
     ],
   },
   {

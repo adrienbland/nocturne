@@ -5,7 +5,7 @@ import type { LibraryIndex } from "../services/library.js";
 import { moodleSession } from "../services/moodle-session.js";
 import { listGrades, syncGrades } from "../services/grades.js";
 import { listActivity } from "../services/activity.js";
-import { listTimetable, syncTimetable } from "../services/timetable.js";
+import { listTimetable, schoolYearStart, seanceUnits, syncTimetable, unitDatesFromTimetable } from "../services/timetable.js";
 import { loadAccount, saveAccount, SsoError } from "../services/sso.js";
 import { courseChoices, buildPlan, moodleClient, MoodleError, moodleState, parseToken, runSync } from "../services/moodle.js";
 
@@ -251,8 +251,12 @@ export function registerMoodleRoutes(
     const account = loadAccount(db, config.dataDir);
     if (!config.portalUrl || !account) throw new MoodleError("Timetable: school login or SCHOOL_PORTAL_URL missing.", "setup");
     if (ttRunning) return ttRunning;
-    ttRunning = syncTimetable(db, config.portalUrl, account)
+    // Once, the whole school year so far: past sessions date the prosits already done.
+    const backfill = !moodleState.get(db, "timetable.backfilled");
+    ttRunning = syncTimetable(db, config.portalUrl, account, fetch, new Date(), backfill ? schoolYearStart() : undefined)
       .then((r) => {
+        if (backfill) moodleState.set(db, "timetable.backfilled", new Date().toISOString());
+        unitDatesFromTimetable(db);
         moodleState.set(db, "timetable.lastrun", new Date().toISOString());
         moodleState.set(db, "timetable.lasterror", null);
         return r;
@@ -267,8 +271,9 @@ export function registerMoodleRoutes(
   app.get<{ Querystring: { from?: string; to?: string } }>("/api/timetable", async (req) => {
     const from = req.query.from ?? new Date(Date.now() - 7 * 86400_000).toISOString();
     const to = req.query.to ?? new Date(Date.now() + 60 * 86400_000).toISOString();
+    const unitOf = seanceUnits(db);
     return {
-      seances: listTimetable(db, from, to),
+      seances: listTimetable(db, from, to).map((s) => ({ ...s, unitId: unitOf(s)?.unitId ?? null })),
       lastRun: moodleState.get(db, "timetable.lastrun"),
       lastError: moodleState.get(db, "timetable.lasterror"),
       available: Boolean(config.portalUrl),

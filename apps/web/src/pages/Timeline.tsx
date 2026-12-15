@@ -6,7 +6,7 @@ import { WeekTimetable } from "../components/School";
 import { Empty, LoadError, PageHeader, Skeleton } from "../components/ui";
 import { useT, type MessageKey } from "../i18n";
 import { getPrefs } from "../lib/prefs";
-import { useTimeline } from "../lib/queries";
+import { useLibrary, useTimeline } from "../lib/queries";
 import { useMenu } from "../components/ContextMenu";
 import { copyText, type MenuEntry } from "../lib/menu";
 import { downloadIcs } from "../lib/ics";
@@ -22,6 +22,7 @@ const ZOOMS = [
 const LANES: TimelineKind[] = ["exam", "deadline", "unit", "boss"];
 const ROW = 46; // px per stacked row inside a lane
 const HEADER = 64;
+const UNIT_PAD = 22; // room for the lane title above the block rows
 
 const locale = () => (getPrefs().lang === "fr" ? "fr-FR" : "en-GB");
 const startOfDay = (t: number) => {
@@ -37,24 +38,55 @@ interface Placed {
   x: number;
   w: number;
   row: number;
+  /** Other items on the same day, shown with this one. */
+  others: TimelineItem[];
 }
 
-/** Greedy row packing so markers and labels on close dates never overlap. */
-function pack(items: TimelineItem[], x0: number, px: number, labelPx: (i: TimelineItem) => number): { placed: Placed[]; rows: number } {
+/**
+ * Prosits: one row per block, each bar cut where the next one starts (an aller often falls on
+ * the previous retour's day).
+ */
+function packUnits(items: TimelineItem[], x0: number, px: number): { placed: Placed[]; rows: number } {
+  const groups = [...new Set(items.map((i) => i.group ?? -1))].sort((a, b) => b - a);
+  const placed: Placed[] = [];
+  for (const [row, g] of groups.entries()) {
+    const own = items.filter((i) => (i.group ?? -1) === g).sort((a, b) => parse(a.start) - parse(b.start));
+    own.forEach((item, k) => {
+      const s = parse(item.start);
+      const e = item.end ? parse(item.end) : s;
+      const x = ((startOfDay(s) - x0) / DAY) * px;
+      let w = ((startOfDay(e) - startOfDay(s)) / DAY + 1) * px;
+      const next = own[k + 1];
+      if (next) w = Math.min(w, ((startOfDay(parse(next.start)) - x0) / DAY) * px - x - 3);
+      placed.push({ item, x, w: Math.max(w, 18), row, others: [] });
+    });
+  }
+  return { placed, rows: Math.max(groups.length, 1) };
+}
+
+/** Greedy row packing so markers and labels on close dates never overlap; same-day items share one marker. */
+function pack(all: TimelineItem[], x0: number, px: number, labelPx: (i: TimelineItem) => number): { placed: Placed[]; rows: number } {
+  const byDay = new Map<number, TimelineItem[]>();
+  for (const i of all) {
+    const d = startOfDay(parse(i.start));
+    byDay.set(d, [...(byDay.get(d) ?? []), i]);
+  }
+  const items = [...byDay.values()].map((list) => list.sort((a, b) => Number(a.done) - Number(b.done)));
   const rowsEnd: number[] = [];
-  const placed = items.map((item) => {
+  const placed = items.map(([first, ...others]) => {
+    const item = first!;
     const s = parse(item.start);
     const e = item.end ? parse(item.end) : s;
     const x = ((startOfDay(s) - x0) / DAY) * px + (item.kind === "unit" ? 0 : px / 2);
     const w = item.kind === "unit" ? Math.max(((startOfDay(e) - startOfDay(s)) / DAY + 1) * px, 18) : 0;
-    const extent = Math.max(w, labelPx(item));
+    const extent = Math.max(w, labelPx(item) + (others.length ? 28 : 0));
     let row = rowsEnd.findIndex((end) => end < x - 8);
     if (row < 0) {
       row = rowsEnd.length;
       rowsEnd.push(0);
     }
     rowsEnd[row] = x + extent;
-    return { item, x, w, row };
+    return { item, x, w, row, others };
   });
   return { placed, rows: Math.max(rowsEnd.length, 1) };
 }
@@ -69,6 +101,7 @@ export function TimelinePage() {
   const [showDone, setShowDone] = useState(false);
   const [focus, setFocus] = useState<TimelineItem | null>(null);
   const [pinned, setPinned] = useState<TimelineItem | null>(null);
+  const lib = useLibrary();
   const scroller = useRef<HTMLDivElement>(null);
   const px = ZOOMS[zoom]!.px;
 
@@ -92,8 +125,8 @@ export function TimelinePage() {
 
   const lanes = LANES.filter((k) => !hidden.has(k)).map((kind) => {
     const items = visible.filter((i) => i.kind === kind);
-    const { placed, rows } = pack(items, range.from, px, (i) => (kind === "unit" ? 0 : 34 + Math.min(i.title.length, 34) * 7.2));
-    return { kind, placed, rows, count: items.length };
+    const { placed, rows } = kind === "unit" ? packUnits(items, range.from, px) : pack(items, range.from, px, (i) => 34 + Math.min(i.title.length, 34) * 7.2);
+    return { kind, placed, rows, count: items.length, pad: kind === "unit" ? UNIT_PAD : 0 };
   });
 
   // Keep the date under the viewport centre when zooming; start on today.
@@ -190,7 +223,12 @@ export function TimelinePage() {
 
   const shown = pinned ?? focus;
   const upcoming = visible.filter((i) => i.kind !== "unit" && !i.done && daysFromToday(parse(i.start)) >= 0).slice(0, 12);
-  const laneLabel: Record<TimelineKind, MessageKey> = { exam: "timeline.lane.exam", deadline: "timeline.lane.deadline", unit: "timeline.lane.unit", boss: "timeline.lane.boss" };
+  const laneLabel: Record<TimelineKind, MessageKey> = {
+    exam: "timeline.lane.exam",
+    deadline: "timeline.lane.deadline",
+    unit: "timeline.lane.unit",
+    boss: "timeline.lane.boss",
+  };
 
   return (
     <>
@@ -223,12 +261,21 @@ export function TimelinePage() {
                 </button>
               );
             })}
-            <button aria-pressed={showDone} onClick={() => setShowDone((v) => !v)} className={`h-9 rounded-full px-3.5 text-sm ${showDone ? "bg-ink-800 text-ivory-100" : "text-ivory-500 hover:text-ivory-200"}`}>
+            <button
+              aria-pressed={showDone}
+              onClick={() => setShowDone((v) => !v)}
+              className={`h-9 rounded-full px-3.5 text-sm ${showDone ? "bg-ink-800 text-ivory-100" : "text-ivory-500 hover:text-ivory-200"}`}
+            >
               {t("timeline.showDone")}
             </button>
             <div className="ml-auto flex items-center gap-1 rounded-full border border-ink-700 p-1">
               {ZOOMS.map((z, i) => (
-                <button key={z.key} onClick={() => zoomTo(i)} aria-pressed={zoom === i} className={`h-7 rounded-full px-3 text-xs ${zoom === i ? "bg-ivory-100 text-ink-950" : "text-ivory-400 hover:text-ivory-100"}`}>
+                <button
+                  key={z.key}
+                  onClick={() => zoomTo(i)}
+                  aria-pressed={zoom === i}
+                  className={`h-7 rounded-full px-3 text-xs ${zoom === i ? "bg-ivory-100 text-ink-950" : "text-ivory-400 hover:text-ivory-100"}`}
+                >
                   {t(`timeline.zoom.${z.key}` as MessageKey)}
                 </button>
               ))}
@@ -255,15 +302,33 @@ export function TimelinePage() {
                 <div className="hidden w-32 shrink-0 border-r border-ink-700 sm:block" aria-hidden="true">
                   <div style={{ height: HEADER }} />
                   {lanes.map((l) => (
-                    <div key={l.kind} className="flex items-start gap-2 border-t border-ink-800 px-4 pt-3 text-xs text-ivory-400" style={{ height: l.rows * ROW + 16 }}>
-                      <LaneSwatch kind={l.kind} />
-                      {t(laneLabel[l.kind])}
+                    <div
+                      key={l.kind}
+                      className="relative border-t border-ink-800 px-4 pt-3 text-xs text-ivory-400"
+                      style={{ height: l.rows * ROW + 16 + l.pad }}
+                    >
+                      <span className="flex items-center gap-2">
+                        <LaneSwatch kind={l.kind} />
+                        {t(laneLabel[l.kind])}
+                      </span>
+                      {l.kind === "unit" &&
+                        [...new Set(l.placed.map((p) => p.item.group))].map((g, row) =>
+                          g === null || g === undefined ? null : (
+                            <span key={g} className="num absolute right-3 text-[11px] text-ivory-600" style={{ top: 8 + UNIT_PAD + row * ROW + 7 }}>
+                              {t("timeline.block", { n: g })}
+                            </span>
+                          ),
+                        )}
                     </div>
                   ))}
                 </div>
 
                 {/* Scrollable band */}
-                <div ref={scroller} className="timeline-scroll relative min-w-0 flex-1 cursor-grab select-none overflow-x-auto overflow-y-hidden" tabIndex={0} aria-label={t("nav.timeline")}
+                <div
+                  ref={scroller}
+                  className="timeline-scroll relative min-w-0 flex-1 cursor-grab select-none overflow-x-auto overflow-y-hidden"
+                  tabIndex={0}
+                  aria-label={t("nav.timeline")}
                   onKeyDown={(e) => {
                     if (e.key === "ArrowRight") scroller.current!.scrollLeft += px * 7;
                     if (e.key === "ArrowLeft") scroller.current!.scrollLeft -= px * 7;
@@ -271,7 +336,7 @@ export function TimelinePage() {
                     if (e.key === "-") zoomTo(zoom - 1);
                   }}
                 >
-                  <div className="relative" style={{ width, height: HEADER + lanes.reduce((a, l) => a + l.rows * ROW + 16, 0) }}>
+                  <div className="relative" style={{ width, height: HEADER + lanes.reduce((a, l) => a + l.rows * ROW + 16 + l.pad, 0) }}>
                     {/* Months: engraved names behind everything */}
                     {months.map((m) => (
                       <div key={`${m.year}-${m.label}`} className="absolute inset-y-0 border-l border-ink-700/70" style={{ left: m.x, width: m.w }}>
@@ -280,7 +345,11 @@ export function TimelinePage() {
                           <span className="num text-[11px] text-ivory-600">{m.year}</span>
                         </div>
                         {px >= 7 && (
-                          <span aria-hidden="true" className="month-engraving pointer-events-none absolute bottom-2 left-3 whitespace-nowrap capitalize" style={{ fontSize: Math.min(Math.max(m.w / 5, 28), 140) }}>
+                          <span
+                            aria-hidden="true"
+                            className="month-engraving pointer-events-none absolute bottom-2 left-3 whitespace-nowrap capitalize"
+                            style={{ fontSize: Math.min(Math.max(m.w / 5, 28), 140) }}
+                          >
                             {m.label}
                           </span>
                         )}
@@ -294,13 +363,13 @@ export function TimelinePage() {
                       let y = HEADER;
                       return lanes.map((l) => {
                         const top = y;
-                        y += l.rows * ROW + 16;
+                        y += l.rows * ROW + 16 + l.pad;
                         return (
-                          <div key={l.kind} className="absolute inset-x-0 border-t border-ink-800" style={{ top, height: l.rows * ROW + 16 }}>
+                          <div key={l.kind} className="absolute inset-x-0 border-t border-ink-800" style={{ top, height: l.rows * ROW + 16 + l.pad }}>
                             {l.placed.map((p) => (
                               <Marker
                                 key={p.item.id}
-                                p={p}
+                                p={l.pad ? { ...p, row: p.row + l.pad / ROW } : p}
                                 px={px}
                                 active={shown?.id === p.item.id}
                                 onFocus={() => setFocus(p.item)}
@@ -317,7 +386,9 @@ export function TimelinePage() {
                     <div className="pointer-events-none absolute inset-y-0 z-10" style={{ left: todayX }}>
                       <div className="absolute inset-y-0 -left-px w-[2px] bg-crimson-500 shadow-[0_0_18px_rgba(215,38,61,.55)]" />
                       <div className="absolute -left-[13px] top-[34px] grid size-[26px] place-items-center rounded-full border border-crimson-500 bg-ink-950">
-                        <svg viewBox="0 0 16 16" className="size-3.5 text-crimson-500" aria-hidden="true"><path d="M10.8 2.2a6 6 0 1 0 3 8.6A5 5 0 0 1 10.8 2.2Z" fill="currentColor" /></svg>
+                        <svg viewBox="0 0 16 16" className="size-3.5 text-crimson-500" aria-hidden="true">
+                          <path d="M10.8 2.2a6 6 0 1 0 3 8.6A5 5 0 0 1 10.8 2.2Z" fill="currentColor" />
+                        </svg>
                       </div>
                     </div>
                   </div>
@@ -325,10 +396,17 @@ export function TimelinePage() {
               </div>
 
               {/* Cartouche: details of the hovered / pinned item */}
-              <Cartouche item={shown} pinned={Boolean(pinned)} onClose={() => setPinned(null)} />
+              <Cartouche
+                item={shown}
+                others={shown ? (lanes.flatMap((l) => l.placed).find((p) => p.item.id === shown.id)?.others ?? []) : []}
+                pinned={Boolean(pinned)}
+                onClose={() => setPinned(null)}
+                onPick={setPinned}
+              />
             </div>
           )}
 
+          <Undated groups={lib.data?.groups ?? []} />
           {upcoming.length > 0 && <Upcoming items={upcoming} />}
         </>
       )}
@@ -364,7 +442,7 @@ function DayTicks({ from, days, px }: { from: number; days: number; px: number }
               {px >= 64 ? new Intl.DateTimeFormat(locale(), { weekday: "short", day: "numeric" }).format(d) : d.getDate()}
             </span>
           )}
-        </div>
+        </div>,
       );
     }
   }
@@ -377,7 +455,21 @@ function countdown(item: TimelineItem, t: ReturnType<typeof useT>) {
   return n > 0 ? t("timeline.dIn", { n }) : t("timeline.dAgo", { n: -n });
 }
 
-function Marker({ p, px, active, onFocus, onBlur, onPick }: { p: Placed; px: number; active: boolean; onFocus: () => void; onBlur: () => void; onPick: () => void }) {
+function Marker({
+  p,
+  px,
+  active,
+  onFocus,
+  onBlur,
+  onPick,
+}: {
+  p: Placed;
+  px: number;
+  active: boolean;
+  onFocus: () => void;
+  onBlur: () => void;
+  onPick: () => void;
+}) {
   const t = useT();
   const { item } = p;
   const style: CSSProperties = { left: p.x, top: 8 + p.row * ROW };
@@ -392,9 +484,12 @@ function Marker({ p, px, active, onFocus, onBlur, onPick }: { p: Placed; px: num
         icon: "calendar",
         run: () => downloadIcs({ title: item.title, start: item.start, location: item.meta, description: item.subtitle }),
       },
-      { label: t("menu.copyDetails"), run: () => void copyText([item.title, item.subtitle, fmtWhen(item), item.meta].filter(Boolean).join("\n"), t("ops.copied")) },
+      {
+        label: t("menu.copyDetails"),
+        run: () => void copyText([item.title, item.subtitle, fmtWhen(item), item.meta].filter(Boolean).join("\n"), t("ops.copied")),
+      },
     ],
-    item.title
+    item.title,
   );
   const common = {
     ...menu,
@@ -403,7 +498,7 @@ function Marker({ p, px, active, onFocus, onBlur, onPick }: { p: Placed; px: num
     onFocus,
     onBlur,
     onClick: onPick,
-    "aria-label": `${item.title}, ${countdown(item, t)}`,
+    "aria-label": `${[item, ...p.others].map((i) => i.title).join(", ")}, ${countdown(item, t)}`,
   };
 
   if (item.kind === "unit")
@@ -412,7 +507,13 @@ function Marker({ p, px, active, onFocus, onBlur, onPick }: { p: Placed; px: num
         {...common}
         title={[item.title, item.subtitle].filter(Boolean).join(" — ")}
         className={`absolute flex h-[30px] items-center justify-center overflow-hidden rounded-md border px-1.5 text-left text-xs transition-colors ${
-          active ? "border-ivory-100 bg-ink-700" : item.done ? "border-ink-600 bg-ink-850 text-ivory-500" : n <= 0 ? "border-crimson-700 bg-crimson-950/70 text-ivory-100" : "border-ivory-500/40 bg-ink-800 text-ivory-200"
+          active
+            ? "border-ivory-100 bg-ink-700"
+            : item.done
+              ? "border-ink-600 bg-ink-850 text-ivory-500"
+              : n <= 0
+                ? "border-crimson-700 bg-crimson-950/70 text-ivory-100"
+                : "border-ivory-500/40 bg-ink-800 text-ivory-200"
         }`}
         style={{ ...style, width: p.w }}
       >
@@ -426,7 +527,9 @@ function Marker({ p, px, active, onFocus, onBlur, onPick }: { p: Placed; px: num
   const urgent = !item.done && n >= 0 && n <= 3;
   const glyph =
     item.kind === "exam" ? (
-      <span className={`seal-mark grid size-[30px] place-items-center rounded-full text-[11px] font-bold text-white ${item.done ? "bg-ink-600" : "bg-crimson-500"} ${urgent ? "animate-[pulse_2.4s_ease-in-out_infinite]" : ""}`}>
+      <span
+        className={`seal-mark grid size-[30px] place-items-center rounded-full text-[11px] font-bold text-white ${item.done ? "bg-ink-600" : "bg-crimson-500"} ${urgent ? "animate-[pulse_2.4s_ease-in-out_infinite]" : ""}`}
+      >
         <span className="num">{new Date(parse(item.start)).getDate()}</span>
       </span>
     ) : item.kind === "deadline" ? (
@@ -443,8 +546,13 @@ function Marker({ p, px, active, onFocus, onBlur, onPick }: { p: Placed; px: num
     <button {...common} className="group absolute flex items-center gap-2 text-left" style={{ ...style, transform: "translateX(-15px)" }}>
       {glyph}
       {px >= 7 && (
-        <span className={`whitespace-nowrap text-[12.5px] leading-tight ${active ? "text-white" : item.done ? "text-ivory-500 line-through decoration-ink-600" : "text-ivory-200"} group-hover:text-white`}>
-          <span className="block max-w-[260px] truncate">{item.title}</span>
+        <span
+          className={`whitespace-nowrap text-[12.5px] leading-tight ${active ? "text-white" : item.done ? "text-ivory-500 line-through decoration-ink-600" : "text-ivory-200"} group-hover:text-white`}
+        >
+          <span className="block max-w-[260px] truncate">
+            {item.title}
+            {p.others.length > 0 && <span className="num ml-1.5 rounded-full bg-ink-700 px-1.5 text-[10.5px] text-ivory-300">+{p.others.length}</span>}
+          </span>
           <span className={`num block text-[10.5px] ${urgent ? "text-crimson-300" : "text-ivory-500"}`}>{countdown(item, t)}</span>
         </span>
       )}
@@ -472,15 +580,62 @@ function fmtWhen(item: TimelineItem) {
   return `${day} · ${time}${end}`;
 }
 
-function Cartouche({ item, pinned, onClose }: { item: TimelineItem | null; pinned: boolean; onClose: () => void }) {
+/** Blocks whose prosits have no dates yet (the timetable has not named their sessions). */
+function Undated({
+  groups,
+}: {
+  groups: {
+    number: number | null;
+    label: string;
+    title: string | null;
+    units: { number: number | null; startsOn?: string | null; endsOn?: string | null }[];
+  }[];
+}) {
   const t = useT();
-  const kindLabel: Record<TimelineKind, MessageKey> = { exam: "timeline.kind.exam", deadline: "timeline.kind.deadline", unit: "timeline.kind.unit", boss: "timeline.kind.boss" };
+  const rows = groups
+    .map((g) => ({ g, n: g.units.filter((u) => u.number !== null && !u.startsOn && !u.endsOn).length }))
+    .filter((r) => r.n > 0 && r.g.number !== null);
+  if (!rows.length) return null;
+  return (
+    <p className="mt-3 text-sm text-ivory-500">
+      {rows.map((r, i) => (
+        <span key={r.g.number}>
+          {i > 0 && " · "}
+          {t("timeline.undated", { block: [r.g.label, r.g.title].filter(Boolean).join(" — "), n: r.n })}
+        </span>
+      ))}
+    </p>
+  );
+}
+
+function Cartouche({
+  item,
+  others,
+  pinned,
+  onClose,
+  onPick,
+}: {
+  item: TimelineItem | null;
+  others: TimelineItem[];
+  pinned: boolean;
+  onClose: () => void;
+  onPick: (i: TimelineItem) => void;
+}) {
+  const t = useT();
+  const kindLabel: Record<TimelineKind, MessageKey> = {
+    exam: "timeline.kind.exam",
+    deadline: "timeline.kind.deadline",
+    unit: "timeline.kind.unit",
+    boss: "timeline.kind.boss",
+  };
   return (
     <div className="flex min-h-[84px] flex-wrap items-center gap-x-5 gap-y-3 border-t border-ink-700 bg-ink-950/60 px-5 py-4" aria-live="polite">
       {item ? (
         <>
           <div className="w-16 shrink-0 text-center">
-            <span className={`display block text-[28px] leading-none ${item.done ? "text-ivory-500" : item.kind === "exam" ? "text-crimson-500" : "text-ivory-50"}`}>
+            <span
+              className={`display block text-[28px] leading-none ${item.done ? "text-ivory-500" : item.kind === "exam" ? "text-crimson-500" : "text-ivory-50"}`}
+            >
               {Math.abs(daysFromToday(parse(item.start)))}
             </span>
             <span className="text-[11px] text-ivory-500">{daysFromToday(parse(item.start)) >= 0 ? t("timeline.daysLeft") : t("timeline.daysAgo")}</span>
@@ -495,16 +650,31 @@ function Cartouche({ item, pinned, onClose }: { item: TimelineItem | null; pinne
               {fmtWhen(item)}
               {item.subtitle ? ` · ${item.subtitle}` : ""}
             </p>
+            {others.length > 0 && (
+              <p className="mt-1 text-xs text-ivory-500">
+                {t("timeline.sameDay")}{" "}
+                {others.map((o, k) => (
+                  <span key={o.id}>
+                    {k > 0 && ", "}
+                    <button className="text-ivory-300 underline decoration-ink-600 underline-offset-2 hover:text-white" onClick={() => onPick(o)}>
+                      {o.title}
+                    </button>
+                  </span>
+                ))}
+              </p>
+            )}
           </div>
           <div className="ml-auto flex shrink-0 items-center gap-2">
-          <Link href={item.href} className="pill-line">
-            {t("courses.open")}
-          </Link>
-          {pinned && (
-            <button className="pill-ghost size-9 shrink-0 px-0" onClick={onClose} aria-label={t("common.close")}>
-              <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M4 4l8 8M12 4l-8 8" /></svg>
-            </button>
-          )}
+            <Link href={item.href} className="pill-line">
+              {t("courses.open")}
+            </Link>
+            {pinned && (
+              <button className="pill-ghost size-9 shrink-0 px-0" onClick={onClose} aria-label={t("common.close")}>
+                <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                  <path d="M4 4l8 8M12 4l-8 8" />
+                </svg>
+              </button>
+            )}
           </div>
         </>
       ) : (
@@ -518,7 +688,9 @@ function Upcoming({ items }: { items: TimelineItem[] }) {
   const t = useT();
   return (
     <section className="mt-12" aria-labelledby="upcoming">
-      <h2 id="upcoming" className="title mb-4 text-[17px] text-ivory-100">{t("timeline.upcoming")}</h2>
+      <h2 id="upcoming" className="title mb-4 text-[17px] text-ivory-100">
+        {t("timeline.upcoming")}
+      </h2>
       <ol className="divide-y divide-ink-800 border-y border-ink-800">
         {items.map((i) => {
           const n = daysFromToday(parse(i.start));

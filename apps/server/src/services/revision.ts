@@ -358,6 +358,33 @@ Réponds en JSON : {"quiz":[{"type":"qcm","question":"…","choices":["…","…
     .slice(0, n);
 }
 
+/** One sheet for a whole exam: what its past papers ask, built from the prosits' sheets. */
+export async function makeExamFiche(chat: Chat, what: string, sheets: Source[], papers: Paper[]) {
+  const r = await chat(
+    [
+      { role: "system", content: SYSTEM },
+      {
+        role: "user",
+        content: `${sourcesBlock(sheets)}
+
+${papers.map((p) => `=== ANNALE : ${p.name} ===\n${p.text}`).join("\n\n")}
+
+Écris la fiche générale de révision pour ${what}, en Markdown : la veille de l'examen, l'étudiant ne lit qu'elle.
+## Ce qui tombe
+(les thèmes que les annales demandent, du plus fréquent au moins fréquent, avec le prosit concerné)
+## L'essentiel par thème
+(un "###" par thème : définitions, méthodes, commandes, schémas décrits ; court et exact)
+## Questions types et réponses attendues
+(les questions des annales regroupées par type, avec la réponse attendue en 2-3 lignes)
+## Pièges
+Commence directement par "## Ce qui tombe". 1200 à 2000 mots.`,
+      },
+    ],
+    { maxTokens: 6000 },
+  );
+  return { text: r.text.trim(), model: r.model };
+}
+
 /** Cards for a whole exam, from its past papers and the sheets of the prosits it covers. */
 export async function makeExamCards(chat: Chat, what: string, sheets: Source[], papers: Paper[], have: string[], want: number): Promise<Card[]> {
   if (want <= 0) return [];

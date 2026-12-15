@@ -314,6 +314,14 @@ export const MIGRATIONS: readonly string[] = [
     PRIMARY KEY (exam_id, part_id, unit_id)
   );
   `,
+  // 13: where a unit's dates come from ("user" set by hand, "ent" timetable titles, "parcours" tab
+  // unlocks); a whole block opened on one day is no date at all.
+  `
+  ALTER TABLE unit_dates ADD COLUMN origin TEXT NOT NULL DEFAULT 'parcours';
+  DELETE FROM unit_dates WHERE starts_on = ends_on AND (substr(unit_id, 1, instr(unit_id, '-')), starts_on) IN (
+    SELECT substr(unit_id, 1, instr(unit_id, '-')), starts_on FROM unit_dates GROUP BY 1, 2 HAVING COUNT(*) >= 3
+  );
+  `,
 ];
 
 export function migrate(db: Database.Database): void {

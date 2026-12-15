@@ -8,7 +8,18 @@ import { aiClient, parseJson, type Chat } from "../services/ai.js";
 import { examParts } from "../services/exam-parts.js";
 import type { LibraryIndex } from "../services/library.js";
 import { completeUnit, missingCompanions, presented, workshopOf } from "../services/companions.js";
-import { fileText, getRevision, makeExamCards, makeQuiz, reviseUnit, unitSources, type Paper, type QuizOptions, type Source } from "../services/revision.js";
+import {
+  fileText,
+  getRevision,
+  makeExamCards,
+  makeExamFiche,
+  makeQuiz,
+  reviseUnit,
+  unitSources,
+  type Paper,
+  type QuizOptions,
+  type Source,
+} from "../services/revision.js";
 import { awardXp } from "../services/rpg.service.js";
 import { moodleState } from "../services/moodle.js";
 import { listExams } from "./exams.js";
@@ -492,7 +503,26 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
       customQuiz: getState(db, `quiz.custom:${key}`),
       mastery: masteryByUnit(db).get(key) ?? null,
       makingCards: makingCards.has(req.params.id),
+      fiche: getState(db, `exam.fiche:${req.params.id}`),
     };
+  });
+
+  /** The exam's general sheet, from the prosits' sheets and the past papers. */
+  app.post<{ Params: { id: string } }>("/api/exams/:id/fiche", async (req, reply) => {
+    if (!chat) return reply.code(503).send({ error: "No AI model is set up (AI_GATEWAY_URL or OLLAMA_URL)." });
+    const exam = listExams(db).find((e) => e.id === req.params.id);
+    if (!exam) return reply.code(404).send({ error: "Exam not found." });
+    const sheets = examSheets(exam.id);
+    if (!sheets.length) return reply.code(409).send({ error: "No prosit sheet yet for this exam." });
+    try {
+      const papers = await papersFor(db, index(), roots.courses, { examId: exam.id }, 30_000);
+      const f = await makeExamFiche(chat, `l'examen « ${exam.title} »`, sheets, papers);
+      const v = { text: f.text, model: f.model, at: new Date().toISOString() };
+      setState(db, `exam.fiche:${exam.id}`, v);
+      return v;
+    } catch (e) {
+      return reply.code(502).send({ error: e instanceof Error ? e.message : String(e) });
+    }
   });
 
   app.post<{ Params: { id: string }; Body: QuizOptions & { partId?: string } }>(
