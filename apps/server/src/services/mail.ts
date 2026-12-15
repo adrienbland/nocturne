@@ -5,6 +5,7 @@ import { simpleParser } from "mailparser";
 import { randomUUID } from "node:crypto";
 import type { MailConfig } from "../config.js";
 import { createExam, listExams } from "../routes/exams.js";
+import { PLANNED } from "./exam-dates.js";
 import { parseConvocation } from "./convocation.js";
 import { extractPdf } from "./inbox.js";
 import type { LibraryIndex } from "./library.js";
@@ -221,9 +222,17 @@ export function processMail(db: Database.Database, deps: MailDeps, mail: RawMail
         sameDay(e.startsAt, parsed.startsAt!) &&
         (norm(e.title) === norm(parsed.title!) || (e.startsAt === parsed.startsAt && (e.room ?? "") === (parsed.room ?? ""))),
     );
+    // An exam planned from the school's dates table (same block, same day): the notice completes it.
+    const planned = listExams(db).find(
+      (e) => e.notes?.includes(PLANNED) && e.group !== null && e.group === parsed.group && sameDay(e.startsAt, parsed.startsAt!),
+    );
     if (Date.parse(parsed.startsAt) < now.getTime()) {
       status = "past";
       reason = "past";
+    } else if (planned) {
+      status = "created";
+      reason = null;
+      examId = planned.id;
     } else if (dup) {
       status = "duplicate";
       reason = "duplicate";
@@ -237,7 +246,32 @@ export function processMail(db: Database.Database, deps: MailDeps, mail: RawMail
   const id = randomUUID();
   // Exam and mail row together: a crash between the two can neither lose the mail nor create the exam twice.
   db.transaction(() => {
-    if (status === "created") {
+    if (status === "created" && examId) {
+      const e = listExams(db).find((x) => x.id === examId)!;
+      const notes = [
+        parsed.items?.length ? `Épreuves :\n${parsed.items.map((i) => `• ${i.replace(/\p{Co}/gu, "").trim()}`).join("\n")}` : "",
+        (e.notes ?? "")
+          .replace(PLANNED, "")
+          .replace(/^Épreuves : .*$/m, "")
+          .trim(),
+        `Mail du ${mail.date.toLocaleDateString("fr-FR")} : « ${subject} »`,
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+      db.prepare("UPDATE exams SET title = ?, starts_at = ?, duration_min = COALESCE(?, duration_min), room = COALESCE(?, room), notes = ? WHERE id = ?").run(
+        parsed.title!,
+        new Date(parsed.startsAt!).toISOString(),
+        parsed.durationMin ?? null,
+        parsed.room ?? null,
+        notes,
+        examId,
+      );
+      db.prepare("UPDATE boss_fights SET due_at = ?, title = ? WHERE id = (SELECT boss_id FROM exams WHERE id = ?)").run(
+        new Date(parsed.startsAt!).toISOString(),
+        parsed.title!,
+        examId,
+      );
+    } else if (status === "created") {
       const units = finishedUnits(deps.index(), parsed.group);
       const exam = createExam(db, {
         title: parsed.title!,
