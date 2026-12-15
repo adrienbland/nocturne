@@ -43,6 +43,8 @@ test("library links course files and notes by group and unit numbers", () => {
   assert.equal(u3.files.length, 1, "hidden folders are skipped");
   assert.equal(fileKind("Prosit 1 aller.pdf", "pdf"), "subject");
   assert.equal(fileKind("WS4_v2.ipynb", "ipynb"), "workshop");
+  assert.equal(fileKind("r-administration-du-s-i-securite-du-s-i-cctl_Correction-1.pdf", "pdf"), "past_exam");
+  assert.equal(fileKind("Prosit 3 correction.pdf", "pdf"), "return");
 });
 
 test("library file route stays inside its root and never serves active content", async () => {

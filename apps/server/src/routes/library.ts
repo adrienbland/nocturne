@@ -1,9 +1,22 @@
+import { examParts } from "../services/exam-parts.js";
 import multipart from "@fastify/multipart";
 import type { InboxItem, LibraryFileKind, LibraryLink, TimelineItem, UnitDates, LibraryRoot, LibrarySuggestion, LibraryUnit } from "@nocturne/shared";
 import type Database from "better-sqlite3";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { createHash, randomUUID } from "node:crypto";
-import { copyFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  createReadStream,
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join, resolve, sep } from "node:path";
@@ -15,7 +28,19 @@ import yazl from "yazl";
 import { listBosses } from "./bosses.js";
 import { queryDeadlines } from "./deadlines.js";
 import { listExams } from "./exams.js";
-import { buildIndex, fileKind, MIME, previewMode, rootDir, safeResolve, searchIndex, targetFolder, unitId, type LibraryIndex, type LibraryRoots } from "../services/library.js";
+import {
+  buildIndex,
+  fileKind,
+  MIME,
+  previewMode,
+  rootDir,
+  safeResolve,
+  searchIndex,
+  targetFolder,
+  unitId,
+  type LibraryIndex,
+  type LibraryRoots,
+} from "../services/library.js";
 
 const CACHE_MS = 60_000;
 const MAX_OFFICE_BYTES = 60_000_000;
@@ -110,16 +135,19 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
 
   const inboxCount = () => (db.prepare("SELECT COUNT(*) AS n FROM library_inbox WHERE status = 'pending'").get() as { n: number }).n;
   const linksOf = (id: string): LibraryLink[] =>
-    (db.prepare("SELECT id, url, label, source_path, created_at FROM library_links WHERE unit_id = ? ORDER BY created_at, rowid").all(id) as {
-      id: string;
-      url: string;
-      label: string;
-      source_path: string | null;
-      created_at: string;
-    }[]).map((r) => ({ id: r.id, url: r.url, label: r.label, sourcePath: r.source_path, createdAt: r.created_at }));
+    (
+      db.prepare("SELECT id, url, label, source_path, created_at FROM library_links WHERE unit_id = ? ORDER BY created_at, rowid").all(id) as {
+        id: string;
+        url: string;
+        label: string;
+        source_path: string | null;
+        created_at: string;
+      }[]
+    ).map((r) => ({ id: r.id, url: r.url, label: r.label, sourcePath: r.source_path, createdAt: r.created_at }));
 
   const datesOf = (id: string): UnitDates => {
-    const r = db.prepare("SELECT starts_on, ends_on FROM unit_dates WHERE unit_id = ?").get(id) as { starts_on: string | null; ends_on: string | null } | undefined;
+    const r = db.prepare("SELECT starts_on, ends_on FROM unit_dates WHERE unit_id = ?").get(id) as
+      { starts_on: string | null; ends_on: string | null } | undefined;
     return { startsOn: r?.starts_on ?? null, endsOn: r?.ends_on ?? null };
   };
 
@@ -127,11 +155,16 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
   const overview = (fresh = false) => {
     const o = index(fresh).overview;
     const dates = new Map(
-      (db.prepare("SELECT unit_id, starts_on, ends_on FROM unit_dates").all() as { unit_id: string; starts_on: string | null; ends_on: string | null }[]).map((r) => [r.unit_id, r])
+      (db.prepare("SELECT unit_id, starts_on, ends_on FROM unit_dates").all() as { unit_id: string; starts_on: string | null; ends_on: string | null }[]).map(
+        (r) => [r.unit_id, r],
+      ),
     );
     return {
       ...o,
-      groups: o.groups.map((g) => ({ ...g, units: g.units.map((u) => ({ ...u, startsOn: dates.get(u.id)?.starts_on ?? null, endsOn: dates.get(u.id)?.ends_on ?? null })) })),
+      groups: o.groups.map((g) => ({
+        ...g,
+        units: g.units.map((u) => ({ ...u, startsOn: dates.get(u.id)?.starts_on ?? null, endsOn: dates.get(u.id)?.ends_on ?? null })),
+      })),
       inboxCount: inboxCount(),
     };
   };
@@ -150,16 +183,21 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
           links: linksOf(unit.id),
           dates: datesOf(unit.id),
           deadlines: queryDeadlines(db, "unit_id = ?", [unit.id]),
-          exams: listExams(db, "e.id IN (SELECT exam_id FROM exam_units WHERE unit_id = ?)", [unit.id]).map(({ id, title, kind, startsAt }) => ({ id, title, kind, startsAt })),
+          exams: listExams(db, "e.id IN (SELECT exam_id FROM exam_units WHERE unit_id = ?)", [unit.id]).map(({ id, title, kind, startsAt }) => ({
+            id,
+            title,
+            kind,
+            startsAt,
+          })),
         } satisfies LibraryUnit;
       return reply.code(404).send({ error: "Unit not found." });
-    }
+    },
   );
 
   app.get<{ Querystring: { q: string } }>(
     "/api/library/search",
     { schema: { querystring: { type: "object", required: ["q"], properties: { q: { type: "string", maxLength: 200 } } } } },
-    async (req) => searchIndex(index(), req.query.q)
+    async (req) => searchIndex(index(), req.query.q),
   );
 
   app.get<{ Querystring: FileQuery }>("/api/library/file", { schema: { querystring: fileQuery } }, async (req, reply) => {
@@ -214,7 +252,7 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
   void app.register(multipart, { preservePath: true, limits: { fileSize: MAX_UPLOAD_BYTES, files: 200, fields: 10 } });
 
   const linkStmt = db.prepare(
-    "INSERT INTO library_links (id, unit_id, url, label, source_path, created_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(unit_id, url) DO UPDATE SET label = CASE WHEN library_links.label = '' THEN excluded.label ELSE library_links.label END"
+    "INSERT INTO library_links (id, unit_id, url, label, source_path, created_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(unit_id, url) DO UPDATE SET label = CASE WHEN library_links.label = '' THEN excluded.label ELSE library_links.label END",
   );
 
   /** Moves an inbox file into the course folder of (group, unit) and attaches its links to the unit. */
@@ -238,7 +276,8 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
       db.prepare("UPDATE library_inbox SET status = 'filed', filed_path = ? WHERE id = ?").run(relPath, id);
       const sug = row.suggestion_json ? (JSON.parse(row.suggestion_json) as LibrarySuggestion) : null;
       const k = kind ?? sug?.kind;
-      if (k && k !== fileKind(name, extname(name).slice(1).toLowerCase())) db.prepare("INSERT OR REPLACE INTO library_file_meta (path, kind) VALUES (?, ?)").run(relPath, k);
+      if (k && k !== fileKind(name, extname(name).slice(1).toLowerCase()))
+        db.prepare("INSERT OR REPLACE INTO library_file_meta (path, kind) VALUES (?, ?)").run(relPath, k);
       for (const l of JSON.parse(row.links_json) as { url: string; label: string }[]) linkStmt.run(randomUUID(), uid, l.url, l.label, relPath, now);
     })();
     index(true);
@@ -246,7 +285,7 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
   }
 
   app.get("/api/library/inbox", async () =>
-    (db.prepare("SELECT * FROM library_inbox WHERE status = 'pending' ORDER BY created_at DESC").all() as InboxRow[]).map(toInboxItem)
+    (db.prepare("SELECT * FROM library_inbox WHERE status = 'pending' ORDER BY created_at DESC").all() as InboxRow[]).map(toInboxItem),
   );
 
   /** Upload one or more files. With ?unit=<id> they are filed straight into that unit; otherwise they wait in the inbox. */
@@ -254,7 +293,11 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
     "/api/library/inbox",
     {
       schema: {
-        querystring: { type: "object", additionalProperties: false, properties: { unit: { type: "string", pattern: "^[a-z0-9-]{1,40}$" }, keepZip: { type: "boolean" } } },
+        querystring: {
+          type: "object",
+          additionalProperties: false,
+          properties: { unit: { type: "string", pattern: "^[a-z0-9-]{1,40}$" }, keepZip: { type: "boolean" } },
+        },
       },
     },
     async (req, reply) => {
@@ -279,7 +322,9 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
           links_json: JSON.stringify(links),
           suggestion_json: JSON.stringify(sug),
         };
-        db.prepare("INSERT INTO library_inbox (id, name, size, created_at, excerpt, links_json, suggestion_json) VALUES (@id, @name, @size, @created_at, @excerpt, @links_json, @suggestion_json)").run(row);
+        db.prepare(
+          "INSERT INTO library_inbox (id, name, size, created_at, excerpt, links_json, suggestion_json) VALUES (@id, @name, @size, @created_at, @excerpt, @links_json, @suggestion_json)",
+        ).run(row);
         if (target) {
           const res = fileItem(id, target[1] ? Number(target[1]) : null, target[2] ? Number(target[2]) : null);
           if (res) filed.push(res);
@@ -288,7 +333,9 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
       for await (const part of req.files()) {
         const id = randomUUID();
         // Dropped folders send "Prosit 7/sujet.pdf": keep the path as a hint, store the base name only.
-        const hint = String(part.filename ?? "").replace(/\\/g, "/").slice(0, 400);
+        const hint = String(part.filename ?? "")
+          .replace(/\\/g, "/")
+          .slice(0, 400);
         const name = safeFileName(hint.split("/").pop() || "file");
         mkdirSync(join(inboxDir, id), { recursive: true });
         const abs = join(inboxDir, id, name);
@@ -301,11 +348,15 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
           // A zip (OneDrive, Teams, Moodle download) is unpacked: every file inside becomes its own item.
           try {
             const ids = new Map<string, string>();
-            const out = await unzip(abs, (zipPath) => {
-              const fid = randomUUID();
-              ids.set(zipPath, fid);
-              return join(inboxDir, fid);
-            }, safeFileName);
+            const out = await unzip(
+              abs,
+              (zipPath) => {
+                const fid = randomUUID();
+                ids.set(zipPath, fid);
+                return join(inboxDir, fid);
+              },
+              safeFileName,
+            );
             skipped += out.skipped;
             for (const f of out.files) await ingest(ids.get(f.zipPath)!, f.name, `${hint.replace(/\.zip$/i, "")}/${f.zipPath}`);
             rmSync(join(inboxDir, id), { recursive: true, force: true });
@@ -317,7 +368,7 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
         await ingest(id, name, hint);
       }
       return { inbox: created, filed, skipped };
-    }
+    },
   );
 
   app.post<{ Params: { id: string }; Body: { group: number | null; unit: number | null; name?: string; kind?: LibraryFileKind } }>(
@@ -333,7 +384,10 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
             group: { type: ["integer", "null"], minimum: 0, maximum: 99 },
             unit: { type: ["integer", "null"], minimum: 0, maximum: 99 },
             name: { type: "string", minLength: 1, maxLength: 180 },
-            kind: { type: "string", enum: ["subject", "return", "workshop", "past_exam", "slides", "document", "notebook", "image", "code", "data", "archive", "other"] },
+            kind: {
+              type: "string",
+              enum: ["subject", "return", "workshop", "past_exam", "slides", "document", "notebook", "image", "code", "data", "archive", "other"],
+            },
           },
         },
       },
@@ -341,7 +395,7 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
     async (req, reply) => {
       const res = fileItem(req.params.id, req.body.group, req.body.unit, req.body.name, req.body.kind);
       return res ?? reply.code(404).send({ error: "Item not found." });
-    }
+    },
   );
 
   /** Files every pending item whose suggestion is confident. */
@@ -366,7 +420,7 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
       if (!r.changes) return reply.code(404).send({ error: "Item not found." });
       rmSync(join(inboxDir, req.params.id), { recursive: true, force: true });
       return { ok: true };
-    }
+    },
   );
 
   app.post<{ Params: { id: string }; Body: { url: string; label?: string } }>(
@@ -385,7 +439,7 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
     async (req) => {
       linkStmt.run(randomUUID(), req.params.id, req.body.url, req.body.label ?? "", null, new Date().toISOString());
       return linksOf(req.params.id);
-    }
+    },
   );
 
   app.delete<{ Params: { id: string } }>(
@@ -394,7 +448,7 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
     async (req, reply) => {
       const r = db.prepare("DELETE FROM library_links WHERE id = ?").run(req.params.id);
       return r.changes ? { ok: true } : reply.code(404).send({ error: "Link not found." });
-    }
+    },
   );
 
   app.put<{ Body: { path: string; kind: LibraryFileKind } }>(
@@ -405,7 +459,13 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
           type: "object",
           required: ["path", "kind"],
           additionalProperties: false,
-          properties: { path: { type: "string", minLength: 1, maxLength: 1024 }, kind: { type: "string", enum: ["subject", "return", "workshop", "past_exam", "slides", "document", "notebook", "image", "code", "data", "archive", "other"] } },
+          properties: {
+            path: { type: "string", minLength: 1, maxLength: 1024 },
+            kind: {
+              type: "string",
+              enum: ["subject", "return", "workshop", "past_exam", "slides", "document", "notebook", "image", "code", "data", "archive", "other"],
+            },
+          },
         },
       },
     },
@@ -414,7 +474,7 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
       db.prepare("INSERT OR REPLACE INTO library_file_meta (path, kind) VALUES (?, ?)").run(req.body.path, req.body.kind);
       index(true);
       return { ok: true };
-    }
+    },
   );
 
   const DAY = { type: ["string", "null"], pattern: "^(\\d{4}-\\d{2}-\\d{2})?$" } as const;
@@ -433,7 +493,7 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
       if (!s && !e) db.prepare("DELETE FROM unit_dates WHERE unit_id = ?").run(req.params.id);
       else db.prepare("INSERT OR REPLACE INTO unit_dates (unit_id, starts_on, ends_on) VALUES (?, ?, ?)").run(req.params.id, s, e);
       return datesOf(req.params.id);
-    }
+    },
   );
 
   /** Everything dated, for the timeline: exams, deliverables, unit periods, boss due dates. */
@@ -449,7 +509,16 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
         id: e.id,
         kind: "exam",
         title: e.title,
-        subtitle: [e.room, e.unitIds.map((u) => idx.units.get(u)?.label).filter(Boolean).join(", ")].filter(Boolean).join(" · ") || null,
+        subtitle:
+          [
+            e.room,
+            e.unitIds
+              .map((u) => idx.units.get(u)?.label)
+              .filter(Boolean)
+              .join(", "),
+          ]
+            .filter(Boolean)
+            .join(" · ") || null,
         start: e.startsAt,
         end: e.durationMin ? new Date(Date.parse(e.startsAt) + e.durationMin * 60_000).toISOString() : null,
         done: Date.parse(e.startsAt) < Date.now(),
@@ -457,7 +526,6 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
         unitId: e.unitIds[0] ?? null,
         href: `/exams#${e.id}`,
         meta: e.kind, // the client translates it; room is in the subtitle line
-
       });
     for (const d of queryDeadlines(db))
       items.push({
@@ -473,7 +541,11 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
         href: d.unitId ? `/courses/${d.unitId}` : "/deadlines",
         meta: d.category,
       });
-    for (const r of db.prepare("SELECT unit_id, starts_on, ends_on FROM unit_dates").all() as { unit_id: string; starts_on: string | null; ends_on: string | null }[]) {
+    for (const r of db.prepare("SELECT unit_id, starts_on, ends_on FROM unit_dates").all() as {
+      unit_id: string;
+      starts_on: string | null;
+      ends_on: string | null;
+    }[]) {
       const u = idx.units.get(r.unit_id);
       const start = r.starts_on ?? r.ends_on;
       const m = /^b(\d+)-u(\d+)$/.exec(r.unit_id);
@@ -492,7 +564,11 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
         meta: u?.status ?? null,
       });
     }
-    const examBosses = new Set(listExams(db).map((e) => e.bossId).filter(Boolean));
+    const examBosses = new Set(
+      listExams(db)
+        .map((e) => e.bossId)
+        .filter(Boolean),
+    );
     for (const b of listBosses(db))
       if (b.dueAt && !examBosses.has(b.id))
         items.push({
@@ -518,12 +594,18 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
     async (req) =>
       [...index().units.values()]
         .filter((u) => u.group === req.query.group)
-        .flatMap((u) => u.files.filter((f) => f.kind === "past_exam").map((f) => ({ ...f, unitId: u.id, unitLabel: u.label })))
+        .flatMap((u) => u.files.filter((f) => f.kind === "past_exam").map((f) => ({ ...f, unitId: u.id, unitLabel: u.label }))),
   );
+  /** An exam's parts, each with its grade and its past papers; the papers no part claims apart. */
+  app.get<{ Params: { id: string } }>("/api/exams/:id/parts", async (req) => examParts(db, index(), req.params.id));
   /* ── File operations (course folder only; the vault stays read-only) ── */
 
   const TRASH = ".corbeille"; // hidden from the index (dot folder)
-  const relOf = (abs: string) => abs.slice(realpathSync(roots.courses).length + 1).split(sep).join("/");
+  const relOf = (abs: string) =>
+    abs
+      .slice(realpathSync(roots.courses).length + 1)
+      .split(sep)
+      .join("/");
   /** Moves within the course folder and keeps the file's metadata (type, link sources) attached. */
   const moveCourseFile = (fromAbs: string, toDir: string, name: string) => {
     mkdirSync(toDir, { recursive: true });
@@ -569,31 +651,49 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
       reply.header("Content-Type", "application/zip");
       reply.header("Content-Disposition", `attachment; filename*=UTF-8''${encodeURIComponent(name.replace(/[\\/:*?"<>|]/g, " "))}.zip`);
       return reply.send(zip.outputStream);
-    }
+    },
   );
 
   app.post<{ Body: { path: string; unitId: string } }>(
     "/api/library/files/move",
-    { schema: { body: { type: "object", required: ["path", "unitId"], additionalProperties: false, properties: { path: pathSchema, unitId: { type: "string", pattern: "^(b\\d+|nogroup)-(u\\d+|general)$" } } } } },
+    {
+      schema: {
+        body: {
+          type: "object",
+          required: ["path", "unitId"],
+          additionalProperties: false,
+          properties: { path: pathSchema, unitId: { type: "string", pattern: "^(b\\d+|nogroup)-(u\\d+|general)$" } },
+        },
+      },
+    },
     async (req) => {
       const abs = courseFile(req.body.path);
       const m = /^(?:b(\d+)|nogroup)-(?:u(\d+)|general)$/.exec(req.body.unitId)!;
       const folder = resolve(roots.courses, targetFolder(index(), m[1] ? Number(m[1]) : null, m[2] ? Number(m[2]) : null));
       if (!folder.startsWith(resolve(roots.courses) + sep)) throw Object.assign(new Error("Invalid destination."), { statusCode: 400 });
       return { path: moveCourseFile(abs, folder, basename(abs)) };
-    }
+    },
   );
 
   app.post<{ Body: { path: string; name: string } }>(
     "/api/library/files/rename",
-    { schema: { body: { type: "object", required: ["path", "name"], additionalProperties: false, properties: { path: pathSchema, name: { type: "string", minLength: 1, maxLength: 180 } } } } },
+    {
+      schema: {
+        body: {
+          type: "object",
+          required: ["path", "name"],
+          additionalProperties: false,
+          properties: { path: pathSchema, name: { type: "string", minLength: 1, maxLength: 180 } },
+        },
+      },
+    },
     async (req) => {
       const abs = courseFile(req.body.path);
       let name = safeFileName(req.body.name);
       if (!extname(name) && extname(abs)) name += extname(abs); // keep the extension if it was left out
       if (name === basename(abs)) return { path: req.body.path };
       return { path: moveCourseFile(abs, dirname(abs), name) };
-    }
+    },
   );
 
   /** To the hidden trash folder, never deleted outright: the answer carries what "undo" needs. */
@@ -606,19 +706,29 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
       const day = new Date().toISOString().slice(0, 10);
       const to = moveCourseFile(abs, join(realpathSync(roots.courses), TRASH, day, dirname(from)), basename(abs));
       return { trashPath: to, originalPath: from };
-    }
+    },
   );
 
   app.post<{ Body: { trashPath: string; originalPath: string } }>(
     "/api/library/files/restore",
-    { schema: { body: { type: "object", required: ["trashPath", "originalPath"], additionalProperties: false, properties: { trashPath: pathSchema, originalPath: pathSchema } } } },
+    {
+      schema: {
+        body: {
+          type: "object",
+          required: ["trashPath", "originalPath"],
+          additionalProperties: false,
+          properties: { trashPath: pathSchema, originalPath: pathSchema },
+        },
+      },
+    },
     async (req, reply) => {
       if (!req.body.trashPath.startsWith(`${TRASH}/`)) return reply.code(400).send({ error: "Not in the trash." });
       const abs = courseFile(req.body.trashPath);
       const dest = resolve(realpathSync(roots.courses), req.body.originalPath);
-      if (!dest.startsWith(realpathSync(roots.courses) + sep) || req.body.originalPath.startsWith(TRASH)) return reply.code(400).send({ error: "Invalid destination." });
+      if (!dest.startsWith(realpathSync(roots.courses) + sep) || req.body.originalPath.startsWith(TRASH))
+        return reply.code(400).send({ error: "Invalid destination." });
       return { path: moveCourseFile(abs, dirname(dest), basename(dest)) };
-    }
+    },
   );
 
   return { index: (fresh?: boolean) => index(fresh) };

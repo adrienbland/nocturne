@@ -545,4 +545,7 @@ export const en: Record<MessageKey, string> = {
   "grades.ects": "{n} ECTS",
   "grades.coeff": "weight {n}",
   "grades.synced": "Grades up to date.",
+  "exams.parts": "{n} papers",
+  "exams.noPapers": "No past paper for this one yet.",
+  "exams.otherPapers": "Other past papers of the block",
 };

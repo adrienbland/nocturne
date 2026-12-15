@@ -273,6 +273,16 @@ export const MIGRATIONS: readonly string[] = [
     PRIMARY KEY (semester, ue, pos)
   );
   `,
+  // 11: an exam's parts ("épreuves": two CCTL papers on one morning)
+  `
+  CREATE TABLE IF NOT EXISTS exam_parts (
+    id TEXT PRIMARY KEY,
+    exam_id TEXT NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    title TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS exam_parts_exam ON exam_parts(exam_id, position);
+  `,
 ];
 
 export function migrate(db: Database.Database): void {
