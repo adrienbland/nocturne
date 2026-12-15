@@ -136,7 +136,11 @@ export async function completeUnit(
       ],
       { maxTokens: kind === "retour" ? 5000 : 3500 },
     );
-    const body = r.text.trim().replace(/^```(?:markdown|md)?\s*|\s*```$/g, "");
+    const body = r.text
+      .trim()
+      .replace(/^```(?:markdown|md)?\s*|\s*```$/g, "")
+      // Its own title line would repeat the one added below.
+      .replace(kind === "retour" ? /$^/ : /^#\s[^\n]*\n+(---\n+)?/, "");
     if (kind === "aller") aller = body;
     const date = new Date().toISOString().slice(0, 10);
     const head =
