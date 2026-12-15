@@ -1,0 +1,11 @@
+{
+  "name": "nocturne-agent",
+  "private": true,
+  "type": "module",
+  "description": "Runs on the server as its user: Git, GitHub (gh), files and the terminal for Nocturne.",
+  "main": "agent.mjs",
+  "dependencies": {
+    "@homebridge/node-pty-prebuilt-multiarch": "^0.12.0",
+    "ws": "^8.18.0"
+  }
+}

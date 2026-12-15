@@ -12,14 +12,31 @@ import { TwoFactor } from "../services/totp.js";
  * Every /api route requires it, except the ones listed in PUBLIC_ROUTES.
  */
 export const SESSION_COOKIE = "nocturne_session";
+/** How long a code keeps the admin mode open. */
+export const ADMIN_MS = 15 * 60_000;
+
+/** One line per sensitive action, kept a year. */
+export function audit(db: Database.Database, ip: string | null, action: string, detail?: string) {
+  db.prepare("INSERT INTO audit_log (at, ip, action, detail) VALUES (?, ?, ?, ?)").run(new Date().toISOString(), ip, action, detail?.slice(0, 500) ?? null);
+}
+
+/** For routes that need the admin mode: replies 403 and returns false when it is closed. */
+export function isAdmin(db: Database.Database, config: AppConfig, req: FastifyRequest): boolean {
+  if (config.authDisabled) return true;
+  const token = readToken(req);
+  if (!token) return false;
+  const row = db.prepare("SELECT elevated_until FROM sessions WHERE token_hash = ? AND expires_at > ?").get(sha256(token), new Date().toISOString()) as
+    { elevated_until: string | null } | undefined;
+  return !!row?.elevated_until && row.elevated_until > new Date().toISOString();
+}
 const SESSION_DAYS = 30;
 const MAX_FAILURES = 5;
 const FAILURE_WINDOW_MS = 15 * 60_000;
 const PUBLIC_ROUTES = new Set(["/api/health", "/api/auth/login"]);
 
-const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
-function readToken(req: FastifyRequest): string | undefined {
+export function readToken(req: FastifyRequest): string | undefined {
   const auth = req.headers.authorization;
   if (auth?.startsWith("Bearer ")) return auth.slice(7).trim();
   const cookie = req.headers.cookie ?? "";
@@ -120,6 +137,47 @@ export function registerAuth(app: FastifyInstance, config: AppConfig, db: Databa
   app.get("/api/auth/me", async () => ({ authenticated: true }));
 
   /* ── Two-step login ── */
+
+  /* ── Admin mode: a fresh code opens the sensitive tools (terminal, files, Git writes) ── */
+
+  app.get("/api/auth/admin", async (req) => {
+    if (config.authDisabled) return { available: true, until: new Date(Date.now() + ADMIN_MS).toISOString() };
+    const token = readToken(req);
+    const row = token
+      ? (db.prepare("SELECT elevated_until FROM sessions WHERE token_hash = ?").get(sha256(token)) as { elevated_until: string | null } | undefined)
+      : undefined;
+    const until = row?.elevated_until && row.elevated_until > new Date().toISOString() ? row.elevated_until : null;
+    return { available: twoFactor.enabled(), until };
+  });
+
+  app.post<{ Body: { code: string } }>(
+    "/api/auth/admin",
+    {
+      schema: {
+        body: { type: "object", required: ["code"], additionalProperties: false, properties: { code: { type: "string", minLength: 6, maxLength: 32 } } },
+      },
+    },
+    async (req, reply) => {
+      if (!twoFactor.enabled()) return reply.code(403).send({ error: "Turn on the two-step login first.", needs2fa: true });
+      const now = Date.now();
+      const f = failures.get(req.ip);
+      if (f && now - f.since < FAILURE_WINDOW_MS && f.count >= MAX_FAILURES) return reply.code(429).send({ error: "Too many attempts. Try again later." });
+      if (!twoFactor.check(req.body.code)) {
+        fail(req.ip, now);
+        audit(db, req.ip, "admin.denied");
+        return reply.code(400).send({ error: "Invalid code." });
+      }
+      const until = new Date(now + ADMIN_MS).toISOString();
+      db.prepare("UPDATE sessions SET elevated_until = ? WHERE token_hash = ?").run(until, sha256(readToken(req) ?? ""));
+      audit(db, req.ip, "admin.open");
+      return { until };
+    },
+  );
+
+  app.delete("/api/auth/admin", async (req) => {
+    db.prepare("UPDATE sessions SET elevated_until = NULL WHERE token_hash = ?").run(sha256(readToken(req) ?? ""));
+    return { until: null };
+  });
 
   app.get("/api/auth/2fa", async () => ({ enabled: twoFactor.enabled(), recoveryLeft: twoFactor.recoveryLeft() }));
 

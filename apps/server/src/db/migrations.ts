@@ -337,6 +337,18 @@ export const MIGRATIONS: readonly string[] = [
   CREATE INDEX IF NOT EXISTS quiz_attempts_day ON quiz_attempts(local_date);
   UPDATE quiz_attempts SET local_date = substr(at, 1, 10) WHERE local_date IS NULL;
   `,
+  // 15: admin mode (a fresh two-step code opens the sensitive tools for a while) and its log.
+  `
+  ALTER TABLE sessions ADD COLUMN elevated_until TEXT;
+  CREATE TABLE IF NOT EXISTS audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at TEXT NOT NULL,
+    ip TEXT,
+    action TEXT NOT NULL,
+    detail TEXT
+  );
+  CREATE INDEX IF NOT EXISTS audit_log_at ON audit_log(at);
+  `,
 ];
 
 export function migrate(db: Database.Database): void {

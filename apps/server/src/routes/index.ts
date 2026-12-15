@@ -1,5 +1,11 @@
 import { registerRevisionRoutes } from "./revision.js";
 import { registerCodeRoutes } from "./code.js";
+import { registerHostRoutes } from "./host.js";
+import { registerOpsRoutes } from "./ops.js";
+import { ConnectionStore } from "../services/connections.js";
+import { Discord } from "../services/discord.js";
+import { startNotifier } from "../services/notifier.js";
+import { backup } from "../services/backup.js";
 import type Database from "better-sqlite3";
 import type { FastifyInstance } from "fastify";
 import type { AppConfig } from "../config.js";
@@ -59,4 +65,18 @@ export async function registerRoutes(app: FastifyInstance, config: AppConfig, db
   const revision = registerRevisionRoutes(app, config, db, library.index);
   registerMoodleRoutes(app, config, db, library.index, revision.prepare);
   registerCodeRoutes(app, config, db, library.dataDir);
+  const connections = new ConnectionStore(db, library.dataDir, process.env);
+  const discord = new Discord(connections);
+  const host = registerHostRoutes(app, config, db, discord);
+  if (process.env.NODE_ENV !== "test") {
+    const nightly = config.backupPath
+      ? async () => {
+          const b = await backup(db, library.dataDir, config.backupPath);
+          return `${(b.size / 1e6).toFixed(1)} Mo, ${b.removed} ancienne(s) supprimée(s).`;
+        }
+      : undefined;
+    const n = startNotifier(db, discord, host.agent, (msg, err) => app.log.warn({ err: String(err) }, msg), nightly);
+    app.addHook("onClose", async () => n.stop());
+  }
+  registerOpsRoutes(app, config, db, connections, discord);
 }

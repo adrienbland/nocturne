@@ -43,6 +43,9 @@ export interface AppConfig {
   vaultName: string;
   gotenbergUrl: string;
   runnerUrl: string;
+  agentUrl: string;
+  backupPath: string;
+  agentToken: string;
   runnerToken: string;
   aiGatewayUrl: string;
   aiGatewayKey: string;
@@ -101,6 +104,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     vaultName: env.VAULT_NAME ?? "",
     gotenbergUrl: env.GOTENBERG_URL ?? "",
     runnerUrl: env.RUNNER_URL ?? "",
+    agentUrl: env.AGENT_URL ?? "",
+    backupPath: env.BACKUP_PATH ?? "",
+    agentToken: env.AGENT_TOKEN ?? "",
     runnerToken: env.RUNNER_TOKEN ?? "",
     devProjectsPath: env.DEV_PROJECTS_PATH ?? "",
     aiGatewayUrl: env.AI_GATEWAY_URL ?? "",

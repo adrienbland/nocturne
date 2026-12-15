@@ -16,6 +16,9 @@ services:
       VAULT_PATH: /vault
       GOTENBERG_URL: http://gotenberg:3000
       RUNNER_URL: http://runner:8080
+      # The host agent (agent/install.sh), on the Docker bridge.
+      AGENT_URL: ${AGENT_URL:-http://host.docker.internal:4299}
+      BACKUP_PATH: /backups
     ports:
       # Bind to one interface only (e.g. your VPN IP). Default: localhost.
       - "${BIND_ADDR:-127.0.0.1}:${PORT:-4200}:4200"
@@ -27,6 +30,8 @@ services:
       # Course library: course files (written when you file an import) and the vault (read-only).
       - ${HOST_COURSES_PATH:-./data/empty}:/courses
       - ${HOST_VAULT_PATH:-./data/empty}:/vault:ro
+      # Nightly backups (03:30, the last 14 kept).
+      - ${HOST_BACKUP_PATH:-./data/backups}:/backups
       # - ${HOST_DEV_PATH}:/workspace/dev
     depends_on:
       - gotenberg

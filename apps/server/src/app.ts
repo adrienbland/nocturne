@@ -1,5 +1,6 @@
 import cors from "@fastify/cors";
 import fastifyStatic from "@fastify/static";
+import websocket from "@fastify/websocket";
 import type Database from "better-sqlite3";
 import Fastify from "fastify";
 import { existsSync } from "node:fs";
@@ -24,6 +25,7 @@ export async function buildApp(config: AppConfig, db: Database.Database, opts: {
   const origins = [config.appOrigin, "http://localhost:4201"].filter(Boolean);
   await app.register(cors, { origin: origins, credentials: true });
 
+  await app.register(websocket, { options: { maxPayload: 1_000_000 } });
   registerAuth(app, config, db);
   await registerRoutes(app, config, db);
 
