@@ -177,7 +177,7 @@ export function suggest(index: LibraryIndex, name: string, text: string): Librar
   const ext = extname(name).slice(1).toLowerCase();
   let kind = fileKind(name, ext);
   const head = text.slice(0, 1500);
-  if ((kind === "document" || kind === "other") && /\b(prosit|sujet)\s+aller\b|probl[eé]matique|mots[- ]cl[eé]s/i.test(head)) kind = "subject";
+  if ((kind === "document" || kind === "other") && /\b(prosit|sujet)\s+aller\b|probl[eé]matique|mots[- ]cl[eé]s/i.test(head)) kind = "aller";
   if ((kind === "document" || kind === "slides") && /\bretour\b/i.test(name + " " + head.slice(0, 300))) kind = "return";
 
   const make = (
