@@ -11,7 +11,11 @@ import { Drawer } from "./Overlay";
 import { Empty } from "./ui";
 
 const hm = (iso: string) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-const dayLabel = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+/** "Mardi 15 décembre": only the first letter up (CSS capitalize would do every word). */
+const dayLabel = (day: string) => {
+  const s = new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
 
 /** The next school days from the portal timetable, a column per day on wide screens. */
 export function WeekTimetable() {
@@ -65,7 +69,7 @@ export function WeekTimetable() {
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           {shown.map((d) => (
             <div key={d} className={`rounded-xl border p-3 ${d === today ? "border-crimson-500/50 bg-crimson-500/5" : "border-ink-700 bg-ink-900/60"}`}>
-              <p className="mb-2 text-xs font-medium capitalize text-ivory-400">{dayLabel(d)}</p>
+              <p className="mb-2 text-xs font-medium text-ivory-400">{dayLabel(d)}</p>
               <ol className="space-y-2">
                 {byDay.get(d)!.map((s) => (
                   <li key={s.code} className="text-sm leading-snug">
@@ -132,7 +136,7 @@ export function NotificationsDrawer() {
         <div className="space-y-6">
           {[...groups].map(([day, items]) => (
             <section key={day}>
-              <h3 className="mb-2 text-xs font-medium capitalize text-ivory-500">{dayLabel(day)}</h3>
+              <h3 className="mb-2 text-xs font-medium text-ivory-500">{dayLabel(day)}</h3>
               <ul className="divide-y divide-ink-800 overflow-hidden rounded-xl border border-ink-700">
                 {items.map((a) => {
                   const inner = (

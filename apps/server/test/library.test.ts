@@ -21,7 +21,7 @@ function fixture() {
   writeFileSync(join(courses, "Bloc 2", "Prosit 7", "page.html"), "<script>alert(1)</script>");
   writeFileSync(join(courses, "Bloc 1", "Prosit_3", "Prosit3-retour.ipynb"), "{}");
   writeFileSync(join(courses, "Bloc 1", "Prosit_3", ".venv", "junk.py"), "");
-  writeFileSync(join(vault, "School", "Bloc 2", "Units", "Prosit 7 - Automation.md"), "---\ntype: prosit\nbloc: \"Bloc 2\"\nstatut: done\n---\n# Hi");
+  writeFileSync(join(vault, "School", "Bloc 2", "Units", "Prosit 7 - Automation.md"), '---\ntype: prosit\nbloc: "Bloc 2"\nstatut: done\n---\n# Hi');
   writeFileSync(join(vault, "School", "Bloc 2", "Index Bloc 2 - Networks.md"), "---\ntype: bloc\n---\n");
   writeFileSync(join(base, "secret.txt"), "top secret");
   symlinkSync(join(base, "secret.txt"), join(courses, "Bloc 2", "Prosit 7", "escape.txt"));
@@ -47,7 +47,14 @@ test("library links course files and notes by group and unit numbers", () => {
 
 test("library file route stays inside its root and never serves active content", async () => {
   const { courses, vault } = fixture();
-  const config = loadConfig({ NODE_ENV: "test", AUTH_DISABLED: "true", WEB_DIST: "/nonexistent", COURSES_PATH: courses, VAULT_PATH: vault, VAULT_COURSES_DIR: "School" });
+  const config = loadConfig({
+    NODE_ENV: "test",
+    AUTH_DISABLED: "true",
+    WEB_DIST: "/nonexistent",
+    COURSES_PATH: courses,
+    VAULT_PATH: vault,
+    VAULT_COURSES_DIR: "School",
+  });
   const app = await buildApp(config, openDatabase(":memory:"), { logger: false });
   const get = (root: string, path: string) => app.inject({ url: `/api/library/file?root=${root}&path=${encodeURIComponent(path)}` });
 
@@ -66,7 +73,14 @@ test("library file route stays inside its root and never serves active content",
 
 test("import: upload goes to the inbox with a suggestion, filing moves it and keeps its links", async () => {
   const { courses, vault } = fixture();
-  const config = loadConfig({ NODE_ENV: "test", AUTH_DISABLED: "true", WEB_DIST: "/nonexistent", COURSES_PATH: courses, VAULT_PATH: vault, VAULT_COURSES_DIR: "School" });
+  const config = loadConfig({
+    NODE_ENV: "test",
+    AUTH_DISABLED: "true",
+    WEB_DIST: "/nonexistent",
+    COURSES_PATH: courses,
+    VAULT_PATH: vault,
+    VAULT_COURSES_DIR: "School",
+  });
   const app = await buildApp(config, openDatabase(":memory:"), { logger: false });
 
   const form = new FormData();
@@ -117,13 +131,18 @@ test("zip import, dropped folders, move / rename / trash / restore", async () =>
   writeFileSync(join(src, "__MACOSX", "._sujet.md"), "junk");
   writeFileSync(join(src, "Workshop 3.txt"), "workshop");
   const zip = join(root, "OneDrive_1_Bloc 2.zip");
-  execFileSync("python3", ["-c", `import zipfile,sys
+  execFileSync("python3", [
+    "-c",
+    `import zipfile,sys
 z=zipfile.ZipFile(sys.argv[1],"w")
 z.write(sys.argv[2]+"/Prosit 8/sujet.md","Prosit 8/sujet.md")
 z.write(sys.argv[2]+"/__MACOSX/._sujet.md","__MACOSX/._sujet.md")
 z.write(sys.argv[2]+"/Workshop 3.txt","Workshop 3.txt")
 z.writestr("../../evil.txt","x")
-z.close()`, zip, src]);
+z.close()`,
+    zip,
+    src,
+  ]);
 
   const config = loadConfig({ NODE_ENV: "test", AUTH_DISABLED: "true", WEB_DIST: "/nonexistent", COURSES_PATH: courses, DATA_DIR: join(root, "data") });
   mkdirSync(join(root, "data"), { recursive: true });
@@ -133,9 +152,16 @@ z.close()`, zip, src]);
   const body = Buffer.concat([
     Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="OneDrive_1_Bloc 2.zip"\r\nContent-Type: application/zip\r\n\r\n`),
     readFileSync(zip),
-    Buffer.from(`\r\n--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="Prosit 7/retour.txt"\r\nContent-Type: text/plain\r\n\r\nretour\r\n--${boundary}--\r\n`),
+    Buffer.from(
+      `\r\n--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="Prosit 7/retour.txt"\r\nContent-Type: text/plain\r\n\r\nretour\r\n--${boundary}--\r\n`,
+    ),
   ]);
-  const up = await app.inject({ method: "POST", url: "/api/library/inbox", payload: body, headers: { "content-type": `multipart/form-data; boundary=${boundary}` } });
+  const up = await app.inject({
+    method: "POST",
+    url: "/api/library/inbox",
+    payload: body,
+    headers: { "content-type": `multipart/form-data; boundary=${boundary}` },
+  });
   assert.equal(up.statusCode, 200, up.body);
   const items = up.json().inbox as { id: string; name: string; suggestion: { group: number | null; unit: number | null } }[];
   assert.deepEqual(items.map((i) => i.name).sort(), ["Workshop 3.txt", "evil.txt", "retour.txt", "sujet.md"]); // junk dropped, path flattened
@@ -154,5 +180,20 @@ z.close()`, zip, src]);
   const rs = await app.inject({ method: "POST", url: "/api/library/files/restore", payload: tr });
   assert.equal(rs.json().path, "Bloc 2/Prosit 8/synthese.md");
   assert.equal((await app.inject({ method: "POST", url: "/api/library/files/move", payload: { path: "../../etc/passwd", unitId: "b2-u8" } })).statusCode, 404);
-  assert.equal((await app.inject({ method: "POST", url: "/api/library/files/restore", payload: { trashPath: "Bloc 2/Prosit 8/synthese.md", originalPath: "x" } })).statusCode, 400);
+  assert.equal(
+    (await app.inject({ method: "POST", url: "/api/library/files/restore", payload: { trashPath: "Bloc 2/Prosit 8/synthese.md", originalPath: "x" } }))
+      .statusCode,
+    400,
+  );
+});
+
+test("library: a prosit folder without a title takes it from its parcours page", () => {
+  const courses = mkdtempSync(join(tmpdir(), "nocturne-lib-"));
+  mkdirSync(join(courses, "Bloc 1", "Prosit_2"), { recursive: true });
+  writeFileSync(join(courses, "Bloc 1", "Prosit_2", "Parcours - Prosit 2 - Statistique descriptive.html"), "<p></p>");
+  mkdirSync(join(courses, "Divers", "Notes"), { recursive: true });
+  writeFileSync(join(courses, "Divers", "Notes", "Dossier de synthèse S6.pdf"), "%PDF");
+  const idx = buildIndex({ courses, vault: "", vaultCoursesDir: "" });
+  assert.equal(idx.units.get("b1-u2")?.title, "Statistique descriptive");
+  assert.equal(idx.units.has("b6-general"), false);
 });

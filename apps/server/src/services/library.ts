@@ -44,7 +44,44 @@ setKind("data", "csv xlsx xls ods json db sqlite xml tsv parquet mat");
 setKind("archive", "zip 7z rar tar gz tgz");
 
 const OFFICE = new Set(["docx", "doc", "odt", "rtf", "pptx", "ppt", "odp", "xlsx", "xls", "ods"]);
-const TEXT = new Set(["txt", "csv", "tsv", "json", "xml", "yml", "yaml", "sql", "ps1", "psm1", "sh", "bash", "py", "js", "ts", "tsx", "jsx", "c", "h", "cpp", "hpp", "cs", "java", "php", "rb", "go", "rs", "html", "css", "vbs", "bat", "cmd", "ini", "cfg", "conf", "log"]);
+const TEXT = new Set([
+  "txt",
+  "csv",
+  "tsv",
+  "json",
+  "xml",
+  "yml",
+  "yaml",
+  "sql",
+  "ps1",
+  "psm1",
+  "sh",
+  "bash",
+  "py",
+  "js",
+  "ts",
+  "tsx",
+  "jsx",
+  "c",
+  "h",
+  "cpp",
+  "hpp",
+  "cs",
+  "java",
+  "php",
+  "rb",
+  "go",
+  "rs",
+  "html",
+  "css",
+  "vbs",
+  "bat",
+  "cmd",
+  "ini",
+  "cfg",
+  "conf",
+  "log",
+]);
 const IMAGE = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp"]);
 const MAX_TEXT_PREVIEW = 1_000_000;
 
@@ -161,11 +198,12 @@ function folderUpTo(rel: string, re: RegExp): string | null {
 export function targetFolder(index: LibraryIndex, group: number | null, unit: number | null): string {
   const existing = index.units.get(unitId(group, unit))?.folder;
   if (existing) return existing;
-  const g = group === null ? "Divers" : index.groupFolders.get(group) ?? `Bloc ${group}`;
+  const g = group === null ? "Divers" : (index.groupFolders.get(group) ?? `Bloc ${group}`);
   return unit === null ? g : `${g}/${index.overview.unitWord} ${unit}`;
 }
 
-export const unitId = (group: number | null, number: number | null) => `${group === null ? "nogroup" : `b${group}`}-${number === null ? "general" : `u${number}`}`;
+export const unitId = (group: number | null, number: number | null) =>
+  `${group === null ? "nogroup" : `b${group}`}-${number === null ? "general" : `u${number}`}`;
 
 export function buildIndex(roots: LibraryRoots): LibraryIndex {
   const units = new Map<string, UnitAcc>();
@@ -241,6 +279,9 @@ export function buildIndex(roots: LibraryRoots): LibraryIndex {
         if (f) u.folders.set(f, (u.folders.get(f) ?? 0) + 1);
         // No note title yet: "Prosit 8 - Réseaux d'entreprise" (folder made by the Moodle sync) gives one.
         if (f && !u.title) u.title = titleAfterDash(f.split("/").pop()!) ?? null;
+        // Or the prosit page the Moodle sync filed in it: "Parcours - Prosit 2 - Statistique descriptive.html".
+        const fromPage = /^Parcours - \S+ \d{1,2} - (.+)\.html$/i.exec(name)?.[1];
+        if (fromPage && !u.title) u.title = fromPage;
       }
       if (g !== null && !groupFolders.has(g)) {
         const gf = folderUpTo(w.rel, GROUP_RE);
@@ -272,7 +313,20 @@ export function buildIndex(roots: LibraryRoots): LibraryIndex {
   }
   for (const [id, u] of units) {
     if (u.number === null && !u.files.length && !u.notes.length) continue;
-    const kindOrder: LibraryFileKind[] = ["subject", "return", "workshop", "past_exam", "slides", "document", "notebook", "code", "image", "data", "archive", "other"];
+    const kindOrder: LibraryFileKind[] = [
+      "subject",
+      "return",
+      "workshop",
+      "past_exam",
+      "slides",
+      "document",
+      "notebook",
+      "code",
+      "image",
+      "data",
+      "archive",
+      "other",
+    ];
     u.files.sort((a, b) => kindOrder.indexOf(a.kind) - kindOrder.indexOf(b.kind) || a.path.localeCompare(b.path));
     const latest = [...u.files, ...u.notes].reduce<string | null>((m, f) => (!m || f.mtime > m ? f.mtime : m), null);
     const folder = [...u.folders.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
@@ -292,7 +346,17 @@ export function buildIndex(roots: LibraryRoots): LibraryIndex {
     };
     const grp = groups.get(u.group)!;
     grp.units.push(summary);
-    out.set(id, { ...summary, groupTitle: [grp.label, grp.title].filter(Boolean).join(" — "), notes: u.notes, files: u.files, links: [], folder, dates: { startsOn: null, endsOn: null }, deadlines: [], exams: [] });
+    out.set(id, {
+      ...summary,
+      groupTitle: [grp.label, grp.title].filter(Boolean).join(" — "),
+      notes: u.notes,
+      files: u.files,
+      links: [],
+      folder,
+      dates: { startsOn: null, endsOn: null },
+      deadlines: [],
+      exams: [],
+    });
   }
   const sortedGroups = [...groups.values()]
     .filter((g) => g.units.length || g.notes.length)
@@ -311,7 +375,16 @@ export function buildIndex(roots: LibraryRoots): LibraryIndex {
         .flatMap((u) =>
           u.files
             .filter((f) => f.kind !== "data" && f.kind !== "other")
-            .map((f) => ({ unitId: u.id, unitLabel: u.label, unitTitle: u.title, name: f.name, root: f.root, path: f.path, preview: f.preview, mtime: f.mtime }))
+            .map((f) => ({
+              unitId: u.id,
+              unitLabel: u.label,
+              unitTitle: u.title,
+              name: f.name,
+              root: f.root,
+              path: f.path,
+              preview: f.preview,
+              mtime: f.mtime,
+            })),
         )
         .sort((a, b) => b.mtime.localeCompare(a.mtime))
         .slice(0, 8),
@@ -336,8 +409,21 @@ export function searchIndex(index: LibraryIndex, query: string, limit = 30): Lib
   for (const u of index.units.values()) {
     const ctx = `${u.groupTitle} ${u.label} ${u.title}`;
     if (u.number !== null && match(`${ctx} ${u.title}`)) hits.push({ unitId: u.id, unitLabel: u.label, kind: "unit", title: u.title || u.label, score: 0 });
-    for (const n of u.notes) if (match(`${ctx} ${n.title}`)) hits.push({ unitId: u.id, unitLabel: u.label, kind: "note", title: n.title, root: "vault", path: n.path, preview: "markdown", score: 1 });
-    for (const f of u.files) if (match(`${ctx} ${f.path}`)) hits.push({ unitId: u.id, unitLabel: u.label, kind: "file", title: f.name, root: f.root, path: f.path, preview: f.preview, score: f.kind === "data" || f.kind === "other" ? 3 : 2 });
+    for (const n of u.notes)
+      if (match(`${ctx} ${n.title}`))
+        hits.push({ unitId: u.id, unitLabel: u.label, kind: "note", title: n.title, root: "vault", path: n.path, preview: "markdown", score: 1 });
+    for (const f of u.files)
+      if (match(`${ctx} ${f.path}`))
+        hits.push({
+          unitId: u.id,
+          unitLabel: u.label,
+          kind: "file",
+          title: f.name,
+          root: f.root,
+          path: f.path,
+          preview: f.preview,
+          score: f.kind === "data" || f.kind === "other" ? 3 : 2,
+        });
   }
   return hits
     .sort((a, b) => a.score - b.score)
@@ -358,7 +444,7 @@ export function safeResolve(rootDir: string, rel: string): string | null {
 }
 
 export function rootDir(roots: LibraryRoots, root: LibraryRoot): string {
-  return root === "courses" ? roots.courses : root === "inbox" ? roots.inbox ?? "" : roots.vault;
+  return root === "courses" ? roots.courses : root === "inbox" ? (roots.inbox ?? "") : roots.vault;
 }
 
 export const MIME: Record<string, string> = {
@@ -371,4 +457,3 @@ export const MIME: Record<string, string> = {
   bmp: "image/bmp",
   svg: "image/svg+xml",
 };
-

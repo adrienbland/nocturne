@@ -48,7 +48,9 @@ const STEPS = { revise: "Réviser", paper: "Faire une annale", sheet: "Fiche de 
 const getState = (db: Database.Database, key: string) =>
   (db.prepare("SELECT value FROM app_state WHERE key = ?").get(key) as { value: string } | undefined)?.value ?? null;
 const setState = (db: Database.Database, key: string, value: string | null) =>
-  value === null ? db.prepare("DELETE FROM app_state WHERE key = ?").run(key) : db.prepare("INSERT OR REPLACE INTO app_state (key, value) VALUES (?, ?)").run(key, value);
+  value === null
+    ? db.prepare("DELETE FROM app_state WHERE key = ?").run(key)
+    : db.prepare("INSERT OR REPLACE INTO app_state (key, value) VALUES (?, ?)").run(key, value);
 
 interface MailRow {
   id: string;
@@ -79,7 +81,13 @@ export function listMailItems(db: Database.Database, where = "1 = 1", params: un
 // ── decision ────────────────────────────────────────────────
 
 const sameDay = (a: string, b: string) => new Date(a).toDateString() === new Date(b).toDateString();
-const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const norm = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
 
 /** Forwarded mails repeat the original headers ("Envoyé : lundi 8 décembre…"): their date is not the exam's. */
 export function stripHeaders(text: string) {
@@ -91,8 +99,39 @@ export function stripHeaders(text: string) {
     .join("\n");
 }
 
-const GENERIC = new Set(["convocation", "examen", "epreuve", "voir", "piece", "pieces", "jointe", "jointes", "ci", "joint", "votre", "vos", "la", "le", "les", "de", "a", "au", "aux", "l", "d", "pour", "en", "rappel", "important", "info", "information"]);
-const meaningful = (s: string) => norm(s).split(" ").filter((w) => w.length > 1 && !GENERIC.has(w)).length >= 1;
+const GENERIC = new Set([
+  "convocation",
+  "examen",
+  "epreuve",
+  "voir",
+  "piece",
+  "pieces",
+  "jointe",
+  "jointes",
+  "ci",
+  "joint",
+  "votre",
+  "vos",
+  "la",
+  "le",
+  "les",
+  "de",
+  "a",
+  "au",
+  "aux",
+  "l",
+  "d",
+  "pour",
+  "en",
+  "rappel",
+  "important",
+  "info",
+  "information",
+]);
+const meaningful = (s: string) =>
+  norm(s)
+    .split(" ")
+    .filter((w) => w.length > 1 && !GENERIC.has(w)).length >= 1;
 const tidyTitle = (t: string) =>
   t
     .replace(/^convocation\s*(:|-|à|au|aux|pour)?\s*(l['’]\s*)?/i, "")
@@ -101,7 +140,10 @@ const tidyTitle = (t: string) =>
     .slice(0, 120) || t;
 
 function cleanSubject(subject: string) {
-  return subject.replace(/^((re|fw|fwd|tr)\s*:\s*)+/i, "").replace(/^\[[^\]]*\]\s*/, "").trim();
+  return subject
+    .replace(/^((re|fw|fwd|tr)\s*:\s*)+/i, "")
+    .replace(/^\[[^\]]*\]\s*/, "")
+    .trim();
 }
 
 /** Units of the block that are already done: what the exam most likely covers. */
@@ -116,7 +158,9 @@ function finishedUnits(index: LibraryIndex, group: number | null) {
 function groupByName(index: LibraryIndex, text: string): number | null {
   const m = /\bbloc\s+([^\-–,:;()\n]{2,50})/i.exec(text);
   if (!m) return null;
-  const want = norm(m[1]!).split(" ").filter((w) => w.length >= 2 && !/^\d+$/.test(w));
+  const want = norm(m[1]!)
+    .split(" ")
+    .filter((w) => w.length >= 2 && !/^\d+$/.test(w));
   if (!want.length) return null;
   const groups = (index.overview?.groups ?? []).filter((g) => g.number !== null);
   const hit = groups.find((g) => {
@@ -159,7 +203,9 @@ export function processMail(db: Database.Database, deps: MailDeps, mail: RawMail
   let reason: string | null = "incomplete";
   let examId: string | null = null;
 
-  const repeat = (listMailItems(db, "status = 'pending'") as MailItem[]).find((m) => norm(m.subject) === norm(subject) && m.parsed.startsAt === parsed.startsAt);
+  const repeat = (listMailItems(db, "status = 'pending'") as MailItem[]).find(
+    (m) => norm(m.subject) === norm(subject) && m.parsed.startsAt === parsed.startsAt,
+  );
   if (repeat) {
     // The same notice again (reminder, second forward): one card is enough.
     status = "duplicate";
@@ -173,7 +219,7 @@ export function processMail(db: Database.Database, deps: MailDeps, mail: RawMail
     const dup = listExams(db).find(
       (e) =>
         sameDay(e.startsAt, parsed.startsAt!) &&
-        (norm(e.title) === norm(parsed.title!) || (e.startsAt === parsed.startsAt && (e.room ?? "") === (parsed.room ?? "")))
+        (norm(e.title) === norm(parsed.title!) || (e.startsAt === parsed.startsAt && (e.room ?? "") === (parsed.room ?? ""))),
     );
     if (Date.parse(parsed.startsAt) < now.getTime()) {
       status = "past";
@@ -201,7 +247,10 @@ export function processMail(db: Database.Database, deps: MailDeps, mail: RawMail
         room: parsed.room,
         group: parsed.group,
         unitIds: units.map((u) => u.id),
-        notes: [parsed.items?.length ? `Épreuves :\n${parsed.items.map((i) => `• ${i}`).join("\n")}` : "", `Mail du ${mail.date.toLocaleDateString("fr-FR")} : « ${subject} »`]
+        notes: [
+          parsed.items?.length ? `Épreuves :\n${parsed.items.map((i) => `• ${i.replace(/\p{Co}/gu, "").trim()}`).join("\n")}` : "",
+          `Mail du ${mail.date.toLocaleDateString("fr-FR")} : « ${subject} »`,
+        ]
           .filter(Boolean)
           .join("\n\n"),
         bossSteps: [...units.map((u) => `${STEPS.revise} ${u.label}`), STEPS.paper, STEPS.sheet],
@@ -209,8 +258,19 @@ export function processMail(db: Database.Database, deps: MailDeps, mail: RawMail
       examId = exam.id;
     }
     db.prepare(
-      "INSERT INTO mail_items (id, message_id, received_at, from_addr, subject, excerpt, parsed_json, status, reason, exam_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-    ).run(id, mail.messageId, mail.date.toISOString(), mail.from, subject, [stripHeaders(mail.text), pdfText].join(" ").replace(/\s+/g, " ").trim().slice(0, 1200), JSON.stringify(parsed), status, reason, examId);
+      "INSERT INTO mail_items (id, message_id, received_at, from_addr, subject, excerpt, parsed_json, status, reason, exam_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    ).run(
+      id,
+      mail.messageId,
+      mail.date.toISOString(),
+      mail.from,
+      subject,
+      [stripHeaders(mail.text), pdfText].join(" ").replace(/\s+/g, " ").trim().slice(0, 1200),
+      JSON.stringify(parsed),
+      status,
+      reason,
+      examId,
+    );
   })();
   return listMailItems(db, "id = ?", [id])[0]!;
 }
@@ -279,7 +339,10 @@ async function fetchMails(cfg: MailConfig, db: Database.Database, now: Date): Pr
             from,
             subject: m.subject ?? "",
             text: (m.text || (typeof m.html === "string" ? m.html.replace(/<(style|script)[\s\S]*?<\/\1>|<[^>]+>/gi, " ") : "")).slice(0, 20_000),
-            pdfs: m.attachments.filter((a) => a.contentType === "application/pdf" || /\.pdf$/i.test(a.filename ?? "")).slice(0, 3).map((a) => new Uint8Array(a.content)),
+            pdfs: m.attachments
+              .filter((a) => a.contentType === "application/pdf" || /\.pdf$/i.test(a.filename ?? ""))
+              .slice(0, 3)
+              .map((a) => new Uint8Array(a.content)),
             unverified: /(dmarc|spf)=fail/.test(auth) && !/dkim=pass/.test(auth),
             bulk: m.headers.has("list-unsubscribe") || /bulk|list|junk/i.test(String(m.headers.get("precedence") ?? "")),
           });
@@ -292,8 +355,7 @@ async function fetchMails(cfg: MailConfig, db: Database.Database, now: Date): Pr
   }
 }
 
-const withTimeout = <T,>(p: Promise<T>, ms: number, fallback: T) =>
-  Promise.race([p, new Promise<T>((r) => setTimeout(() => r(fallback), ms).unref())]);
+const withTimeout = <T>(p: Promise<T>, ms: number, fallback: T) => Promise.race([p, new Promise<T>((r) => setTimeout(() => r(fallback), ms).unref())]);
 
 // ── scheduler ───────────────────────────────────────────────
 
@@ -311,51 +373,71 @@ export function createMailWatcher(db: Database.Database, cfg: MailConfig, deps: 
 
   const sync = (): Promise<MailSyncResult> => {
     if (!configured) return Promise.resolve({ checked: 0, created: 0, pending: 0, error: "not-configured" });
-    running ??= withTimeout((async (): Promise<MailSyncResult> => {
-      const now = deps.now?.() ?? new Date();
-      try {
-        const { mails, validity, maxUid } = await fetchMails(cfg, db, now);
-        let created = 0;
-        let pending = 0;
-        let failed = 0;
-        for (const m of mails) {
-          let item: MailItem | null;
-          try {
-            const pdfText = (await Promise.all(m.pdfs.map((b) => withTimeout(extractPdf(b).then((x) => x.text), PDF_TIMEOUT_MS, "").catch(() => "")))).join("\n");
-            item = processMail(db, deps, m, pdfText);
-          } catch {
-            failed++; // one bad mail does not stop the others; it is retried next time (cursor kept below it)
-            continue;
-          }
-          if (!item) continue;
-          if (item.status === "created") {
-            created++;
-            const e = listExams(db, "e.id = ?", [item.examId])[0];
-            if (e && deps.notify) {
-              const when = new Date(e.startsAt).toLocaleString("fr-FR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
-              await deps.notify(`📜 Nouvel examen : **${e.title}**, ${when}${e.room ? `, salle ${e.room}` : ""}. Boss de révision créé.`).catch(() => {});
+    running ??= withTimeout(
+      (async (): Promise<MailSyncResult> => {
+        const now = deps.now?.() ?? new Date();
+        try {
+          const { mails, validity, maxUid } = await fetchMails(cfg, db, now);
+          let created = 0;
+          let pending = 0;
+          let failed = 0;
+          for (const m of mails) {
+            let item: MailItem | null;
+            try {
+              const pdfText = (
+                await Promise.all(
+                  m.pdfs.map((b) =>
+                    withTimeout(
+                      extractPdf(b).then((x) => x.text),
+                      PDF_TIMEOUT_MS,
+                      "",
+                    ).catch(() => ""),
+                  ),
+                )
+              ).join("\n");
+              item = processMail(db, deps, m, pdfText);
+            } catch {
+              failed++; // one bad mail does not stop the others; it is retried next time (cursor kept below it)
+              continue;
             }
-          } else if (item.status === "pending") {
-            pending++;
-            if (deps.notify) await deps.notify(`📨 Convocation à vérifier dans Nocturne : « ${item.subject} »`).catch(() => {});
+            if (!item) continue;
+            if (item.status === "created") {
+              created++;
+              const e = listExams(db, "e.id = ?", [item.examId])[0];
+              if (e && deps.notify) {
+                const when = new Date(e.startsAt).toLocaleString("fr-FR", {
+                  weekday: "long",
+                  day: "numeric",
+                  month: "long",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                });
+                await deps.notify(`📜 Nouvel examen : **${e.title}**, ${when}${e.room ? `, salle ${e.room}` : ""}. Boss de révision créé.`).catch(() => {});
+              }
+            } else if (item.status === "pending") {
+              pending++;
+              if (deps.notify) await deps.notify(`📨 Convocation à vérifier dans Nocturne : « ${item.subject} »`).catch(() => {});
+            }
           }
+          // The cursor only moves once every mail is stored; on a failure the next run reads them again
+          // (already stored ones are skipped by Message-ID).
+          if (!failed) {
+            setState(db, "mail.uidvalidity", validity);
+            setState(db, "mail.lastuid", String(maxUid));
+          }
+          setState(db, "mail.lastrun", now.toISOString());
+          setState(db, "mail.lasterror", failed ? `${failed} mail(s) unreadable` : null);
+          return { checked: mails.length, created, pending, error: failed ? "partial" : null };
+        } catch (e) {
+          const msg = describeError(e);
+          setState(db, "mail.lastrun", now.toISOString());
+          setState(db, "mail.lasterror", msg);
+          return { checked: 0, created: 0, pending: 0, error: msg };
         }
-        // The cursor only moves once every mail is stored; on a failure the next run reads them again
-        // (already stored ones are skipped by Message-ID).
-        if (!failed) {
-          setState(db, "mail.uidvalidity", validity);
-          setState(db, "mail.lastuid", String(maxUid));
-        }
-        setState(db, "mail.lastrun", now.toISOString());
-        setState(db, "mail.lasterror", failed ? `${failed} mail(s) unreadable` : null);
-        return { checked: mails.length, created, pending, error: failed ? "partial" : null };
-      } catch (e) {
-        const msg = describeError(e);
-        setState(db, "mail.lastrun", now.toISOString());
-        setState(db, "mail.lasterror", msg);
-        return { checked: 0, created: 0, pending: 0, error: msg };
-      }
-    })(), RUN_TIMEOUT_MS + 30_000, { checked: 0, created: 0, pending: 0, error: "timeout" }).finally(() => {
+      })(),
+      RUN_TIMEOUT_MS + 30_000,
+      { checked: 0, created: 0, pending: 0, error: "timeout" },
+    ).finally(() => {
       running = null;
     });
     return running;
@@ -399,6 +481,11 @@ function describeError(e: unknown): string {
 }
 
 export async function discordNotify(url: string, content: string) {
-  const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ content, allowed_mentions: { parse: [] } }), signal: AbortSignal.timeout(10_000) });
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ content, allowed_mentions: { parse: [] } }),
+    signal: AbortSignal.timeout(10_000),
+  });
   if (!res.ok) throw new Error(`discord ${res.status}`);
 }
