@@ -125,10 +125,10 @@ export function importExamDates(db: Database.Database, rows: ExamDateRow[], inde
   return added;
 }
 
-/** After a Moodle sync: every filed page that holds an exam-dates table. */
+/** After a Moodle sync: every filed page (or HTML document) that holds an exam-dates table. */
 export function importExamPages(db: Database.Database, coursesDir: string, index: LibraryIndex, now = new Date()) {
   let added = 0;
-  const pages = db.prepare("SELECT path FROM moodle_items WHERE kind = 'page' AND path IS NOT NULL").all() as { path: string }[];
+  const pages = db.prepare("SELECT path FROM moodle_items WHERE kind IN ('page', 'file') AND path LIKE '%.htm%'").all() as { path: string }[];
   for (const p of pages) {
     if (!/examen/i.test(p.path)) continue;
     try {
