@@ -620,6 +620,8 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
    * Ahead of each exam (within 60 days): the material of its block's prosits is made, then kept up
    * to date when their files change, a few at a time; each exam's scope is estimated once.
    */
+  /** The next run as soon as the model is back, not in 3 hours (the scheduler runs 3 h after "revision.lastrun"). */
+  const resumeAfter = (ms: number) => moodleState.set(db, "revision.lastrun", new Date(Date.now() - 3 * 3_600_000 + ms + 60_000).toISOString());
   const prepare = async () => {
     if (!chat) return;
     const soon = listExams(db).filter(
@@ -636,7 +638,7 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
         if ((await completeUnit(db, chat, idx, u.id, roots)).length) completed++;
       } catch (err) {
         app.log.warn({ err, unitId: u.id }, "complete failed");
-        if (err instanceof AiRateLimited) return;
+        if (err instanceof AiRateLimited) return void resumeAfter(err.retryAfterMs);
       } finally {
         completing.delete(u.id);
       }
@@ -653,7 +655,7 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
         } catch (err) {
           failed.set(u.id, err instanceof Error ? err.message : String(err));
           // The model is resting: the next run goes on.
-          if (err instanceof AiRateLimited) return;
+          if (err instanceof AiRateLimited) return void resumeAfter(err.retryAfterMs);
         }
       }
       const at = getState<Record<string, string>>(db, "scope.at") ?? {};
