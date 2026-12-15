@@ -1,4 +1,4 @@
-import { RevisionPanel } from "../components/Revision";
+import { MasteryChip, RevisionPanel, useMasteries } from "../components/Revision";
 import type { LibraryFile, LibraryFileKind, LibraryGroup, LibraryNote, LibraryOverview, LibrarySearchHit, LibraryUnitSummary } from "@nocturne/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
@@ -192,6 +192,7 @@ function UnitRow({ unit, send }: { unit: LibraryUnitSummary; send: (f: File[], u
   const seen = useSeen();
   const fresh = unitIsNew(unit, seen);
   const missing = unitMissing(unit);
+  const mastery = useMasteries();
   return (
     <li className={`relative min-w-0 border-b border-ink-800 transition-colors ${drop.over ? "bg-crimson-950/60" : ""}`} {...drop.props} {...menu}>
       {drop.over && (
@@ -220,6 +221,7 @@ function UnitRow({ unit, send }: { unit: LibraryUnitSummary; send: (f: File[], u
             </span>
           )}
         </span>
+        {!general && <MasteryChip m={mastery.data?.units[unit.id]} />}
         <span className="hidden shrink-0 items-center gap-1.5 sm:flex">
           <Flag on={!general && unit.noteCount > 0}>{t("courses.hasNote")}</Flag>
           <Flag on={unit.hasSubject}>{t("courses.hasSubject")}</Flag>
