@@ -105,6 +105,8 @@ export function fileKind(name: string, ext: string): LibraryFileKind {
   if (/(^|[^a-z])cctl([^a-z]|$)|annale|past[ _-]?exam|partiel|examen[ _-]?blanc|sujet[ _-]?d['’ _-]?examen/.test(n)) return "past_exam";
   // The school's page of a prosit holds its subject.
   if (/^parcours - prosit/.test(n)) return "subject";
+  // "Workshop Active Directory - Corrigé" is the workshop's, not the prosit's return.
+  if (/^(workshop|ws[ _-]?\d)|atelier/.test(n)) return "workshop";
   if (/\bretour\b|[_ -]retour|return|correction|corrig[eé]|^pr\d*\.|^pr[ _-]/.test(n)) return "return";
   // The student's own aller (analysis of the subject), not the subject itself.
   if (/\baller\b|[_ -]aller|^pa\d*\.|^pa[ _-]/.test(n)) return "aller";

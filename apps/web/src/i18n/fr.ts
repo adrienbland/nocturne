@@ -766,6 +766,19 @@ export const fr = {
   "path.progress": "{d} prosits sur {n} passés",
   "path.phase.revising": "Révisions",
   "courses.kind.aller": "Prosit aller",
+  "rev.validate": "Valider",
+  "rev.severalAnswers": "Plusieurs réponses possibles",
+  "study.papersCount": "{n} épreuves des années passées, {q} questions reprises telles quelles avec leur correction.",
+  "study.qCount": "{n} questions",
+  "study.session.initiale": "Session initiale",
+  "study.session.rattrapage": "Rattrapage",
+  "study.session.other": "Sujet",
+  "study.emptyPaper": "vide",
+  "study.papersNote": "Les exports Moodle contiennent déjà la bonne réponse et le commentaire du correcteur : il n'y a pas de sujet et de corrigé séparés.",
+  "revp.papersQuizExact": "{q} vraies questions de CCTL, telles quelles",
+  "revp.subjects": "épreuves",
+  "revp.papersIn": "{n} sujets lus et pris en compte",
+  "revp.noPapersYet": "Aucune annale trouvée pour ce CCTL",
 } as const;
 
 export type MessageKey = keyof typeof fr;

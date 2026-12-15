@@ -47,11 +47,25 @@ export function UpdatePrompt() {
 
   if (!needRefresh) return null;
   return (
-    <div role="status" className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-md animate-sheet-in items-center gap-3 rounded-xl border border-ink-600 bg-ink-900/95 px-4 py-3 shadow-press backdrop-blur md:bottom-6 md:right-6 md:left-auto md:mx-0">
+    <div
+      role="status"
+      className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-md animate-sheet-in items-center gap-3 rounded-xl border border-ink-600 bg-ink-900/95 px-4 py-3 shadow-press backdrop-blur md:bottom-6 md:right-6 md:left-auto md:mx-0"
+    >
       <span className="size-2 shrink-0 rounded-full bg-crimson-500" aria-hidden="true" />
       <p className="min-w-0 flex-1 text-sm text-ivory-100">{t("update.ready")}</p>
-      <button className="pill-ghost h-8 px-3 text-xs text-ivory-400" onClick={() => setNeedRefresh(false)}>{t("update.later")}</button>
-      <button className="pill-red h-8 px-3 text-xs" onClick={() => void updateServiceWorker(true)}>{t("update.reload")}</button>
+      <button className="pill-ghost h-8 px-3 text-xs text-ivory-400" onClick={() => setNeedRefresh(false)}>
+        {t("update.later")}
+      </button>
+      <button
+        className="pill-red h-8 px-3 text-xs"
+        onClick={() => {
+          void updateServiceWorker(true);
+          // The new version may not take over (another tab, a desktop webview): reload anyway.
+          setTimeout(() => location.reload(), 1500);
+        }}
+      >
+        {t("update.reload")}
+      </button>
     </div>
   );
 }

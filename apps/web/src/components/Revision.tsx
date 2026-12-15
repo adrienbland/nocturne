@@ -13,7 +13,8 @@ import { renderMarkdown } from "./Viewer";
 /* ── Data ─────────────────────────────────────────────────────────────── */
 
 export interface QuizQuestion {
-  type: "qcm" | "vf" | "open";
+  type: "qcm" | "vf" | "open" | "multi";
+  answers?: string[];
   question: string;
   choices?: string[];
   answer: string;
@@ -447,6 +448,7 @@ function Quiz({ unitId, questions }: { unitId: string; questions: QuizQuestion[]
   const [i, setI] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
   const [shown, setShown] = useState(false);
+  const [sel, setSel] = useState<string[]>([]);
   const [right, setRight] = useState(0);
   const save = useAction((b: { score: number; total: number }) => api<{ struck: number }>(`/api/revision/${encodeURIComponent(unitId)}/quiz`, { body: b }));
   const done = i >= questions.length;
@@ -455,7 +457,7 @@ function Quiz({ unitId, questions }: { unitId: string; questions: QuizQuestion[]
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [done]);
   if (!questions.length) return <p className="text-sm text-ivory-500">{t("rev.noQuiz")}</p>;
-  const restart = () => (setI(0), setPicked(null), setShown(false), setRight(0), save.reset());
+  const restart = () => (setI(0), setPicked(null), setShown(false), setRight(0), setSel([]), save.reset());
   if (done) {
     const s = right / questions.length;
     return (
@@ -473,14 +475,23 @@ function Quiz({ unitId, questions }: { unitId: string; questions: QuizQuestion[]
   }
   const q = questions[i]!;
   const choices = q.type === "vf" ? ["Vrai", "Faux"] : (q.choices ?? []);
-  const correct = (c: string) => norm(c) === norm(q.answer);
+  const multi = q.type === "multi";
+  const rights = multi ? (q.answers ?? q.answer.split(" | ")).map(norm) : [norm(q.answer)];
+  const correct = (c: string) => rights.includes(norm(c));
   const answer = (c: string) => {
     if (picked) return;
+    if (multi) return setSel((s) => (s.includes(c) ? s.filter((x) => x !== c) : [...s, c]));
     setPicked(c);
     setShown(true);
     if (correct(c)) setRight((n) => n + 1);
   };
-  const next = () => (setI(i + 1), setPicked(null), setShown(false));
+  const validate = () => {
+    const ok = sel.length === rights.length && sel.every(correct);
+    setPicked(ok ? "ok" : "ko");
+    setShown(true);
+    if (ok) setRight((n) => n + 1);
+  };
+  const next = () => (setI(i + 1), setPicked(null), setShown(false), setSel([]));
   return (
     <div className="max-w-[68ch]">
       <div className="mb-4 flex items-center gap-3">
@@ -519,10 +530,12 @@ function Quiz({ unitId, questions }: { unitId: string; questions: QuizQuestion[]
         <ul className="mt-4 grid gap-2">
           {choices.map((c) => {
             const state = !picked
-              ? ""
+              ? multi && sel.includes(c)
+                ? "border-ivory-300 bg-ivory-100/10"
+                : ""
               : correct(c)
                 ? "border-sage-500 bg-sage-600/15 text-ivory-50"
-                : c === picked
+                : c === picked || (multi && sel.includes(c))
                   ? "border-crimson-600 bg-crimson-950 text-crimson-300"
                   : "opacity-50";
             return (
@@ -532,11 +545,24 @@ function Quiz({ unitId, questions }: { unitId: string; questions: QuizQuestion[]
                   disabled={!!picked}
                   className={`w-full rounded-lg border border-ink-700 px-4 py-2.5 text-left text-[15px] text-ivory-100 hover:border-ivory-400 disabled:hover:border-ink-700 ${state}`}
                 >
+                  {multi && (
+                    <span
+                      className={`mr-2.5 inline-block size-3.5 rounded-sm border align-[-1px] ${sel.includes(c) ? "border-ivory-100 bg-ivory-100" : "border-ink-500"}`}
+                    />
+                  )}
                   {c}
                 </button>
               </li>
             );
           })}
+          {multi && !picked && (
+            <li className="mt-1 flex items-center gap-3">
+              <button className="pill-ivory" disabled={!sel.length} onClick={validate}>
+                {t("rev.validate")}
+              </button>
+              <span className="text-xs text-ivory-500">{t("rev.severalAnswers")}</span>
+            </li>
+          )}
         </ul>
       )}
       {picked && (

@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import type { AppConfig } from "../config.js";
 import { AiRateLimited, aiClient, parseJson, type Chat } from "../services/ai.js";
 import { examParts } from "../services/exam-parts.js";
+import { pickQuestions, readPaper } from "../services/annales.js";
 import type { LibraryIndex } from "../services/library.js";
 import { completeUnit, missingCompanions, presented, workshopOf } from "../services/companions.js";
 import {
@@ -18,6 +19,7 @@ import {
   unitSources,
   type Paper,
   type QuizOptions,
+  type QuizQuestion,
   type Source,
 } from "../services/revision.js";
 import { awardXp } from "../services/rpg.service.js";
@@ -230,6 +232,41 @@ export async function papersFor(
   t: { unitId: string } | { examId: string; partId?: string },
   budget = 40_000,
 ): Promise<Paper[]> {
+  const paths = paperPaths(db, index, t);
+  const read = (
+    await Promise.all(
+      [...paths].map(async ([path, name]) => {
+        try {
+          return { name, text: (await fileText(resolve(coursesRoot, path))).replace(/\n{3,}/g, "\n\n").trim() };
+        } catch {
+          return { name, text: "" };
+        }
+      }),
+    )
+  ).filter((p) => p.text.length > 200);
+  const each = Math.floor(budget / Math.max(1, read.length));
+  return read.map((p) => ({ name: p.name, text: p.text.slice(0, each) }));
+}
+
+/** The past papers' own questions (as asked, with their answers), for a unit or an exam part. */
+export async function paperQuestions(
+  db: Database.Database,
+  index: LibraryIndex,
+  coursesRoot: string,
+  t: { unitId: string } | { examId: string; partId?: string },
+): Promise<QuizQuestion[]> {
+  const out: QuizQuestion[] = [];
+  for (const [path, name] of paperPaths(db, index, t)) {
+    const { info, quiz } = await readPaper(resolve(coursesRoot, path), name);
+    const tag = [info.label, info.session && (info.session === "initiale" ? "session initiale" : "rattrapage"), info.date?.slice(0, 4)]
+      .filter(Boolean)
+      .join(", ");
+    out.push(...quiz.map((q) => ({ ...q, from: tag })));
+  }
+  return out;
+}
+
+function paperPaths(db: Database.Database, index: LibraryIndex, t: { unitId: string } | { examId: string; partId?: string }) {
   const paths = new Map<string, string>();
   const take = (examId: string, partId?: string, unitId?: string) => {
     const { parts, otherPapers } = examParts(db, index, examId);
@@ -247,19 +284,7 @@ export async function papersFor(
     const u = index.units.get(t.unitId);
     if (u?.group != null) for (const e of listExams(db).filter((x) => x.group === u.group)) take(e.id, undefined, t.unitId);
   }
-  const read = (
-    await Promise.all(
-      [...paths].map(async ([path, name]) => {
-        try {
-          return { name, text: (await fileText(resolve(coursesRoot, path))).replace(/\n{3,}/g, "\n\n").trim() };
-        } catch {
-          return { name, text: "" };
-        }
-      }),
-    )
-  ).filter((p) => p.text.length > 200);
-  const each = Math.floor(budget / Math.max(1, read.length));
-  return read.map((p) => ({ name: p.name, text: p.text.slice(0, each) }));
+  return paths;
 }
 
 const QUIZ_BODY = {
@@ -375,6 +400,35 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
     return v;
   };
 
+  /**
+   * A quiz of the past papers' very questions (no AI to word them): all of an exam's, or those a
+   * unit's subject is about (the model only says which ones).
+   */
+  const annalesQuiz = async (key: string, all: QuizQuestion[], o: QuizOptions, unitWhat?: string) => {
+    let pool = all;
+    if (unitWhat && chat && all.length > o.count)
+      try {
+        const list = all.map((q, i) => `${i}. ${q.question.slice(0, 220)}`).join("\n");
+        const res = await chat(
+          [
+            { role: "system", content: "Tu tries des questions d'examen. Réponds uniquement en JSON." },
+            { role: "user", content: `Voici des questions d'annales :\n${list}\n\nLesquelles portent sur ${unitWhat} ? Réponds : {"ids":[numéros]}` },
+          ],
+          { maxTokens: 800 },
+        );
+        const ids = parseJson<{ ids?: number[] }>(res.text)?.ids ?? [];
+        const chosen = ids.map((i) => all[i]).filter((q): q is QuizQuestion => !!q);
+        if (chosen.length) pool = chosen;
+      } catch {
+        /* every question then */
+      }
+    const prev = getState<{ quiz: { question: string }[] }>(db, `quiz.custom:${key}`);
+    const quiz = pickQuestions(pool, o.count, prev?.quiz.map((q) => q.question) ?? []);
+    const v = { options: o, quiz, at: new Date().toISOString(), exact: true, pool: pool.length };
+    setState(db, `quiz.custom:${key}`, v);
+    return v;
+  };
+
   /** A new quiz on a unit, at the level and breadth asked, or only from the past papers. */
   app.post<{ Params: { unitId: string }; Body: QuizOptions }>("/api/revision/:unitId/quiz/new", { schema: { body: QUIZ_BODY } }, async (req, reply) => {
     if (!chat) return reply.code(503).send({ error: "No AI model is set up (AI_GATEWAY_URL or OLLAMA_URL)." });
@@ -382,6 +436,10 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
     const idx = index();
     const u = idx.units.get(id);
     if (!u) return reply.code(404).send({ error: "Unit not found." });
+    if (req.body.source === "annales") {
+      const qs = await paperQuestions(db, idx, roots.courses, { unitId: id });
+      if (qs.length) return annalesQuiz(id, qs, req.body, `le ${u.label}${u.title ? ` — ${u.title}` : ""}`);
+    }
     const papers = req.body.source === "annales" ? await papersFor(db, idx, roots.courses, { unitId: id }) : [];
     if (req.body.source === "annales" && !papers.length) return reply.code(409).send({ error: "No past paper with text for this unit." });
     try {
@@ -533,6 +591,10 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
       const exam = listExams(db).find((e) => e.id === req.params.id);
       if (!exam) return reply.code(404).send({ error: "Exam not found." });
       const partId = req.body.partId || undefined;
+      if (req.body.source === "annales") {
+        const qs = await paperQuestions(db, index(), roots.courses, { examId: exam.id, partId });
+        if (qs.length) return annalesQuiz(`exam:${exam.id}`, qs, req.body);
+      }
       const papers = req.body.source === "annales" ? await papersFor(db, index(), roots.courses, { examId: exam.id, partId }) : [];
       if (req.body.source === "annales" && !papers.length) return reply.code(409).send({ error: "No past paper with text for this exam." });
       const part = partId ? examParts(db, index(), exam.id).parts.find((p) => p.id === partId)?.title : null;

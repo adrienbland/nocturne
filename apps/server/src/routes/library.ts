@@ -1,3 +1,4 @@
+import { readPaper } from "../services/annales.js";
 import { examParts } from "../services/exam-parts.js";
 import multipart from "@fastify/multipart";
 import type { InboxItem, LibraryFileKind, LibraryLink, TimelineItem, UnitDates, LibraryRoot, LibrarySuggestion, LibraryUnit } from "@nocturne/shared";
@@ -74,7 +75,8 @@ function sendSafe(reply: FastifyReply, absPath: string, download: boolean) {
   }
   // Same-origin embedding for the viewer; never scriptable (Chrome's PDF viewer breaks under CSP sandbox).
   reply.header("X-Frame-Options", "SAMEORIGIN");
-  if (ext !== "pdf") reply.header("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self' data:; font-src 'self' data:; style-src 'unsafe-inline'");
+  if (ext !== "pdf")
+    reply.header("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self' data:; font-src 'self' data:; style-src 'unsafe-inline'");
   reply.header("Content-Length", statSync(absPath).size);
   return reply.send(createReadStream(absPath));
 }
@@ -597,7 +599,16 @@ export function registerLibraryRoutes(app: FastifyInstance, config: AppConfig, d
         .flatMap((u) => u.files.filter((f) => f.kind === "past_exam").map((f) => ({ ...f, unitId: u.id, unitLabel: u.label }))),
   );
   /** An exam's parts, each with its grade and its past papers; the papers no part claims apart. */
-  app.get<{ Params: { id: string } }>("/api/exams/:id/parts", async (req) => examParts(db, index(), req.params.id));
+  /** The exam's parts and past papers, each paper read: its subject, session, date and questions. */
+  app.get<{ Params: { id: string } }>("/api/exams/:id/parts", async (req) => {
+    const { parts, otherPapers } = examParts(db, index(), req.params.id);
+    const withInfo = async <T extends { path: string; name: string }>(list: T[]) =>
+      Promise.all(list.map(async (p) => ({ ...p, info: (await readPaper(resolve(roots.courses, p.path), p.name)).info })));
+    return {
+      parts: await Promise.all(parts.map(async (p) => ({ ...p, papers: await withInfo(p.papers) }))),
+      otherPapers: await withInfo(otherPapers),
+    };
+  });
   /* ── File operations (course folder only; the vault stays read-only) ── */
 
   const TRASH = ".corbeille"; // hidden from the index (dot folder)

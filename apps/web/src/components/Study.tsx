@@ -17,7 +17,33 @@ export type ExamMode = "fiche" | "quiz" | "annales" | "papers" | "cards";
 export type StudyTarget =
   { kind: "unit"; unitId: string; title: string; mode: UnitMode } | { kind: "exam"; examId: string; title: string; partId?: string; mode: ExamMode };
 
-export type Paper = { name: string; path: string; preview: string; kind: string };
+export interface PaperInfo {
+  label: string;
+  session: "initiale" | "rattrapage" | null;
+  date: string | null;
+  questions: number;
+  usable: number;
+}
+export type Paper = { name: string; path: string; preview: string; kind: string; info?: PaperInfo };
+
+/** The papers by subject, each with its sessions; empty exports apart. */
+export function groupPapers(papers: Paper[]) {
+  const seen = new Set<string>();
+  const unique = papers.filter((p) => !seen.has(p.path) && seen.add(p.path));
+  const groups = new Map<string, Paper[]>();
+  for (const p of unique) {
+    const k = p.info?.label ?? p.name;
+    groups.set(k, [...(groups.get(k) ?? []), p]);
+  }
+  return [...groups].map(([label, list]) => ({
+    label,
+    papers: list.sort((a, b) => (a.info?.date ?? "").localeCompare(b.info?.date ?? "")),
+    usable: list.reduce((n, p) => n + (p.info?.usable ?? 0), 0),
+  }));
+}
+
+const fmtMonth = (d: string | null) =>
+  !d ? "" : d.length === 4 ? d : new Date(`${d}-01T00:00:00`).toLocaleDateString(undefined, { month: "short", year: "numeric" });
 export interface ExamRevision {
   available: boolean;
   customQuiz: CustomQuiz | null;
@@ -189,26 +215,48 @@ function ExamStudy({ target, papers, onChange }: { target: Extract<StudyTarget, 
         </div>
       </>
     );
+  const groups = groupPapers(papers);
+  const usable = groups.reduce((n, g) => n + g.usable, 0);
   return (
     <>
       <h2 className="title mb-1 text-2xl text-ivory-50">{t("study.papers")}</h2>
-      <p className="mb-6 text-sm text-ivory-400">{t("study.papersLead")}</p>
+      <p className="mb-6 text-sm text-ivory-400">{usable ? t("study.papersCount", { n: groups.length, q: usable }) : t("study.papersLead")}</p>
       {!papers.length ? (
         <p className="text-ivory-500">{t("revp.noPapers")}</p>
       ) : (
-        <ul className="divide-y divide-ink-800 border-y border-ink-800">
-          {papers.map((p) => (
-            <li key={p.path}>
-              <button className="flex w-full items-center gap-3 py-3 text-left text-ivory-100 hover:text-white" onClick={() => setPaper(p)}>
-                <Icon name="file" className="size-4 shrink-0 text-ivory-500" />
-                <span className="min-w-0 flex-1 truncate">{p.name}</span>
-                <Icon name="back" className="size-3.5 rotate-180 text-ivory-600" />
-              </button>
+        <ul className="space-y-3">
+          {groups.map((g) => (
+            <li key={g.label} className="rounded-xl border border-ink-700 bg-ink-900/60 p-4">
+              <div className="flex items-baseline gap-3">
+                <p className="min-w-0 flex-1 text-[15px] font-medium text-ivory-50">{g.label}</p>
+                <span className="num shrink-0 text-xs text-ivory-500">{t("study.qCount", { n: g.usable })}</span>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {g.papers.map((p) => {
+                  const empty = p.info && p.info.usable === 0;
+                  return (
+                    <button
+                      key={p.path}
+                      onClick={() => setPaper(p)}
+                      title={p.name}
+                      className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm ${
+                        empty ? "border-ink-800 text-ivory-500" : "border-ink-600 text-ivory-100 hover:border-ivory-400"
+                      }`}
+                    >
+                      <Icon name="file" className="size-3.5" />
+                      {p.info?.session ? t(`study.session.${p.info.session}`) : t("study.session.other")}
+                      {p.info?.date && <span className="text-xs text-ivory-500">{fmtMonth(p.info.date)}</span>}
+                      {empty && <span className="text-xs text-ivory-500">· {t("study.emptyPaper")}</span>}
+                    </button>
+                  );
+                })}
+              </div>
             </li>
           ))}
         </ul>
       )}
-      <button className="pill-red mt-6" onClick={() => onChange({ ...target, mode: "annales" })}>
+      <p className="mt-6 text-xs text-ivory-500">{t("study.papersNote")}</p>
+      <button className="pill-red mt-4" onClick={() => onChange({ ...target, mode: "annales" })}>
         <Icon name="grimoire" className="size-4" />
         {t("revp.papersQuiz")}
       </button>

@@ -5,7 +5,7 @@ import { Link } from "wouter";
 import { Icon, type IconName } from "../components/Icon";
 import { Sheet } from "../components/Overlay";
 import { CardDeck, useDueCards, useMasteries } from "../components/Revision";
-import { ReadyBar, StudyRoom, Tile, readiness, useExamRevision, type Paper, type StudyTarget } from "../components/Study";
+import { ReadyBar, StudyRoom, Tile, groupPapers, readiness, useExamRevision, type Paper, type StudyTarget } from "../components/Study";
 import { Empty, PageHeader, Skeleton } from "../components/ui";
 import { useT, type MessageKey } from "../i18n";
 import { api } from "../lib/api";
@@ -125,6 +125,8 @@ function ExamRevisionView({ exam }: { exam: ExamItem }) {
   const papers = part ? [...part.papers, ...(parts.data?.otherPapers ?? [])] : [...pList.flatMap((p) => p.papers), ...(parts.data?.otherPapers ?? [])];
   const d = r.data;
   const m = d?.mastery;
+  const paperGroups = groupPapers(papers);
+  const paperQs = paperGroups.reduce((n, g) => n + g.usable, 0);
   const days = daysTo(exam.startsAt);
   const ready = units.map((u) => readiness(masteries.data?.units[u.id]));
   const known = ready.filter((x): x is number => x !== null);
@@ -200,10 +202,18 @@ function ExamRevisionView({ exam }: { exam: ExamItem }) {
           <Tile
             figure={<Icon name="exam" className="size-8" />}
             title={t("study.papersQuiz")}
-            hint={papers.length ? t("revp.papersQuizHint") : t("revp.noPapers")}
+            hint={paperQs ? t("revp.papersQuizExact", { q: paperQs }) : papers.length ? t("revp.papersQuizHint") : t("revp.noPapers")}
             onClick={() => openExam("annales")}
           />
-          <Tile figure={papers.length} title={t("study.papers")} hint={t("revp.papersRead")} onClick={() => openExam("papers")} disabled={!papers.length} />
+          <Tile
+            figure={paperGroups.length}
+            unit={t("revp.subjects")}
+            title={t("study.papers")}
+            hint={papers.length ? t("revp.papersIn", { n: papers.filter((p) => (p.info?.usable ?? 1) > 0).length }) : t("revp.noPapersYet")}
+            tone={papers.length ? "good" : "plain"}
+            onClick={() => openExam("papers")}
+            disabled={!papers.length}
+          />
           <Tile
             figure={(m?.cardsTotal ?? 0) > 0 ? (m?.cardsDue ?? 0) : <Icon name="habits" className="size-8" />}
             unit={(m?.cardsTotal ?? 0) > 0 ? t("revp.due") : undefined}
