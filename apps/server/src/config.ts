@@ -42,7 +42,10 @@ export interface AppConfig {
   vaultName: string;
   gotenbergUrl: string;
   aiGatewayUrl: string;
+  aiGatewayKey: string;
+  aiModel: string;
   ollamaUrl: string;
+  ollamaModel: string;
   pterodactylUrl: string;
   remoteDesktopUrl: string;
   mail: MailConfig;
@@ -63,7 +66,11 @@ function loadLocalJson(): Record<string, unknown> {
   return {};
 }
 
-const list = (v: string | undefined) => (v ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+const list = (v: string | undefined) =>
+  (v ?? "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
 const bool = (v: string | undefined, fallback: boolean) => (v === undefined || v === "" ? fallback : v === "true" || v === "1");
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -87,7 +94,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     gotenbergUrl: env.GOTENBERG_URL ?? "",
     devProjectsPath: env.DEV_PROJECTS_PATH ?? "",
     aiGatewayUrl: env.AI_GATEWAY_URL ?? "",
+    aiGatewayKey: env.AI_GATEWAY_API_KEY ?? "",
+    aiModel: env.AI_DEFAULT_MODEL || "gpt-4o",
     ollamaUrl: env.OLLAMA_URL ?? "",
+    ollamaModel: env.OLLAMA_DEFAULT_MODEL || "qwen2.5:7b",
     pterodactylUrl: env.PTERODACTYL_URL ?? "",
     remoteDesktopUrl: env.REMOTE_DESKTOP_URL ?? "",
     mail: {

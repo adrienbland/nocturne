@@ -283,6 +283,37 @@ export const MIGRATIONS: readonly string[] = [
   );
   CREATE INDEX IF NOT EXISTS exam_parts_exam ON exam_parts(exam_id, position);
   `,
+  // 12: revision material per unit, quiz results, what each exam paper covers
+  `
+  CREATE TABLE IF NOT EXISTS revision (
+    unit_id TEXT PRIMARY KEY,
+    source_hash TEXT NOT NULL,
+    model TEXT NOT NULL,
+    generated_at TEXT NOT NULL,
+    fiche TEXT NOT NULL,
+    quiz_json TEXT NOT NULL,
+    exercises_json TEXT NOT NULL,
+    sources_json TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS quiz_attempts (
+    id TEXT PRIMARY KEY,
+    unit_id TEXT NOT NULL,
+    at TEXT NOT NULL,
+    score INTEGER NOT NULL,
+    total INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS quiz_attempts_unit ON quiz_attempts(unit_id, at);
+  CREATE INDEX IF NOT EXISTS flashcards_unit ON flashcards(source_note, next_review_at);
+  CREATE TABLE IF NOT EXISTS exam_scope (
+    exam_id TEXT NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
+    part_id TEXT NOT NULL DEFAULT '',
+    unit_id TEXT NOT NULL,
+    weight INTEGER NOT NULL,
+    why TEXT,
+    by_user INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (exam_id, part_id, unit_id)
+  );
+  `,
 ];
 
 export function migrate(db: Database.Database): void {

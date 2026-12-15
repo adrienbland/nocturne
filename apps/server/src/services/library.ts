@@ -10,7 +10,7 @@ import type {
   PreviewMode,
 } from "@nocturne/shared";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { basename, extname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 
 /**
  * Course library: indexes a folder of course files and a folder of notes, and links them by the
@@ -94,6 +94,9 @@ export function previewMode(ext: string, size: number): PreviewMode {
   if (TEXT.has(ext)) return size <= MAX_TEXT_PREVIEW ? "text" : "none";
   return "none";
 }
+
+/** A folder of past papers ("Sujet CCTL", "Annales"): everything in it is one. */
+const PAPERS_DIR = /(^|\/)[^/]*(cctl|annales?)[^/]*$/i;
 
 export function fileKind(name: string, ext: string): LibraryFileKind {
   const n = name.toLowerCase();
@@ -296,7 +299,7 @@ export function buildIndex(roots: LibraryRoots): LibraryIndex {
         ext,
         size: w.size,
         mtime: new Date(w.mtimeMs).toISOString(),
-        kind: roots.kindOf?.(w.rel) ?? fileKind(name, ext),
+        kind: roots.kindOf?.(w.rel) ?? (PAPERS_DIR.test(dirname(w.rel)) && !["image"].includes(EXT_KIND[ext] ?? "") ? "past_exam" : fileKind(name, ext)),
         preview: previewMode(ext, w.size),
       });
     }

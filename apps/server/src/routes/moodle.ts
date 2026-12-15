@@ -13,7 +13,13 @@ import { courseChoices, buildPlan, moodleClient, MoodleError, moodleState, parse
  * /api/moodle: connect with a token (pasted in Settings), preview what a sync would take,
  * sync now, and a daily sync once connected.
  */
-export function registerMoodleRoutes(app: FastifyInstance, config: AppConfig, db: Database.Database, index: (fresh?: boolean) => LibraryIndex) {
+export function registerMoodleRoutes(
+  app: FastifyInstance,
+  config: AppConfig,
+  db: Database.Database,
+  index: (fresh?: boolean) => LibraryIndex,
+  prepareRevision?: () => Promise<void>,
+) {
   const base = config.moodleUrl;
   const deps = { index, coursesDir: config.coursesPath };
   const token = () => moodleState.get(db, "moodle.token");
@@ -368,6 +374,11 @@ export function registerMoodleRoutes(app: FastifyInstance, config: AppConfig, db
         app.log.warn({ err: e instanceof Error ? e.message : e }, "timetable sync failed");
         moodleState.set(db, "timetable.lastrun", new Date().toISOString());
       });
+    // Revision material for the coming exams, every 3 hours.
+    if (prepareRevision && due("revision.lastrun", 3)) {
+      moodleState.set(db, "revision.lastrun", new Date().toISOString());
+      prepareRevision().catch((e) => app.log.warn({ err: e instanceof Error ? e.message : e }, "revision prep failed"));
+    }
   };
   if (config.nodeEnv !== "test") {
     const timer = setInterval(tick, 10 * 60_000);

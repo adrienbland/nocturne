@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
  * What arrived by itself (Moodle files, prosits unlocked, deadlines, timetable changes, exam
  * notices): the notifications space lists it, the desktop app turns it into notifications.
  */
-export type ActivityKind = "file" | "file-updated" | "prosit" | "prosit-tab" | "deadline" | "deadline-moved" | "timetable" | "exam" | "grade" | "sync-error";
+export type ActivityKind = "file" | "file-updated" | "prosit" | "prosit-tab" | "deadline" | "deadline-moved" | "timetable" | "exam" | "grade" | "revision" | "sync-error";
 
 export interface Activity {
   id: string;

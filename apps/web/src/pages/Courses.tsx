@@ -1,3 +1,4 @@
+import { RevisionPanel } from "../components/Revision";
 import type { LibraryFile, LibraryFileKind, LibraryGroup, LibraryNote, LibraryOverview, LibrarySearchHit, LibraryUnitSummary } from "@nocturne/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
@@ -53,7 +54,12 @@ export function CoursesPage() {
         lead={t("courses.lead")}
         action={
           <div className="flex items-center gap-2">
-            <button className="pill-ghost" onClick={rescan} disabled={busy} title={lib.data ? t("courses.scanned", { at: fmtDateTime(lib.data.scannedAt) }) : undefined}>
+            <button
+              className="pill-ghost"
+              onClick={rescan}
+              disabled={busy}
+              title={lib.data ? t("courses.scanned", { at: fmtDateTime(lib.data.scannedAt) }) : undefined}
+            >
               <Icon name="refresh" className={`size-4 ${busy ? "animate-spin" : ""}`} />
               <span className="hidden sm:inline">{t("courses.rescan")}</span>
             </button>
@@ -81,7 +87,9 @@ export function CoursesPage() {
         <LoadError onRetry={() => void lib.refetch()} />
       ) : !lib.data ? (
         <div className="space-y-3">
-          {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-14" />)}
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-14" />
+          ))}
         </div>
       ) : !lib.data.configured.courses && !lib.data.configured.vault ? (
         <Empty>{t("courses.notConfigured")}</Empty>
@@ -90,7 +98,9 @@ export function CoursesPage() {
           <InboxSection library={lib.data} />
           <RecentStrip library={lib.data} />
           <div className="space-y-16">
-            {lib.data.groups.map((g) => <GroupSection key={g.number ?? "none"} group={g} send={up.send} />)}
+            {lib.data.groups.map((g) => (
+              <GroupSection key={g.number ?? "none"} group={g} send={up.send} />
+            ))}
           </div>
           <p className="num mt-14 text-xs text-ivory-600">
             {t("courses.totals", { files: lib.data.fileCount, notes: lib.data.noteCount })} · {t("courses.scanned", { at: fmtDateTime(lib.data.scannedAt) })}
@@ -107,7 +117,9 @@ function RecentStrip({ library }: { library: LibraryOverview }) {
   if (!library.recent.length) return null;
   return (
     <section className="mb-14" aria-labelledby="recent-title">
-      <h2 id="recent-title" className="mb-3 text-sm text-ivory-400">{t("courses.recent")}</h2>
+      <h2 id="recent-title" className="mb-3 text-sm text-ivory-400">
+        {t("courses.recent")}
+      </h2>
       <ul className="scrollbar-thin -mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-2">
         {library.recent.map((r) => (
           <li key={`${r.root}:${r.path}`} className="w-56 shrink-0 snap-start">
@@ -117,7 +129,9 @@ function RecentStrip({ library }: { library: LibraryOverview }) {
             >
               <span className="text-[11px] text-ivory-500">{r.unitLabel || t("courses.general")}</span>
               <span className="mt-1 line-clamp-2 break-words text-[13.5px] leading-snug text-ivory-100">{r.name}</span>
-              <span className="num mt-auto pt-2 text-[11px] text-ivory-500" title={fmtDateTime(r.mtime)}>{fmtAgo(r.mtime)}</span>
+              <span className="num mt-auto pt-2 text-[11px] text-ivory-500" title={fmtDateTime(r.mtime)}>
+                {fmtAgo(r.mtime)}
+              </span>
             </Link>
           </li>
         ))}
@@ -147,7 +161,9 @@ function GroupSection({ group, send }: { group: LibraryGroup; send: (f: File[], 
       </header>
 
       <ul className="grid gap-x-10 md:grid-cols-2">
-        {units.map((u) => <UnitRow key={u.id} unit={u} send={send} />)}
+        {units.map((u) => (
+          <UnitRow key={u.id} unit={u} send={send} />
+        ))}
         {general && <UnitRow unit={general} send={send} />}
       </ul>
     </section>
@@ -209,9 +225,14 @@ function UnitRow({ unit, send }: { unit: LibraryUnitSummary; send: (f: File[], u
           <Flag on={unit.hasSubject}>{t("courses.hasSubject")}</Flag>
           <Flag on={unit.hasReturn}>{t("courses.hasReturn")}</Flag>
         </span>
-        <span className="num w-[5.5rem] shrink-0 whitespace-nowrap text-right text-[11px] leading-tight text-ivory-500" title={unit.updatedAt ? fmtDateTime(unit.updatedAt) : undefined}>
+        <span
+          className="num w-[5.5rem] shrink-0 whitespace-nowrap text-right text-[11px] leading-tight text-ivory-500"
+          title={unit.updatedAt ? fmtDateTime(unit.updatedAt) : undefined}
+        >
           {unit.updatedAt ? fmtAgo(unit.updatedAt) : ""}
-          {unit.fileCount > 0 && <span className="block text-ivory-600">{t(unit.fileCount === 1 ? "courses.file" : "courses.files", { n: unit.fileCount })}</span>}
+          {unit.fileCount > 0 && (
+            <span className="block text-ivory-600">{t(unit.fileCount === 1 ? "courses.file" : "courses.files", { n: unit.fileCount })}</span>
+          )}
         </span>
         {done && <span title={unit.status!} className="size-2 shrink-0 rounded-full bg-crimson-500" />}
       </Link>
@@ -307,7 +328,9 @@ export function UnitPage({ id }: { id: string }) {
           {u.status && <span>{t("courses.status", { s: u.status })}</span>}
           {u.updatedAt && <span title={fmtDateTime(u.updatedAt)}>{t("courses.updated", { ago: fmtAgo(u.updatedAt) })}</span>}
           <span className="num text-xs text-ivory-500">
-            {t(u.fileCount === 1 ? "courses.file" : "courses.files", { n: u.fileCount })} · {t(u.noteCount === 1 ? "courses.notes1" : "courses.notesN", { n: u.noteCount })} · {t(u.links.length === 1 ? "courses.links1" : "courses.linksN", { n: u.links.length })}
+            {t(u.fileCount === 1 ? "courses.file" : "courses.files", { n: u.fileCount })} ·{" "}
+            {t(u.noteCount === 1 ? "courses.notes1" : "courses.notesN", { n: u.noteCount })} ·{" "}
+            {t(u.links.length === 1 ? "courses.links1" : "courses.linksN", { n: u.links.length })}
           </span>
           <span className="ml-auto flex items-center gap-1">
             <AddFilesButton onFiles={(f) => void up.send(f)} label={t("import.addHere")} />
@@ -319,8 +342,12 @@ export function UnitPage({ id }: { id: string }) {
         </div>
       </header>
       <DropOverlay show={up.dragging} label={t("import.dropUnit", { unit: u.label || u.groupTitle })} />
-      <MissingBanner missing={unitMissing({ ...u, startsOn: u.dates.startsOn, endsOn: u.dates.endsOn })} onAdd={() => void pickFiles().then((f) => up.send(f))} />
+      <MissingBanner
+        missing={unitMissing({ ...u, startsOn: u.dates.startsOn, endsOn: u.dates.endsOn })}
+        onAdd={() => void pickFiles().then((f) => up.send(f))}
+      />
       <UploadStatus progress={up.progress} message={up.message} onDismiss={up.clearMessage} />
+      {!general && u.number !== null && <RevisionPanel unitId={u.id} label={u.label} />}
 
       {!targets.length && !u.links.length ? (
         <Empty>{t("courses.empty")}</Empty>
@@ -366,10 +393,17 @@ export function UnitPage({ id }: { id: string }) {
               )}
             </section>
           ) : (
-            selected && <MobileViewer target={selected} vault={lib.data?.vaultName} onKind={() => void qc.invalidateQueries({ queryKey: ["library"] })} onClose={() => {
-              setSelected(null);
-              navigate(`/courses/${u.id}`, { replace: true });
-            }} />
+            selected && (
+              <MobileViewer
+                target={selected}
+                vault={lib.data?.vaultName}
+                onKind={() => void qc.invalidateQueries({ queryKey: ["library"] })}
+                onClose={() => {
+                  setSelected(null);
+                  navigate(`/courses/${u.id}`, { replace: true });
+                }}
+              />
+            )
           )}
         </div>
       )}
@@ -404,7 +438,9 @@ function ViewerBar({ target, vault, onClose, onKind }: { target: ViewerTarget; v
           <Icon name="back" className="size-[18px]" />
         </button>
       )}
-      <p className="min-w-0 flex-1 truncate text-sm text-ivory-100" title={target.name}>{target.name}</p>
+      <p className="min-w-0 flex-1 truncate text-sm text-ivory-100" title={target.name}>
+        {target.name}
+      </p>
       {target.root === "courses" && target.kind && onKind && (
         <span className="hidden sm:block">
           <KindPicker path={target.path} kind={target.kind} onChanged={onKind} />
@@ -445,14 +481,35 @@ function DocGroup({ label, children }: { label: string; children: React.ReactNod
   );
 }
 
-function FileGroup({ kind, files, selected, onPick, unitId }: { kind: LibraryFileKind; files: LibraryFile[]; selected: ViewerTarget | null; onPick: (t: ViewerTarget) => void; unitId: string }) {
+function FileGroup({
+  kind,
+  files,
+  selected,
+  onPick,
+  unitId,
+}: {
+  kind: LibraryFileKind;
+  files: LibraryFile[];
+  selected: ViewerTarget | null;
+  onPick: (t: ViewerTarget) => void;
+  unitId: string;
+}) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const shown = open || files.length <= COLLAPSE_AT ? files : files.slice(0, COLLAPSE_AT - 1);
   return (
     <DocGroup label={t(`courses.kind.${kind}` as MessageKey)}>
       {shown.map((f) => (
-        <DocItem key={f.path} unitId={unitId} target={fileTarget(f)} selected={selected} onPick={onPick} meta={`${f.ext} · ${sizeLabel(f.size)} · ${fmtAgo(f.mtime)}`} title={fmtDateTime(f.mtime)} sub={subPath(f.path)} />
+        <DocItem
+          key={f.path}
+          unitId={unitId}
+          target={fileTarget(f)}
+          selected={selected}
+          onPick={onPick}
+          meta={`${f.ext} · ${sizeLabel(f.size)} · ${fmtAgo(f.mtime)}`}
+          title={fmtDateTime(f.mtime)}
+          sub={subPath(f.path)}
+        />
       ))}
       {shown.length < files.length && (
         <li>
@@ -474,7 +531,27 @@ function subPath(path: string): string {
   return parts.length > 3 ? parts.slice(2, -1).join("/") : "";
 }
 
-function DocItem({ target, selected, onPick, meta, sub, title, icon = "file", unitId, vault }: { target: ViewerTarget; selected: ViewerTarget | null; onPick: (t: ViewerTarget) => void; meta: string; sub?: string; title?: string; icon?: "file" | "note"; unitId: string; vault?: string | null }) {
+function DocItem({
+  target,
+  selected,
+  onPick,
+  meta,
+  sub,
+  title,
+  icon = "file",
+  unitId,
+  vault,
+}: {
+  target: ViewerTarget;
+  selected: ViewerTarget | null;
+  onPick: (t: ViewerTarget) => void;
+  meta: string;
+  sub?: string;
+  title?: string;
+  icon?: "file" | "note";
+  unitId: string;
+  vault?: string | null;
+}) {
   const active = selected && targetKey(selected) === targetKey(target);
   const ops = useLibraryOps();
   const menu = useMenu(() => ops.fileMenu(target, unitId, () => onPick(target), vault), target.name);

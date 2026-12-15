@@ -19,7 +19,7 @@ export interface TimetableData {
   available: boolean;
 }
 
-export type ActivityKind = "file" | "file-updated" | "prosit" | "prosit-tab" | "deadline" | "deadline-moved" | "timetable" | "exam" | "grade" | "sync-error";
+export type ActivityKind = "file" | "file-updated" | "prosit" | "prosit-tab" | "deadline" | "deadline-moved" | "timetable" | "exam" | "grade" | "revision" | "sync-error";
 export interface Activity {
   id: string;
   at: string;
