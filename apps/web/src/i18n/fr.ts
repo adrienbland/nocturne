@@ -532,6 +532,9 @@ export const fr = {
   "moodle.passwordNote": "Les mêmes identifiants que sur la page de connexion de l'école. Ils restent chiffrés sur ton serveur et servent à renouveler l'accès à Moodle tout seul. Ne fonctionne pas avec une double authentification.",
 
   "moodle.viaSchool": "Accès renouvelé automatiquement avec le compte {user}.",
+  "nav.group.days": "Quotidien",
+  "nav.group.school": "École",
+  "nav.group.rpg": "Personnage",
 } as const;
 
 export type MessageKey = keyof typeof fr;

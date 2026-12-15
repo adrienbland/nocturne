@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { markExamsSeen, markSeen, useBadges, type Badge } from "../lib/badges";
 import { Dot } from "./Dot";
 import { Link, useLocation } from "wouter";
@@ -7,7 +7,7 @@ import { usePrefs } from "../lib/prefs";
 import { setUi } from "../lib/ui";
 import { FocusChip } from "./Focus";
 import { Icon } from "./Icon";
-import { NAV, SETTINGS, type NavItem } from "./nav";
+import { NAV, NAV_GROUPS, SETTINGS, type NavGroup, type NavItem } from "./nav";
 import { useMenu } from "./ContextMenu";
 import { copyText, type MenuEntry } from "../lib/menu";
 
@@ -52,6 +52,52 @@ function SideLink({ item, badge }: { item: NavItem; badge?: Badge }) {
   );
 }
 
+const RANK = { alert: 0, new: 1, warn: 2 } as const;
+const strongest = (list: (Badge | undefined)[]) => (list.filter(Boolean) as Badge[]).sort((a, b) => RANK[a.tone] - RANK[b.tone])[0];
+
+const FOLDED_KEY = "nocturne.nav.folded";
+const readFolded = (): string[] => {
+  try {
+    return JSON.parse(localStorage.getItem(FOLDED_KEY) ?? "[]");
+  } catch {
+    return [];
+  }
+};
+
+/** A space of the sidebar: its title folds it (remembered); folded, it keeps its strongest dot and the page you are on. */
+function SideGroup({ group, badges }: { group: NavGroup; badges: Record<string, Badge | undefined> }) {
+  const t = useT();
+  const [loc] = useLocation();
+  const [folded, setFolded] = useState(() => readFolded().includes(group.id));
+  const toggle = () => {
+    const next = !folded;
+    setFolded(next);
+    const list = readFolded().filter((x) => x !== group.id);
+    localStorage.setItem(FOLDED_KEY, JSON.stringify(next ? [...list, group.id] : list));
+  };
+  if (!group.label) return group.items.map((n) => <SideLink key={n.path} item={n} badge={badges[n.path]} />);
+  const shown = folded ? group.items.filter((n) => isActive(loc, n.path)) : group.items;
+  const dot = folded ? strongest(group.items.filter((n) => !isActive(loc, n.path)).map((n) => badges[n.path])) : undefined;
+  return (
+    <div className="mt-4 flex flex-col gap-0.5">
+      <button
+        onClick={toggle}
+        aria-expanded={!folded}
+        className="group flex h-7 items-center gap-2 rounded-md px-3 text-left text-[12.5px] font-medium text-ivory-500 transition-colors hover:text-ivory-200"
+      >
+        <span className="flex-1">{t(group.label)}</span>
+        {dot && <Dot badge={dot} count={false} />}
+        <svg viewBox="0 0 16 16" className={`size-3 transition-transform ${folded ? "-rotate-90" : ""}`} aria-hidden="true">
+          <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      {shown.map((n) => (
+        <SideLink key={n.path} item={n} badge={badges[n.path]} />
+      ))}
+    </div>
+  );
+}
+
 function Sidebar() {
   const t = useT();
   const { nav } = useBadges(t as never);
@@ -68,9 +114,9 @@ function Sidebar() {
         <span className="flex-1 text-left">{t("nav.search")}</span>
         <span className="kbd">Ctrl K</span>
       </button>
-      <nav className="mt-6 flex flex-col gap-0.5" aria-label="Navigation">
-        {NAV.map((n) => (
-          <SideLink key={n.path} item={n} badge={nav[n.path]} />
+      <nav className="scrollbar-thin -mx-1 mt-6 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-1 pb-4" aria-label="Navigation">
+        {NAV_GROUPS.map((g) => (
+          <SideGroup key={g.id} group={g} badges={nav} />
         ))}
       </nav>
       <div className="mt-auto flex flex-col gap-0.5">
@@ -113,15 +159,14 @@ function BottomNav() {
   const t = useT();
   const { nav } = useBadges(t as never);
   // "Plus" carries the strongest dot of the pages it hides.
-  const hidden = ["/deadlines", "/exams", "/bosses", "/habits"].map((p) => nav[p]).filter(Boolean) as Badge[];
-  const rank = { alert: 0, new: 1, warn: 2 } as const;
-  const moreBadge = hidden.sort((a, b) => rank[a.tone] - rank[b.tone])[0];
+  const bar = ["/", "/contracts", "/timeline", "/courses"];
+  const moreBadge = strongest(NAV.filter((n) => !bar.includes(n.path)).map((n) => nav[n.path]));
   const items = [NAV[0], NAV.find((n) => n.path === "/contracts")!, NAV.find((n) => n.path === "/timeline")!, NAV.find((n) => n.path === "/courses")!, { path: "/more", label: "nav.more", icon: "more" } as NavItem];
   return (
     <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-ink-700 bg-ink-950/95 pb-safe backdrop-blur md:hidden" aria-label="Navigation">
       <ul className="grid grid-cols-5">
         {items.map((n) => {
-          const active = n.path === "/more" ? ["/deadlines", "/exams", "/bosses", "/habits", "/grimoire", "/settings", "/more"].some((p) => loc.startsWith(p)) : isActive(loc, n.path);
+          const active = n.path === "/more" ? [...NAV.filter((x) => !bar.includes(x.path)).map((x) => x.path), "/settings", "/more"].some((p) => loc.startsWith(p)) : isActive(loc, n.path);
           return (
             <li key={n.path}>
               <Link

@@ -82,6 +82,19 @@ export function registerMoodleRoutes(app: FastifyInstance, config: AppConfig, db
             error?: string;
             errorcode?: string;
           };
+          // No Moodle password of its own (accounts signed in through the school portal): try the school login.
+          if (!data.token && data.errorcode === "invalidlogin") {
+            const account = { username: req.body.username, password: req.body.password };
+            try {
+              const done = await viaSchool(account);
+              saveAccount(db, config.dataDir, account);
+              return done;
+            } catch (e) {
+              if (e instanceof SsoError && e.code !== "login") return reply.code(502).send({ error: e.message, code: e.code });
+              if (!(e instanceof SsoError)) throw e;
+            }
+            return reply.code(401).send({ error: "Identifiant ou mot de passe refusé par Moodle et par la connexion de l'école.", code: "login" });
+          }
           if (!data.token)
             return reply.code(401).send({
               error: data.errorcode === "invalidlogin" ? "Identifiant ou mot de passe refusé par Moodle." : (data.error ?? "Moodle refused the login."),

@@ -517,4 +517,7 @@ export const en: Record<MessageKey, string> = {
   "moodle.passwordNote": "The same login as the school's sign-in page. Kept encrypted on your server, used to renew the Moodle access by itself. Does not work with two-factor sign-in.",
 
   "moodle.viaSchool": "Access renewed automatically with the account {user}.",
+  "nav.group.days": "Daily",
+  "nav.group.school": "School",
+  "nav.group.rpg": "Character",
 };
