@@ -107,10 +107,10 @@ function ExamRevisionView({ exam }: { exam: ExamItem }) {
   const t = useT();
   const lib = useLibrary();
   const masteries = useMasteries();
-  const r = useExamRevision(exam.id);
+  const [partId, setPartId] = useState<string | undefined>(undefined);
+  const r = useExamRevision(exam.id, partId);
   const parts = useQuery({ queryKey: ["exam-parts", exam.id], queryFn: () => api<PartsData>(`/api/exams/${exam.id}/parts`), staleTime: 60_000 });
   const scope = useQuery({ queryKey: ["exam-scope", exam.id], queryFn: () => api<Scope>(`/api/exams/${exam.id}/scope`), staleTime: 60_000 });
-  const [partId, setPartId] = useState<string | undefined>(undefined);
   const [room, setRoom] = useState<StudyTarget | null>(null);
 
   const pList = parts.data?.parts ?? [];
@@ -122,7 +122,11 @@ function ExamRevisionView({ exam }: { exam: ExamItem }) {
   const units = (lib.data?.groups.flatMap((g) => g.units) ?? [])
     .filter((u) => u.group === exam.group && u.number !== null)
     .sort((a, b) => (weight(b.id) ?? -1) - (weight(a.id) ?? -1) || a.number! - b.number!);
-  const papers = part ? [...part.papers, ...(parts.data?.otherPapers ?? [])] : [...pList.flatMap((p) => p.papers), ...(parts.data?.otherPapers ?? [])];
+  const titles = pList.map((p) => p.title);
+  const tagged = (p: (typeof pList)[number]) => p.papers.map((f) => ({ ...f, part: shortPart(p.title, titles) }));
+  // Unclaimed papers count for every part.
+  const others = (parts.data?.otherPapers ?? []).map((f) => ({ ...f, part: pList.length > 1 ? t("study.everyPart") : undefined }));
+  const papers = part ? [...tagged(part), ...others] : [...pList.flatMap(tagged), ...others];
   const d = r.data;
   const m = d?.mastery;
   const paperGroups = groupPapers(papers);
@@ -188,7 +192,7 @@ function ExamRevisionView({ exam }: { exam: ExamItem }) {
           <Tile
             figure={<Icon name="note" className="size-8" />}
             title={t("study.examFiche")}
-            hint={d?.fiche ? t("revp.ficheReady") : t("revp.ficheToMake")}
+            hint={d?.makingFiche ? t("revp.making") : d?.fiche ? (part ? t("revp.ficheForPart") : t("revp.ficheReady")) : t("revp.ficheToMake")}
             tone={d?.fiche ? "plain" : "hot"}
             onClick={() => openExam("fiche")}
           />
@@ -202,7 +206,9 @@ function ExamRevisionView({ exam }: { exam: ExamItem }) {
           <Tile
             figure={<Icon name="exam" className="size-8" />}
             title={t("study.papersQuiz")}
-            hint={paperQs ? t("revp.papersQuizExact", { q: paperQs }) : papers.length ? t("revp.papersQuizHint") : t("revp.noPapers")}
+            hint={
+              (d?.annales ?? paperQs) ? t("revp.papersQuizExact", { q: d?.annales ?? paperQs }) : papers.length ? t("revp.papersQuizHint") : t("revp.noPapers")
+            }
             onClick={() => openExam("annales")}
           />
           <Tile

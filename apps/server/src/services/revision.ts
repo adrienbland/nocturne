@@ -299,7 +299,7 @@ export interface QuizOptions {
   breadth: 0 | 1 | 2;
   count: number;
   /** "annales": only questions taken from the past papers. */
-  source: "prosit" | "annales";
+  source: "prosit" | "annales" | "mix";
 }
 export interface Paper {
   name: string;
@@ -371,18 +371,18 @@ export async function makeExamFiche(chat: Chat, what: string, sheets: Source[], 
 
 ${papers.map((p) => `=== ANNALE : ${p.name} ===\n${p.text}`).join("\n\n")}
 
-Écris la fiche générale de révision pour ${what}, en Markdown : la veille de l'examen, l'étudiant ne lit qu'elle.
+Écris la fiche générale de révision pour ${what}, en Markdown. C'est un cours : la veille de l'examen, l'étudiant ne lit qu'elle et doit y comprendre chaque notion, pas seulement savoir qu'elle existe.
 ## Ce qui tombe
-(les thèmes que les annales demandent, du plus fréquent au moins fréquent, avec le prosit concerné)
-## L'essentiel par thème
-(un "###" par thème : définitions, méthodes, commandes, schémas décrits ; court et exact)
+(5 à 10 puces : les thèmes que les annales demandent, du plus fréquent au moins fréquent, avec le prosit concerné)
+## Le cours
+(un "###" par notion importante, dans un ordre logique. Pour chacune : ce que c'est et à quoi ça sert, comment ça marche (mécanisme, étapes), un exemple concret, les commandes ou la configuration s'il y en a (en blocs de code), ce qui la distingue des notions voisines. Tableaux comparatifs quand c'est utile. Des phrases complètes qui expliquent, pas des listes de mots-clés.)
 ## Questions types et réponses attendues
-(les questions des annales regroupées par type, avec la réponse attendue en 2-3 lignes)
+(les questions des annales regroupées par type, avec la réponse attendue en 2-3 lignes et pourquoi)
 ## Pièges
-Commence directement par "## Ce qui tombe". 1200 à 2000 mots.`,
+Commence directement par "## Ce qui tombe". 3000 à 5000 mots.`,
       },
     ],
-    { maxTokens: 6000 },
+    { maxTokens: 12000 },
   );
   return { text: r.text.trim(), model: r.model };
 }

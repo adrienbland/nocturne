@@ -100,3 +100,20 @@ test("past papers: a new quiz asks questions not asked last time first, no repea
   assert.ok(!out.some((q) => q.question === "a"));
   assert.equal(pickQuestions(qs, 10, []).length, 3);
 });
+
+test("bosses: a step is ticked on the exam's boss only", async () => {
+  const { openDatabase } = await import("../src/db/database.js");
+  const { strikeBossSteps } = await import("../src/routes/bosses.js");
+  const db = openDatabase(":memory:");
+  const steps = JSON.stringify([{ id: "s1", title: "Réviser Prosit 5", damage: 30, done: false }]);
+  for (const [id, title] of [
+    ["a", "CCTL A"],
+    ["b", "CCTL B"],
+  ])
+    db.prepare("INSERT INTO boss_fights (id, title, max_hp, current_hp, stat, subtasks_json) VALUES (?, ?, 100, 100, 'arcana', ?)").run(id, title, steps);
+  assert.equal(strikeBossSteps(db, "Réviser Prosit 5", ["CCTL A"]), 1);
+  const done = (id: string) =>
+    (JSON.parse((db.prepare("SELECT subtasks_json s FROM boss_fights WHERE id = ?").get(id) as { s: string }).s) as { done: boolean }[])[0]!.done;
+  assert.equal(done("a"), true);
+  assert.equal(done("b"), false);
+});

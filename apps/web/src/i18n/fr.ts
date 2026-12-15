@@ -779,6 +779,22 @@ export const fr = {
   "revp.subjects": "épreuves",
   "revp.papersIn": "{n} sujets lus et pris en compte",
   "revp.noPapersYet": "Aucune annale trouvée pour ce CCTL",
+  "rev.q.sourceMix": "Cours + annales",
+  "rev.q.all": "Toutes ({n})",
+  "rev.q.papersExact": "{n} vraies questions disponibles pour cette sélection. Chaque nouveau quiz en tire au hasard, d'abord celles que tu n'as pas eues la dernière fois ; « Toutes » les pose toutes.",
+  "rev.q.mixHint": "La moitié en vraies questions d'annales, telles quelles ; l'autre moitié écrite sur le cours des prosits.",
+  "rev.q.descMix": "{n} questions : annales et cours mélangés",
+  "study.ficheWriting": "La fiche s'écrit en arrière-plan (une à deux minutes). Tu peux quitter cette page ou l'app : elle sera là en revenant.",
+  "revp.ficheForPart": "La fiche de cette épreuve",
+  "study.caseStudy": "Étude de cas (devoir sur table)",
+  "study.mcq": "QCM",
+  "study.forPart": "Épreuve : {part}",
+  "study.everyPart": "toutes les épreuves",
+  "courses.from.school": "De l'école",
+  "courses.from.you": "Ton travail",
+  "courses.from.app": "Écrit par Nocturne",
+  "courses.obsidianNotes": "Tes notes Obsidian",
+  "courses.kindTip": "Un fichier mal rangé ? Ouvre-le et change son type dans le menu en haut de l'aperçu (ou clic droit → Type).",
 } as const;
 
 export type MessageKey = keyof typeof fr;

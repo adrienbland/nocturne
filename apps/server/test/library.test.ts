@@ -45,6 +45,8 @@ test("library links course files and notes by group and unit numbers", () => {
   assert.equal(fileKind("PA.docx", "docx"), "aller");
   assert.equal(fileKind("PR.docx", "docx"), "return");
   assert.equal(fileKind("Parcours - Prosit 5 - Sécurité.html", "html"), "subject");
+  assert.equal(fileKind("Prosit 3 – Partages NeoLink.pptx", "pptx"), "return");
+  assert.equal(fileKind("Workshop Active Directory - Corrigé (IA).md", "md"), "workshop");
   assert.equal(fileKind("WS4_v2.ipynb", "ipynb"), "workshop");
   assert.equal(fileKind("r-administration-du-s-i-securite-du-s-i-cctl_Correction-1.pdf", "pdf"), "past_exam");
   assert.equal(fileKind("Prosit 3 correction.pdf", "pdf"), "return");

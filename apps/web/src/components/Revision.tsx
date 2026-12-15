@@ -25,7 +25,7 @@ export interface QuizOptions {
   difficulty: 1 | 2 | 3;
   breadth: 0 | 1 | 2;
   count: number;
-  source: "prosit" | "annales";
+  source: "prosit" | "annales" | "mix";
   partId?: string;
 }
 export interface CustomQuiz {
@@ -323,6 +323,7 @@ export function QuizMaker({
   queryKey,
   partId,
   preset,
+  annales,
 }: {
   scoreKey: string;
   base: QuizQuestion[];
@@ -332,6 +333,8 @@ export function QuizMaker({
   partId?: string;
   /** Opens the form with these options (e.g. the past papers' quiz). */
   preset?: Partial<QuizOptions>;
+  /** How many past-paper questions can be asked as they are. */
+  annales?: number;
 }) {
   const t = useT();
   const qc = useQueryClient();
@@ -345,7 +348,9 @@ export function QuizMaker({
   const describe = (x: QuizOptions) =>
     x.source === "annales"
       ? t("rev.q.descAnnales", { n: x.count })
-      : t("rev.q.desc", { n: x.count, level: t(`rev.q.level${x.difficulty}`), breadth: t(`rev.q.breadth${x.breadth}`) });
+      : x.source === "mix"
+        ? t("rev.q.descMix", { n: x.count })
+        : t("rev.q.desc", { n: x.count, level: t(`rev.q.level${x.difficulty}`), breadth: t(`rev.q.breadth${x.breadth}`) });
   return (
     <div>
       <div className="mb-5 flex flex-wrap items-center gap-3 border-b border-ink-800 pb-4">
@@ -370,6 +375,7 @@ export function QuizMaker({
             options={[
               ["prosit", t("rev.q.sourceCourse")],
               ["annales", t("rev.q.sourcePapers")],
+              ...(annales ? ([["mix", t("rev.q.sourceMix")]] as [QuizOptions["source"], string][]) : []),
             ]}
           />
           {o.source === "prosit" && (
@@ -400,14 +406,22 @@ export function QuizMaker({
             label={t("rev.q.count")}
             value={o.count}
             onChange={(count) => setO({ ...o, count })}
-            options={[
-              [10, "10"],
-              [15, "15"],
-              [20, "20"],
-              [30, "30"],
-            ]}
+            options={
+              o.source === "annales" && annales
+                ? ([
+                    ...[10, 20].filter((n) => n < annales).map((n) => [n, String(n)] as [number, string]),
+                    [Math.min(100, annales), t("rev.q.all", { n: annales })],
+                  ] as [number, string][])
+                : [
+                    [10, "10"],
+                    [15, "15"],
+                    [20, "20"],
+                    [30, "30"],
+                  ]
+            }
           />
-          {o.source === "annales" && <p className="text-xs text-ivory-500">{t("rev.q.papersHint")}</p>}
+          {o.source === "annales" && <p className="text-xs text-ivory-500">{annales ? t("rev.q.papersExact", { n: annales }) : t("rev.q.papersHint")}</p>}
+          {o.source === "mix" && <p className="text-xs text-ivory-500">{t("rev.q.mixHint")}</p>}
           {make.error && <p className="text-sm text-crimson-300">{(make.error as Error).message}</p>}
           <div className="flex justify-end">
             <button className="pill-red h-8 px-4 text-xs" disabled={make.isPending}>
@@ -450,10 +464,13 @@ function Quiz({ unitId, questions }: { unitId: string; questions: QuizQuestion[]
   const [shown, setShown] = useState(false);
   const [sel, setSel] = useState<string[]>([]);
   const [right, setRight] = useState(0);
-  const save = useAction((b: { score: number; total: number }) => api<{ struck: number }>(`/api/revision/${encodeURIComponent(unitId)}/quiz`, { body: b }));
+  const save = useAction((b: { score: number; total: number; papers?: boolean }) =>
+    api<{ struck: number }>(`/api/revision/${encodeURIComponent(unitId)}/quiz`, { body: b }),
+  );
   const done = i >= questions.length;
   useEffect(() => {
-    if (done && questions.length && !save.isPending && !save.data) save.mutate({ score: right, total: questions.length });
+    if (done && questions.length && !save.isPending && !save.data)
+      save.mutate({ score: right, total: questions.length, papers: questions.some((q) => !!q.from) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [done]);
   if (!questions.length) return <p className="text-sm text-ivory-500">{t("rev.noQuiz")}</p>;

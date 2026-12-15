@@ -266,7 +266,21 @@ const hitHref = (h: LibrarySearchHit) => `/courses/${h.unitId}${h.path ? `?f=${e
 
 /* ── Unit ─────────────────────────────────────────────── */
 
-const ORDER: LibraryFileKind[] = ["subject", "aller", "return", "workshop", "past_exam", "slides", "document", "notebook", "code", "image", "data", "archive", "other"];
+const ORDER: LibraryFileKind[] = [
+  "subject",
+  "aller",
+  "return",
+  "workshop",
+  "past_exam",
+  "slides",
+  "document",
+  "notebook",
+  "code",
+  "image",
+  "data",
+  "archive",
+  "other",
+];
 const COLLAPSE_AT = 6;
 
 export function UnitPage({ id }: { id: string }) {
@@ -311,7 +325,15 @@ export function UnitPage({ id }: { id: string }) {
     );
   const u = unit.data;
   const general = u.number === null;
-  const groups = ORDER.map((k) => [k, u.files.filter((f) => f.kind === k)] as const).filter(([, fs]) => fs.length);
+  // The school's documents, the student's own work, and what Nocturne wrote: never mixed.
+  const generated = (f: LibraryFile) => /\(IA\)|^Révision - /.test(f.name);
+  const SCHOOL: LibraryFileKind[] = ["subject", "workshop", "past_exam"];
+  const byKind = (files: LibraryFile[]) => ORDER.map((k) => [k, files.filter((f) => f.kind === k)] as const).filter(([, fs]) => fs.length);
+  const sections = [
+    ["courses.from.school", byKind(u.files.filter((f) => !generated(f) && SCHOOL.includes(f.kind)))],
+    ["courses.from.you", byKind(u.files.filter((f) => !generated(f) && !SCHOOL.includes(f.kind)))],
+    ["courses.from.app", byKind(u.files.filter(generated))],
+  ] as const;
   const pick = (x: ViewerTarget) => {
     setSelected(x);
     navigate(`/courses/${u.id}?f=${encodeURIComponent(targetKey(x))}`, { replace: true });
@@ -358,7 +380,7 @@ export function UnitPage({ id }: { id: string }) {
           <nav aria-label={u.title || u.label} className="space-y-7">
             <UnitSchedule unit={u} />
             {u.notes.length > 0 && (
-              <DocGroup label={t("courses.kind.notes")}>
+              <DocGroup label={t("courses.obsidianNotes")}>
                 {u.notes.map((n) => (
                   <DocItem
                     key={n.path}
@@ -375,9 +397,18 @@ export function UnitPage({ id }: { id: string }) {
                 ))}
               </DocGroup>
             )}
-            {groups.map(([kind, files]) => (
-              <FileGroup key={kind} kind={kind} files={files} selected={selected} onPick={pick} unitId={u.id} />
-            ))}
+            {sections.map(
+              ([label, groups]) =>
+                groups.length > 0 && (
+                  <section key={label} className="space-y-5 border-t border-ink-800 pt-5 first:border-t-0 first:pt-0">
+                    <h3 className="title text-[15px] text-ivory-100">{t(label)}</h3>
+                    {groups.map(([kind, files]) => (
+                      <FileGroup key={kind} kind={kind} files={files} selected={selected} onPick={pick} unitId={u.id} />
+                    ))}
+                  </section>
+                ),
+            )}
+            <p className="text-xs text-ivory-500">{t("courses.kindTip")}</p>
             <LinksPanel unitId={u.id} links={u.links} />
           </nav>
 

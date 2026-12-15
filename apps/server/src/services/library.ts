@@ -107,6 +107,8 @@ export function fileKind(name: string, ext: string): LibraryFileKind {
   if (/^parcours - prosit/.test(n)) return "subject";
   // "Workshop Active Directory - Corrigé" is the workshop's, not the prosit's return.
   if (/^(workshop|ws[ _-]?\d)|atelier/.test(n)) return "workshop";
+  // A prosit's deck is its return (presented at the retour).
+  if ((ext === "pptx" || ext === "ppt") && /prosit|pr[eé]sentation/.test(n)) return "return";
   if (/\bretour\b|[_ -]retour|return|correction|corrig[eé]|^pr\d*\.|^pr[ _-]/.test(n)) return "return";
   // The student's own aller (analysis of the subject), not the subject itself.
   if (/\baller\b|[_ -]aller|^pa\d*\.|^pa[ _-]/.test(n)) return "aller";

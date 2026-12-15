@@ -13,6 +13,8 @@ export interface PaperInfo {
   /** "Interactions systèmes et scripting" */
   label: string;
   session: "initiale" | "rattrapage" | null;
+  /** A multiple-choice test (CCTL) or a written case study (étude de cas, on paper). */
+  format: "qcm" | "etude";
   /** When the paper was exported or sat: "2024-12" (or just "2024"). */
   date: string | null;
   /** Questions in the paper; those we can ask as they are (choice questions with a known answer). */
@@ -41,7 +43,10 @@ export async function readPaper(abs: string, name: string): Promise<{ info: Pape
   try {
     mtime = statSync(abs).mtimeMs;
   } catch {
-    return { info: { label: cleanName(name), session: null, date: null, questions: 0, usable: 0 }, quiz: [] };
+    return {
+      info: { label: cleanName(name), session: null, format: /etude[ -]de[ -]cas/i.test(name) ? "etude" : "qcm", date: null, questions: 0, usable: 0 },
+      quiz: [],
+    };
   }
   const hit = cache.get(abs);
   if (hit && hit.mtime === mtime) return hit;
@@ -121,7 +126,8 @@ export function parsePaper(text: string, name: string): { info: PaperInfo; quiz:
   }
   const honest = quiz.filter((q) => !/sans tricher/i.test(q.question));
   const questions = starts.length - (quiz.length - honest.length);
-  return { info: { label, session, date, questions: Math.max(0, questions), usable: honest.length }, quiz: honest };
+  const format = /[ée]tude de cas/i.test(`${title} ${sub}`) || /etude-de-cas/i.test(name) ? "etude" : "qcm";
+  return { info: { label, session, format, date, questions: Math.max(0, questions), usable: honest.length }, quiz: honest };
 }
 
 function parseQuestion(block: string[], from: string): QuizQuestion | null {

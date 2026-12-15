@@ -20,11 +20,12 @@ export type StudyTarget =
 export interface PaperInfo {
   label: string;
   session: "initiale" | "rattrapage" | null;
+  format: "qcm" | "etude";
   date: string | null;
   questions: number;
   usable: number;
 }
-export type Paper = { name: string; path: string; preview: string; kind: string; info?: PaperInfo };
+export type Paper = { name: string; path: string; preview: string; kind: string; info?: PaperInfo; /** The exam part it is filed under. */ part?: string };
 
 /** The papers by subject, each with its sessions; empty exports apart. */
 export function groupPapers(papers: Paper[]) {
@@ -39,6 +40,7 @@ export function groupPapers(papers: Paper[]) {
     label,
     papers: list.sort((a, b) => (a.info?.date ?? "").localeCompare(b.info?.date ?? "")),
     usable: list.reduce((n, p) => n + (p.info?.usable ?? 0), 0),
+    parts: [...new Set(list.map((p) => p.part).filter((x): x is string => !!x))],
   }));
 }
 
@@ -50,10 +52,18 @@ export interface ExamRevision {
   mastery: Mastery | null;
   makingCards: boolean;
   fiche: { text: string; model: string; at: string } | null;
+  makingFiche: boolean;
+  annales: number;
 }
 
-export const useExamRevision = (examId: string) =>
-  useQuery({ queryKey: ["exam-revision", examId], queryFn: () => api<ExamRevision>(`/api/exams/${examId}/revision`), staleTime: 30_000 });
+export const useExamRevision = (examId: string, partId?: string) =>
+  useQuery({
+    queryKey: ["exam-revision", examId, partId ?? ""],
+    queryFn: () => api<ExamRevision>(`/api/exams/${examId}/revision${partId ? `?part=${encodeURIComponent(partId)}` : ""}`),
+    staleTime: 30_000,
+    // While its sheet is being written (in the background), look again now and then.
+    refetchInterval: (q) => (q.state.data?.makingFiche ? 8_000 : false),
+  });
 
 export function StudyRoom({
   target,
@@ -141,10 +151,10 @@ function ExamStudy({ target, papers, onChange }: { target: Extract<StudyTarget, 
   const t = useT();
   const qc = useQueryClient();
   const key = ["exam-revision", target.examId];
-  const r = useExamRevision(target.examId);
+  const r = useExamRevision(target.examId, target.partId);
   const [paper, setPaper] = useState<Paper | null>(null);
   const fiche = useMutation({
-    mutationFn: () => api(`/api/exams/${target.examId}/fiche`, { method: "POST" }),
+    mutationFn: () => api(`/api/exams/${target.examId}/fiche`, { body: target.partId ? { partId: target.partId } : {} }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: key }),
   });
   const cards = useMutation({
@@ -159,19 +169,19 @@ function ExamStudy({ target, papers, onChange }: { target: Extract<StudyTarget, 
         <Fiche md={d.fiche.text} open />
         <p className="mt-8 flex items-center justify-end gap-3 text-xs text-ivory-500">
           {t("revp.madeAgo", { ago: fmtAgo(d.fiche.at) })}
-          <button className="pill-ghost h-8 px-3 text-xs" disabled={fiche.isPending} onClick={() => fiche.mutate()}>
-            <Icon name="refresh" className={`size-3.5 ${fiche.isPending ? "animate-spin" : ""}`} />
-            {t("rev.regen")}
+          <button className="pill-ghost h-8 px-3 text-xs" disabled={fiche.isPending || d.makingFiche} onClick={() => fiche.mutate()}>
+            <Icon name="refresh" className={`size-3.5 ${fiche.isPending || d.makingFiche ? "animate-spin" : ""}`} />
+            {d.makingFiche ? t("revp.making") : t("rev.regen")}
           </button>
         </p>
       </>
     ) : (
       <Start
         title={t("revp.makeExamFiche")}
-        text={t("revp.examFicheHint")}
-        busy={fiche.isPending}
+        text={d.makingFiche ? t("study.ficheWriting") : t("revp.examFicheHint")}
+        busy={fiche.isPending || d.makingFiche}
         error={fiche.error}
-        action={fiche.isPending ? t("revp.making") : t("study.write")}
+        action={fiche.isPending || d.makingFiche ? t("revp.making") : t("study.write")}
         onClick={() => fiche.mutate()}
       />
     );
@@ -185,6 +195,7 @@ function ExamStudy({ target, papers, onChange }: { target: Extract<StudyTarget, 
         endpoint={`/api/exams/${target.examId}/quiz/new`}
         queryKey={key}
         partId={target.partId}
+        annales={d.annales}
         preset={{ source: target.mode === "annales" ? "annales" : "prosit" }}
       />
     );
@@ -228,7 +239,10 @@ function ExamStudy({ target, papers, onChange }: { target: Extract<StudyTarget, 
           {groups.map((g) => (
             <li key={g.label} className="rounded-xl border border-ink-700 bg-ink-900/60 p-4">
               <div className="flex items-baseline gap-3">
-                <p className="min-w-0 flex-1 text-[15px] font-medium text-ivory-50">{g.label}</p>
+                <p className="min-w-0 flex-1 text-[15px] font-medium text-ivory-50">
+                  {g.label}
+                  {g.parts.length > 0 && <span className="block text-xs font-normal text-ivory-500">{t("study.forPart", { part: g.parts.join(", ") })}</span>}
+                </p>
                 <span className="num shrink-0 text-xs text-ivory-500">{t("study.qCount", { n: g.usable })}</span>
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
@@ -244,7 +258,8 @@ function ExamStudy({ target, papers, onChange }: { target: Extract<StudyTarget, 
                       }`}
                     >
                       <Icon name="file" className="size-3.5" />
-                      {p.info?.session ? t(`study.session.${p.info.session}`) : t("study.session.other")}
+                      {p.info?.format === "etude" ? t("study.caseStudy") : t("study.mcq")}
+                      <span className="text-ivory-400">· {p.info?.session ? t(`study.session.${p.info.session}`) : t("study.session.other")}</span>
                       {p.info?.date && <span className="text-xs text-ivory-500">{fmtMonth(p.info.date)}</span>}
                       {empty && <span className="text-xs text-ivory-500">· {t("study.emptyPaper")}</span>}
                     </button>

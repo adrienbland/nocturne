@@ -93,8 +93,11 @@ export function toggleBossStep(db: Database.Database, row: StepRow, subId: strin
 }
 
 /** Ticks the alive bosses' steps with this exact title ("Réviser Prosit 3"), once. */
-export function strikeBossSteps(db: Database.Database, title: string) {
-  const rows = db.prepare("SELECT id, title, max_hp, stat, defeated, subtasks_json FROM boss_fights WHERE defeated = 0").all() as StepRow[];
+/** Ticks a step by its title, on the bosses named (an exam's), or on every boss when none is given. */
+export function strikeBossSteps(db: Database.Database, title: string, bosses?: string[]) {
+  const rows = (db.prepare("SELECT id, title, max_hp, stat, defeated, subtasks_json FROM boss_fights WHERE defeated = 0").all() as StepRow[]).filter(
+    (r) => !bosses || bosses.includes(r.title),
+  );
   let n = 0;
   for (const row of rows) {
     const step = (JSON.parse(row.subtasks_json) as BossSubtask[]).find((s) => s.title === title && !s.done);

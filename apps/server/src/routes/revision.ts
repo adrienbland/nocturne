@@ -292,11 +292,15 @@ const QUIZ_BODY = {
   properties: {
     difficulty: { type: "integer", minimum: 1, maximum: 3, default: 2 },
     breadth: { type: "integer", minimum: 0, maximum: 2, default: 0 },
-    count: { type: "integer", minimum: 5, maximum: 30, default: 12 },
-    source: { type: "string", enum: ["prosit", "annales"], default: "prosit" },
+    // Up to 100: "all" the past papers' questions.
+    count: { type: "integer", minimum: 5, maximum: 100, default: 12 },
+    source: { type: "string", enum: ["prosit", "annales", "mix"], default: "prosit" },
     partId: { type: "string", maxLength: 64 },
   },
 } as const;
+
+/** An exam's quiz is kept per part: "exam:<id>" or "exam:<id>:<part>". */
+const quizKey = (examId: string, partId?: string) => `exam:${examId}${partId ? `:${partId}` : ""}`;
 
 /** Cards an exam's deck should end up with. */
 const CARDS_PER_EXAM = 25;
@@ -404,6 +408,10 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
    * A quiz of the past papers' very questions (no AI to word them): all of an exam's, or those a
    * unit's subject is about (the model only says which ones).
    */
+  /** Past-paper questions for a quiz, those not asked last time first. */
+  const annalesFrom = (key: string, all: QuizQuestion[], n: number) =>
+    pickQuestions(all, n, getState<{ quiz: { question: string }[] }>(db, `quiz.custom:${key}`)?.quiz.map((q) => q.question) ?? []);
+
   const annalesQuiz = async (key: string, all: QuizQuestion[], o: QuizOptions, unitWhat?: string) => {
     let pool = all;
     if (unitWhat && chat && all.length > o.count)
@@ -468,14 +476,18 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
   );
 
   /** A finished quiz: kept for the mastery, XP once a day per unit, the boss step at 80 %. */
-  app.post<{ Params: { unitId: string }; Body: { score: number; total: number } }>(
+  app.post<{ Params: { unitId: string }; Body: { score: number; total: number; papers?: boolean } }>(
     "/api/revision/:unitId/quiz",
     {
       schema: {
         body: {
           type: "object",
           required: ["score", "total"],
-          properties: { score: { type: "integer", minimum: 0, maximum: 100 }, total: { type: "integer", minimum: 1, maximum: 100 } },
+          properties: {
+            score: { type: "integer", minimum: 0, maximum: 100 },
+            total: { type: "integer", minimum: 1, maximum: 100 },
+            papers: { type: "boolean" },
+          },
         },
       },
     },
@@ -499,7 +511,12 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
         label: `Quiz ${u?.label ?? ""}`.trim(),
         ref: `quiz:${id}:${day}`,
       });
-      const struck = u && score / total >= MASTERED ? strikeBossSteps(db, `Réviser ${u.label}`) : 0;
+      // Only the bosses of this unit's exams (every exam has a "Réviser Prosit 5").
+      const examId = id.startsWith("exam:") ? id.slice(5) : null;
+      const exams = listExams(db).filter((e) => (examId ? e.id === examId : u && e.group === u.group));
+      const titles = exams.map((e) => e.title);
+      let struck = u && score / total >= MASTERED ? strikeBossSteps(db, `Réviser ${u.label}`, titles) : 0;
+      if (examId && score / total >= 0.5 && req.body.papers) struck += strikeBossSteps(db, "Faire une annale", titles);
       return { rpg, struck, mastery: masteryByUnit(db).get(id) ?? null };
     },
   );
@@ -554,34 +571,53 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
     });
   };
 
-  app.get<{ Params: { id: string } }>("/api/exams/:id/revision", async (req) => {
+  const makingFiche = new Set<string>();
+  const ficheKey = (examId: string, partId?: string) => `exam.fiche:${examId}${partId ? `:${partId}` : ""}`;
+
+  app.get<{ Params: { id: string }; Querystring: { part?: string } }>("/api/exams/:id/revision", async (req) => {
     const key = `exam:${req.params.id}`;
+    const part = req.query.part || undefined;
     return {
       available: !!chat,
-      customQuiz: getState(db, `quiz.custom:${key}`),
+      customQuiz: getState(db, `quiz.custom:${quizKey(req.params.id, part)}`),
       mastery: masteryByUnit(db).get(key) ?? null,
       makingCards: makingCards.has(req.params.id),
-      fiche: getState(db, `exam.fiche:${req.params.id}`),
+      fiche: getState(db, ficheKey(req.params.id, part)),
+      makingFiche: makingFiche.has(ficheKey(req.params.id, part)),
+      /** The past papers' questions that can be asked as they are, for this exam or part. */
+      annales: (await paperQuestions(db, index(), roots.courses, { examId: req.params.id, partId: part })).length,
     };
   });
 
-  /** The exam's general sheet, from the prosits' sheets and the past papers. */
-  app.post<{ Params: { id: string } }>("/api/exams/:id/fiche", async (req, reply) => {
-    if (!chat) return reply.code(503).send({ error: "No AI model is set up (AI_GATEWAY_URL or OLLAMA_URL)." });
-    const exam = listExams(db).find((e) => e.id === req.params.id);
-    if (!exam) return reply.code(404).send({ error: "Exam not found." });
-    const sheets = examSheets(exam.id);
-    if (!sheets.length) return reply.code(409).send({ error: "No prosit sheet yet for this exam." });
-    try {
-      const papers = await papersFor(db, index(), roots.courses, { examId: exam.id }, 30_000);
-      const f = await makeExamFiche(chat, `l'examen « ${exam.title} »`, sheets, papers);
-      const v = { text: f.text, model: f.model, at: new Date().toISOString() };
-      setState(db, `exam.fiche:${exam.id}`, v);
-      return v;
-    } catch (e) {
-      return reply.code(502).send({ error: e instanceof Error ? e.message : String(e) });
-    }
-  });
+  /**
+   * The general sheet of an exam, or of one of its parts: a course on its notions, from the
+   * prosits' sheets, then what the past papers ask. Written in the background: leaving is fine.
+   */
+  app.post<{ Params: { id: string }; Body: { partId?: string } | undefined }>(
+    "/api/exams/:id/fiche",
+    { schema: { body: { type: ["object", "null"], properties: { partId: { type: "string", maxLength: 64 } } } } },
+    async (req, reply) => {
+      if (!chat) return reply.code(503).send({ error: "No AI model is set up (AI_GATEWAY_URL or OLLAMA_URL)." });
+      const exam = listExams(db).find((e) => e.id === req.params.id);
+      if (!exam) return reply.code(404).send({ error: "Exam not found." });
+      const partId = req.body?.partId || undefined;
+      const k = ficheKey(exam.id, partId);
+      if (makingFiche.has(k)) return { started: true };
+      const sheets = examSheets(exam.id, partId);
+      if (!sheets.length) return reply.code(409).send({ error: "No prosit sheet yet for this exam." });
+      const part = partId ? examParts(db, index(), exam.id).parts.find((p) => p.id === partId)?.title : null;
+      makingFiche.add(k);
+      void (async () => {
+        const papers = await papersFor(db, index(), roots.courses, { examId: exam.id, partId }, 25_000);
+        const f = await makeExamFiche(chat, `l'examen « ${exam.title}${part ? ` — ${part}` : ""} »`, sheets, papers);
+        setState(db, k, { text: f.text, model: f.model, at: new Date().toISOString(), part });
+        strikeBossSteps(db, "Fiche de synthèse", [exam.title]);
+      })()
+        .catch((e) => app.log.warn({ err: e, examId: exam.id }, "exam fiche failed"))
+        .finally(() => makingFiche.delete(k));
+      return { started: true };
+    },
+  );
 
   app.post<{ Params: { id: string }; Body: QuizOptions & { partId?: string } }>(
     "/api/exams/:id/quiz/new",
@@ -591,15 +627,40 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
       const exam = listExams(db).find((e) => e.id === req.params.id);
       if (!exam) return reply.code(404).send({ error: "Exam not found." });
       const partId = req.body.partId || undefined;
-      if (req.body.source === "annales") {
+      const key = quizKey(exam.id, partId);
+      if (req.body.source === "annales" || req.body.source === "mix") {
         const qs = await paperQuestions(db, index(), roots.courses, { examId: exam.id, partId });
-        if (qs.length) return annalesQuiz(`exam:${exam.id}`, qs, req.body);
+        if (req.body.source === "annales" && qs.length) return annalesQuiz(key, qs, req.body);
+        if (req.body.source === "mix" && qs.length) {
+          const part = partId ? examParts(db, index(), exam.id).parts.find((p) => p.id === partId)?.title : null;
+          const n = Math.min(30, req.body.count);
+          const real = annalesFrom(key, qs, Math.ceil(n / 2));
+          try {
+            const course = await makeQuiz(
+              chat,
+              `l'examen « ${exam.title}${part ? ` — ${part}` : ""} »`,
+              examSheets(exam.id, partId),
+              [],
+              { ...req.body, source: "prosit", count: Math.max(5, n - real.length) },
+              real.map((q) => q.question),
+            );
+            const quiz = [...real, ...course]
+              .map((q) => [Math.random(), q] as const)
+              .sort((a, b) => a[0] - b[0])
+              .map(([, q]) => q);
+            const v = { options: req.body, quiz, at: new Date().toISOString() };
+            setState(db, `quiz.custom:${key}`, v);
+            return v;
+          } catch (e) {
+            return reply.code(502).send({ error: e instanceof Error ? e.message : String(e) });
+          }
+        }
       }
       const papers = req.body.source === "annales" ? await papersFor(db, index(), roots.courses, { examId: exam.id, partId }) : [];
       if (req.body.source === "annales" && !papers.length) return reply.code(409).send({ error: "No past paper with text for this exam." });
       const part = partId ? examParts(db, index(), exam.id).parts.find((p) => p.id === partId)?.title : null;
       try {
-        return await newQuiz(`exam:${exam.id}`, `l'examen « ${exam.title}${part ? ` — ${part}` : ""} »`, examSheets(exam.id, partId), papers, req.body);
+        return await newQuiz(key, `l'examen « ${exam.title}${part ? ` — ${part}` : ""} »`, examSheets(exam.id, partId), papers, req.body);
       } catch (e) {
         return reply.code(502).send({ error: e instanceof Error ? e.message : String(e) });
       }

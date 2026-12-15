@@ -38,7 +38,7 @@ async function call(url: string, key: string, model: string, messages: AiMessage
       max_tokens: o.maxTokens ?? 4000,
       ...(o.json ? { response_format: { type: "json_object" } } : {}),
     }),
-    signal: AbortSignal.timeout(180_000),
+    signal: AbortSignal.timeout((o.maxTokens ?? 0) > 6000 ? 360_000 : 180_000),
   });
   const body = (await r.json().catch(() => null)) as {
     choices?: { message?: { content?: string } }[];
