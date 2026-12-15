@@ -42,9 +42,10 @@ test("login: password, then the code; codes used once; recovery codes; off only 
   assert.equal(noCode.statusCode, 401);
   assert.equal(noCode.json().twoFactor, true);
   assert.equal((await login({ password: "pw", code: "123456" })).statusCode, 401);
-  const prev = totp(secret, Math.floor(Date.now() / 30_000) - 1);
-  assert.equal((await login({ password: "pw", code: prev }, "2.2.2.2")).statusCode, 200, "a code from the previous step still works once");
-  assert.equal((await login({ password: "pw", code: prev }, "2.2.2.2")).statusCode, 401, "never twice");
+  // The next step's code (clock drift): never the one used to turn it on, even across a 30 s boundary.
+  const next = totp(secret, Math.floor(Date.now() / 30_000) + 1);
+  assert.equal((await login({ password: "pw", code: next }, "2.2.2.2")).statusCode, 200, "a code one step ahead works once");
+  assert.equal((await login({ password: "pw", code: next }, "2.2.2.2")).statusCode, 401, "never twice");
   assert.equal((await login({ password: "pw", code: on.recovery[0] }, "3.3.3.3")).statusCode, 200);
   assert.equal((await login({ password: "pw", code: on.recovery[0] }, "3.3.3.3")).statusCode, 401, "a recovery code is gone once used");
   assert.equal((await app.inject({ url: "/api/auth/2fa", headers: auth })).json().recoveryLeft, 9);

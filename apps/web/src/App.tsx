@@ -22,6 +22,7 @@ const CoursesPage = lazy(() => import("./pages/Courses").then((m) => ({ default:
 const TimelinePage = lazy(() => import("./pages/Timeline").then((m) => ({ default: m.TimelinePage })));
 const ExamsPage = lazy(() => import("./pages/Exams").then((m) => ({ default: m.ExamsPage })));
 const RevisionPage = lazy(() => import("./pages/Revision").then((m) => ({ default: m.RevisionPage })));
+const ServerPage = lazy(() => import("./pages/Server").then((m) => ({ default: m.ServerPage })));
 const CodePage = lazy(() => import("./pages/Code").then((m) => ({ default: m.CodePage })));
 const CodeWorkspace = lazy(() => import("./pages/Code").then((m) => ({ default: m.CodeWorkspace })));
 const UnitPage = lazy(() => import("./pages/Courses").then((m) => ({ default: m.UnitPage })));
@@ -88,6 +89,13 @@ function Gate() {
             {() => (
               <Suspense fallback={null}>
                 <RevisionPage />
+              </Suspense>
+            )}
+          </Route>
+          <Route path="/server">
+            {() => (
+              <Suspense fallback={null}>
+                <ServerPage />
               </Suspense>
             )}
           </Route>

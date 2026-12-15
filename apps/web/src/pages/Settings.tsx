@@ -7,6 +7,7 @@ import { api } from "../lib/api";
 import { setPrefs, usePrefs } from "../lib/prefs";
 import { queryClient } from "../lib/queries";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AdminBar } from "../components/server/admin";
 import { askNotifyPermission, desktopChangeServer, desktopCheckUpdates, desktopInfo, isDesktopApp, notify, notifyPermission } from "../lib/notify";
 
 /** Reminders on/off + test, and the Windows app (download, or version / updates / server when inside it). */
@@ -182,6 +183,7 @@ export function SettingsPage({ onLogout }: { onLogout: () => void }) {
           </dl>
         </section>
         <TwoFactorPanel />
+        <ConnectionsPanel />
         <section>
           <SectionTitle>{t("settings.account")}</SectionTitle>
           <div className="flex flex-wrap gap-2">
@@ -310,6 +312,113 @@ function TwoFactorPanel() {
           </button>
         </div>
       )}
+    </section>
+  );
+}
+
+/** Discord webhooks by channel and the Pterodactyl panel: pasted here, stored encrypted, never shown back. */
+function ConnectionsPanel() {
+  const t = useT();
+  const qc = useQueryClient();
+  type Ch = "default" | "deadlines" | "git" | "homelab" | "rpg";
+  const st = useQuery({
+    queryKey: ["connections"],
+    queryFn: () => api<{ discord: Record<Ch, boolean>; pterodactyl: { url: string | null; key: boolean } }>("/api/connections"),
+  });
+  const [draft, setDraft] = useState<Partial<Record<Ch, string>>>({});
+  const [ptero, setPtero] = useState<{ url?: string; key?: string }>({});
+  const [msg, setMsg] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: (body: object) => api("/api/connections", { method: "PUT", body }),
+    onSuccess: () => (setDraft({}), setPtero({}), setMsg(t("conn.saved")), void qc.invalidateQueries({ queryKey: ["connections"] })),
+    onError: (e) => setMsg(String((e as Error).message)),
+  });
+  const test = async (channel: Ch) => {
+    try {
+      await api("/api/connections/discord-test", { body: { channel } });
+      setMsg(t("conn.testSent"));
+    } catch (e) {
+      setMsg(String((e as Error).message));
+    }
+  };
+  const channels: [Ch, string][] = [
+    ["default", t("conn.ch.default")],
+    ["deadlines", t("conn.ch.deadlines")],
+    ["git", "Git"],
+    ["homelab", t("conn.ch.homelab")],
+    ["rpg", t("conn.ch.rpg")],
+  ];
+  return (
+    <section>
+      <SectionTitle>{t("conn.title")}</SectionTitle>
+      <p className="mb-3 text-sm text-ivory-400">{t("conn.lead")}</p>
+      <AdminBar />
+      <h3 className="mb-2 text-sm text-ivory-200">Discord</h3>
+      <ul className="space-y-2">
+        {channels.map(([ch, label]) => (
+          <li key={ch} className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="w-32 shrink-0 text-ivory-300">{label}</span>
+            <input
+              className="field h-9 min-w-0 flex-1 text-xs"
+              type="password"
+              autoComplete="off"
+              placeholder={st.data?.discord[ch] ? t("conn.set") : t("conn.webhookHint")}
+              value={draft[ch] ?? ""}
+              onChange={(e) => setDraft({ ...draft, [ch]: e.target.value })}
+              aria-label={`${label} webhook`}
+            />
+            {st.data?.discord[ch] && (
+              <>
+                <button className="pill-ghost h-9 px-2 text-xs" onClick={() => void test(ch)}>
+                  {t("conn.test")}
+                </button>
+                <button
+                  className="pill-ghost h-9 px-2 text-xs text-crimson-300"
+                  onClick={() => save.mutate({ discord: { [ch]: null } })}
+                  aria-label={t("conn.remove")}
+                >
+                  ×
+                </button>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+      <h3 className="mb-2 mt-5 text-sm text-ivory-200">Pterodactyl</h3>
+      <div className="flex flex-wrap gap-2 text-sm">
+        <input
+          className="field h-9 min-w-[14rem] flex-1 text-xs"
+          placeholder={st.data?.pterodactyl.url ?? "https://panel…"}
+          value={ptero.url ?? ""}
+          onChange={(e) => setPtero({ ...ptero, url: e.target.value })}
+          aria-label={t("conn.pteroUrl")}
+        />
+        <input
+          className="field h-9 min-w-[14rem] flex-1 text-xs"
+          type="password"
+          autoComplete="off"
+          placeholder={st.data?.pterodactyl.key ? t("conn.set") : "ptlc_…"}
+          value={ptero.key ?? ""}
+          onChange={(e) => setPtero({ ...ptero, key: e.target.value })}
+          aria-label={t("conn.pteroKey")}
+        />
+      </div>
+      <p className="mt-1 text-xs text-ivory-500">{t("conn.pteroHint")}</p>
+      <div className="mt-4 flex items-center gap-3">
+        <button
+          className="pill-red h-9 px-4 text-sm"
+          disabled={save.isPending || (!Object.values(draft).some(Boolean) && !ptero.url && !ptero.key)}
+          onClick={() =>
+            save.mutate({
+              ...(Object.values(draft).some(Boolean) ? { discord: Object.fromEntries(Object.entries(draft).filter(([, v]) => v)) } : {}),
+              ...(ptero.url || ptero.key ? { pterodactyl: { ...(ptero.url ? { url: ptero.url } : {}), ...(ptero.key ? { key: ptero.key } : {}) } } : {}),
+            })
+          }
+        >
+          {t("conn.save")}
+        </button>
+        {msg && <span className="text-sm text-ivory-300">{msg}</span>}
+      </div>
     </section>
   );
 }

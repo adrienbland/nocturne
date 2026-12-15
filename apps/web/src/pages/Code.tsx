@@ -152,6 +152,7 @@ export function CodeWorkspace({ id }: { id: string }) {
   const [showStdin, setShowStdin] = useState(false);
   const [result, setResult] = useState<RunResult | { error: string } | null>(null);
   const [running, setRunning] = useState(false);
+  const [panel, setPanel] = useState<"console" | "grade" | "oral">("console");
   const [dirty, setDirty] = useState<Set<string>>(new Set());
   const timers = useRef(new Map<string, number>());
 
@@ -311,7 +312,33 @@ export function CodeWorkspace({ id }: { id: string }) {
             </button>
           </div>
           <Tree paths={paths} active={active} entry={project.entry} onOpen={openFile} onDelete={(p) => void deleteFile(p)} />
-          <button className="m-2 mt-auto rounded-lg px-2 py-1.5 text-left text-xs text-ivory-500 hover:text-crimson-300" onClick={() => void deleteProject()}>
+          <button
+            className="mx-2 mt-auto rounded-lg px-2 py-1.5 text-left text-xs text-ivory-400 hover:text-ivory-100"
+            onClick={async () => {
+              const name = await askText({
+                title: t("code.publishTitle"),
+                value: project.name
+                  .toLowerCase()
+                  .replace(/[^\w.-]+/g, "-")
+                  .replace(/^-+|-+$/g, ""),
+                label: t("code.publishLabel"),
+              });
+              if (!name?.trim()) return;
+              try {
+                const r = await api<{ url: string }>("/api/github", {
+                  body: { action: "publish", name: name.trim(), files, message: `${project.name} (depuis Nocturne)`, private: true },
+                });
+                toast(t("code.published", { url: r.url }));
+              } catch (e) {
+                toast(e instanceof ApiError ? ((e.body as { needsAdmin?: boolean })?.needsAdmin ? t("admin.gateTitle") : e.message) : String(e), {
+                  tone: "err",
+                });
+              }
+            }}
+          >
+            {t("code.publish")}
+          </button>
+          <button className="m-2 mt-0 rounded-lg px-2 py-1.5 text-left text-xs text-ivory-500 hover:text-crimson-300" onClick={() => void deleteProject()}>
             {t("code.deleteProject")}
           </button>
         </nav>
@@ -374,42 +401,71 @@ export function CodeWorkspace({ id }: { id: string }) {
         {/* Console */}
         <section className="flex min-h-[220px] min-w-0 flex-col overflow-hidden rounded-xl border border-ink-700 bg-[#09080c]" aria-label={t("code.console")}>
           <div className="flex items-center gap-2 border-b border-ink-800 px-3 py-2 text-xs">
-            <span className="text-ivory-400">{t("code.console")}</span>
-            {result && "exitCode" in result && (
+            {(
+              [
+                ["console", t("code.console")],
+                ["grade", t("forge.grade")],
+                ["oral", t("forge.oral")],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                onClick={() => setPanel(k)}
+                aria-pressed={panel === k}
+                className={panel === k ? "text-ivory-50" : "text-ivory-500 hover:text-ivory-200"}
+              >
+                {label}
+              </button>
+            ))}
+            {panel === "console" && result && "exitCode" in result && (
               <span className={`num ${result.exitCode === 0 ? "text-sage-400" : "text-crimson-400"}`}>
                 {result.timedOut ? t("code.timeout") : t("code.exit", { code: result.exitCode ?? "?" })} · {(result.ms / 1000).toFixed(1)} s
               </span>
             )}
-            <button className="ml-auto text-ivory-500 hover:text-ivory-200" onClick={() => setShowStdin((v) => !v)} aria-expanded={showStdin}>
-              {t("code.stdin")}
-            </button>
-          </div>
-          {showStdin && (
-            <textarea
-              className="num h-24 shrink-0 resize-y border-b border-ink-800 bg-transparent p-3 text-[13px] text-ivory-100 outline-none placeholder:text-ivory-600"
-              placeholder={t("code.stdinHint")}
-              value={stdin}
-              onChange={(e) => setStdin(e.target.value)}
-              aria-label={t("code.stdin")}
-            />
-          )}
-          <pre className="num min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words p-3 text-[13px] leading-relaxed" aria-live="polite">
-            {running ? (
-              <span className="text-ivory-500">{t("code.running")}</span>
-            ) : !result ? (
-              <span className="text-ivory-600">{canRun ? t("code.consoleEmpty") : t("code.need2fa")}</span>
-            ) : "error" in result ? (
-              <span className="text-crimson-300">{result.error}</span>
-            ) : (
-              <>
-                <span className="text-ivory-100">{result.stdout}</span>
-                <span className="text-crimson-300">{result.stderr}</span>
-                {result.truncated && <span className="block text-ivory-500">{t("code.truncated")}</span>}
-                {!result.stdout && !result.stderr && <span className="text-ivory-600">{t("code.noOutput")}</span>}
-              </>
+            {panel === "console" && (
+              <button className="ml-auto text-ivory-500 hover:text-ivory-200" onClick={() => setShowStdin((v) => !v)} aria-expanded={showStdin}>
+                {t("code.stdin")}
+              </button>
             )}
-          </pre>
-          <p className="border-t border-ink-800 px-3 py-1.5 text-[11px] text-ivory-600">{t("code.sandbox")}</p>
+          </div>
+          {panel !== "console" ? (
+            <Forge
+              key={panel}
+              mode={panel}
+              lang={project.lang}
+              files={files}
+              output={result && "stdout" in result ? result.stdout + result.stderr : undefined}
+            />
+          ) : (
+            <>
+              {showStdin && (
+                <textarea
+                  className="num h-24 shrink-0 resize-y border-b border-ink-800 bg-transparent p-3 text-[13px] text-ivory-100 outline-none placeholder:text-ivory-600"
+                  placeholder={t("code.stdinHint")}
+                  value={stdin}
+                  onChange={(e) => setStdin(e.target.value)}
+                  aria-label={t("code.stdin")}
+                />
+              )}
+              <pre className="num min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words p-3 text-[13px] leading-relaxed" aria-live="polite">
+                {running ? (
+                  <span className="text-ivory-500">{t("code.running")}</span>
+                ) : !result ? (
+                  <span className="text-ivory-600">{canRun ? t("code.consoleEmpty") : t("code.need2fa")}</span>
+                ) : "error" in result ? (
+                  <span className="text-crimson-300">{result.error}</span>
+                ) : (
+                  <>
+                    <span className="text-ivory-100">{result.stdout}</span>
+                    <span className="text-crimson-300">{result.stderr}</span>
+                    {result.truncated && <span className="block text-ivory-500">{t("code.truncated")}</span>}
+                    {!result.stdout && !result.stderr && <span className="text-ivory-600">{t("code.noOutput")}</span>}
+                  </>
+                )}
+              </pre>
+              <p className="border-t border-ink-800 px-3 py-1.5 text-[11px] text-ivory-600">{t("code.sandbox")}</p>
+            </>
+          )}
         </section>
       </div>
     </div>
@@ -494,4 +550,137 @@ function Tree({
     </>
   );
   return <ul className="min-h-0 flex-1 overflow-y-auto py-1">{render(tree, "", 0)}</ul>;
+}
+
+/** Code Forge: the AI's mark out of 100, or an oral defence on this very code. */
+function Forge({ mode, lang, files, output }: { mode: "grade" | "oral"; lang: Lang; files: Record<string, string>; output?: string }) {
+  const t = useT();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [grade, setGrade] = useState<{
+    score: number;
+    summary: string;
+    criteria: { name: string; score: number; comment: string }[];
+    fixes: { file: string; line: number | null; what: string }[];
+  } | null>(null);
+  const [questions, setQuestions] = useState<string[] | null>(null);
+  const [answers, setAnswers] = useState<string[]>([]);
+  const [verdict, setVerdict] = useState<{ score: number; answers: { score: number; comment: string }[]; advice: string } | null>(null);
+  const ask = async (body: object, done: (r: never) => void) => {
+    setBusy(true);
+    setError(null);
+    try {
+      done(await api<never>("/api/code/review", { body: { lang, files, ...body } }));
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
+      {error && <p className="mb-3 text-crimson-300">{error}</p>}
+      {mode === "grade" ? (
+        grade ? (
+          <>
+            <p className="display text-5xl text-ivory-50">
+              {grade.score}
+              <span className="text-xl text-ivory-500">/100</span>
+            </p>
+            <p className="mt-2 text-ivory-300">{grade.summary}</p>
+            <ul className="mt-4 space-y-2">
+              {grade.criteria.map((c) => (
+                <li key={c.name}>
+                  <p className="flex justify-between text-ivory-200">
+                    <span>{c.name}</span>
+                    <span className="num">{c.score}/20</span>
+                  </p>
+                  <p className="text-xs text-ivory-500">{c.comment}</p>
+                </li>
+              ))}
+            </ul>
+            {grade.fixes.length > 0 && (
+              <>
+                <p className="mt-4 text-ivory-300">{t("forge.fixes")}</p>
+                <ul className="mt-1 list-disc space-y-1 pl-5 text-ivory-400">
+                  {grade.fixes.map((f, i) => (
+                    <li key={i}>
+                      <span className="num text-ivory-300">
+                        {f.file}
+                        {f.line ? `:${f.line}` : ""}
+                      </span>{" "}
+                      {f.what}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            <button className="pill-line mt-4 h-8 px-3 text-xs" onClick={() => setGrade(null)}>
+              {t("forge.again")}
+            </button>
+          </>
+        ) : (
+          <>
+            <p className="text-ivory-300">{t("forge.gradeLead")}</p>
+            <button className="pill-red mt-3 h-9 px-4" disabled={busy} onClick={() => void ask({ mode: "grade", output }, setGrade as never)}>
+              {busy ? t("forge.thinking") : t("forge.gradeBtn")}
+            </button>
+          </>
+        )
+      ) : !questions ? (
+        <>
+          <p className="text-ivory-300">{t("forge.oralLead")}</p>
+          <button
+            className="pill-red mt-3 h-9 px-4"
+            disabled={busy}
+            onClick={() =>
+              void ask({ mode: "oral" }, ((r: { questions: string[] }) => (setQuestions(r.questions), setAnswers(r.questions.map(() => "")))) as never)
+            }
+          >
+            {busy ? t("forge.thinking") : t("forge.oralBtn")}
+          </button>
+        </>
+      ) : (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void ask({ mode: "answers", qa: questions.map((q, i) => ({ q, a: answers[i] || "(pas de réponse)" })) }, setVerdict as never);
+          }}
+        >
+          {verdict && (
+            <div className="mb-4 rounded-lg border border-ink-700 p-3">
+              <p className="display text-4xl text-ivory-50">
+                {verdict.score}
+                <span className="text-lg text-ivory-500">/20</span>
+              </p>
+              <p className="mt-1 text-ivory-300">{verdict.advice}</p>
+            </div>
+          )}
+          <ol className="space-y-4">
+            {questions.map((q, i) => (
+              <li key={i}>
+                <p className="text-ivory-100">
+                  {i + 1}. {q}
+                </p>
+                <textarea
+                  className="field mt-1.5 min-h-16 w-full text-sm"
+                  value={answers[i] ?? ""}
+                  onChange={(e) => setAnswers((a) => a.map((x, j) => (j === i ? e.target.value : x)))}
+                  aria-label={t("forge.answerN", { n: i + 1 })}
+                />
+                {verdict?.answers[i] && (
+                  <p className="mt-1 text-xs text-ivory-400">
+                    <span className="num text-ivory-200">{verdict.answers[i]!.score}/4</span> · {verdict.answers[i]!.comment}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ol>
+          <button className="pill-red mt-4 h-9 px-4" disabled={busy}>
+            {busy ? t("forge.thinking") : t("forge.submit")}
+          </button>
+        </form>
+      )}
+    </div>
+  );
 }
