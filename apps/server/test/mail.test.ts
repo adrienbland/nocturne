@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { openDatabase } from "../src/db/database.js";
-import { listExams } from "../src/routes/exams.js";
+import { createExam, listExams } from "../src/routes/exams.js";
+import { PLANNED } from "../src/services/exam-dates.js";
 import type { LibraryIndex } from "../src/services/library.js";
 import { mask, processMail, stripHeaders, type RawMail } from "../src/services/mail.js";
 
@@ -31,7 +32,9 @@ const mail = (subject: string, text: string, date = new Date(2026, 11, 10, 10, 0
 });
 
 test("forwarded headers are dropped before reading the date", () => {
-  const t = stripHeaders("---------- Forwarded message ---------\nDe : Scolarité\nEnvoyé : lundi 8 décembre 2026 10:12\nÀ : moi\nObjet : Convocation\n\nVous êtes convoqué le jeudi 18 décembre 2026 à 9h.");
+  const t = stripHeaders(
+    "---------- Forwarded message ---------\nDe : Scolarité\nEnvoyé : lundi 8 décembre 2026 10:12\nÀ : moi\nObjet : Convocation\n\nVous êtes convoqué le jeudi 18 décembre 2026 à 9h.",
+  );
   assert.doesNotMatch(t, /lundi 8 décembre/);
   assert.match(t, /18 décembre/);
 });
@@ -39,8 +42,8 @@ test("forwarded headers are dropped before reading the date", () => {
 test("complete notice: exam + revision boss on the finished units of the block", () => {
   const db = openDatabase(":memory:");
   const first = mail(
-      "TR: Convocation CCTL Réseaux - Bloc 2",
-      "Envoyé : lundi 8 décembre 2026 10:12\nObjet : Convocation CCTL Réseaux - Bloc 2\n\nBonjour,\nVous êtes convoqué le jeudi 18 décembre 2026 de 9h00 à 12h00, salle B204."
+    "TR: Convocation CCTL Réseaux - Bloc 2",
+    "Envoyé : lundi 8 décembre 2026 10:12\nObjet : Convocation CCTL Réseaux - Bloc 2\n\nBonjour,\nVous êtes convoqué le jeudi 18 décembre 2026 de 9h00 à 12h00, salle B204.",
   );
   const item = processMail(db, { index, now: () => NOW }, first)!;
   assert.equal(item.status, "created");
@@ -53,7 +56,11 @@ test("complete notice: exam + revision boss on the finished units of the block",
 
   // Same mail again (same Message-ID): ignored. Same exam from another mail: linked, not duplicated.
   assert.equal(processMail(db, { index, now: () => NOW }, { ...mail("x", "y"), messageId: first.messageId }), null);
-  const again = processMail(db, { index, now: () => NOW }, mail("Rappel : convocation CCTL Réseaux - Bloc 2", "Le jeudi 18 décembre 2026 de 9h00 à 12h00, salle B204."))!;
+  const again = processMail(
+    db,
+    { index, now: () => NOW },
+    mail("Rappel : convocation CCTL Réseaux - Bloc 2", "Le jeudi 18 décembre 2026 de 9h00 à 12h00, salle B204."),
+  )!;
   assert.equal(again.status, "duplicate");
   assert.equal(listExams(db).length, 1);
 });
@@ -80,7 +87,7 @@ test("generic subject: title comes from the attached notice", () => {
     db,
     { index, now: () => NOW },
     mail("Convocation examen - voir pièce jointe", "Bonjour, veuillez trouver ci-joint votre convocation."),
-    "CONVOCATION\nEpreuve ecrite : Probabilites et statistiques - Bloc 1\nDate : 14/01/2027 a 14h00\nDuree : 2h\nSalle : Amphi A"
+    "CONVOCATION\nEpreuve ecrite : Probabilites et statistiques - Bloc 1\nDate : 14/01/2027 a 14h00\nDuree : 2h\nSalle : Amphi A",
   )!;
   assert.equal(item.status, "created");
   const [e] = listExams(db);
@@ -93,7 +100,11 @@ test("generic subject: title comes from the attached notice", () => {
 test("a normal notice mentioning room changes is not a cancellation; spoofed mails wait", () => {
   const db = openDatabase(":memory:");
   const deps = { index, now: () => NOW };
-  const ok = processMail(db, deps, mail("Convocation oral anglais", "Le 20 janvier 2027 à 10h, salle C3. En cas de changement de salle, un mail vous sera envoyé."))!;
+  const ok = processMail(
+    db,
+    deps,
+    mail("Convocation oral anglais", "Le 20 janvier 2027 à 10h, salle C3. En cas de changement de salle, un mail vous sera envoyé."),
+  )!;
   assert.equal(ok.status, "created");
   const spoof = processMail(db, deps, { ...mail("Convocation partiel réseau", "Le 21 janvier 2027 à 10h, salle C3."), unverified: true })!;
   assert.equal(spoof.reason, "unverified");
@@ -115,15 +126,20 @@ test("school notice format: papers listed, time after the list, block found by i
   const db = openDatabase(":memory:");
   const idx = (() => ({
     units: new Map([unit(2, 7, null, true)].map((u) => [u.id, u])),
-    overview: { groups: [{ number: 1, label: "Bloc 1", title: "Sciences Fondamentales" }, { number: 2, label: "Bloc 2", title: "SI et Sécurité (Systèmes et Réseaux)" }] },
+    overview: {
+      groups: [
+        { number: 1, label: "Bloc 1", title: "Sciences Fondamentales" },
+        { number: 2, label: "Bloc 2", title: "SI et Sécurité (Systèmes et Réseaux)" },
+      ],
+    },
   })) as unknown as () => LibraryIndex;
   const item = processMail(
     db,
     { index: idx, now: () => NOW },
     mail(
       "Convocations CCTL bloc SI",
-      "________________________________\nBonjour à tous,\nVous êtes convoqués aux examens suivants le jeudi 17 décembre 2026 :\n\nAdministration du S.I. - Sécurité du S.I. (CCTL)\nAdministration du S.I. - Administration du S.I. et interactions systèmes (CCTL)\n\nMerci de vous présenter en salle A205 à 08H30 avec votre ordinateur et une calculatrice.\nAucun document n’est autorisé.\nBonne journée"
-    )
+      "________________________________\nBonjour à tous,\nVous êtes convoqués aux examens suivants le jeudi 17 décembre 2026 :\n\nAdministration du S.I. - Sécurité du S.I. (CCTL)\nAdministration du S.I. - Administration du S.I. et interactions systèmes (CCTL)\n\nMerci de vous présenter en salle A205 à 08H30 avec votre ordinateur et une calculatrice.\nAucun document n’est autorisé.\nBonne journée",
+    ),
   )!;
   assert.equal(item.status, "created");
   const [e] = listExams(db);
@@ -141,9 +157,37 @@ test("school notice format: papers listed, time after the list, block found by i
 test("adverts and newsletters are not stored", () => {
   const db = openDatabase(":memory:");
   const deps = { index, now: () => NOW };
-  assert.equal(processMail(db, deps, mail("Il est encore temps de trouver le cadeau idéal", "Offre soumise à l’examen et à l’approbation, jusqu’au 21 décembre 2026 à 11h.")), null);
+  assert.equal(
+    processMail(
+      db,
+      deps,
+      mail("Il est encore temps de trouver le cadeau idéal", "Offre soumise à l’examen et à l’approbation, jusqu’au 21 décembre 2026 à 11h."),
+    ),
+    null,
+  );
   assert.equal(processMail(db, deps, { ...mail("Préparez vos examens avec nos offres", "Le 3 janvier 2027 à 10h, salle virtuelle."), bulk: true }), null);
   assert.equal(processMail(db, deps, mail("Mise à disposition des anciens sujets de CCTL", "Les anciens sujets sont disponibles sur Moodle.")), null);
   assert.equal((db.prepare("SELECT COUNT(*) AS n FROM mail_items").get() as { n: number }).n, 0);
   assert.equal(listExams(db).length, 0);
+});
+
+test("a notice completes the exam planned from the dates table (same block, same day)", () => {
+  const db = openDatabase(":memory:");
+  const planned = createExam(db, {
+    title: "CCTL Réseaux",
+    kind: "cctl",
+    startsAt: "2026-12-18T07:30:00.000Z",
+    group: 2,
+    notes: `Épreuves : 2 CCTL\nRattrapage : jeudi 4 février 2027\n${PLANNED}`,
+    bossSteps: ["Réviser Prosit 6"],
+  });
+  const item = processMail(db, { index, now: () => NOW }, mail("Convocation CCTL Réseaux - Bloc 2", "Le jeudi 18 décembre 2026 de 9h00 à 12h00, salle B204."))!;
+  assert.equal(item.status, "created");
+  assert.equal(item.examId, planned.id);
+  const [e] = listExams(db);
+  assert.equal(listExams(db).length, 1);
+  assert.equal(new Date(e!.startsAt).getHours(), 9);
+  assert.equal(e!.room, "B204");
+  assert.doesNotMatch(e!.notes!, new RegExp(PLANNED));
+  assert.match(e!.notes!, /Rattrapage : jeudi 4 février 2027/);
 });

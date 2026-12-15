@@ -7,6 +7,7 @@ import { importParcours, type ParcoursSource } from "./scenari.js";
 import { dirname, extname, join, resolve, sep } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { importExamPages } from "./exam-dates.js";
 import { safeFileName } from "./inbox.js";
 
 /** A title as a file name: "PKI / VPN" stays whole ("PKI - VPN"). */
@@ -320,7 +321,11 @@ export async function buildPlan(db: Database.Database, deps: MoodleDeps, base: s
     blockName.set(g, nameSafe(n).slice(0, 60));
   }
   // Remembered for the grades: a teaching unit is matched to its block by these names.
-  setState(db, "moodle.blocks", JSON.stringify(Object.fromEntries(courses.filter((c) => groupOf.get(c.id) != null).map((c) => [c.fullname, groupOf.get(c.id)]))));
+  setState(
+    db,
+    "moodle.blocks",
+    JSON.stringify(Object.fromEntries(courses.filter((c) => groupOf.get(c.id) != null).map((c) => [c.fullname, groupOf.get(c.id)]))),
+  );
   const groupFolder = (group: number | null) =>
     group === null ? "Divers" : (index.groupFolders.get(group) ?? `Bloc ${group}${blockName.get(group) ? ` - ${blockName.get(group)}` : ""}`);
 
@@ -489,6 +494,7 @@ export interface MoodleSyncResult {
   errors: string[];
   /** Prosits that appeared in a parcours. */
   prosits?: number;
+  exams?: number;
 }
 
 const MAX_FILE = 300 * 1024 ** 2;
@@ -674,6 +680,12 @@ export async function runSync(db: Database.Database, deps: MoodleDeps, base: str
         res.errors.push(`${p.name}: ${e instanceof Error ? e.message : e}`);
       }
     }
+  // The school's exam dates table (a Moodle page), as exams.
+  try {
+    res.exams = importExamPages(db, deps.coursesDir, deps.index(true));
+  } catch (e) {
+    res.errors.push(`exam dates: ${e instanceof Error ? e.message : e}`);
+  }
   setState(db, "moodle.lastrun", new Date().toISOString());
   setState(db, "moodle.lastresult", JSON.stringify(res));
   deps.index(true);
