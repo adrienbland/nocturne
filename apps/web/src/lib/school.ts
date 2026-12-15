@@ -1,0 +1,68 @@
+import type { DayBlock } from "@nocturne/shared";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "./api";
+
+export interface Seance {
+  code: string;
+  startsAt: string;
+  endsAt: string;
+  title: string;
+  subject: string | null;
+  theme: string | null;
+  room: string | null;
+  teacher: string | null;
+}
+export interface TimetableData {
+  seances: Seance[];
+  lastRun: string | null;
+  lastError: string | null;
+  available: boolean;
+}
+
+export type ActivityKind = "file" | "file-updated" | "prosit" | "prosit-tab" | "deadline" | "deadline-moved" | "timetable" | "exam" | "sync-error";
+export interface Activity {
+  id: string;
+  at: string;
+  kind: ActivityKind;
+  title: string;
+  detail: string | null;
+  unitId: string | null;
+  link: string | null;
+  read: boolean;
+}
+
+/** Two weeks back to two months ahead: enough for the day, the week and reminders. */
+export function useTimetable() {
+  return useQuery({
+    queryKey: ["timetable"],
+    queryFn: () => api<TimetableData>("/api/timetable"),
+    staleTime: 5 * 60_000,
+    refetchInterval: 15 * 60_000,
+  });
+}
+
+export function useActivity() {
+  return useQuery({ queryKey: ["activity"], queryFn: () => api<Activity[]>("/api/activity"), refetchInterval: 5 * 60_000 });
+}
+
+const hm = (iso: string) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+export const localDay = (iso: string) => new Date(iso).toLocaleDateString("sv-SE");
+
+/** A day's classes as read-only day blocks, so the day plan shows them with the rest. */
+export function seanceBlocks(seances: Seance[] | undefined, day: string): DayBlock[] {
+  return (seances ?? [])
+    .filter((s) => localDay(s.startsAt) === day)
+    .map(
+      (s) =>
+        ({
+          id: `tt:${s.code}`,
+          date: day,
+          start: hm(s.startsAt),
+          end: hm(s.endsAt),
+          title: [s.title === s.subject || !s.subject ? s.title : `${s.title} · ${s.subject}`, s.room].filter(Boolean).join(" · "),
+          kind: "school",
+        }) as DayBlock,
+    );
+}
+
+export const mergeBlocks = (a: DayBlock[], b: DayBlock[]) => [...a, ...b].sort((x, y) => x.start.localeCompare(y.start));

@@ -223,6 +223,32 @@ export const MIGRATIONS: readonly string[] = [
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
   `,
+  // 9: what arrived by itself (notifications space), the school timetable
+  `
+  CREATE TABLE IF NOT EXISTS activity (
+    id TEXT PRIMARY KEY,
+    at TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    detail TEXT,
+    unit_id TEXT,
+    link TEXT,
+    read INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS activity_at ON activity(at);
+  CREATE TABLE IF NOT EXISTS timetable (
+    code TEXT PRIMARY KEY,
+    starts_at TEXT NOT NULL,
+    ends_at TEXT NOT NULL,
+    title TEXT NOT NULL,
+    subject TEXT,
+    theme TEXT,
+    room TEXT,
+    teacher TEXT,
+    fetched_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS timetable_start ON timetable(starts_at);
+  `,
 ];
 
 export function migrate(db: Database.Database): void {

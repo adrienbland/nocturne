@@ -2,6 +2,7 @@ import type { TimelineItem, TimelineKind } from "@nocturne/shared";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { Icon } from "../components/Icon";
+import { WeekTimetable } from "../components/School";
 import { Empty, LoadError, PageHeader, Skeleton } from "../components/ui";
 import { useT, type MessageKey } from "../i18n";
 import { getPrefs } from "../lib/prefs";
@@ -194,6 +195,7 @@ export function TimelinePage() {
   return (
     <>
       <PageHeader title={t("nav.timeline")} lead={t("timeline.lead")} />
+      <WeekTimetable />
 
       {tl.isError ? (
         <LoadError onRetry={() => void tl.refetch()} />

@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { useTimetable } from "../lib/school";
 import { useT } from "../i18n";
 import { api, ApiError } from "../lib/api";
 import { fmtAgo } from "../lib/date";
@@ -36,6 +37,7 @@ interface PlanItem {
 }
 interface Plan {
   site: string;
+  available: { id: number; name: string }[];
   courses: {
     id: number;
     name: string;
@@ -225,6 +227,7 @@ export function MoodlePanel() {
               {t("moodle.disconnect")}
             </button>
           </div>
+          <TimetableStatus />
           <p className="text-xs text-ivory-600">{t("moodle.daily")}</p>
         </div>
       )}
@@ -233,8 +236,22 @@ export function MoodlePanel() {
   );
 }
 
-function PlanSheet({ plan, onClose, onSync }: { plan: Plan; onClose: () => void; onSync: () => void }) {
+function PlanSheet({ plan: first, onClose, onSync }: { plan: Plan; onClose: () => void; onSync: () => void }) {
   const t = useT();
+  const [plan, setPlan] = useState(first);
+  const [saving, setSaving] = useState(false);
+  /** A course's block, or left out / added: saved, then the preview is read again. */
+  const choose = async (id: number, choice: { group?: number | null; skip?: boolean; include?: boolean }) => {
+    setSaving(true);
+    try {
+      await api("/api/moodle/courses", { body: { id, ...choice } });
+      setPlan(await api<Plan>("/api/moodle/preview"));
+    } catch (e) {
+      toast(err(e, t("common.error")), { tone: "err" });
+    } finally {
+      setSaving(false);
+    }
+  };
   const k = plan.totals;
   const count = (items: PlanItem[], kind: PlanItem["kind"][]) => items.filter((i) => kind.includes(i.kind)).length;
   return (
@@ -253,9 +270,29 @@ function PlanSheet({ plan, onClose, onSync }: { plan: Plan; onClose: () => void;
       <div className="scrollbar-thin -mx-1 max-h-[55vh] overflow-y-auto px-1">
         {plan.courses.map((c) => (
           <div key={c.id} className="mb-5">
-            <h3 className="mb-1.5 text-xs font-medium text-ivory-500">
-              {c.name} {c.group !== null ? `· Bloc ${c.group}` : `· ${t("moodle.noGroup")}`}
-            </h3>
+            <div className="mb-1.5 flex items-center gap-2">
+              <h3 className="min-w-0 flex-1 truncate text-xs font-medium text-ivory-400" title={c.name}>
+                {c.name}
+              </h3>
+              <select
+                className="field h-8 w-auto py-0 text-xs"
+                disabled={saving}
+                value={c.group === null ? "none" : String(c.group)}
+                aria-label={t("moodle.blockOf", { name: c.name })}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  void choose(c.id, v === "skip" ? { skip: true } : { group: v === "none" ? null : Number(v), skip: false });
+                }}
+              >
+                {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+                  <option key={n} value={n}>
+                    Bloc {n}
+                  </option>
+                ))}
+                <option value="none">{t("moodle.noGroup")}</option>
+                <option value="skip">{t("moodle.skipCourse")}</option>
+              </select>
+            </div>
             <ul className="divide-y divide-ink-800 border-y border-ink-800">
               {plan.sections
                 .filter((s) => s.course === c.name && s.items.length)
@@ -282,6 +319,22 @@ function PlanSheet({ plan, onClose, onSync }: { plan: Plan; onClose: () => void;
           </div>
         ))}
       </div>
+      {plan.available.length > 0 && (
+        <select
+          className="field mt-3 h-9 text-sm"
+          value=""
+          disabled={saving}
+          aria-label={t("moodle.addCourse")}
+          onChange={(e) => e.target.value && void choose(Number(e.target.value), { include: true, skip: false })}
+        >
+          <option value="">{t("moodle.addCourse")}</option>
+          {plan.available.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      )}
       <div className="mt-5 flex justify-end gap-2">
         <button className="pill-ghost" onClick={onClose}>
           {t("common.close")}
@@ -291,5 +344,42 @@ function PlanSheet({ plan, onClose, onSync }: { plan: Plan; onClose: () => void;
         </button>
       </div>
     </Sheet>
+  );
+}
+
+function TimetableStatus() {
+  const t = useT();
+  const qc = useQueryClient();
+  const { data } = useTimetable();
+  const [busy, setBusy] = useState(false);
+  if (!data?.available) return null;
+  return (
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ivory-500">
+      <span>
+        {t("tt.title")} :{" "}
+        {data.lastError ? (
+          <span className="text-crimson-300">{data.lastError}</span>
+        ) : data.lastRun ? (
+          t("tt.updated", { ago: fmtAgo(data.lastRun) })
+        ) : (
+          t("tt.never")
+        )}
+      </span>
+      <button
+        className="text-ivory-300 underline-offset-4 hover:underline disabled:opacity-50"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          void api<{ total: number }>("/api/timetable/sync", { method: "POST" })
+            .then(
+              (r) => toast(t("tt.synced", { n: r.total })),
+              (e) => toast(err(e, t("common.error")), { tone: "err" }),
+            )
+            .finally(() => (setBusy(false), void qc.invalidateQueries({ queryKey: ["timetable"] }), void qc.invalidateQueries({ queryKey: ["activity"] })));
+        }}
+      >
+        {busy ? t("moodle.syncing") : t("tt.sync")}
+      </button>
+    </p>
   );
 }
