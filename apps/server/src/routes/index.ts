@@ -1,4 +1,5 @@
 import { registerRevisionRoutes } from "./revision.js";
+import { registerCodeRoutes } from "./code.js";
 import type Database from "better-sqlite3";
 import type { FastifyInstance } from "fastify";
 import type { AppConfig } from "../config.js";
@@ -57,4 +58,5 @@ export async function registerRoutes(app: FastifyInstance, config: AppConfig, db
   registerMailRoutes(app, config, db, library.index);
   const revision = registerRevisionRoutes(app, config, db, library.index);
   registerMoodleRoutes(app, config, db, library.index, revision.prepare);
+  registerCodeRoutes(app, config, db, library.dataDir);
 }

@@ -1,3 +1,4 @@
+import { useLocation } from "wouter";
 import type { LibraryRoot, PreviewMode } from "@nocturne/shared";
 import DOMPurify from "dompurify";
 import "katex/dist/katex.min.css";
@@ -297,6 +298,8 @@ export function ViewerActions({ target, obsidianVault }: { target: ViewerTarget;
     target.root === "vault" && obsidianVault
       ? `obsidian://open?vault=${encodeURIComponent(obsidianVault)}&file=${encodeURIComponent(target.path.replace(/\.md$/, ""))}`
       : null;
+  const [, go] = useLocation();
+  const codeLike = target.root !== "inbox" && /\.(py|js|mjs|sh|bash|ps1|psm1|zip|ipynb|sql|json|csv)$/i.test(target.name);
   const openUrl = target.preview === "office" ? fileUrl(target.root, target.path, { preview: true }) : fileUrl(target.root, target.path);
   return (
     <div className="flex shrink-0 items-center gap-1">
@@ -304,6 +307,16 @@ export function ViewerActions({ target, obsidianVault }: { target: ViewerTarget;
         <a className="pill-ghost h-9 px-3 text-sm" href={obsidian}>
           {t("courses.openObsidian")}
         </a>
+      )}
+      {codeLike && (
+        <button
+          className="pill-ghost h-9 px-3 text-sm"
+          onClick={() => void import("../pages/Code").then((m) => m.openInEditor(target.root as "courses" | "vault", target.path, target.name, go))}
+          title={t("code.openHint")}
+        >
+          <Icon name="code" className="size-[18px]" />
+          {t("code.open")}
+        </button>
       )}
       <a className="pill-ghost size-9 px-0" href={openUrl} target="_blank" rel="noopener" title={t("courses.open")} aria-label={t("courses.open")}>
         <Icon name="external" className="size-[18px]" />

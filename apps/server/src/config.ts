@@ -42,6 +42,8 @@ export interface AppConfig {
   vaultCoursesDir: string;
   vaultName: string;
   gotenbergUrl: string;
+  runnerUrl: string;
+  runnerToken: string;
   aiGatewayUrl: string;
   aiGatewayKey: string;
   aiModel: string;
@@ -98,6 +100,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     vaultCoursesDir: env.VAULT_COURSES_DIR ?? "",
     vaultName: env.VAULT_NAME ?? "",
     gotenbergUrl: env.GOTENBERG_URL ?? "",
+    runnerUrl: env.RUNNER_URL ?? "",
+    runnerToken: env.RUNNER_TOKEN ?? "",
     devProjectsPath: env.DEV_PROJECTS_PATH ?? "",
     aiGatewayUrl: env.AI_GATEWAY_URL ?? "",
     aiGatewayKey: env.AI_GATEWAY_API_KEY ?? "",

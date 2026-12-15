@@ -138,6 +138,9 @@ export function registerAuth(app: FastifyInstance, config: AppConfig, db: Databa
   app.post<{ Body: { code: string } }>("/api/auth/2fa/enable", { schema: { body: CODE } }, async (req, reply) => {
     const codes = twoFactor.enable(req.body.code);
     if (!codes) return reply.code(400).send({ error: "Invalid code." });
+    // Sessions opened with the password alone end here; this one goes on.
+    const mine = readToken(req);
+    db.prepare("DELETE FROM sessions WHERE token_hash != ?").run(mine ? sha256(mine) : "");
     return { enabled: true, recovery: codes };
   });
 

@@ -1,0 +1,497 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation } from "wouter";
+import { Icon } from "../components/Icon";
+import { PageHeader } from "../components/ui";
+import { useT } from "../i18n";
+import { api, ApiError } from "../lib/api";
+import { askText, toast } from "../lib/menu";
+
+const CodeEditor = lazy(() => import("../components/code/Editor").then((m) => ({ default: m.CodeEditor })));
+
+/** The in-app editor: code projects (imported from a course or started empty), run in a sandbox. */
+
+type Lang = "python" | "node" | "bash" | "powershell";
+interface Project {
+  id: string;
+  name: string;
+  lang: Lang;
+  entry: string;
+  source: string | null;
+  updatedAt: string;
+}
+interface ProjectList {
+  projects: Project[];
+  canRun: boolean;
+  runner: boolean;
+  twoFactor: boolean;
+}
+interface RunResult {
+  exitCode: number | null;
+  stdout: string;
+  stderr: string;
+  timedOut: boolean;
+  truncated?: boolean;
+  ms: number;
+}
+
+const LANGS: [Lang, string][] = [
+  ["python", "Python 3.12"],
+  ["node", "Node.js 22"],
+  ["bash", "Bash"],
+  ["powershell", "PowerShell 7"],
+];
+const langLabel = (l: Lang) => LANGS.find(([k]) => k === l)?.[1] ?? l;
+const runnable = (l: Lang, p: string) => ({ python: /\.py$/i, node: /\.(m|c)?js$/i, bash: /\.(sh|bash)$/i, powershell: /\.ps1$/i })[l].test(p);
+
+const useProjects = () => useQuery({ queryKey: ["code"], queryFn: () => api<ProjectList>("/api/code/projects") });
+
+/** Opens a course file (or zip) in the editor: makes a project from it and goes there. */
+export async function openInEditor(root: "courses" | "vault", path: string, name: string, go: (to: string) => void) {
+  try {
+    const r = await api<{ project: Project; skipped: number }>("/api/code/projects", { body: { name: name.replace(/\.[^.]+$/, ""), from: { root, path } } });
+    go(`/code/${r.project.id}`);
+  } catch (e) {
+    toast(e instanceof ApiError ? e.message : String(e), { tone: "err" });
+  }
+}
+
+export function CodePage() {
+  const t = useT();
+  const q = useProjects();
+  const [, go] = useLocation();
+  const create = useMutation({
+    mutationFn: (b: { name: string; lang: Lang }) => api<{ project: Project }>("/api/code/projects", { body: b }),
+    onSuccess: (r) => go(`/code/${r.project.id}`),
+  });
+  const newProject = async (lang: Lang) => {
+    const name = await askText({ title: t("code.newTitle", { lang: langLabel(lang) }), value: t("code.untitled") });
+    if (name?.trim()) create.mutate({ name: name.trim(), lang });
+  };
+  const d = q.data;
+  return (
+    <>
+      <PageHeader title={t("code.title")} lead={t("code.lead")} />
+      {d && !d.canRun && <RunGate twoFactor={d.twoFactor} runner={d.runner} />}
+
+      <section className="mb-10">
+        <h2 className="title mb-3 text-lg text-ivory-50">{t("code.start")}</h2>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          {LANGS.map(([l, label]) => (
+            <button
+              key={l}
+              onClick={() => void newProject(l)}
+              className="group rounded-xl border border-ink-700 bg-ink-900/60 p-4 text-left transition-colors hover:border-ivory-400"
+            >
+              <span className="num block text-2xl text-crimson-400 transition-colors group-hover:text-crimson-300">{EXT[l]}</span>
+              <span className="mt-3 block text-sm text-ivory-100">{label}</span>
+            </button>
+          ))}
+        </div>
+        <p className="mt-3 text-sm text-ivory-500">{t("code.importHint")}</p>
+      </section>
+
+      <section>
+        <h2 className="title mb-3 text-lg text-ivory-50">{t("code.projects")}</h2>
+        {!d ? (
+          <div className="h-32 animate-pulse rounded-xl bg-ink-900" />
+        ) : !d.projects.length ? (
+          <p className="text-ivory-400">{t("code.none")}</p>
+        ) : (
+          <ul className="divide-y divide-ink-800 border-y border-ink-800">
+            {d.projects.map((p) => (
+              <li key={p.id}>
+                <Link href={`/code/${p.id}`} className="flex items-center gap-4 py-3 hover:bg-ink-900/60">
+                  <span className="num w-10 shrink-0 text-center text-crimson-400">{EXT[p.lang]}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-ivory-50">{p.name}</span>
+                    <span className="block truncate text-xs text-ivory-500">{p.source ?? t("code.fromScratch")}</span>
+                  </span>
+                  <span className="shrink-0 text-xs text-ivory-500">
+                    {new Date(p.updatedAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </>
+  );
+}
+
+const EXT: Record<Lang, string> = { python: ".py", node: ".js", bash: ".sh", powershell: ".ps1" };
+
+function RunGate({ twoFactor, runner }: { twoFactor: boolean; runner: boolean }) {
+  const t = useT();
+  return (
+    <div className="mb-8 flex flex-wrap items-center gap-4 rounded-xl border border-amber-700/50 bg-amber-950/20 px-5 py-4">
+      <p className="min-w-0 flex-1 text-sm text-ivory-200">{!runner ? t("code.noRunner") : t("code.need2fa")}</p>
+      {runner && !twoFactor && (
+        <Link href="/settings" className="pill-line">
+          {t("code.go2fa")}
+        </Link>
+      )}
+    </div>
+  );
+}
+
+/* ── The workspace ───────────────────────────────────── */
+
+export function CodeWorkspace({ id }: { id: string }) {
+  const t = useT();
+  const qc = useQueryClient();
+  const list = useProjects();
+  const [, go] = useLocation();
+  const q = useQuery({ queryKey: ["code", id], queryFn: () => api<{ project: Project; files: Record<string, string> }>(`/api/code/projects/${id}`) });
+  const [files, setFiles] = useState<Record<string, string> | null>(null);
+  const [project, setProject] = useState<Project | null>(null);
+  const [open, setOpen] = useState<string[]>([]);
+  const [active, setActive] = useState<string | null>(null);
+  const [stdin, setStdin] = useState("");
+  const [showStdin, setShowStdin] = useState(false);
+  const [result, setResult] = useState<RunResult | { error: string } | null>(null);
+  const [running, setRunning] = useState(false);
+  const [dirty, setDirty] = useState<Set<string>>(new Set());
+  const timers = useRef(new Map<string, number>());
+
+  useEffect(() => {
+    if (q.data && files === null) {
+      setFiles(q.data.files);
+      setProject(q.data.project);
+      const first = q.data.files[q.data.project.entry] !== undefined ? q.data.project.entry : Object.keys(q.data.files)[0];
+      if (first) (setOpen([first]), setActive(first));
+    }
+  }, [q.data, files]);
+
+  const save = useCallback(
+    (path: string, content: string) => {
+      window.clearTimeout(timers.current.get(path));
+      setDirty((d) => new Set(d).add(path));
+      timers.current.set(
+        path,
+        window.setTimeout(() => {
+          api(`/api/code/projects/${id}/file`, { method: "PUT", body: { path, content } })
+            .then(() => setDirty((d) => ((d = new Set(d)), d.delete(path), d)))
+            .catch((e) => toast(e instanceof ApiError ? e.message : String(e), { tone: "err" }));
+        }, 700),
+      );
+    },
+    [id],
+  );
+
+  const patch = (b: Partial<Pick<Project, "name" | "lang" | "entry">>) => {
+    setProject((p) => (p ? { ...p, ...b } : p));
+    void api(`/api/code/projects/${id}`, { method: "PATCH", body: b }).then(() => qc.invalidateQueries({ queryKey: ["code"] }));
+  };
+
+  const openFile = (p: string) => {
+    setOpen((o) => (o.includes(p) ? o : [...o, p]));
+    setActive(p);
+  };
+  const closeFile = (p: string) => {
+    setOpen((o) => {
+      const next = o.filter((x) => x !== p);
+      if (active === p) setActive(next[next.length - 1] ?? null);
+      return next;
+    });
+  };
+
+  const run = useCallback(async () => {
+    if (!files || !project || running) return;
+    setRunning(true);
+    setResult(null);
+    try {
+      setResult(await api<RunResult>("/api/code/run", { body: { lang: project.lang, entry: project.entry, files, stdin } }));
+    } catch (e) {
+      setResult({ error: e instanceof ApiError ? e.message : String(e) });
+    } finally {
+      setRunning(false);
+    }
+  }, [files, project, running, stdin]);
+
+  const newFile = async () => {
+    const name = await askText({
+      title: t("code.newFile"),
+      value: active?.includes("/") ? active.slice(0, active.lastIndexOf("/") + 1) : "",
+      label: t("code.pathLabel"),
+    });
+    const p = name?.trim().replace(/^\/+/, "");
+    if (!p || !files) return;
+    if (files[p] !== undefined) return openFile(p);
+    setFiles({ ...files, [p]: "" });
+    save(p, "");
+    openFile(p);
+  };
+  const deleteFile = async (p: string) => {
+    if (!files) return;
+    const { [p]: _, ...rest } = files;
+    setFiles(rest);
+    closeFile(p);
+    await api(`/api/code/projects/${id}/file?path=${encodeURIComponent(p)}`, { method: "DELETE" }).catch(() => undefined);
+  };
+  const deleteProject = async () => {
+    const ok = await askText({ title: t("code.deleteConfirm"), value: "", label: t("code.deleteType", { name: project?.name ?? "" }) });
+    if (ok?.trim() !== project?.name) return;
+    await api(`/api/code/projects/${id}`, { method: "DELETE" });
+    await qc.invalidateQueries({ queryKey: ["code"] });
+    go("/code");
+  };
+
+  if (q.isError) return <p className="text-ivory-400">{t("code.notFound")}</p>;
+  if (!files || !project) return <div className="h-[70vh] animate-pulse rounded-2xl bg-ink-900" />;
+  const paths = Object.keys(files).sort();
+  const canRun = list.data?.canRun ?? false;
+  const entries = paths.filter((p) => runnable(project.lang, p));
+
+  return (
+    <div className="flex h-[calc(100dvh-7rem)] min-h-[560px] flex-col md:h-[calc(100dvh-6rem)]">
+      {/* Top bar */}
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <Link href="/code" className="pill-ghost size-9 px-0" aria-label={t("code.title")}>
+          <Icon name="back" className="size-[18px]" />
+        </Link>
+        <button
+          className="title mr-2 truncate text-left text-xl text-ivory-50 hover:text-ivory-200"
+          onClick={async () => {
+            const n = await askText({ title: t("code.rename"), value: project.name });
+            if (n?.trim()) patch({ name: n.trim() });
+          }}
+        >
+          {project.name}
+        </button>
+        <label className="sr-only" htmlFor="code-lang">
+          {t("code.lang")}
+        </label>
+        <select id="code-lang" className="field h-9 w-auto py-0 text-sm" value={project.lang} onChange={(e) => patch({ lang: e.target.value as Lang })}>
+          {LANGS.map(([l, label]) => (
+            <option key={l} value={l}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <label className="sr-only" htmlFor="code-entry">
+          {t("code.entry")}
+        </label>
+        <select
+          id="code-entry"
+          className="field h-9 w-auto max-w-[14rem] py-0 text-sm"
+          value={project.entry}
+          onChange={(e) => patch({ entry: e.target.value })}
+        >
+          {!entries.includes(project.entry) && <option value={project.entry}>{project.entry}</option>}
+          {entries.map((p) => (
+            <option key={p} value={p}>
+              {t("code.runs", { file: p })}
+            </option>
+          ))}
+        </select>
+        <span className="ml-auto text-xs text-ivory-500" aria-live="polite">
+          {dirty.size ? t("code.saving") : t("code.saved")}
+        </span>
+        <button
+          className="pill-red h-9 px-4"
+          onClick={() => void run()}
+          disabled={!canRun || running || !runnable(project.lang, project.entry)}
+          title={canRun ? t("code.runKey") : t("code.need2fa")}
+        >
+          <Icon name="play" className="size-4" />
+          {running ? t("code.running") : t("code.run")}
+        </button>
+      </div>
+      {list.data && !canRun && <RunGate twoFactor={list.data.twoFactor} runner={list.data.runner} />}
+
+      <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[220px_minmax(0,1fr)_minmax(0,0.8fr)]">
+        {/* Files */}
+        <nav className="hidden min-h-0 flex-col overflow-hidden rounded-xl border border-ink-700 bg-ink-900/50 lg:flex" aria-label={t("code.files")}>
+          <div className="flex items-center justify-between border-b border-ink-800 px-3 py-2">
+            <span className="text-xs text-ivory-400">{t("code.files")}</span>
+            <button className="pill-ghost h-7 px-2 text-xs" onClick={() => void newFile()}>
+              + {t("code.file")}
+            </button>
+          </div>
+          <Tree paths={paths} active={active} entry={project.entry} onOpen={openFile} onDelete={(p) => void deleteFile(p)} />
+          <button className="m-2 mt-auto rounded-lg px-2 py-1.5 text-left text-xs text-ivory-500 hover:text-crimson-300" onClick={() => void deleteProject()}>
+            {t("code.deleteProject")}
+          </button>
+        </nav>
+
+        {/* Editor */}
+        <div className="flex min-h-[320px] min-w-0 flex-col overflow-hidden rounded-xl border border-ink-700 bg-ink-950/60">
+          <div className="flex items-center gap-1 overflow-x-auto border-b border-ink-800 px-1">
+            <select
+              className="field my-1 h-8 w-auto py-0 text-xs lg:hidden"
+              value={active ?? ""}
+              onChange={(e) => (e.target.value === "+" ? void newFile() : openFile(e.target.value))}
+              aria-label={t("code.files")}
+            >
+              {paths.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+              <option value="+">+ {t("code.file")}</option>
+            </select>
+            {open.map((p) => (
+              <span
+                key={p}
+                className={`group flex shrink-0 items-center gap-1 rounded-t-md px-3 py-2 text-sm ${p === active ? "bg-ink-800 text-ivory-50" : "text-ivory-400 hover:text-ivory-200"}`}
+              >
+                <button onClick={() => setActive(p)} className="max-w-[18ch] truncate">
+                  {p.split("/").pop()}
+                  {dirty.has(p) && <span className="ml-1 text-crimson-400">•</span>}
+                </button>
+                <button
+                  onClick={() => closeFile(p)}
+                  className="text-ivory-500 opacity-60 hover:text-ivory-100 group-hover:opacity-100"
+                  aria-label={t("common.close")}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+          <div className="min-h-0 flex-1">
+            {active && files[active] !== undefined ? (
+              <Suspense fallback={null}>
+                <CodeEditor
+                  key={`${id}:${active}`}
+                  path={active}
+                  value={files[active]}
+                  onRun={() => void run()}
+                  onChange={(v) => {
+                    setFiles((f) => (f ? { ...f, [active]: v } : f));
+                    save(active, v);
+                  }}
+                />
+              </Suspense>
+            ) : (
+              <p className="p-6 text-sm text-ivory-500">{t("code.pick")}</p>
+            )}
+          </div>
+        </div>
+
+        {/* Console */}
+        <section className="flex min-h-[220px] min-w-0 flex-col overflow-hidden rounded-xl border border-ink-700 bg-[#09080c]" aria-label={t("code.console")}>
+          <div className="flex items-center gap-2 border-b border-ink-800 px-3 py-2 text-xs">
+            <span className="text-ivory-400">{t("code.console")}</span>
+            {result && "exitCode" in result && (
+              <span className={`num ${result.exitCode === 0 ? "text-sage-400" : "text-crimson-400"}`}>
+                {result.timedOut ? t("code.timeout") : t("code.exit", { code: result.exitCode ?? "?" })} · {(result.ms / 1000).toFixed(1)} s
+              </span>
+            )}
+            <button className="ml-auto text-ivory-500 hover:text-ivory-200" onClick={() => setShowStdin((v) => !v)} aria-expanded={showStdin}>
+              {t("code.stdin")}
+            </button>
+          </div>
+          {showStdin && (
+            <textarea
+              className="num h-24 shrink-0 resize-y border-b border-ink-800 bg-transparent p-3 text-[13px] text-ivory-100 outline-none placeholder:text-ivory-600"
+              placeholder={t("code.stdinHint")}
+              value={stdin}
+              onChange={(e) => setStdin(e.target.value)}
+              aria-label={t("code.stdin")}
+            />
+          )}
+          <pre className="num min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words p-3 text-[13px] leading-relaxed" aria-live="polite">
+            {running ? (
+              <span className="text-ivory-500">{t("code.running")}</span>
+            ) : !result ? (
+              <span className="text-ivory-600">{canRun ? t("code.consoleEmpty") : t("code.need2fa")}</span>
+            ) : "error" in result ? (
+              <span className="text-crimson-300">{result.error}</span>
+            ) : (
+              <>
+                <span className="text-ivory-100">{result.stdout}</span>
+                <span className="text-crimson-300">{result.stderr}</span>
+                {result.truncated && <span className="block text-ivory-500">{t("code.truncated")}</span>}
+                {!result.stdout && !result.stderr && <span className="text-ivory-600">{t("code.noOutput")}</span>}
+              </>
+            )}
+          </pre>
+          <p className="border-t border-ink-800 px-3 py-1.5 text-[11px] text-ivory-600">{t("code.sandbox")}</p>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+/** Folders first, collapsible; the file that runs is marked. */
+function Tree({
+  paths,
+  active,
+  entry,
+  onOpen,
+  onDelete,
+}: {
+  paths: string[];
+  active: string | null;
+  entry: string;
+  onOpen: (p: string) => void;
+  onDelete: (p: string) => void;
+}) {
+  const t = useT();
+  const tree = useMemo(() => {
+    interface Node {
+      dirs: Map<string, Node>;
+      files: string[];
+    }
+    const root: Node = { dirs: new Map(), files: [] };
+    for (const p of paths) {
+      const parts = p.split("/");
+      let n = root;
+      for (const d of parts.slice(0, -1)) {
+        if (!n.dirs.has(d)) n.dirs.set(d, { dirs: new Map(), files: [] });
+        n = n.dirs.get(d)!;
+      }
+      n.files.push(p);
+    }
+    return root;
+  }, [paths]);
+  const [closed, setClosed] = useState<Set<string>>(new Set());
+  const render = (n: { dirs: Map<string, typeof n>; files: string[] }, prefix: string, depth: number): React.ReactNode => (
+    <>
+      {[...n.dirs.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([name, child]) => {
+          const key = prefix + name + "/";
+          const isClosed = closed.has(key);
+          return (
+            <li key={key}>
+              <button
+                className="flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-sm text-ivory-300 hover:bg-ink-800"
+                style={{ paddingLeft: 8 + depth * 12 }}
+                onClick={() => setClosed((c) => ((c = new Set(c)), c.has(key) ? c.delete(key) : c.add(key), c))}
+                aria-expanded={!isClosed}
+              >
+                <Icon name="folder" className="size-3.5 shrink-0 text-ivory-500" />
+                <span className="truncate">{name}</span>
+              </button>
+              {!isClosed && <ul>{render(child, key, depth + 1)}</ul>}
+            </li>
+          );
+        })}
+      {n.files.map((p) => (
+        <li key={p} className="group flex items-center">
+          <button
+            onClick={() => onOpen(p)}
+            className={`flex min-w-0 flex-1 items-center gap-1.5 rounded px-2 py-1 text-left text-sm ${p === active ? "bg-ink-800 text-ivory-50" : "text-ivory-300 hover:bg-ink-800/60"}`}
+            style={{ paddingLeft: 8 + depth * 12 }}
+            aria-current={p === active ? "true" : undefined}
+          >
+            <span className="truncate">{p.split("/").pop()}</span>
+            {p === entry && <Icon name="play" className="size-3 shrink-0 text-crimson-400" aria-label={t("code.entry")} />}
+          </button>
+          <button
+            className="px-1.5 text-ivory-600 opacity-0 hover:text-crimson-300 focus:opacity-100 group-hover:opacity-100"
+            onClick={() => onDelete(p)}
+            aria-label={t("code.deleteFile", { file: p })}
+          >
+            ×
+          </button>
+        </li>
+      ))}
+    </>
+  );
+  return <ul className="min-h-0 flex-1 overflow-y-auto py-1">{render(tree, "", 0)}</ul>;
+}

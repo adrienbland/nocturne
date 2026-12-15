@@ -15,6 +15,7 @@ services:
       COURSES_PATH: /courses
       VAULT_PATH: /vault
       GOTENBERG_URL: http://gotenberg:3000
+      RUNNER_URL: http://runner:8080
     ports:
       # Bind to one interface only (e.g. your VPN IP). Default: localhost.
       - "${BIND_ADDR:-127.0.0.1}:${PORT:-4200}:4200"
@@ -29,6 +30,7 @@ services:
       # - ${HOST_DEV_PATH}:/workspace/dev
     depends_on:
       - gotenberg
+      - runner
 
   # Word / PowerPoint / Excel → PDF for previews. No published port: only Nocturne can reach it.
   gotenberg:
@@ -37,3 +39,17 @@ services:
     restart: unless-stopped
     command: ["gotenberg", "--api-timeout=120s", "--libreoffice-restart-after=50", "--log-level=warn"]
     mem_limit: 1g
+
+  # Runs code from the IDE in throwaway containers (no network, read-only, nobody, 384 MB, 20 s).
+  # The only service with the Docker socket; no published port, and it needs RUNNER_TOKEN.
+  runner:
+    build:
+      context: docker/runner
+    image: nocturne-runner:latest
+    container_name: nocturne_runner
+    restart: unless-stopped
+    environment:
+      RUNNER_TOKEN: ${RUNNER_TOKEN:-}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    mem_limit: 128m
