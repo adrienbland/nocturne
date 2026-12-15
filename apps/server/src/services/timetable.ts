@@ -72,12 +72,15 @@ export async function syncTimetable(
   const to = new Date(now.getTime() + 120 * 86400_000);
   const all: Seance[] = [];
   for (let a = from; a < to;) {
-    const b = new Date(Math.min(a.getTime() + 42 * 86400_000, to.getTime()));
+    // The portal refuses more than 30 days per request.
+    const b = new Date(Math.min(a.getTime() + 28 * 86400_000, to.getTime()));
     const r = await s.fetch(`${portal}/api/seance/all?start=${day(a)}T00:00:00&end=${day(b)}T00:00:00&codePersonne=${person}`, {
       headers: { accept: "application/json" },
     });
     if (!r.ok) throw new Error(`Timetable: HTTP ${r.status} ${(await r.text()).slice(0, 120)}`);
-    all.push(...parseSeances((await r.json()) as Raw[]));
+    // A slice without classes (holidays) comes back empty.
+    const text = await r.text();
+    all.push(...parseSeances(text.trim() ? (JSON.parse(text) as Raw[]) : []));
     a = b;
   }
   return storeTimetable(db, all, from, to, now);
