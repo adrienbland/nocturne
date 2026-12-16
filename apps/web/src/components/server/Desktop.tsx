@@ -76,6 +76,7 @@ function Screen({ id, again, stop }: { id: string; again: () => void; stop: () =
   const [clip, setClip] = useState("");
   // While the login form is up, keys go to the form, not to the remote screen.
   const typing = useRef(false);
+  const state = useRef(0);
   typing.current = phase === "login";
 
   const sendText = (name: string, value: string, stream: G.OutputStream) => {
@@ -110,6 +111,7 @@ function Screen({ id, again, stop }: { id: string; again: () => void; stop: () =
     ro.observe(area);
 
     c.onstatechange = (s: number) => {
+      state.current = s;
       if (s === 3) setPhase("on");
       else if (s === 5) setPhase((p) => (p === "off" ? p : "off"));
     };
@@ -172,7 +174,8 @@ function Screen({ id, again, stop }: { id: string; again: () => void; stop: () =
     const f = new FormData(e.currentTarget);
     for (const p of need) sendText(p, String(f.get(p) ?? ""), client.current!.createArgumentValueStream("text/plain", p));
     setNeed([]);
-    setPhase("connecting");
+    // The tunnel may already count as connected while it waited for the login.
+    setPhase(state.current === 3 ? "on" : "connecting");
     box.current?.focus();
   };
   const paste = (text: string) => {

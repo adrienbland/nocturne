@@ -287,7 +287,9 @@ async function ghGraph(slug, n) {
     await gh(["repo", "clone", slug, dir, "--", "--bare", "--filter=blob:none", "--quiet"], { timeout: 300_000 });
     fetchedAt.set(dir, Date.now());
   } else if (Date.now() - (fetchedAt.get(dir) ?? 0) > 60_000) {
-    const f = await run("git", [...GH_CRED, "-C", dir, "fetch", "--prune", "--quiet", "origin", "+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"], { timeout: 120_000 });
+    const f = await run("git", [...GH_CRED, "-C", dir, "fetch", "--prune", "--quiet", "origin", "+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"], {
+      timeout: 120_000,
+    });
     if (!f.ok) throw new Bad((f.stderr || "fetch failed").trim().slice(0, 500), 502);
     fetchedAt.set(dir, Date.now());
   }
@@ -536,6 +538,25 @@ const server = createServer(async (req, res) => {
       let m;
       if ((m = /^\/git\/([\w.-]+)$/.exec(p))) return send(200, { output: await gitAction(m[1], b) });
       if (p === "/github") return send(200, await githubAction(b));
+      // Wakes the screen: GNOME refuses to share a session while the screen saver is up.
+      if (p === "/desktop/wake") {
+        const r = await run(
+          "gdbus",
+          [
+            "call",
+            "--session",
+            "--dest",
+            "org.gnome.ScreenSaver",
+            "--object-path",
+            "/org/gnome/ScreenSaver",
+            "--method",
+            "org.gnome.ScreenSaver.SetActive",
+            "false",
+          ],
+          { timeout: 5000 },
+        );
+        return send(200, { woken: r.ok });
+      }
       if (p === "/fs/write") {
         const abs = inRoot(b.root, b.path);
         if (typeof b.text !== "string") throw new Bad("text required");

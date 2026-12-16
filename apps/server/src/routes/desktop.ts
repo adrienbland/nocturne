@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 import type { FastifyInstance } from "fastify";
 import WebSocket from "ws";
 import type { AppConfig } from "../config.js";
+import { agentClient } from "../services/agent.js";
 import { audit, isAdmin } from "./auth.js";
 
 /**
@@ -12,6 +13,7 @@ import { audit, isAdmin } from "./auth.js";
 export function registerDesktopRoutes(app: FastifyInstance, config: AppConfig, db: Database.Database) {
   const base = config.remoteDesktopUrl;
   const ready = Boolean(base && config.guacUser && config.guacPassword);
+  const agent = agentClient(config);
 
   async function login(): Promise<{ token: string; source: string }> {
     const r = await fetch(`${base}/api/tokens`, {
@@ -37,7 +39,9 @@ export function registerDesktopRoutes(app: FastifyInstance, config: AppConfig, d
         const list = (await r.json()) as Record<string, { identifier: string; name: string; protocol: string; activeConnections: number }>;
         return {
           available: true,
-          connections: Object.values(list).map((c) => ({ id: c.identifier, name: c.name, protocol: c.protocol, active: c.activeConnections })),
+          connections: Object.values(list)
+            .map((c) => ({ id: c.identifier, name: c.name, protocol: c.protocol, active: c.activeConnections }))
+            .sort((a, b) => a.name.localeCompare(b.name, "fr")),
         };
       } finally {
         void logout(token);
@@ -66,7 +70,8 @@ export function registerDesktopRoutes(app: FastifyInstance, config: AppConfig, d
     });
 
     try {
-      const s = await login();
+      // A blanked screen makes GNOME refuse to share the session: the host agent wakes it first.
+      const [s] = await Promise.all([login(), agent?.post("/desktop/wake", {}).catch(() => undefined)]);
       token = s.token;
       const q = new URLSearchParams({ token, GUAC_DATA_SOURCE: s.source, GUAC_ID: id, GUAC_TYPE: "c" });
       const pass = /^GUAC_(WIDTH|HEIGHT|DPI|TIMEZONE|AUDIO|VIDEO|IMAGE)$/;
