@@ -141,3 +141,36 @@ test("discord hub: briefing, D-7/D-3/D-1, uncommitted work, each sent once; nigh
   assert.equal(readdirSync(dest).length, 2, "the oldest goes");
   assert.ok(existsSync(join(dest, readdirSync(dest)[0]!, "nocturne.db")));
 });
+
+test("remote desktop: off without settings, nothing listed outside admin mode, Guacamole's login kept server-side", async () => {
+  const seen: string[] = [];
+  const guac = createServer((req, res) => {
+    seen.push(`${req.method} ${req.url}`);
+    res.setHeader("content-type", "application/json");
+    if (req.url === "/api/tokens" && req.method === "POST") return res.end(JSON.stringify({ authToken: "T0K", dataSource: "default" }));
+    if (req.url?.startsWith("/api/session/data/default/connections"))
+      return res.end(JSON.stringify({ Box: { identifier: "Box", name: "Box", protocol: "rdp", activeConnections: 0 } }));
+    res.writeHead(204).end();
+  }).listen(0);
+  const url = `http://127.0.0.1:${(guac.address() as { port: number }).port}`;
+  const base = { NODE_ENV: "test", WEB_DIST: "/nonexistent", DATA_DIR: mkdtempSync(join(tmpdir(), "nct-d-")) };
+
+  const off = await buildApp(loadConfig({ ...base, AUTH_PASSWORD_HASH: hashPassword("pw") }), openDatabase(":memory:"), { logger: false });
+  const tk = (await off.inject({ method: "POST", url: "/api/auth/login", body: { password: "pw" } })).json().token;
+  assert.equal((await off.inject({ url: "/api/desktop", headers: { authorization: `Bearer ${tk}` } })).json().available, false);
+
+  const env = { ...base, REMOTE_DESKTOP_URL: `${url}/`, GUAC_USER: "u", GUAC_PASSWORD: "p" };
+  const locked = await buildApp(loadConfig({ ...env, AUTH_PASSWORD_HASH: hashPassword("pw") }), openDatabase(":memory:"), { logger: false });
+  const tk2 = (await locked.inject({ method: "POST", url: "/api/auth/login", body: { password: "pw" } })).json().token;
+  assert.deepEqual((await locked.inject({ url: "/api/desktop", headers: { authorization: `Bearer ${tk2}` } })).json(), { available: true, connections: [] });
+  assert.equal(seen.length, 0, "no call to Guacamole outside admin mode");
+
+  const open = await buildApp(loadConfig({ ...env, AUTH_DISABLED: "true" }), openDatabase(":memory:"), { logger: false });
+  const r = (await open.inject({ url: "/api/desktop" })).json();
+  assert.deepEqual(r.connections, [{ id: "Box", name: "Box", protocol: "rdp", active: 0 }]);
+  assert.ok(!JSON.stringify(r).includes("T0K"), "Guacamole's token never reaches the page");
+  await new Promise((ok) => setTimeout(ok, 50));
+  assert.ok(seen.includes("DELETE /api/tokens/T0K"), "the session is closed after use");
+  await Promise.all([off.close(), locked.close(), open.close()]);
+  guac.close();
+});

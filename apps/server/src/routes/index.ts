@@ -2,6 +2,7 @@ import { registerRevisionRoutes } from "./revision.js";
 import { registerCodeRoutes } from "./code.js";
 import { registerHostRoutes } from "./host.js";
 import { registerOpsRoutes } from "./ops.js";
+import { registerDesktopRoutes } from "./desktop.js";
 import { ConnectionStore } from "../services/connections.js";
 import { Discord } from "../services/discord.js";
 import { startNotifier } from "../services/notifier.js";
@@ -79,4 +80,5 @@ export async function registerRoutes(app: FastifyInstance, config: AppConfig, db
     app.addHook("onClose", async () => n.stop());
   }
   registerOpsRoutes(app, config, db, connections, discord);
+  registerDesktopRoutes(app, config, db);
 }

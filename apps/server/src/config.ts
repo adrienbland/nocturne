@@ -54,6 +54,8 @@ export interface AppConfig {
   ollamaModel: string;
   pterodactylUrl: string;
   remoteDesktopUrl: string;
+  guacUser: string;
+  guacPassword: string;
   mail: MailConfig;
   discordWebhookUrl: string;
   /** Where the Windows app is downloaded (the GitHub releases page), shown in Settings. */
@@ -115,7 +117,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     ollamaUrl: env.OLLAMA_URL ?? "",
     ollamaModel: env.OLLAMA_DEFAULT_MODEL || "qwen2.5:7b",
     pterodactylUrl: env.PTERODACTYL_URL ?? "",
-    remoteDesktopUrl: env.REMOTE_DESKTOP_URL ?? "",
+    remoteDesktopUrl: (env.REMOTE_DESKTOP_URL ?? "").replace(/\/+$/, ""),
+    guacUser: env.GUAC_USER ?? "",
+    guacPassword: env.GUAC_PASSWORD ?? "",
     mail: {
       host: env.MAIL_IMAP_HOST || "imap.gmail.com",
       port: Number(env.MAIL_IMAP_PORT || 993),

@@ -10,6 +10,7 @@ const Pulse = lazy(() => import("../components/server/Pulse").then((m) => ({ def
 const Git = lazy(() => import("../components/server/Git").then((m) => ({ default: m.GitView })));
 const GitHub = lazy(() => import("../components/server/GitHub").then((m) => ({ default: m.GitHubView })));
 const Terminal = lazy(() => import("../components/server/Terminal").then((m) => ({ default: m.TerminalView })));
+const Desktop = lazy(() => import("../components/server/Desktop").then((m) => ({ default: m.DesktopView })));
 const Files = lazy(() => import("../components/server/Files").then((m) => ({ default: m.FilesView })));
 const Games = lazy(() => import("../components/server/Ops").then((m) => ({ default: m.GamesView })));
 const Apps = lazy(() => import("../components/server/Ops").then((m) => ({ default: m.AppsView })));
@@ -20,6 +21,7 @@ const TABS = [
   ["git", "srv.tab.git", Git],
   ["github", "srv.tab.github", GitHub],
   ["term", "srv.tab.term", Terminal],
+  ["desk", "srv.tab.desk", Desktop],
   ["files", "srv.tab.files", Files],
   ["games", "srv.tab.games", Games],
   ["apps", "srv.tab.apps", Apps],

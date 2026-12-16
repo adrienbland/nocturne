@@ -149,6 +149,9 @@ importers:
       dompurify:
         specifier: ^3.5.1
         version: 3.5.1
+      guacamole-common-js:
+        specifier: 1.6.0
+        version: 1.6.0
       katex:
         specifier: ^0.19.1
         version: 0.19.1
@@ -171,6 +174,9 @@ importers:
         specifier: ^3.13.0
         version: 3.13.0(react@19.3.1)
     devDependencies:
+      '@types/guacamole-common-js':
+        specifier: 1.5.5
+        version: 1.5.5
       '@types/react':
         specifier: ^19.0.0
         version: 19.3.3
@@ -1548,6 +1554,9 @@ packages:
   '@types/estree@1.0.11':
     resolution: {integrity: sha512-YBdNe5JcjYR0sPhJW1QIeRCmI11YhYvaRuGCs9+WCeTTb+Yhb2BE2XMe5/wAqF10FK5g3+q1PDhQABfT7aX0gg==}
 
+  '@types/guacamole-common-js@1.5.5':
+    resolution: {integrity: sha512-dqDYo/PhbOXFGSph23rFDRZRzXdKPXy/nsTkovFMb6P3iGrd0qGB5r5BXHmX5Cr/LK7L1TK9nYrTMbtPkhdXyg==}
+
   '@types/mailparser@3.10.0':
     resolution: {integrity: sha512-9yTvV7Sxg0ymJgXLGw+RJn/s5bndaDrjWPXsnGQWIUEieuuXTa1xkc9v1ZjYyN8LxUZSb96oLMqlJsp9HkIBLQ==}
     deprecated: This is a stub types definition. mailparser provides its own type definitions, so you do not need this installed.
@@ -2175,6 +2184,9 @@ packages:
 
   graceful-fs@4.2.12:
     resolution: {integrity: sha512-iuyGF2E4oafQfPsRrG2wtY2ILupMhvtdrhzrxB+0VcjsPpSPttpfYdjnGFGsTi5MaJFjI1jOKHPQ6UTbTj9TAw==}
+
+  guacamole-common-js@1.6.0:
+    resolution: {integrity: sha512-71IbzKBV++9mONkpZuQyf3tpMKF/Y1DEeQ3IF8zeVE9ylFCl+N6HPm7+uTYaN4rtp32QtVRk8RYyhYgeMajyuw==}
 
   has-bigints@1.1.0:
     resolution: {integrity: sha512-R3pbpkcIqv2Pm3dUwgjclDRVmWpTJW2DcMzcIhEXEx1oh/CEMObMm3KLmRJOdvhM7o4uQBnwr8pzRK2sJWIqfg==}
@@ -4698,6 +4710,8 @@ snapshots:
 
   '@types/estree@1.0.11': {}
 
+  '@types/guacamole-common-js@1.5.5': {}
+
   '@types/mailparser@3.10.0':
     dependencies:
       mailparser: 3.15.5
@@ -5461,6 +5475,8 @@ snapshots:
   gopd@1.2.0: {}
 
   graceful-fs@4.2.12: {}
+
+  guacamole-common-js@1.6.0: {}
 
   has-bigints@1.1.0: {}
 

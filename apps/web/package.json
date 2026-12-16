@@ -29,6 +29,7 @@
     "@xterm/xterm": "^5",
     "codemirror": "^6",
     "dompurify": "^3.5.1",
+    "guacamole-common-js": "1.6.0",
     "katex": "^0.19.1",
     "marked": "^18.4.1",
     "marked-katex-extension": "^5.1.13",
@@ -38,6 +39,7 @@
     "wouter": "^3.13.0"
   },
   "devDependencies": {
+    "@types/guacamole-common-js": "1.5.5",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",
