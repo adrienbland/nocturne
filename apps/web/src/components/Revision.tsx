@@ -14,7 +14,7 @@ import { renderMarkdown } from "./Viewer";
 
 export interface QuizQuestion {
   type: "qcm" | "vf" | "open" | "multi" | "match";
-  pairs?: { left: string; right: string }[];
+  pairs?: { left: string; right: string; image?: string }[];
   answers?: string[];
   question: string;
   choices?: string[];
@@ -675,7 +675,7 @@ function Quiz({ unitId, questions }: { unitId: string; questions: QuizQuestion[]
 }
 
 /** A matching question: a menu of the answers in front of each element, then each row checked. */
-function Match({ pairs, done, onDone }: { pairs: { left: string; right: string }[]; done: boolean; onDone: (ok: boolean) => void }) {
+function Match({ pairs, done, onDone }: { pairs: { left: string; right: string; image?: string }[]; done: boolean; onDone: (ok: boolean) => void }) {
   const t = useT();
   const options = useMemo(
     () =>
@@ -697,7 +697,11 @@ function Match({ pairs, done, onDone }: { pairs: { left: string; right: string }
               !done ? "border-ink-700" : ok ? "border-sage-500 bg-sage-600/10" : "border-crimson-600 bg-crimson-950/60"
             }`}
           >
-            <p className={`whitespace-pre-wrap text-[15px] text-ivory-100 ${p.left.includes("\n") ? "font-mono text-[13px] leading-snug" : ""}`}>{p.left}</p>
+            {p.image ? (
+              <img src={p.image} alt={p.left} loading="lazy" className="max-h-80 w-full rounded-md bg-white object-contain object-left" />
+            ) : (
+              <p className="whitespace-pre-wrap text-[15px] text-ivory-100">{p.left}</p>
+            )}
             <div>
               <select
                 className="field h-9 w-full text-sm"

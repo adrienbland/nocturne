@@ -19,7 +19,7 @@ export interface QuizQuestion {
   type: "qcm" | "vf" | "open" | "multi" | "match";
   question: string;
   /** match: each element and the answer that goes with it (past papers' "association"). */
-  pairs?: { left: string; right: string }[];
+  pairs?: { left: string; right: string; image?: string }[];
   choices?: string[];
   answer: string;
   answers?: string[];

@@ -1,6 +1,7 @@
-import { parseMatches } from "./annales-match.js";
+import { type Box, parseMatches } from "./annales-match.js";
+import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Chat } from "./ai.js";
 import { promisify } from "node:util";
@@ -54,10 +55,50 @@ export interface Unresolved {
 let oracle: { chat: Chat; file: string } | null = null;
 let inferred: Record<string, { mtime: number; answers: Record<string, string[]> }> = {};
 const working = new Set<string>();
+/* ── Cells cut out of a paper as pictures (code, a command's output) ── */
+
+let pictures = "";
+/** A picture's file, from its name in a quiz; null when it isn't one. */
+export function annalesPicture(name: string): string | null {
+  return pictures && /^[a-f0-9]{40}\.png$/.test(name) && existsSync(join(pictures, name)) ? join(pictures, name) : null;
+}
+/** Cuts a box out of a page (at 144 dpi: 2 px a point); its name, or null. */
+async function cutOut(abs: string, mtime: number, b: Box): Promise<string | null> {
+  if (!pictures) return null;
+  const name = `${createHash("sha1").update(`${abs}|${mtime}|${b.page}|${b.x}|${b.y}|${b.w}|${b.h}`).digest("hex")}.png`;
+  const out = join(pictures, name);
+  if (existsSync(out)) return name;
+  mkdirSync(pictures, { recursive: true });
+  const px = (n: number) => String(Math.round(n * 2));
+  const page = String(b.page + 1);
+  const r = await run("pdftoppm", [
+    "-f",
+    page,
+    "-l",
+    page,
+    "-r",
+    "144",
+    "-x",
+    px(b.x),
+    "-y",
+    px(b.y),
+    "-W",
+    px(b.w),
+    "-H",
+    px(b.h),
+    "-png",
+    "-singlefile",
+    abs,
+    out.slice(0, -4),
+  ]).catch(() => null);
+  return r && existsSync(out) ? name : null;
+}
+
 /** After a failure (rate limit…), the paper waits before the AI is asked again. */
 const failedAt = new Map<string, number>();
 const RETRY_MS = 10 * 60_000;
 export function setAnswerOracle(chat: Chat | null, dataDir: string) {
+  pictures = join(dataDir, "annales-img");
   if (!chat) return;
   const file = join(dataDir, "annales-answers.json");
   oracle = { chat, file };
@@ -134,7 +175,12 @@ export async function readPaper(abs: string, name: string): Promise<{ info: Pape
         parsed.quiz.push({
           type: "match",
           question: m.question,
-          pairs: m.pairs,
+          pairs: await Promise.all(
+            m.pairs.map(async ({ box, ...p }) => {
+              const pic = box && (await cutOut(abs, mtime, box));
+              return pic ? { ...p, image: `/api/annales/picture/${pic}` } : p;
+            }),
+          ),
           answer: m.pairs.map((p) => `${p.left.replace(/\n/g, " ")} → ${p.right}`).join(" | "),
           explain: m.explain,
           from: parsed.info.label,

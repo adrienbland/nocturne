@@ -35,9 +35,15 @@ test("matching questions read from the two columns, top-aligned or centred answe
     `</doc>`;
   const [q] = parseMatches(xml);
   assert.equal(q!.question, "Associer chaque mode.");
-  assert.deepEqual(q!.pairs, [
-    { left: "version: 3\nservices:", right: "compose" },
-    { left: "Aucune politique\nn'est définie\navant.", right: "Undefined" },
-  ]);
+  assert.deepEqual(
+    q!.pairs.map(({ left, right }) => ({ left, right })),
+    [
+      { left: "version: 3\nservices:", right: "compose" },
+      { left: "Aucune politique\nn'est définie\navant.", right: "Undefined" },
+    ],
+  );
+  // Short lines like code: every cell gets its box, to be cut out of the page.
+  assert.deepEqual(q!.pairs[1]!.box && { page: q!.pairs[1]!.box.page, top: q!.pairs[1]!.box.y < 190 }, { page: 0, top: true });
+  assert.ok(q!.pairs[0]!.box);
   assert.equal(q!.explain, "Voir la doc.");
 });

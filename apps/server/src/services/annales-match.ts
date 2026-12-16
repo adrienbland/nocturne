@@ -6,8 +6,16 @@
 
 export interface MatchQuestion {
   question: string;
-  pairs: { left: string; right: string }[];
+  pairs: { left: string; right: string; box?: Box }[];
   explain: string;
+}
+/** Where a cell sits, in PDF points, to cut it out as a picture (page from 0). */
+export interface Box {
+  page: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 interface Word {
@@ -158,13 +166,31 @@ function matchQuestion(block: Line[]): MatchQuestion | null {
       for (const r of rows) if (r.top <= l.y + 4) row = r;
       row.left.push(l);
     }
-  const pairs = rows.map((r) => ({
-    left: r.left
-      .map((l) => l.text)
-      .join("\n")
-      .trim(),
-    right: clean(r.right.join(" ")),
-  }));
+  // Code, a command's output, a table: better shown as printed than as lines of text.
+  const x0 = Math.min(block[head]!.x, ...lefts.map((l) => l.x)) - 6;
+  const codeLike = (cell: Line[]) => cell.length >= 3 && cell.map((l) => l.text.length).sort((a, b) => a - b)[cell.length >> 1]! < 50;
+  // One cell like that and the whole question is shown as printed, to keep its cells alike.
+  const pictures = rows.some((r) => codeLike(r.left));
+  const boxOf = (cell: Line[], next?: number): Box | undefined => {
+    if (!pictures || !cell.length) return undefined;
+    const page = Math.floor(cell[0]!.y / PAGE_GAP);
+    if (cell.some((l) => Math.floor(l.y / PAGE_GAP) !== page)) return undefined;
+    const top = Math.min(...cell.map((l) => l.y)) - 8;
+    const bottom = Math.min(Math.max(...cell.map((l) => l.bottom)) + 8, next === undefined ? Infinity : next - 2);
+    return { page, x: Math.max(0, x0), y: top - page * PAGE_GAP, w: split - 2 - Math.max(0, x0), h: bottom - top };
+  };
+  const pairs = rows.map((r, k) => {
+    const next = rows[k + 1];
+    const box = boxOf(r.left, next && Math.min(next.top, ...next.left.map((l) => l.y)));
+    return {
+      left: r.left
+        .map((l) => l.text)
+        .join("\n")
+        .trim(),
+      right: clean(r.right.join(" ")),
+      ...(box ? { box } : {}),
+    };
+  });
   if (!stem || pairs.some((p) => !p.left || !p.right)) return null;
   return { question: stem, pairs, explain };
 }

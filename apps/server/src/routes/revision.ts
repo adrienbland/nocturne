@@ -1,12 +1,12 @@
 import type Database from "better-sqlite3";
 import type { FastifyInstance } from "fastify";
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { createReadStream, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { AppConfig } from "../config.js";
 import { AiRateLimited, aiClient, parseJson, type Chat } from "../services/ai.js";
 import { examParts } from "../services/exam-parts.js";
-import { pickQuestions, readPaper, setAnswerOracle } from "../services/annales.js";
+import { annalesPicture, pickQuestions, readPaper, setAnswerOracle } from "../services/annales.js";
 import { tmpdir } from "node:os";
 import type { LibraryIndex } from "../services/library.js";
 import { completeUnit, missingCompanions, presented, workshopOf } from "../services/companions.js";
@@ -644,6 +644,13 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
 
   const makingFiche = new Set<string>();
   const ficheKey = (examId: string, partId?: string) => `exam.fiche:${examId}${partId ? `:${partId}` : ""}`;
+
+  /** A cell cut out of a past paper (code, a command's output), shown in a matching question. */
+  app.get<{ Params: { name: string } }>("/api/annales/picture/:name", async (req, reply) => {
+    const file = annalesPicture(req.params.name);
+    if (!file) return reply.code(404).send({ error: "Not found." });
+    return reply.type("image/png").header("cache-control", "private, max-age=604800, immutable").send(createReadStream(file));
+  });
 
   app.get<{ Params: { id: string }; Querystring: { part?: string } }>("/api/exams/:id/revision", async (req) => {
     const key = `exam:${req.params.id}`;
