@@ -149,3 +149,22 @@ test("past papers: a page break inside the choices leaves no header in them", ()
   const { quiz } = parsePaper(broken, "module-x-cctl-i_20241212_142909.pdf");
   assert.deepEqual(quiz[0]!.choices, ["RIP", "OSPF", "BGP"]);
 });
+
+test("past papers: the correction's numbered marks and icons leave the text, real numbers stay", () => {
+  const q = (stem: string, choices: string[]) =>
+    `T (CCTL) - I\n\uF059 Question 1\nQuestion à réponse unique\n${stem}\nRéponse\nattendue\n${choices.map((c, i) => `${"ABCD"[i]}\n${i ? "■" : "☑"}\n${c}`).join("\n")}\n`;
+  const a = parsePaper(
+    q("Le conteneur offre :", ["Une 1 portabilité et une 2 utilisation optimisée", "Une 3 isolation complète", "La nécessité de 4 noyaux"]),
+    "x.pdf",
+  ).quiz[0]!;
+  assert.equal(a.question, "Le conteneur offre :");
+  assert.deepEqual(a.choices, ["Une portabilité et une utilisation optimisée", "Une isolation complète", "La nécessité de noyaux"]);
+  const b = parsePaper(q("Quand ?", ["Tous les 5 ans pour une 1 PME", "Au moins 1 fois par an, avec une 2 évaluation", "Lors des 3 changements"]), "x.pdf")
+    .quiz[0]!;
+  assert.deepEqual(b.choices, ["Tous les 5 ans pour une PME", "Au moins 1 fois par an, avec une évaluation", "Lors des changements"]);
+  const c = parsePaper(
+    q("La règle ?", ["3 copies sur 2 supports dont 1 hors du site", "3 supports, 2 copies dont 1 complète", "3 copies sur 2 supports dont 1 archivage"]),
+    "x.pdf",
+  ).quiz[0]!;
+  assert.equal(c.choices[0], "3 copies sur 2 supports dont 1 hors du site", "real numbers kept");
+});

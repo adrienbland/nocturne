@@ -186,7 +186,8 @@ export function paperLabel(title: string) {
 }
 
 export function parsePaper(text: string, name: string): { info: PaperInfo; quiz: QuizQuestion[]; unresolved: Unresolved[] } {
-  const lines = text.split(/\r?\n/).map((l) => l.replace(/\f/g, "").trim());
+  // Private-use glyphs are the export's icons (a flag before "Question N").
+  const lines = text.split(/\r?\n/).map((l) => l.replace(/[\f\uE000-\uF8FF]/g, "").trim());
   const head = lines.filter(Boolean);
   const title = head[0] ?? "";
   const sub = head[1] ?? "";
@@ -270,6 +271,7 @@ function parseQuestion(block: string[], from: string): QuizQuestion | { unresolv
     } else cur.text.push(l);
   }
   push();
+  unmark(choices);
   if (choices.length < 2 || !stem) return null;
 
   let right = choices.filter((c) => c.marked).map((c) => c.text);
@@ -289,6 +291,23 @@ function parseQuestion(block: string[], from: string): QuizQuestion | { unresolv
   return multi || right.length > 1
     ? { type: "multi", question: stem, choices: texts, answer: right.join(" | "), answers: right, explain, from }
     : { type: "qcm", question: stem, choices: texts, answer: right[0]!, explain, from };
+}
+
+/**
+ * Correction exports number words 1, 2, 3… through a question's choices ("Une 1 portabilité accrue").
+ * Those marks go when they make most of the numbers there and run 1, 2, 3…; real ones stay.
+ */
+const MARK = /(?<=[\p{L}’',] )(\d{1,2}) (?=\p{L})/gu;
+function unmark(cs: { text: string }[]) {
+  const all = cs.flatMap((c, i) => [...c.text.matchAll(MARK)].map((m) => ({ i, at: m.index, n: Number(m[1]) })));
+  // Every number there is 1…k once each (choices shuffled), or 1, 2, 3… in order among a few real ones.
+  const ns = all.map((t) => t.n).sort((a, b) => a - b);
+  let take: typeof all = [];
+  if (ns.length >= 3 && ns.every((n, i) => n === i + 1)) take = all;
+  else for (const t of all) if (t.n === take.length + 1) take.push(t);
+  if (take.length < 3 || take.length < all.length - 2) return;
+  take.sort((a, b) => a.i - b.i || a.at - b.at);
+  for (const t of take.reverse()) cs[t.i]!.text = cs[t.i]!.text.slice(0, t.at) + cs[t.i]!.text.slice(t.at + String(t.n).length + 1);
 }
 
 /** A quiz of the papers' own questions: those not asked last time first, in a random order. */
