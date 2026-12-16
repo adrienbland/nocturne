@@ -1063,4 +1063,8 @@ export const en: Record<MessageKey, string> = {
   "desk.phase.login": "Login required",
   "desk.phase.on": "Connected",
   "desk.phase.off": "Disconnected",
+  "rev.q.papers": "Papers to include",
+  "rev.q.sessionFirst": "first sitting",
+  "rev.q.sessionRetake": "retake",
+  "rev.q.nQuestions": "{n} questions",
 };

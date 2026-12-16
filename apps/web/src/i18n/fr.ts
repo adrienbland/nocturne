@@ -1080,6 +1080,10 @@ export const fr = {
   "desk.phase.login": "Identifiants demandés",
   "desk.phase.on": "Connecté",
   "desk.phase.off": "Déconnecté",
+  "rev.q.papers": "Sujets à inclure",
+  "rev.q.sessionFirst": "session initiale",
+  "rev.q.sessionRetake": "rattrapage",
+  "rev.q.nQuestions": "{n} questions",
 } as const;
 
 export type MessageKey = keyof typeof fr;

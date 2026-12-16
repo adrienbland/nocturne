@@ -302,6 +302,8 @@ export interface QuizOptions {
   count: number;
   /** "annales": only questions taken from the past papers. */
   source: "prosit" | "annales" | "mix";
+  /** Only these past papers (their paths); all of them when absent. */
+  papers?: string[];
 }
 export interface Paper {
   name: string;

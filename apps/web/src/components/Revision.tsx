@@ -28,6 +28,15 @@ export interface QuizOptions {
   count: number;
   source: "prosit" | "annales" | "mix";
   partId?: string;
+  papers?: string[];
+}
+/** A past paper a quiz can be made of. */
+export interface PaperChoice {
+  path: string;
+  label: string;
+  session: string | null;
+  year: string | null;
+  questions: number;
 }
 export interface CustomQuiz {
   options: QuizOptions;
@@ -327,7 +336,8 @@ export function QuizMaker({
   queryKey,
   partId,
   preset,
-  annales,
+  annales: allAnnales,
+  papers,
 }: {
   scoreKey: string;
   base: QuizQuestion[];
@@ -339,13 +349,29 @@ export function QuizMaker({
   preset?: Partial<QuizOptions>;
   /** How many past-paper questions can be asked as they are. */
   annales?: number;
+  /** The past papers behind them, to choose from. */
+  papers?: PaperChoice[];
 }) {
   const t = useT();
   const qc = useQueryClient();
   const [o, setO] = useState<QuizOptions>({ ...(custom?.options ?? { difficulty: 2, breadth: 0, count: 12, source: "prosit" }), ...preset });
   const [setup, setSetup] = useState((!custom && !base.length) || (!!preset && preset.source !== custom?.options.source));
+  // The papers ticked: those of the last quiz still there, else all of them.
+  const [chosen, setChosen] = useState<string[]>(() => {
+    const kept = (custom?.options.papers ?? []).filter((p) => papers?.some((x) => x.path === p));
+    return kept.length ? kept : (papers ?? []).map((p) => p.path);
+  });
+  const annales = papers?.length ? papers.filter((p) => chosen.includes(p.path)).reduce((n, p) => n + p.questions, 0) : allAnnales;
   const make = useMutation({
-    mutationFn: () => api<CustomQuiz>(endpoint, { body: { ...o, ...(partId !== undefined ? { partId } : {}) } }),
+    mutationFn: () =>
+      api<CustomQuiz>(endpoint, {
+        body: {
+          ...o,
+          ...(o.source !== "prosit" && annales ? { count: Math.min(o.count, annales, 100) } : {}),
+          ...(partId !== undefined ? { partId } : {}),
+          ...(papers?.length && o.source !== "prosit" ? { papers: chosen } : {}),
+        },
+      }),
     onSuccess: () => (setSetup(false), void qc.invalidateQueries({ queryKey })),
   });
   const questions = custom?.quiz ?? base;
@@ -412,10 +438,10 @@ export function QuizMaker({
             onChange={(count) => setO({ ...o, count })}
             options={
               o.source === "annales" && annales
-                ? ([
-                    ...[10, 20].filter((n) => n < annales).map((n) => [n, String(n)] as [number, string]),
-                    [Math.min(100, annales), t("rev.q.all", { n: annales })],
-                  ] as [number, string][])
+                ? ([...[10, 20].filter((n) => n < annales).map((n) => [n, String(n)] as [number, string]), [100, t("rev.q.all", { n: annales })]] as [
+                    number,
+                    string,
+                  ][])
                 : [
                     [10, "10"],
                     [15, "15"],
@@ -424,11 +450,40 @@ export function QuizMaker({
                   ]
             }
           />
+          {o.source !== "prosit" && papers && papers.length > 1 && (
+            <fieldset>
+              <legend className="mb-1.5 text-xs text-ivory-400">{t("rev.q.papers")}</legend>
+              <div className="grid gap-1.5 sm:grid-cols-2">
+                {papers.map((p) => (
+                  <label key={p.path} className="flex items-start gap-2 rounded-lg border border-ink-700 px-3 py-2 text-sm text-ivory-200 hover:border-ink-600">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 size-4 accent-crimson-500"
+                      checked={chosen.includes(p.path)}
+                      onChange={(e) => setChosen((c) => (e.target.checked ? [...c, p.path] : c.filter((x) => x !== p.path)))}
+                    />
+                    <span className="min-w-0">
+                      <span className="block">{p.label}</span>
+                      <span className="text-xs text-ivory-500">
+                        {[
+                          p.session === "initiale" ? t("rev.q.sessionFirst") : p.session === "rattrapage" ? t("rev.q.sessionRetake") : "",
+                          p.year,
+                          t("rev.q.nQuestions", { n: p.questions }),
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
           {o.source === "annales" && <p className="text-xs text-ivory-500">{annales ? t("rev.q.papersExact", { n: annales }) : t("rev.q.papersHint")}</p>}
           {o.source === "mix" && <p className="text-xs text-ivory-500">{t("rev.q.mixHint")}</p>}
           {make.error && <p className="text-sm text-crimson-300">{(make.error as Error).message}</p>}
           <div className="flex justify-end">
-            <button className="pill-red h-8 px-4 text-xs" disabled={make.isPending}>
+            <button className="pill-red h-8 px-4 text-xs" disabled={make.isPending || (o.source !== "prosit" && !!papers?.length && !chosen.length)}>
               {make.isPending ? <span className="size-2.5 animate-pulse rounded-full bg-current" /> : <Icon name="grimoire" className="size-3.5" />}
               {make.isPending ? t("rev.q.making") : t("rev.q.make")}
             </button>

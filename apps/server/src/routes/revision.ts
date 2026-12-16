@@ -257,14 +257,20 @@ export async function paperQuestions(
   index: LibraryIndex,
   coursesRoot: string,
   t: { unitId: string } | { examId: string; partId?: string },
+  only?: string[],
 ): Promise<QuizQuestion[]> {
-  const out: QuizQuestion[] = [];
+  return (await paperList(db, index, coursesRoot, t)).filter((p) => !only?.length || only.includes(p.path)).flatMap((p) => p.quiz);
+}
+
+/** The past papers of a unit or an exam part, each with its questions that can be asked as they are. */
+export async function paperList(db: Database.Database, index: LibraryIndex, coursesRoot: string, t: { unitId: string } | { examId: string; partId?: string }) {
+  const out: { path: string; label: string; session: string | null; year: string | null; quiz: QuizQuestion[] }[] = [];
   for (const [path, name] of paperPaths(db, index, t)) {
     const { info, quiz } = await readPaper(resolve(coursesRoot, path), name);
     const tag = [info.label, info.session && (info.session === "initiale" ? "session initiale" : "rattrapage"), info.date?.slice(0, 4)]
       .filter(Boolean)
       .join(", ");
-    out.push(...quiz.map((q) => ({ ...q, from: tag })));
+    out.push({ path, label: info.label, session: info.session, year: info.date?.slice(0, 4) ?? null, quiz: quiz.map((q) => ({ ...q, from: tag })) });
   }
   return out;
 }
@@ -280,7 +286,8 @@ function paperPaths(db: Database.Database, index: LibraryIndex, t: { unitId: str
       if (unitId && w === 0) continue;
       for (const f of p.papers) paths.set(f.path, f.name);
     }
-    for (const f of otherPapers) paths.set(f.path, f.name);
+    // Papers no part claims: for the whole exam or a unit, not for one chosen part.
+    if (partId === undefined) for (const f of otherPapers) paths.set(f.path, f.name);
   };
   if ("examId" in t) take(t.examId, t.partId || undefined);
   else {
@@ -299,6 +306,7 @@ const QUIZ_BODY = {
     count: { type: "integer", minimum: 5, maximum: 100, default: 12 },
     source: { type: "string", enum: ["prosit", "annales", "mix"], default: "prosit" },
     partId: { type: "string", maxLength: 64 },
+    papers: { type: "array", maxItems: 40, items: { type: "string", maxLength: 500 } },
   },
 } as const;
 
@@ -436,7 +444,8 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
       }
     const prev = getState<{ quiz: { question: string }[] }>(db, `quiz.custom:${key}`);
     const quiz = pickQuestions(pool, o.count, prev?.quiz.map((q) => q.question) ?? []);
-    const v = { options: o, quiz, at: new Date().toISOString(), exact: true, pool: pool.length };
+    // The length asked can exceed what the chosen papers hold: the quiz says how many it really has.
+    const v = { options: { ...o, count: quiz.length }, quiz, at: new Date().toISOString(), exact: true, pool: pool.length };
     setState(db, `quiz.custom:${key}`, v);
     return v;
   };
@@ -639,6 +648,7 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
   app.get<{ Params: { id: string }; Querystring: { part?: string } }>("/api/exams/:id/revision", async (req) => {
     const key = `exam:${req.params.id}`;
     const part = req.query.part || undefined;
+    const papers = await paperList(db, index(), roots.courses, { examId: req.params.id, partId: part });
     return {
       available: !!chat,
       customQuiz: getState(db, `quiz.custom:${quizKey(req.params.id, part)}`),
@@ -647,7 +657,9 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
       fiche: getState(db, ficheKey(req.params.id, part)),
       makingFiche: makingFiche.has(ficheKey(req.params.id, part)),
       /** The past papers' questions that can be asked as they are, for this exam or part. */
-      annales: (await paperQuestions(db, index(), roots.courses, { examId: req.params.id, partId: part })).length,
+      annales: papers.reduce((n, p) => n + p.quiz.length, 0),
+      /** Each past paper, to pick the ones a quiz is made of. */
+      papers: papers.filter((p) => p.quiz.length).map(({ quiz, ...p }) => ({ ...p, questions: quiz.length })),
     };
   });
 
@@ -691,7 +703,7 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
       const partId = req.body.partId || undefined;
       const key = quizKey(exam.id, partId);
       if (req.body.source === "annales" || req.body.source === "mix") {
-        const qs = await paperQuestions(db, index(), roots.courses, { examId: exam.id, partId });
+        const qs = await paperQuestions(db, index(), roots.courses, { examId: exam.id, partId }, req.body.papers);
         if (req.body.source === "annales" && qs.length) return annalesQuiz(key, qs, req.body);
         if (req.body.source === "mix" && qs.length) {
           const part = partId ? examParts(db, index(), exam.id).parts.find((p) => p.id === partId)?.title : null;

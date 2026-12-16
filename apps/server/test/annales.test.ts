@@ -143,3 +143,9 @@ test("bosses: a step is ticked on the exam's boss only", async () => {
   assert.equal(done("a"), true);
   assert.equal(done("b"), false);
 });
+
+test("past papers: a page break inside the choices leaves no header in them", () => {
+  const broken = EXPORT.replace("C\n☑\nOSPF".replace("C", "B"), "B\n☑\nOSPF\n\n7/9\n\fRéponse\nattendue");
+  const { quiz } = parsePaper(broken, "module-x-cctl-i_20241212_142909.pdf");
+  assert.deepEqual(quiz[0]!.choices, ["RIP", "OSPF", "BGP"]);
+});

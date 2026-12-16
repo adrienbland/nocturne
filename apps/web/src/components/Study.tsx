@@ -6,7 +6,7 @@ import { api } from "../lib/api";
 import { useUnit } from "../lib/queries";
 import { fmtAgo } from "../lib/date";
 import { Icon, type IconName } from "./Icon";
-import { CardDeck, Exercises, Fiche, QuizMaker, useRevision, type CustomQuiz, type Mastery } from "./Revision";
+import { CardDeck, Exercises, Fiche, QuizMaker, useRevision, type CustomQuiz, type Mastery, type PaperChoice } from "./Revision";
 import { FileView, ViewerActions, type ViewerTarget } from "./Viewer";
 
 /**
@@ -56,6 +56,7 @@ export interface ExamRevision {
   fiche: { text: string; model: string; at: string } | null;
   makingFiche: boolean;
   annales: number;
+  papers?: PaperChoice[];
 }
 
 export const useExamRevision = (examId: string, partId?: string) =>
@@ -254,6 +255,7 @@ function ExamStudy({ target, papers, onChange }: { target: Extract<StudyTarget, 
         queryKey={key}
         partId={target.partId}
         annales={d.annales}
+        papers={d.papers}
         preset={{ source: target.mode === "annales" ? "annales" : "prosit" }}
       />
     );

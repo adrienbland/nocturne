@@ -239,7 +239,10 @@ function parseQuestion(block: string[], from: string): QuizQuestion | { unresolv
   );
   const startChoices = /^attendue$/.test(block[ans + 1] ?? "") ? ans + 2 : ans + 1;
   const end = block.findIndex((l) => /^Commentaire de correction/.test(l));
-  const zone = block.slice(startChoices, end < 0 ? block.length : end);
+  // A page break inside the choices repeats the column header ("Réponse attendue"): not part of a choice.
+  const zone = block
+    .slice(startChoices, end < 0 ? block.length : end)
+    .filter((l, i, z) => !(l === "Réponse" && z[i + 1] === "attendue") && !(l === "attendue" && z[i - 1] === "Réponse") && l !== "Réponse attendue");
   const explain =
     end < 0
       ? ""
