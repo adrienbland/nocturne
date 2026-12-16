@@ -1,3 +1,4 @@
+import { parseMatches } from "./annales-match.js";
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -125,6 +126,23 @@ export async function readPaper(abs: string, name: string): Promise<{ info: Pape
     /* unreadable */
   }
   const parsed = parsePaper(text, name);
+  // Matching questions: read from the words' positions, the plain text mixes their two columns.
+  if (abs.toLowerCase().endsWith(".pdf") && /Question d'association/.test(text))
+    try {
+      const xml = (await run("pdftotext", ["-bbox-layout", "-enc", "UTF-8", abs, "-"], { maxBuffer: 80_000_000 })).stdout;
+      for (const m of parseMatches(xml))
+        parsed.quiz.push({
+          type: "match",
+          question: m.question,
+          pairs: m.pairs,
+          answer: m.pairs.map((p) => `${p.left.replace(/\n/g, " ")} → ${p.right}`).join(" | "),
+          explain: m.explain,
+          from: parsed.info.label,
+        });
+      parsed.info.usable = parsed.quiz.length;
+    } catch {
+      /* no poppler: the plain questions only */
+    }
   const known = inferred[abs]?.mtime === mtime ? inferred[abs]!.answers : null;
   if (known) {
     for (const u of parsed.unresolved) {

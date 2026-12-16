@@ -1067,4 +1067,6 @@ export const en: Record<MessageKey, string> = {
   "rev.q.sessionFirst": "first sitting",
   "rev.q.sessionRetake": "retake",
   "rev.q.nQuestions": "{n} questions",
+  "rev.match.pick": "Choose…",
+  "rev.match.right": "Right answer: {answer}",
 };

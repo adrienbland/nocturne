@@ -13,7 +13,8 @@ import { renderMarkdown } from "./Viewer";
 /* ── Data ─────────────────────────────────────────────────────────────── */
 
 export interface QuizQuestion {
-  type: "qcm" | "vf" | "open" | "multi";
+  type: "qcm" | "vf" | "open" | "multi" | "match";
+  pairs?: { left: string; right: string }[];
   answers?: string[];
   question: string;
   choices?: string[];
@@ -589,7 +590,18 @@ function Quiz({ unitId, questions }: { unitId: string; questions: QuizQuestion[]
           )}
         </p>
       )}
-      {q.type === "open" ? (
+      {q.type === "match" && q.pairs ? (
+        <Match
+          key={i}
+          pairs={q.pairs}
+          done={!!picked}
+          onDone={(ok) => {
+            setPicked(ok ? "ok" : "ko");
+            setShown(true);
+            if (ok) setRight((n) => n + 1);
+          }}
+        />
+      ) : q.type === "open" ? (
         <div className="mt-4">
           {!shown ? (
             <button className="pill-line" onClick={() => setShown(true)}>
@@ -657,6 +669,59 @@ function Quiz({ unitId, questions }: { unitId: string; questions: QuizQuestion[]
             {i + 1 < questions.length ? t("rev.next") : t("rev.finish")}
           </button>
         </div>
+      )}
+    </div>
+  );
+}
+
+/** A matching question: a menu of the answers in front of each element, then each row checked. */
+function Match({ pairs, done, onDone }: { pairs: { left: string; right: string }[]; done: boolean; onDone: (ok: boolean) => void }) {
+  const t = useT();
+  const options = useMemo(
+    () =>
+      [...new Set(pairs.map((p) => p.right))]
+        .map((r) => [Math.random(), r] as const)
+        .sort((a, b) => a[0] - b[0])
+        .map(([, r]) => r),
+    [pairs],
+  );
+  const [sel, setSel] = useState<string[]>(() => pairs.map(() => ""));
+  return (
+    <div className="mt-4 space-y-2">
+      {pairs.map((p, k) => {
+        const ok = sel[k] === p.right;
+        return (
+          <div
+            key={k}
+            className={`grid gap-2 rounded-lg border px-4 py-3 sm:grid-cols-[1fr_minmax(10rem,16rem)] sm:items-center ${
+              !done ? "border-ink-700" : ok ? "border-sage-500 bg-sage-600/10" : "border-crimson-600 bg-crimson-950/60"
+            }`}
+          >
+            <p className={`whitespace-pre-wrap text-[15px] text-ivory-100 ${p.left.includes("\n") ? "font-mono text-[13px] leading-snug" : ""}`}>{p.left}</p>
+            <div>
+              <select
+                className="field h-9 w-full text-sm"
+                value={sel[k]}
+                disabled={done}
+                aria-label={p.left.slice(0, 80)}
+                onChange={(e) => setSel((s) => s.map((x, j) => (j === k ? e.target.value : x)))}
+              >
+                <option value="">{t("rev.match.pick")}</option>
+                {options.map((o) => (
+                  <option key={o} value={o}>
+                    {o}
+                  </option>
+                ))}
+              </select>
+              {done && !ok && <p className="mt-1 text-xs text-sage-400">{t("rev.match.right", { answer: p.right })}</p>}
+            </div>
+          </div>
+        );
+      })}
+      {!done && (
+        <button className="pill-ivory mt-1" disabled={sel.some((x) => !x)} onClick={() => onDone(pairs.every((p, k) => sel[k] === p.right))}>
+          {t("rev.validate")}
+        </button>
       )}
     </div>
   );

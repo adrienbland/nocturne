@@ -1084,6 +1084,8 @@ export const fr = {
   "rev.q.sessionFirst": "session initiale",
   "rev.q.sessionRetake": "rattrapage",
   "rev.q.nQuestions": "{n} questions",
+  "rev.match.pick": "Choisir…",
+  "rev.match.right": "Bonne réponse : {answer}",
 } as const;
 
 export type MessageKey = keyof typeof fr;
