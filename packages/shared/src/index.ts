@@ -4,12 +4,7 @@
 
 export type RpgStat = "arcana" | "forge" | "dominion" | "vitality";
 
-export type RpgRank =
-  | "Neophyte"
-  | "Watcher"
-  | "Archivist"
-  | "Nightblade"
-  | "Sovereign";
+export type RpgRank = "Neophyte" | "Watcher" | "Archivist" | "Nightblade" | "Sovereign";
 
 export interface RpgProfile {
   rank: RpgRank;
@@ -91,6 +86,8 @@ export interface DayBlock {
   weekday?: number;
   /** YYYY-MM-DD for a one-off block. */
   date?: string;
+  /** Where it happens (a timetable room). */
+  place?: string;
 }
 
 export interface Scratchpad {
@@ -170,19 +167,7 @@ export interface PortalApp {
 // ── Course library ──────────────────────────────────────────────
 export type LibraryRoot = "courses" | "vault" | "inbox";
 export type LibraryFileKind =
-  | "subject"
-  | "aller"
-  | "return"
-  | "workshop"
-  | "past_exam"
-  | "slides"
-  | "document"
-  | "notebook"
-  | "image"
-  | "code"
-  | "data"
-  | "archive"
-  | "other";
+  "subject" | "aller" | "return" | "workshop" | "past_exam" | "slides" | "document" | "notebook" | "image" | "code" | "data" | "archive" | "other";
 export type PreviewMode = "pdf" | "office" | "image" | "notebook" | "markdown" | "html" | "text" | "none";
 
 export interface LibraryFile {

@@ -126,7 +126,7 @@ export function WeekTimetable() {
                         </span>
                         <span className="block text-[13.5px] leading-snug text-ivory-50">{s.title}</span>
                         {(s.room || s.teacher) && (
-                          <span className="block truncate text-[11px] text-ivory-500">{[s.room, s.teacher].filter(Boolean).join(" · ")}</span>
+                          <span className="block break-words text-[11px] text-ivory-500">{[s.room, s.teacher].filter(Boolean).join(" · ")}</span>
                         )}
                       </>
                     );

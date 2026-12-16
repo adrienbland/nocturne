@@ -36,12 +36,24 @@ export function DayTimeline({ blocks, compact = false }: { blocks: DayBlock[]; c
             </span>
             <span className={`w-[3px] shrink-0 rounded ${kindBar[b.kind]}`} aria-hidden="true" />
             <span className="min-w-0 flex-1">
-              <span className={`block truncate text-sm ${current ? "text-ivory-100" : "text-ivory-200"}`}>{b.title}</span>
-              {!compact && <span className="text-xs text-ivory-500">{t(`day.kind.${b.kind}`)}{b.weekday !== undefined ? ` · ${t("day.repeat").toLowerCase()}` : ""}</span>}
+              <span className={`block text-sm ${compact ? "truncate" : "break-words"} ${current ? "text-ivory-100" : "text-ivory-200"}`} title={b.title}>
+                {b.title}
+              </span>
+              {b.place && <span className="block text-xs text-ivory-400">{b.place}</span>}
+              {!compact && (
+                <span className="text-xs text-ivory-500">
+                  {t(`day.kind.${b.kind}`)}
+                  {b.weekday !== undefined ? ` · ${t("day.repeat").toLowerCase()}` : ""}
+                </span>
+              )}
             </span>
             {current && <span className="self-center rounded-full bg-crimson-500 px-2 py-0.5 text-[11px] font-semibold text-white">{t("day.now")}</span>}
             {!compact && !b.id.startsWith("tt:") && (
-              <button className="pill-ghost size-8 self-center px-0 text-ivory-500 opacity-0 focus:opacity-100 group-hover:opacity-100" onClick={() => del.mutate(b.id)} aria-label={`${t("common.delete")} ${b.title}`}>
+              <button
+                className="pill-ghost size-8 self-center px-0 text-ivory-500 opacity-0 focus:opacity-100 group-hover:opacity-100"
+                onClick={() => del.mutate(b.id)}
+                aria-label={`${t("common.delete")} ${b.title}`}
+              >
                 <Icon name="trash" className="size-4" />
               </button>
             )}
@@ -68,7 +80,7 @@ function AddBlock() {
         if (!title.trim() || end <= start) return;
         create.mutate(
           { title: title.trim(), start, end, kind, ...(repeat ? { weekday: new Date().getDay() } : { date: todayLocal() }) },
-          { onSuccess: () => setTitle("") }
+          { onSuccess: () => setTitle("") },
         );
       }}
     >
@@ -96,7 +108,11 @@ function AddBlock() {
         <input type="checkbox" checked={repeat} onChange={(e) => setRepeat(e.target.checked)} className="size-4 accent-crimson-500" />
         {t("day.repeat")}
       </label>
-      {end <= start && <p className="text-xs text-ember-400">{start} → {end}</p>}
+      {end <= start && (
+        <p className="text-xs text-ember-400">
+          {start} → {end}
+        </p>
+      )}
       <button className="pill-ivory w-full" disabled={create.isPending || !title.trim() || end <= start}>
         <PlusIcon /> {t("day.add")}
       </button>

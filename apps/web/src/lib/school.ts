@@ -64,7 +64,8 @@ export function seanceBlocks(seances: Seance[] | undefined, day: string): DayBlo
           date: day,
           start: hm(s.startsAt),
           end: hm(s.endsAt),
-          title: [s.title === s.subject || !s.subject ? s.title : `${s.title} · ${s.subject}`, s.room].filter(Boolean).join(" · "),
+          title: s.title === s.subject || !s.subject ? s.title : `${s.title} · ${s.subject}`,
+          place: s.room || undefined,
           kind: "school",
         }) as DayBlock,
     );
