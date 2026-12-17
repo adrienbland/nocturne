@@ -360,10 +360,14 @@ Réponds en JSON : {"quiz":[{"type":"qcm","question":"…","choices":["…","…
     { json: true, maxTokens: 7000 },
   );
   const p = parseJson<{ quiz?: (QuizQuestion & { from?: string })[] }>(r.text);
-  return (p.quiz ?? [])
-    .filter((q) => q?.question && q.answer && (q.type !== "qcm" || (q.choices?.length ?? 0) >= 2))
-    .map((q) => (q.type === "vf" ? { ...q, answer: /^v/i.test(q.answer) ? "Vrai" : "Faux" } : q))
-    .slice(0, n);
+  return (
+    (p.quiz ?? [])
+      .filter((q) => q?.question && q.answer && (q.type !== "qcm" || (q.choices?.length ?? 0) >= 2))
+      .map((q) => (q.type === "vf" ? { ...q, answer: /^v/i.test(q.answer) ? "Vrai" : "Faux" } : q))
+      // Only a quiz built on past papers may say where a question comes from: else the model labels course questions "prosit".
+      .map(({ from, ...q }) => (papers.length && from?.trim() ? { ...q, from } : q))
+      .slice(0, n)
+  );
 }
 
 /** One sheet for a whole exam: what its past papers ask, built from the prosits' sheets. */

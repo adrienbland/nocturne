@@ -104,3 +104,12 @@ test("makeQuiz: past-paper mode asks for the papers' own questions, vf answers n
   assert.match(prompt, /uniquement les questions des annales/);
   assert.deepEqual(q, [{ type: "vf", question: "Le RPO mesure la perte de données.", answer: "Vrai", explain: "", from: "CCTL 2024" }]);
 });
+
+test("makeQuiz: with no paper, a source the model makes up is dropped", async () => {
+  const chat: Chat = async () => ({
+    text: JSON.stringify({ quiz: [{ type: "open", question: "Incrémentielle ou différentielle ?", answer: "…", explain: "", from: "prosit" }] }),
+    model: "fake",
+  });
+  const q = await makeQuiz(chat, "le Prosit 4", [{ label: "fiche", text: LONG }], [], { difficulty: 2, breadth: 0, count: 10, source: "prosit" });
+  assert.equal(q[0]!.from, undefined);
+});
