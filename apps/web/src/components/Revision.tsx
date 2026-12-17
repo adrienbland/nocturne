@@ -528,6 +528,16 @@ function Quiz({ unitId, questions }: { unitId: string; questions: QuizQuestion[]
     api<{ struck: number }>(`/api/revision/${encodeURIComponent(unitId)}/quiz`, { body: b }),
   );
   const done = i >= questions.length;
+  const order = useMemo(
+    () =>
+      questions.map((x) =>
+        (x.choices ?? [])
+          .map((c) => [Math.random(), c] as const)
+          .sort((a, b) => a[0] - b[0])
+          .map(([, c]) => c),
+      ),
+    [questions],
+  );
   useEffect(() => {
     if (done && questions.length && !save.isPending && !save.data)
       save.mutate({ score: right, total: questions.length, papers: questions.some((q) => !!q.from) });
@@ -551,7 +561,8 @@ function Quiz({ unitId, questions }: { unitId: string; questions: QuizQuestion[]
     );
   }
   const q = questions[i]!;
-  const choices = q.type === "vf" ? ["Vrai", "Faux"] : (q.choices ?? []);
+  // Shuffled once per question: the papers (and the AI) tend to put the right answer first.
+  const choices = q.type === "vf" ? ["Vrai", "Faux"] : (order[i] ?? q.choices ?? []);
   const multi = q.type === "multi";
   const rights = multi ? (q.answers ?? q.answer.split(" | ")).map(norm) : [norm(q.answer)];
   const correct = (c: string) => rights.includes(norm(c));
