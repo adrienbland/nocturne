@@ -1069,4 +1069,9 @@ export const en: Record<MessageKey, string> = {
   "rev.q.nQuestions": "{n} questions",
   "rev.match.pick": "Choose…",
   "rev.match.right": "Right answer: {answer}",
+  "rev.missedChoice": "missed",
+  "rev.verdict.right": "Right",
+  "rev.verdict.partial": "Incomplete: {n} right answer(s) missing, the question counts as wrong.",
+  "rev.verdict.wrong": "Wrong",
+  "rev.zoom": "Enlarge",
 };

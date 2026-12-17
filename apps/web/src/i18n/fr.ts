@@ -1086,6 +1086,11 @@ export const fr = {
   "rev.q.nQuestions": "{n} questions",
   "rev.match.pick": "Choisir…",
   "rev.match.right": "Bonne réponse : {answer}",
+  "rev.missedChoice": "oubliée",
+  "rev.verdict.right": "Juste",
+  "rev.verdict.partial": "Incomplet : il manquait {n} bonne(s) réponse(s), la question compte comme fausse.",
+  "rev.verdict.wrong": "Faux",
+  "rev.zoom": "Agrandir",
 } as const;
 
 export type MessageKey = keyof typeof fr;

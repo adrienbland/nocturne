@@ -569,6 +569,10 @@ function Quiz({ unitId, questions }: { unitId: string; questions: QuizQuestion[]
     if (ok) setRight((n) => n + 1);
   };
   const next = () => (setI(i + 1), setPicked(null), setShown(false), setSel([]));
+  // Multiple answers: only every right one, and none else, makes it right; missing some says so.
+  const forgot = multi ? rights.filter((r) => !sel.some((c) => norm(c) === r)).length : 0;
+  const verdict =
+    picked === "ok" || (!multi && picked && correct(picked)) ? "right" : multi && forgot && sel.length && sel.every(correct) ? "partial" : "wrong";
   return (
     <div className="max-w-[68ch]">
       <div className="mb-4 flex items-center gap-3">
@@ -626,15 +630,20 @@ function Quiz({ unitId, questions }: { unitId: string; questions: QuizQuestion[]
       ) : (
         <ul className="mt-4 grid gap-2">
           {choices.map((c) => {
+            const chosen = multi ? sel.includes(c) : c === picked;
+            // Once checked: right and chosen in green, right but forgotten outlined in green, wrong ones in red.
+            const missed = !!picked && multi && correct(c) && !chosen;
             const state = !picked
-              ? multi && sel.includes(c)
+              ? chosen
                 ? "border-ivory-300 bg-ivory-100/10"
                 : ""
-              : correct(c)
-                ? "border-sage-500 bg-sage-600/15 text-ivory-50"
-                : c === picked || (multi && sel.includes(c))
-                  ? "border-crimson-600 bg-crimson-950 text-crimson-300"
-                  : "opacity-50";
+              : missed
+                ? "border-dashed border-sage-500 text-ivory-100"
+                : correct(c)
+                  ? "border-sage-500 bg-sage-600/15 text-ivory-50"
+                  : chosen
+                    ? "border-crimson-600 bg-crimson-950 text-crimson-300"
+                    : "opacity-50";
             return (
               <li key={c}>
                 <button
@@ -648,6 +657,7 @@ function Quiz({ unitId, questions }: { unitId: string; questions: QuizQuestion[]
                     />
                   )}
                   {c}
+                  {missed && <span className="ml-2 text-xs text-sage-400">{t("rev.missedChoice")}</span>}
                 </button>
               </li>
             );
@@ -664,12 +674,41 @@ function Quiz({ unitId, questions }: { unitId: string; questions: QuizQuestion[]
       )}
       {picked && (
         <div className="mt-4">
+          {q.type !== "open" && (
+            <p className={`mb-2 text-sm font-semibold ${verdict === "right" ? "text-sage-400" : "text-crimson-300"}`} role="status">
+              {verdict === "right" ? t("rev.verdict.right") : verdict === "partial" ? t("rev.verdict.partial", { n: forgot }) : t("rev.verdict.wrong")}
+            </p>
+          )}
           {q.explain && <p className="text-sm text-ivory-300">{q.explain}</p>}
           <button className="pill-ivory mt-4" onClick={next} autoFocus>
             {i + 1 < questions.length ? t("rev.next") : t("rev.finish")}
           </button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** A picture full screen; a click or Escape closes it. */
+function Zoom({ src, onClose }: { src: string; onClose: () => void }) {
+  const t = useT();
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [onClose]);
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={t("rev.zoom")}
+      className="fixed inset-0 z-50 grid cursor-zoom-out place-items-center bg-ink-950/90 p-4"
+      onClick={onClose}
+    >
+      <img src={src} alt="" className="max-h-[92vh] max-w-[96vw] rounded-lg bg-white object-contain shadow-2xl" />
+      <button className="pill-ivory absolute right-4 top-4 h-9 px-4 text-sm" onClick={onClose} autoFocus>
+        {t("common.close")}
+      </button>
     </div>
   );
 }
@@ -686,6 +725,7 @@ function Match({ pairs, done, onDone }: { pairs: { left: string; right: string; 
     [pairs],
   );
   const [sel, setSel] = useState<string[]>(() => pairs.map(() => ""));
+  const [zoom, setZoom] = useState<string | null>(null);
   return (
     <div className="mt-4 space-y-2">
       {pairs.map((p, k) => {
@@ -698,7 +738,12 @@ function Match({ pairs, done, onDone }: { pairs: { left: string; right: string; 
             }`}
           >
             {p.image ? (
-              <img src={p.image} alt={p.left} loading="lazy" className="max-h-80 w-full rounded-md bg-white object-contain object-left" />
+              <button type="button" onClick={() => setZoom(p.image!)} className="group relative block w-full cursor-zoom-in" aria-label={t("rev.zoom")}>
+                <img src={p.image} alt={p.left} loading="lazy" className="max-h-80 w-full rounded-md bg-white object-contain object-left" />
+                <span className="absolute right-2 top-2 rounded-full bg-ink-950/80 px-2 py-0.5 text-[11px] text-ivory-200 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                  {t("rev.zoom")}
+                </span>
+              </button>
             ) : (
               <p className="whitespace-pre-wrap text-[15px] text-ivory-100">{p.left}</p>
             )}
@@ -722,6 +767,7 @@ function Match({ pairs, done, onDone }: { pairs: { left: string; right: string; 
           </div>
         );
       })}
+      {zoom && <Zoom src={zoom} onClose={() => setZoom(null)} />}
       {!done && (
         <button className="pill-ivory mt-1" disabled={sel.some((x) => !x)} onClick={() => onDone(pairs.every((p, k) => sel[k] === p.right))}>
           {t("rev.validate")}
