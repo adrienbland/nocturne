@@ -62,7 +62,7 @@ export function ShareView() {
   };
   if (!canSeal()) return <p className="max-w-[56ch] text-ivory-300">{t("server.h.https")}</p>;
   return (
-    <div className="grid gap-x-14 gap-y-12 lg:grid-cols-[1.3fr_1fr]">
+    <div className="grid grid-cols-1 gap-x-14 gap-y-12 lg:grid-cols-[1.3fr_1fr]">
       <section>
         <Segmented
           label={t("server.h.what")}

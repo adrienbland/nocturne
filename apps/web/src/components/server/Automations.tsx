@@ -360,7 +360,7 @@ export function KeysView() {
   const token = fresh ?? "nct_…";
   const copy = (s: string) => void copyText(s, t("server.copied"));
   return (
-    <div className="grid gap-x-14 gap-y-12 lg:grid-cols-[1.2fr_1fr]">
+    <div className="grid grid-cols-1 gap-x-14 gap-y-12 lg:grid-cols-[1.2fr_1fr]">
       <section>
         <SectionTitle>{t("server.k.phone")}</SectionTitle>
         <ol className="space-y-7">

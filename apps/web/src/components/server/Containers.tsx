@@ -60,7 +60,7 @@ export function ContainersView() {
       </div>
       <Jobs onDone={() => void q.refetch()} />
       <div className="mb-6 flex flex-wrap items-center gap-3">
-        <input className="field max-w-xs flex-1" type="search" placeholder={t("server.c.find")} aria-label={t("server.c.find")} value={find} onChange={(e) => setFind(e.target.value)} />
+        <input className="field flex-1 basis-60 md:max-w-xs" type="search" placeholder={t("server.c.find")} aria-label={t("server.c.find")} value={find} onChange={(e) => setFind(e.target.value)} />
         <Segmented
           label={t("server.c.show")}
           value={show}

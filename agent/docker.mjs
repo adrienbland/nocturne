@@ -257,6 +257,13 @@ async function stack(name, all) {
       sync: !want.has(s) ? "removed" : !c ? "absent" : c.Config.Labels["com.docker.compose.config-hash"] === want.get(s) ? "ok" : "drift",
     };
   });
+  // A service living in another's network or processes is hashed with that container's id: ask
+  // Compose itself whether it would change it.
+  const tied = services.filter((s) => s.sync === "drift" && /^container:/m.test(["PidMode", "NetworkMode", "IpcMode"].map((k) => mine.find((x) => x.Name.slice(1) === s.container)?.HostConfig?.[k] ?? "").join("\n")));
+  if (tied.length) {
+    const plan = await docker(compose(name, ["up", "-d", "--dry-run"]));
+    if (plan.ok) for (const s of tied) if (!new RegExp(`\\b${s.container}\\s+(Recreate|Starting|Creat)`).test(plan.stdout + plan.stderr)) s.sync = "ok";
+  }
   const enabled = meta.enabled === true;
   const up = services.filter((s) => s.state === "running").length;
   return {

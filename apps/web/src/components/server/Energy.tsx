@@ -42,7 +42,7 @@ export function EnergyView() {
   const b = p?.battery;
   const PROFILE: Record<string, MessageKey> = { performance: "server.w.performance", balanced: "server.w.balanced", "power-saver": "server.w.saver" };
   return (
-    <div className="grid gap-x-14 gap-y-12 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-x-14 gap-y-12 lg:grid-cols-2">
       <section>
         <SectionTitle>{t("server.w.battery")}</SectionTitle>
         {b ? (
