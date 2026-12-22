@@ -49,15 +49,15 @@ export function UpdatePrompt() {
   return (
     <div
       role="status"
-      className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-md animate-sheet-in items-center gap-3 rounded-xl border border-ink-600 bg-ink-900/95 px-4 py-3 shadow-press backdrop-blur md:bottom-6 md:right-6 md:left-auto md:mx-0"
+      className="panel !fixed inset-x-3 bottom-[calc(var(--bar-h)+.75rem)] z-50 mx-auto flex max-w-md animate-toast-in flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 shadow-lift md:bottom-6 md:left-auto md:right-6 md:mx-0"
     >
       <span className="size-2 shrink-0 rounded-full bg-crimson-500" aria-hidden="true" />
       <p className="min-w-0 flex-1 text-sm text-ivory-100">{t("update.ready")}</p>
-      <button className="pill-ghost h-8 px-3 text-xs text-ivory-400" onClick={() => setNeedRefresh(false)}>
+      <button className="pill-ghost px-3 text-ivory-300" onClick={() => setNeedRefresh(false)}>
         {t("update.later")}
       </button>
       <button
-        className="pill-red h-8 px-3 text-xs"
+        className="pill-red px-4"
         onClick={() => {
           void updateServiceWorker(true);
           // The new version may not take over (another tab, a desktop webview): reload anyway.

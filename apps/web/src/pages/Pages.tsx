@@ -1,5 +1,5 @@
-import type { DeadlineItem, RpgEvent, RpgStat } from "@nocturne/shared";
-import { useState } from "react";
+import type { BossFight, DeadlineItem, RpgEvent, RpgStat } from "@nocturne/shared";
+import { useState, type CSSProperties } from "react";
 import { Link } from "wouter";
 import { BossCard } from "../components/Bosses";
 import { AddContract, ContractRow } from "../components/Contracts";
@@ -9,13 +9,17 @@ import { Icon } from "../components/Icon";
 import { Sheet } from "../components/Overlay";
 import { Radar } from "../components/Radar";
 import { StatGlyph } from "../components/StatGlyph";
-import { Empty, Field, LoadError, PageHeader, PlusIcon, SectionTitle, Skeleton, StatPicker, STATS } from "../components/ui";
+import { Empty, Field, FlipList, LoadError, Meter, PageHeader, PhaseDisc, PlusIcon, SectionTitle, Skeleton, StatPicker, STATS } from "../components/ui";
+import { SealMark } from "../components/WaxSeal";
 import { useT } from "../i18n";
-import { fmtDateTime, fmtShortDate, todayLocal } from "../lib/date";
+import { fmtShortDate, todayLocal } from "../lib/date";
 import { SPACES } from "../components/nav";
 import { Dot } from "../components/Dot";
 import { useBadges } from "../lib/badges";
 import { actions, useAction, useBosses, useContracts, useDeadlines, useEvents, useHabits, useHistory, useRpg } from "../lib/queries";
+
+/** Opening the keyboard by itself is a help on a computer, a nuisance on a phone. */
+const wideEnough = () => matchMedia("(pointer: fine)").matches;
 
 function ListSkeleton() {
   return (
@@ -28,18 +32,48 @@ function ListSkeleton() {
 }
 
 /* ------------------------------------------------------------------ Contracts */
+/** The day's seals: one ring per contract, stamped as they are kept. */
+function Seals({ done, total }: { done: number; total: number }) {
+  const t = useT();
+  if (!total) return null;
+  return (
+    <div className="mb-10 flex flex-wrap items-center gap-x-6 gap-y-4">
+      <div className="flex flex-wrap gap-1.5" aria-hidden="true">
+        {Array.from({ length: Math.min(total, 24) }, (_, i) =>
+          i < done ? (
+            <span key={i} className="size-11 sm:size-14" style={{ transform: `rotate(${((i * 47) % 34) - 17}deg)` }}>
+              <SealMark className="size-full" />
+            </span>
+          ) : (
+            <span key={i} className="relative size-11 overflow-hidden rounded-full shadow-[inset_0_0_0_1px_#3F3F46] sm:size-14">
+              <span className="hatch absolute inset-0 text-ink-700" />
+            </span>
+          )
+        )}
+      </div>
+      <p className="voice text-lg text-ivory-300">{done === total ? t("contracts.sealAll") : t("contracts.seals", { n: done, m: total })}</p>
+    </div>
+  );
+}
+
 export function ContractsPage() {
   const t = useT();
   const q = useContracts();
   const history = useHistory();
   const open = q.data?.filter((c) => !c.completed) ?? [];
   const doneToday = q.data?.filter((c) => c.completed) ?? [];
+  const past = new Map<string, NonNullable<typeof history.data>>();
+  for (const c of history.data ?? []) {
+    const day = c.completedAt ? todayLocal(new Date(c.completedAt)) : "";
+    past.set(day, [...(past.get(day) ?? []), c]);
+  }
   return (
     <>
       <PageHeader title={t("contracts.title")} lead={t("contracts.lead")} />
-      <div className="grid gap-12 lg:grid-cols-12">
+      <Seals done={doneToday.length} total={open.length + doneToday.length} />
+      <div className="grid gap-14 lg:grid-cols-12">
         <section className="lg:col-span-7">
-          <AddContract autoFocus />
+          <AddContract autoFocus={wideEnough()} />
           {q.isError ? (
             <div className="mt-4">
               <LoadError onRetry={() => void q.refetch()} />
@@ -49,39 +83,46 @@ export function ContractsPage() {
               <ListSkeleton />
             </div>
           ) : open.length === 0 ? (
-            <p className="mt-5 text-sm text-ivory-500">{t("contracts.empty")}</p>
+            <Empty title={doneToday.length ? t("contracts.sealAll") : undefined}>{doneToday.length ? null : t("contracts.empty")}</Empty>
           ) : (
-            <ul className="mt-2">
+            <FlipList className="mt-3">
               {open.map((c) => (
                 <ContractRow key={c.id} c={c} />
               ))}
-            </ul>
+            </FlipList>
           )}
           {doneToday.length > 0 && (
-            <div className="mt-10">
+            <div className="mt-12">
               <SectionTitle>{t("contracts.doneToday")}</SectionTitle>
-              <ul>
+              <FlipList>
                 {doneToday.map((c) => (
                   <ContractRow key={c.id} c={c} />
                 ))}
-              </ul>
+              </FlipList>
             </div>
           )}
         </section>
         <section className="lg:col-span-5">
           <SectionTitle>{t("contracts.history")}</SectionTitle>
-          {history.data && history.data.length > 0 ? (
-            <ol className="space-y-0">
-              {history.data.map((c) => (
-                <li key={c.id} className="flex items-baseline gap-3 border-t border-ink-700/80 py-2.5 text-sm first:border-t-0">
-                  <span className="num w-24 shrink-0 text-xs text-ivory-500">{c.completedAt ? fmtDateTime(c.completedAt) : ""}</span>
-                  <span className="flex-1 text-ivory-200">{c.title}</span>
-                  <StatGlyph stat={c.stat} className="size-3.5 text-ivory-500" />
-                </li>
+          {past.size > 0 ? (
+            <div className="space-y-6">
+              {[...past].map(([day, list]) => (
+                <section key={day}>
+                  <h3 className="mb-1 text-[13px] text-ivory-400">{day && dayHeading(day, t)}</h3>
+                  <ol>
+                    {list.map((c) => (
+                      <li key={c.id} className="row flex items-baseline gap-3 py-2 text-[15px]">
+                        <StatGlyph stat={c.stat} className="size-3.5 shrink-0 translate-y-0.5 text-ivory-500" />
+                        <span className="min-w-0 flex-1 text-ivory-200 [overflow-wrap:anywhere]">{c.title}</span>
+                        <span className="num shrink-0 text-[13px] text-ivory-500">{c.completedAt ? new Date(c.completedAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : ""}</span>
+                      </li>
+                    ))}
+                  </ol>
+                </section>
               ))}
-            </ol>
+            </div>
           ) : (
-            <p className="text-sm text-ivory-500">{t("contracts.historyEmpty")}</p>
+            <p className="text-sm text-ivory-400">{t("contracts.historyEmpty")}</p>
           )}
         </section>
       </div>
@@ -120,7 +161,7 @@ function NewDeadline({ onClose }: { onClose: () => void }) {
                 type="button"
                 aria-pressed={category === c}
                 onClick={() => setCategory(c)}
-                className={`h-9 rounded-lg border text-sm ${category === c ? "border-crimson-500 bg-crimson-950 text-ivory-100" : "border-ink-600 text-ivory-400"}`}
+                className={`h-10 rounded-full text-sm transition-colors ${category === c ? "bg-ivory-100 font-semibold text-ink-950" : "text-ivory-300 shadow-[inset_0_0_0_1px_#3F3F46] hover:text-ivory-50"}`}
               >
                 {t(`deadlines.cat.${c}`)}
               </button>
@@ -175,28 +216,32 @@ export function DeadlinesPage() {
           {t("deadlines.empty")}
         </Empty>
       ) : (
-        <div className="grid gap-12 lg:grid-cols-12">
-          <div className="lg:col-span-8">
-            <Runway items={open} span={30} />
-            <ul className="mt-4">
-              {open.map((d) => (
-                <DeadlineRow key={d.id} d={d} />
-              ))}
-            </ul>
-          </div>
-          <div className="lg:col-span-4">
-            <SectionTitle>{t("deadlines.done")}</SectionTitle>
-            {done.length > 0 ? (
-              <ul>
-                {done.map((d) => (
-                  <DeadlineRow key={d.id} d={d} />
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-ivory-500">–</p>
+        <>
+          {open.length > 0 && <Runway items={open} span={30} tall />}
+          <div className="mt-10 grid gap-14 lg:grid-cols-12">
+            <div className={done.length ? "lg:col-span-7" : "lg:col-span-9"}>
+              {open.length === 0 ? (
+                <Empty>{t("deadlines.allDone")}</Empty>
+              ) : (
+                <FlipList>
+                  {open.map((d) => (
+                    <DeadlineRow key={d.id} d={d} />
+                  ))}
+                </FlipList>
+              )}
+            </div>
+            {done.length > 0 && (
+              <div className="lg:col-span-5">
+                <SectionTitle>{t("deadlines.done")}</SectionTitle>
+                <FlipList>
+                  {done.map((d) => (
+                    <DeadlineRow key={d.id} d={d} />
+                  ))}
+                </FlipList>
+              </div>
             )}
           </div>
-        </div>
+        </>
       )}
       {adding && <NewDeadline onClose={() => setAdding(false)} />}
     </>
@@ -262,6 +307,9 @@ export function BossesPage() {
   const t = useT();
   const q = useBosses();
   const [adding, setAdding] = useState(false);
+  // The one to fight now comes first: alive, and the closest date still ahead.
+  const rank = (b: BossFight) => (b.defeated ? 2e15 : b.dueAt ? (Date.parse(b.dueAt) < Date.now() ? 1e15 : 0) + Date.parse(b.dueAt) : 9e14);
+  const [first, ...others] = [...(q.data ?? [])].sort((a, b) => rank(a) - rank(b));
   return (
     <>
       <PageHeader
@@ -289,10 +337,14 @@ export function BossesPage() {
           {t("bosses.empty")}
         </Empty>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-2">
-          {q.data.map((b) => (
-            <BossCard key={b.id} boss={b} />
-          ))}
+        <div className="space-y-5">
+          <BossCard key={first!.id} boss={first!} lead />
+          {/* columns of their own height: a short boss does not wait for its neighbour */}
+          <div className="gap-5 lg:columns-2 [&>*]:mb-5 [&>*]:break-inside-avoid">
+            {others.map((b) => (
+              <BossCard key={b.id} boss={b} />
+            ))}
+          </div>
         </div>
       )}
       {adding && <NewBoss onClose={() => setAdding(false)} />}
@@ -310,23 +362,23 @@ export function HabitsPage() {
   return (
     <>
       <PageHeader title={t("habits.title")} lead={t("habits.lead")} />
-      <div className="max-w-4xl">
+      <div>
         <form
-          className="mb-8 flex flex-wrap items-center gap-2 rounded-xl border border-ink-700 bg-ink-950/60 p-2"
+          className="panel-quiet mb-10 flex flex-wrap items-center gap-2 p-2 transition-shadow focus-within:shadow-[inset_0_0_0_1.5px_#858078]"
           onSubmit={(e) => {
             e.preventDefault();
             if (name.trim()) create.mutate({ name: name.trim(), stat }, { onSuccess: () => setName("") });
           }}
         >
           <input
-            className="h-10 min-w-[12rem] flex-1 bg-transparent px-2 text-[15px] placeholder:text-ivory-600 focus:outline-none"
+            className="h-11 min-w-[12rem] flex-1 basis-full bg-transparent px-2.5 text-[16px] placeholder:text-ivory-600 focus:outline-none sm:basis-0"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder={t("habits.placeholder")}
             aria-label={t("habits.add")}
             maxLength={200}
           />
-          <div className="flex gap-1">
+          <div className="flex gap-0.5" role="group" aria-label={t("focus.chooseStat")}>
             {STATS.map((s) => (
               <button
                 key={s}
@@ -335,13 +387,13 @@ export function HabitsPage() {
                 onClick={() => setStat(s)}
                 aria-label={t(`stat.${s}`)}
                 title={t(`stat.${s}`)}
-                className={`grid h-8 w-9 place-items-center rounded ${stat === s ? "bg-ink-700 text-ivory-100" : "text-ivory-500 hover:text-ivory-100"}`}
+                className={`grid size-10 place-items-center rounded-full transition-colors ${stat === s ? "bg-ivory-100 text-ink-950" : "text-ivory-400 hover:text-ivory-50"}`}
               >
-                <StatGlyph stat={s} className="size-3.5" />
+                <StatGlyph stat={s} className="size-4" />
               </button>
             ))}
           </div>
-          <button className="pill-red h-9" disabled={!name.trim() || create.isPending}>
+          <button className="pill-red ml-auto h-10" disabled={!name.trim() || create.isPending}>
             {t("common.add")}
           </button>
         </form>
@@ -423,74 +475,93 @@ const RANKS = [
   { rank: "Sovereign", at: 50 },
 ] as const;
 
+/** The five ranks as the moon grows: new for the first, full for the last. */
+function Ranks({ level, rank }: { level: number; rank: string }) {
+  const t = useT();
+  return (
+    <ol className="relative grid gap-y-1 sm:grid-cols-5 sm:gap-y-0">
+      <span className="absolute left-[10%] right-[10%] top-7 hidden h-px bg-ink-600 sm:block" aria-hidden="true" />
+      {RANKS.map((r, i) => {
+        const reached = level >= r.at;
+        const current = rank === r.rank;
+        return (
+          <li key={r.rank} aria-current={current ? "step" : undefined} className="relative flex items-center gap-4 py-1.5 sm:flex-col sm:gap-3 sm:py-0 sm:text-center">
+            <span className={`grid size-14 shrink-0 place-items-center rounded-full bg-ink-950 ${current ? "shadow-[0_0_0_2px_#D7263D]" : ""}`}>
+              <PhaseDisc phase={0.09 + i * 0.1025} className={`size-11 ${reached ? "text-ivory-100" : "text-ink-600"}`} />
+            </span>
+            <span>
+              <span className={`title block text-[17px] ${current ? "text-ivory-50" : reached ? "text-ivory-200" : "text-ivory-500"}`}>{t(`rank.${r.rank}`)}</span>
+              <span className="mt-0.5 block text-[13px] text-ivory-400">{t("grimoire.rankAt", { n: r.at })}</span>
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 export function GrimoirePage() {
   const t = useT();
   const rpg = useRpg();
   const events = useEvents();
   const p = rpg.data;
+  const progress = p ? p.essence / p.nextLevelEssence : 0;
   return (
     <>
       <PageHeader title={t("grimoire.title")} lead={t("grimoire.lead")} />
       {rpg.isError ? (
         <LoadError onRetry={() => void rpg.refetch()} />
       ) : !p ? (
-        <Skeleton className="h-72" />
+        <Skeleton className="h-96" />
       ) : (
-        <div className="grid gap-12 lg:grid-cols-12">
-          <section className="lg:col-span-5">
-            <div className="flex flex-col items-center gap-8 rounded-xl border border-ink-700 bg-ink-900/80 px-6 py-8">
-              <div className="text-center">
-                <p className="display-wide text-[5.5rem]">{p.level}</p>
-                <p className="title mt-2 text-lg text-ivory-200">{t(`rank.${p.rank}`)}</p>
-              </div>
-              <Radar stats={p.stats} className="w-full max-w-[300px]" />
-              <dl className="grid w-full grid-cols-2 gap-x-6 gap-y-4">
+        <div className="space-y-16 md:space-y-20">
+          <section className="grid items-center gap-x-12 gap-y-8 lg:grid-cols-12">
+            <div className="lg:col-span-6">
+              <p className="voice text-xl text-ivory-300">{t("home.level", { n: p.level })}</p>
+              {/* the rank's name fills up on the way to the next level */}
+              <p className="wounded display mt-2 text-[clamp(2.9rem,6vw,5.4rem)] !leading-none" style={{ "--hp": `${Math.round(progress * 100)}%` } as CSSProperties}>
+                {t(`rank.${p.rank}`)}
+              </p>
+              <Meter className="mt-6 h-2.5 max-w-md" value={progress} label={t("home.toNext", { n: p.nextLevelEssence - p.essence, level: p.level + 1 })} />
+              <p className="mt-3 text-[15px] text-ivory-300">{t("home.toNext", { n: p.nextLevelEssence - p.essence, level: p.level + 1 })}</p>
+              <dl className="mt-8 grid max-w-md grid-cols-2 gap-x-8 gap-y-5">
                 {STATS.map((s) => (
-                  <div key={s}>
-                    <dt className="flex items-center gap-1.5 text-sm text-ivory-200">
-                      <StatGlyph stat={s} className="size-3.5" /> {t(`stat.${s}`)}
-                    </dt>
-                    <dd className="mt-0.5 text-xs text-ivory-500">
-                      <span className="num text-ivory-200">{p.stats[s]}</span> · {t(`stat.${s}.hint`)}
-                    </dd>
+                  <div key={s} className="flex gap-3">
+                    <StatGlyph stat={s} className="mt-0.5 size-4 shrink-0 text-ivory-300" />
+                    <div className="min-w-0">
+                      <dt className="text-[15px] font-semibold text-ivory-100">{t(`stat.${s}`)}</dt>
+                      <dd className="mt-0.5 text-[13px] leading-snug text-ivory-400">{t(`stat.${s}.hint`)}</dd>
+                    </div>
                   </div>
                 ))}
               </dl>
             </div>
-            <div className="mt-10">
-              <SectionTitle>{t("grimoire.ranks")}</SectionTitle>
-              <ol>
-                {RANKS.map((r) => {
-                  const reached = p.level >= r.at;
-                  const current = p.rank === r.rank;
-                  return (
-                    <li key={r.rank} className="flex items-baseline justify-between border-t border-ink-700/80 py-2.5 first:border-t-0">
-                      <span className={`title ${current ? "text-crimson-400" : reached ? "text-ivory-100" : "text-ivory-500"}`}>{t(`rank.${r.rank}`)}</span>
-                      <span className="text-xs text-ivory-500">{t("grimoire.rankAt", { n: r.at })}</span>
-                    </li>
-                  );
-                })}
-              </ol>
+            <Radar stats={p.stats} className="mx-auto w-full max-w-[34rem] lg:col-span-6" />
+          </section>
+          <section>
+            <SectionTitle>{t("grimoire.ranks")}</SectionTitle>
+            <div className="mt-6">
+              <Ranks level={p.level} rank={p.rank} />
             </div>
           </section>
-          <section className="lg:col-span-7">
+          <section>
             <SectionTitle>{t("grimoire.events")}</SectionTitle>
             {!events.data?.length ? (
-              <p className="text-sm text-ivory-500">{t("grimoire.eventsEmpty")}</p>
+              <Empty>{t("grimoire.eventsEmpty")}</Empty>
             ) : (
-              <div className="space-y-8">
+              <div>
                 {groupEvents(events.data, t).map(([day, rows]) => (
-                  <section key={day}>
-                    <h3 className="mb-1 text-xs text-ivory-500">{dayHeading(day, t)}</h3>
+                  <section key={day} className="grid gap-x-10 border-t border-ink-700/80 py-5 first:border-t-0 first:pt-0 md:grid-cols-[9rem_minmax(0,1fr)]">
+                    <h3 className="title pb-2 pt-2.5 text-[16px] text-ivory-200">{dayHeading(day, t)}</h3>
                     <ol>
                       {rows.map((g) => (
-                        <li key={g.key} className="flex items-center gap-3 border-t border-ink-700/80 py-2.5 first:border-t-0">
+                        <li key={g.key} className="flex items-center gap-3 py-2">
                           <StatGlyph stat={g.stat} className="size-4 shrink-0 text-ivory-500" />
-                          <span className="min-w-0 flex-1 truncate text-sm text-ivory-200">
+                          <span className="min-w-0 flex-1 text-[15px] leading-snug text-ivory-200 [overflow-wrap:anywhere]">
                             {g.label}
-                            {g.count > 1 && <span className="num ml-2 text-xs text-ivory-500">×{g.count}</span>}
+                            {g.count > 1 && <span className="num ml-2 text-[13px] text-ivory-400">×{g.count}</span>}
                           </span>
-                          <span className={`num shrink-0 text-sm ${g.total > 0 ? "text-crimson-400" : "text-ivory-500"}`}>
+                          <span className={`figure shrink-0 text-xl ${g.total > 0 ? "text-crimson-400" : "text-ivory-500"}`}>
                             {g.total > 0 ? "+" : ""}
                             {g.total}
                           </span>
@@ -512,48 +583,45 @@ export function GrimoirePage() {
 export function MorePage() {
   const t = useT();
   const rpg = useRpg();
-  const habits = useHabits();
   const { nav } = useBadges(t as never);
-  const today = todayLocal();
-  const doneToday = habits.data?.filter((h) => h.completedDates.includes(today)).length ?? 0;
   const p = rpg.data;
-  const sub: Record<string, string | undefined> = {
-    "/habits": habits.data ? `${doneToday} / ${habits.data.length}` : undefined,
-    "/grimoire": p ? `${t("home.level", { n: p.level })} · ${t(`rank.${p.rank}`)}` : undefined,
-  };
   return (
     <>
       <PageHeader title={t("nav.more")} />
-      <div className="space-y-6">
-        {SPACES.filter((g) => !["today", "school", "money", "server"].includes(g.id)).map((g) => {
-          const items = g.items;
-          return (
-            <section key={g.id}>
-              <h2 className="mb-2 px-1 text-[13px] font-medium text-ivory-500">{t(g.label)}</h2>
-              <div className="divide-y divide-ink-800 overflow-hidden rounded-xl border border-ink-700 bg-ink-900/80">
-                {items.map((n) => (
-                  <Link key={n.path} href={n.path} className="flex items-center gap-4 p-4 active:bg-ink-850">
-                    {n.path === "/grimoire" && p ? (
-                      <Radar stats={p.stats} className="size-12 shrink-0" />
-                    ) : (
-                      <span className="grid size-12 shrink-0 place-items-center rounded-lg bg-ink-800 text-ivory-200">
-                        <Icon name={n.icon} className="size-6" />
-                      </span>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <p className="title text-lg">{t(n.label)}</p>
-                      {sub[n.path] && <p className="num mt-0.5 text-sm text-ivory-400">{sub[n.path]}</p>}
-                    </div>
+      <div className="space-y-10">
+        {SPACES.filter((g) => !["today", "school", "money", "server"].includes(g.id)).map((g) => (
+          <section key={g.id}>
+            <h2 className="title mb-2 flex items-center gap-3 text-[1.6rem]">
+              <Icon name={g.icon} className="size-6 text-crimson-400" />
+              {t(g.label)}
+            </h2>
+            <ul>
+              {g.items.map((n) => (
+                <li key={n.path} className="row">
+                  <Link href={n.path} className="flex min-h-[3.75rem] items-center gap-4 py-2 transition-colors active:bg-ivory-100/[.05]">
+                    <span className="grid w-9 shrink-0 place-items-center text-ivory-300">
+                      {n.path === "/grimoire" && p ? <Radar stats={p.stats} labels={false} className="size-9" /> : <Icon name={n.icon} className="size-[22px]" />}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[17px] text-ivory-50">{t(n.label)}</span>
+                      {n.path === "/grimoire" && p && (
+                        <span className="block text-[13px] text-ivory-400">
+                          {t("home.level", { n: p.level })}, {t(`rank.${p.rank}`)}
+                        </span>
+                      )}
+                    </span>
                     <Dot badge={nav[n.path]} />
+                    <Icon name="next" className="size-4 text-ivory-600" />
                   </Link>
-                ))}
-              </div>
-            </section>
-          );
-        })}
-        <Link href="/settings" className="flex h-14 items-center gap-4 px-4 text-[16px] text-ivory-200">
-          <Icon name="settings" className="size-5 text-ivory-400" />
-          {t("nav.settings")}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+        <Link href="/settings" className="panel flex min-h-16 items-center gap-4 px-4 text-[17px] text-ivory-50">
+          <Icon name="settings" className="size-[22px] text-ivory-300" />
+          <span className="flex-1">{t("nav.settings")}</span>
+          <Icon name="next" className="size-4 text-ivory-600" />
         </Link>
       </div>
     </>

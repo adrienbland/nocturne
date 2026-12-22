@@ -258,7 +258,7 @@ export function NotifBell() {
   const t = useT();
   const n = useUnread();
   return (
-    <button className="pill-ghost relative size-9 px-0" onClick={() => setUi({ notifs: true })} aria-label={n ? t("notifs.unread", { n }) : t("notifs.title")}>
+    <button className="pill-ghost relative size-11 px-0 md:size-10" onClick={() => setUi({ notifs: true })} aria-label={n ? t("notifs.unread", { n }) : t("notifs.title")}>
       <svg
         viewBox="0 0 24 24"
         className="size-[18px]"
@@ -273,7 +273,7 @@ export function NotifBell() {
         <path d="M10 20a2 2 0 0 0 4 0" />
       </svg>
       {n > 0 && (
-        <span className="num absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-crimson-500 px-1 text-[10px] font-semibold text-white">
+        <span className="num absolute right-0 top-0 grid h-4 min-w-4 place-items-center rounded-full bg-crimson-500 px-1 text-[10px] font-semibold text-white ring-2 ring-ink-950">
           {n > 99 ? "99+" : n}
         </span>
       )}

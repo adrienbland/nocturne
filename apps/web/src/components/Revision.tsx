@@ -902,13 +902,13 @@ export function TodayReview() {
   if (!n && !open) return null;
   return (
     <>
-      <button onClick={() => setOpen(true)} className="panel tactile flex w-full items-center gap-4 p-4 text-left hover:border-ink-600">
-        <Icon name="grimoire" className="size-5 text-crimson-400" />
-        <span className="min-w-0 flex-1">
-          <span className="title block text-ivory-50">{t("rev.today")}</span>
-          <span className="text-sm text-ivory-400">{t("rev.todayN", { n })}</span>
+      <button onClick={() => setOpen(true)} className="panel group flex w-full flex-wrap items-center gap-x-4 gap-y-3 p-4 text-left sm:p-5">
+        <span className="figure text-[3.4rem] text-ivory-50">{n}</span>
+        <span className="min-w-[8rem] flex-1">
+          <span className="title block text-[17px] text-ivory-50">{t("rev.today")}</span>
+          <span className="mt-0.5 block text-sm text-ivory-400">{t("shell.cardsDue")}</span>
         </span>
-        <span className="pill-ivory h-8 px-3 text-xs">{t("rev.start")}</span>
+        <span className="pill-ivory h-10">{t("rev.start")}</span>
       </button>
       {open && (
         <Sheet title={t("rev.today")} onClose={() => setOpen(false)} wide>

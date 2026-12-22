@@ -2,60 +2,55 @@ import type { RpgStat } from "@nocturne/shared";
 import { useT } from "../i18n";
 
 const ORDER: RpgStat[] = ["arcana", "forge", "vitality", "dominion"]; // top, right, bottom, left
-// Same glyph paths as StatGlyph, drawn inside the SVG so labels never collide with the shape.
-const GLYPH: Record<RpgStat, string> = {
-  arcana: "M8 1.5 9.6 6.4 14.5 8 9.6 9.6 8 14.5 6.4 9.6 1.5 8 6.4 6.4Z",
-  forge: "M2 4.5h9.5c0 1.6 1.2 2.5 2.5 2.5v1H10.5L9.5 10v1.5h2V13h-7v-1.5h2V10L5.5 8H4c-1.2 0-2-1-2-2.2Z",
-  dominion: "M3.5 2h2v1.6h1.5V2h2v1.6h1.5V2h2v4l-1.2 1.2V13h1.2v1.5h-9V13h1.2V7.2L3.5 6Zm3.8 7.5V13h1.4V9.5a.7.7 0 0 0-1.4 0Z",
-  vitality: "M8 1.5C8 1.5 3.5 7 3.5 10a4.5 4.5 0 0 0 9 0C12.5 7 8 1.5 8 1.5Z",
-};
 
-/** Four-axis sigil: a diamond whose points stretch toward the stats you feed most. */
-export function Radar({ stats, className = "size-64" }: { stats: Record<RpgStat, number>; className?: string }) {
+/**
+ * Four-axis sigil: a star whose points stretch toward the stats you feed most, over a dial of
+ * etched diamonds. `labels` writes the names and values around it.
+ */
+export function Radar({ stats, className = "size-64", labels = true }: { stats: Record<RpgStat, number>; className?: string; labels?: boolean }) {
   const t = useT();
   const max = Math.max(100, ...Object.values(stats));
-  const R = 78;
-  const pt = (i: number, v: number) => {
-    const a = (i / 4) * 2 * Math.PI;
-    const r = R * Math.max(0.06, v / max);
-    return [100 + r * Math.sin(a), 100 - r * Math.cos(a)] as const;
+  const R = 100;
+  const pt = (i: number, r: number) => {
+    const a = (i / ORDER.length) * 2 * Math.PI;
+    return [r * Math.sin(a), -r * Math.cos(a)] as const;
   };
-  const shape = ORDER.map((s, i) => pt(i, stats[s]).join(",")).join(" ");
-  const ring = (f: number) => ORDER.map((_, i) => pt(i, max * f).join(",")).join(" ");
+  const reach = (s: RpgStat) => R * Math.max(0.16, stats[s] / max);
+  // Between two axes the star comes back towards its heart.
+  const star = ORDER.flatMap((s, i) => {
+    const waist = Math.max(11, 0.24 * Math.sqrt(reach(s) * reach(ORDER[(i + 1) % 4]!)));
+    return [pt(i, reach(s)), pt(i + 0.5, waist)];
+  });
+  const poly = (pts: (readonly [number, number])[]) => pts.map((p) => p.map((n) => n.toFixed(1)).join(",")).join(" ");
   const label = ORDER.map((s) => `${t(`stat.${s}`)} ${stats[s]}`).join(", ");
-  // Label anchor just outside the outer ring on each axis.
-  const anchors = [
-    { x: 100, y: 6, ta: "middle" as const },
-    { x: 196, y: 104, ta: "end" as const },
-    { x: 100, y: 200, ta: "middle" as const },
-    { x: 4, y: 104, ta: "start" as const },
-  ];
-
+  const rings = labels ? 16 : 5;
   return (
-    <svg viewBox="-24 -14 248 228" className={className} role="img" aria-label={label}>
-      {[0.33, 0.66, 1].map((f) => (
-        <polygon key={f} points={ring(f)} fill="none" stroke="#2C2C31" strokeWidth="1" />
+    <svg viewBox={labels ? "-196 -152 392 304" : "-108 -108 216 216"} className={className} role="img" aria-label={label}>
+      {Array.from({ length: rings }, (_, k) => {
+        const f = (k + 1) / rings;
+        const strong = (k + 1) % (rings / 4) === 0;
+        return <polygon key={k} points={poly(ORDER.map((_, i) => pt(i, R * f)))} fill="none" stroke={strong ? "#54545C" : "#2C2C31"} strokeWidth={labels ? (strong ? 1 : 0.8) : 4} />;
+      })}
+      <polygon points={poly(star)} fill="#D7263D" stroke="#0E0E10" strokeWidth={labels ? 2 : 0} strokeLinejoin="round" />
+      {/* one face of each point is in the shade, as on an engraved compass rose */}
+      {ORDER.map((s, i) => (
+        <polygon key={s} points={poly([pt(i, reach(s)), star[i * 2 + 1]!, [0, 0]])} fill="#F2EDE3" />
       ))}
-      <line x1="100" y1="22" x2="100" y2="178" stroke="#26262B" />
-      <line x1="22" y1="100" x2="178" y2="100" stroke="#26262B" />
-      <polygon points={shape} fill="#D7263D" fillOpacity=".2" stroke="#D7263D" strokeWidth="1.6" strokeLinejoin="round" style={{ transition: "all .6s" }} />
-      {ORDER.map((s, i) => {
-        const [x, y] = pt(i, stats[s]);
-        return <circle key={s} cx={x} cy={y} r="2.6" fill="#F2EDE3" />;
-      })}
-      {ORDER.map((s, i) => {
-        const a = anchors[i];
-        const gx = a.ta === "middle" ? a.x - 17 : a.ta === "end" ? a.x - 11 : a.x - 20;
-        const tx = a.ta === "middle" ? a.x + 4 : a.ta === "end" ? a.x - 14 : a.x - 6;
-        return (
-          <g key={s} className="fill-ivory-200">
-            <path d={GLYPH[s]} transform={`translate(${a.ta === "start" ? a.x - 22 : gx} ${a.y - 9}) scale(.68)`} />
-            <text x={a.ta === "start" ? a.x - 10 : tx} y={a.y} textAnchor={a.ta === "middle" ? "start" : a.ta} className="fill-ivory-200" style={{ font: "500 10px 'JetBrains Mono Variable', monospace" }}>
-              {stats[s]}
+      {labels &&
+        ORDER.map((s, i) => {
+          const [x, y] = pt(i, R + 14);
+          const side = i % 2 === 1;
+          const anchor = side ? (i === 1 ? "start" : "end") : "middle";
+          const dy = i === 0 ? -16 : i === 2 ? 14 : 0;
+          return (
+            <text key={s} x={x} y={y + dy} textAnchor={anchor} className="fill-ivory-50" style={{ fontFamily: "Archivo" }}>
+              <tspan style={{ fontSize: 22, fontWeight: 820, fontStretch: "74%" }}>{stats[s]}</tspan>
+              <tspan x={x} dy={15} className="fill-ivory-400" style={{ fontSize: 12.5 }}>
+                {t(`stat.${s}`)}
+              </tspan>
             </text>
-          </g>
-        );
-      })}
+          );
+        })}
     </svg>
   );
 }

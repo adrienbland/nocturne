@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { useT } from "../i18n";
 import { getPrefs, setPrefs } from "../lib/prefs";
@@ -10,6 +10,7 @@ import { pickFiles } from "./LibraryMenus";
 import { setUi, useUi } from "../lib/ui";
 import { Icon, type IconName } from "./Icon";
 import { SETTINGS, SPACES } from "./nav";
+import { Empty } from "./ui";
 
 interface Cmd {
   id: string;
@@ -17,7 +18,28 @@ interface Cmd {
   group: "nav" | "actions";
   icon: IconName;
   hint?: string;
+  /** Typed after G, from anywhere: G then C opens Contracts. */
+  letter?: string;
   run: () => void;
+}
+
+/** The letters just searched, in crimson: why this line is here. */
+function Marked({ text, words }: { text: string; words: string[] }) {
+  if (!words.length) return text;
+  const flat = norm(text);
+  if (flat.length !== text.length) return text;
+  const hit = Array<boolean>(text.length).fill(false);
+  for (const w of words) {
+    const at = flat.indexOf(w);
+    if (at >= 0) hit.fill(true, at, at + w.length);
+  }
+  const parts: [string, boolean][] = [];
+  for (let i = 0; i < text.length; i++) {
+    const last = parts.at(-1);
+    if (last && last[1] === hit[i]) last[0] += text[i];
+    else parts.push([text[i]!, hit[i]!]);
+  }
+  return parts.map(([p, on], i) => (on ? <mark key={i} className="bg-transparent font-semibold text-crimson-300">{p}</mark> : <Fragment key={i}>{p}</Fragment>));
 }
 
 const norm = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
@@ -48,6 +70,24 @@ export function CommandPalette() {
     return () => window.removeEventListener("keydown", onKey);
   }, [ui.palette]);
 
+  // G, then a letter: straight to a page (not while typing something).
+  useEffect(() => {
+    let armed = 0;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.defaultPrevented) return;
+      const el = document.activeElement as HTMLElement | null;
+      if (el?.closest("input, textarea, select, [contenteditable=true], [role=dialog], .xterm, .cm-editor") || document.querySelector("[aria-modal=true]") || location.pathname.startsWith("/typing")) return;
+      const k = e.key.toLowerCase();
+      if (Date.now() - armed < 1200) {
+        armed = 0;
+        const to = [...SPACES.flatMap((s) => s.items), SETTINGS].find((n) => n.key === k);
+        if (to) (e.preventDefault(), navigate(to.path));
+      } else if (k === "g") armed = Date.now();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [navigate]);
+
   useEffect(() => {
     if (ui.palette) {
       setQ("");
@@ -64,7 +104,7 @@ export function CommandPalette() {
       close();
     };
     const base: Cmd[] = [
-      ...SPACES.flatMap((s) => s.items.map((n) => ({ ...n, space: t(s.label) }))).concat({ ...SETTINGS, space: "" }).map((n) => ({ id: n.path, label: t(n.label), hint: n.space, group: "nav" as const, icon: n.icon, run: go(n.path) })),
+      ...SPACES.flatMap((s) => s.items.map((n) => ({ ...n, space: t(s.label) }))).concat({ ...SETTINGS, space: "" }).map((n) => ({ id: n.path, label: t(n.label), hint: n.space, group: "nav" as const, icon: n.icon, letter: n.key, run: go(n.path) })),
       { id: "focus", label: t("cmd.startFocus", { n: getPrefs().focusMinutes }), group: "actions", icon: "deadlines", run: () => setUi({ palette: false, focus: true }) },
       { id: "day", label: t("cmd.openDay"), group: "actions", icon: "calendar", run: () => setUi({ palette: false, day: true }) },
       { id: "scratch", label: t("cmd.openScratch"), group: "actions", icon: "note", run: () => setUi({ palette: false, scratch: true }) },
@@ -78,7 +118,7 @@ export function CommandPalette() {
       ...(library?.groups ?? []).flatMap((g) =>
         g.units
           .filter((u) => u.number !== null)
-          .map((u) => ({ id: `u:${u.id}`, label: `${u.label}${u.title ? ` — ${u.title}` : ""}`, hint: g.label ?? "", group: "nav" as const, icon: "courses" as IconName, run: go(`/courses/${u.id}`) }))
+          .map((u) => ({ id: `u:${u.id}`, label: `${u.label}${u.title ? `, ${u.title}` : ""}`, hint: g.label ?? "", group: "nav" as const, icon: "courses" as IconName, run: go(`/courses/${u.id}`) }))
       ),
       ...(exams ?? []).map((e) => ({ id: `e:${e.id}`, label: e.title, hint: new Date(e.startsAt).toLocaleDateString(), group: "nav" as const, icon: "exam" as IconName, run: go(`/exams#exam-${e.id}`) })),
       ...(deadlines ?? []).filter((d) => !d.completed).map((d) => ({ id: `d:${d.id}`, label: d.title, hint: new Date(d.dueAt).toLocaleDateString(), group: "nav" as const, icon: "deadlines" as IconName, run: go("/deadlines") })),
@@ -123,12 +163,18 @@ export function CommandPalette() {
 
   const groups = (["nav", "actions"] as const).map((g) => ({ g, items: cmds.filter((c) => c.group === g) })).filter((x) => x.items.length);
   const flat = groups.flatMap((x) => x.items);
+  const words = norm(q.trim()).split(/\s+/).filter(Boolean);
+  const move = (to: number) => {
+    const i = (to + flat.length) % flat.length;
+    setSel(i);
+    document.getElementById(`cmd-${i}`)?.scrollIntoView({ block: "nearest" });
+  };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-ink-950/70 p-4 pt-[12vh] backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div role="dialog" aria-modal="true" aria-label={t("nav.search")} className="panel w-full max-w-xl animate-sheet-in overflow-hidden bg-ink-900 shadow-[0_30px_80px_-20px_#000]">
-        <div className="flex items-center gap-3 border-b border-ink-700 px-4">
-          <Icon name="search" className="size-[18px] text-ivory-500" />
+    <div className="veil fixed inset-0 z-50 flex items-start justify-center sm:p-4 sm:pt-[11vh]" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+      <div role="dialog" aria-modal="true" aria-label={t("nav.search")} className="panel flex w-full animate-sheet-in flex-col overflow-hidden shadow-lift max-sm:h-dvh max-sm:rounded-none sm:max-w-2xl sm:rounded-2xl">
+        <div className="flex shrink-0 items-center gap-3 px-4 pt-safe sm:px-6">
+          <Icon name="search" className="size-5 shrink-0 text-ivory-400" />
           <input
             ref={input}
             value={q}
@@ -138,37 +184,57 @@ export function CommandPalette() {
             aria-expanded="true"
             aria-controls="cmd-list"
             aria-activedescendant={flat[sel] ? `cmd-${sel}` : undefined}
-            className="h-14 flex-1 bg-transparent text-[16px] placeholder:text-ivory-600 focus:outline-none"
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="go"
+            className="voice h-16 min-w-0 flex-1 bg-transparent !text-[19px] placeholder:text-ivory-600 focus:outline-none sm:h-[4.5rem] sm:!text-[22px]"
             onKeyDown={(e) => {
               if (e.key === "Escape") close();
-              else if (e.key === "ArrowDown") (e.preventDefault(), setSel((s) => Math.min(flat.length - 1, s + 1)));
-              else if (e.key === "ArrowUp") (e.preventDefault(), setSel((s) => Math.max(0, s - 1)));
+              else if (e.key === "ArrowDown") (e.preventDefault(), move(sel + 1));
+              else if (e.key === "ArrowUp") (e.preventDefault(), move(sel - 1));
               else if (e.key === "Enter") flat[sel]?.run();
             }}
           />
-          <span className="kbd">Esc</span>
+          <span className="kbd max-sm:hidden">Esc</span>
+          <button type="button" className="pill-ghost -mr-2 h-11 px-2 text-ivory-300 sm:hidden" onClick={close}>
+            {t("common.cancel")}
+          </button>
         </div>
-        <ul id="cmd-list" role="listbox" className="scrollbar-thin max-h-[52vh] overflow-y-auto p-2">
-          {flat.length === 0 && <li className="px-3 py-6 text-center text-sm text-ivory-500">{t("cmd.empty")}</li>}
+        <ul id="cmd-list" role="listbox" aria-label={t("nav.search")} className="scrollbar-thin min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-ink-700/80 p-2 pb-[calc(.75rem+env(safe-area-inset-bottom))] sm:max-h-[56vh] sm:px-3">
+          {flat.length === 0 && (
+            <li>
+              <Empty>{t("cmd.empty")}</Empty>
+            </li>
+          )}
           {groups.map(({ g, items }) => (
             <li key={g} role="presentation">
-              <p className="px-3 pb-1 pt-3 text-xs text-ivory-500">{t(g === "nav" ? "cmd.group.nav" : "cmd.group.actions")}</p>
+              <p className="px-3 pb-1.5 pt-3.5 text-[13px] text-ivory-400">{t(g === "nav" ? "cmd.group.nav" : "cmd.group.actions")}</p>
               <ul role="presentation">
                 {items.map((c) => {
                   const i = flat.indexOf(c);
+                  const on = i === sel;
                   return (
                     <li
                       key={c.id}
                       id={`cmd-${i}`}
                       role="option"
-                      aria-selected={i === sel}
-                      onMouseEnter={() => setSel(i)}
+                      aria-selected={on}
+                      onMouseMove={() => i !== sel && setSel(i)}
                       onClick={c.run}
-                      className={`flex h-11 cursor-pointer items-center gap-3 rounded-lg px-3 text-[15px] ${i === sel ? "bg-ink-800 text-ivory-100" : "text-ivory-200"}`}
+                      className={`flex min-h-11 cursor-pointer items-center gap-3.5 rounded-lg px-3 text-[15.5px] ${on ? "bg-ivory-100/[.09] text-ivory-50" : "text-ivory-200"}`}
                     >
-                      <Icon name={c.icon} className={`size-[18px] ${i === sel ? "text-crimson-400" : "text-ivory-500"}`} />
-                      <span className="flex-1 truncate">{c.label}</span>
-                      {c.hint && <span className="num text-xs text-ivory-500">{c.hint}</span>}
+                      <Icon name={c.icon} className={`size-[18px] shrink-0 ${on ? "text-crimson-400" : "text-ivory-500"}`} />
+                      <span className="min-w-0 flex-1 truncate">
+                        <Marked text={c.label} words={words} />
+                      </span>
+                      {c.hint && <span className="max-w-[40%] shrink-0 truncate text-[13px] text-ivory-400">{c.hint}</span>}
+                      {c.letter && !words.length && (
+                        <span className="flex gap-1 max-sm:hidden" aria-hidden="true">
+                          <span className="kbd">G</span>
+                          <span className="kbd uppercase">{c.letter}</span>
+                        </span>
+                      )}
                     </li>
                   );
                 })}

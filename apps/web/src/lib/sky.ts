@@ -15,7 +15,7 @@ export const hourName = (h = new Date().getHours()): Hour => (h >= 5 && h < 9 ? 
 const LIGHT: Record<Hour, [number, string, number]> = {
   dawn: [0.055, EMBER, 0.13],
   day: [0.075, CRIMSON, 0.07],
-  dusk: [0.06, CRIMSON, 0.17],
+  dusk: [0.045, CRIMSON, 0.16],
   night: [0.05, CRIMSON, 0.13],
 };
 
@@ -24,9 +24,9 @@ export function setSky(place: number) {
   const hour = hourName();
   const [base, tint, a] = LIGHT[hour];
   const moon = moonIllumination(moonPhase());
-  const up = hour === "night" || hour === "dusk" ? 0.07 * moon : 0;
+  const up = hour === "night" || hour === "dusk" ? 0.06 * moon : 0;
   const s = document.documentElement.style;
   s.setProperty("--moon-light", `rgb(${IVORY} / ${(base + up).toFixed(3)})`);
   s.setProperty("--sky-tint", `rgb(${tint} / ${a})`);
-  s.setProperty("--sky-x", `${Math.round(30 - place * 62)}vw`);
+  s.setProperty("--sky-x", `${Math.round(30 - place * 54)}vw`);
 }

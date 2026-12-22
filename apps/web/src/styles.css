@@ -103,6 +103,22 @@
   }
 }
 
+/* The names only exist during a change: they would otherwise trap what floats above the page. */
+:root.vt #main {
+  view-transition-name: page;
+}
+:root.vt .topbar {
+  view-transition-name: topbar;
+}
+:root.vt .lit-moon {
+  view-transition-name: moon;
+}
+:root.vt .lit-icon {
+  view-transition-name: moon-icon;
+}
+:root.vt .here-mark {
+  view-transition-name: here;
+}
 /* ── Page changes (lib/transition.ts): the page fades and settles, the marks slide. ── */
 ::view-transition-group(*) {
   animation-duration: 0.24s;
@@ -203,12 +219,29 @@
   /* ── Etched: what is far, or still to do ── */
   .etched {
     color: transparent;
-    background: repeating-linear-gradient(0deg, var(--etch, #cfc9be) 0 max(1px, 0.026em), transparent max(1px, 0.026em) max(2.6px, 0.062em));
+    /* a grey plate under the lines keeps the shape readable */
+    background:
+      repeating-linear-gradient(0deg, var(--etch, #cfc9be) 0 max(1px, 0.026em), transparent max(1px, 0.026em) max(3px, 0.066em)),
+      linear-gradient(rgb(242 237 227 / 0.42), rgb(242 237 227 / 0.42));
     -webkit-background-clip: text;
     background-clip: text;
   }
   .hatch {
     background-image: repeating-linear-gradient(-62deg, currentColor 0 1px, transparent 1px 4px);
+  }
+
+  /* A name with hit points: what is left is solid, what was cut away only etched. */
+  .wounded {
+    width: fit-content;
+    max-width: 100%;
+    color: transparent;
+    background:
+      linear-gradient(90deg, var(--flesh, #f2ede3) var(--hp), transparent 0),
+      repeating-linear-gradient(0deg, #9a958d 0 max(1px, 0.03em), transparent max(1px, 0.03em) max(3px, 0.085em)),
+      linear-gradient(rgb(242 237 227 / 0.24), rgb(242 237 227 / 0.24));
+    -webkit-background-clip: text;
+    background-clip: text;
+    padding-bottom: 0.12em;
   }
 
   /* ── Pills: the only button style. The edge under the button disappears when it is pressed. ── */
@@ -376,6 +409,13 @@
   .hairline {
     @apply border-ink-700;
   }
+  /* The scratchpad is a ruled page; the rules follow the text when it scrolls. */
+  .ruled {
+    line-height: 2rem;
+    background-image: linear-gradient(transparent calc(2rem - 1px), rgb(242 237 227 / 0.07) 0);
+    background-size: 100% 2rem;
+    background-attachment: local;
+  }
   /* Behind a dialog: ink, no blur. */
   .veil {
     background: rgb(8 8 10 / 0.78);
@@ -519,4 +559,77 @@ select option,
 select optgroup {
   background-color: #15131a;
   color: #efe9dc;
+}
+
+/* ── Home: the date in front of the moon ── */
+@layer components {
+  .hero {
+    container-type: inline-size;
+    position: relative;
+    /* every size is known, so the knock-out below can follow the moon */
+    --moon-w: 15.5rem;
+    --moon-top: -3.25rem;
+    --moon-right: -5rem;
+    --wd: clamp(1.35rem, 3.4cqw, 2.4rem);
+    --day: clamp(8.5rem, 23cqw, 17rem);
+    --mo: clamp(2.6rem, 11.2cqw, 8rem);
+  }
+  @media (min-width: 768px) {
+    .hero {
+      --moon-w: min(44cqw, 31rem);
+      --moon-top: -0.5rem;
+      --moon-right: -1.5rem;
+    }
+  }
+  .hero-moon {
+    position: absolute;
+    top: var(--moon-top);
+    right: var(--moon-right);
+    width: var(--moon-w);
+    height: var(--moon-w);
+    border-radius: 999px;
+  }
+  .hero-weekday {
+    font-size: var(--wd);
+    line-height: 1;
+    color: theme("colors.ivory.300");
+  }
+  .hero-day,
+  .hero-month {
+    position: relative;
+    white-space: nowrap;
+    color: theme("colors.ivory.100");
+  }
+  .hero-day {
+    --y: calc(var(--wd) + 0.07 * var(--day));
+    font-size: var(--day);
+    line-height: 0.82;
+    margin-top: 0.07em;
+  }
+  .hero-month {
+    --y: calc(var(--wd) + 0.89 * var(--day) + 0.06 * var(--mo));
+    font-size: var(--mo);
+    line-height: 0.95;
+    margin-top: 0.06em;
+  }
+  .hero-day > span,
+  .hero-month > span {
+    position: relative;
+    margin-left: -0.05em;
+  }
+  /* Where the letters pass over the moon, an edge of ink cuts them out of the engraving. */
+  .hero-day::before,
+  .hero-month::before {
+    content: attr(data-text);
+    position: absolute;
+    inset: -0.2em 0;
+    padding-top: 0.2em;
+    margin-left: -0.05em;
+    color: #0e0e10;
+    -webkit-text-stroke: 0.1em #0e0e10;
+    --r: calc(var(--moon-w) * 0.383);
+    --at: calc(100% + 0.05em - var(--moon-right) - var(--moon-w) / 2) calc(var(--moon-top) + var(--moon-w) / 2 - var(--y) + 0.2em);
+    -webkit-mask: radial-gradient(circle at var(--at), #000 var(--r), transparent calc(var(--r) + 1px));
+    mask: radial-gradient(circle at var(--at), #000 var(--r), transparent calc(var(--r) + 1px));
+  }
 }

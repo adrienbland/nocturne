@@ -73,7 +73,7 @@ export function MenuButton({ build, label, className = "" }: { build: () => Menu
   return (
     <button
       type="button"
-      className={`pill-ghost size-8 shrink-0 px-0 text-ivory-400 ${className}`}
+      className={`pill-ghost size-10 shrink-0 px-0 text-ivory-400 md:size-9 ${className}`}
       aria-label={label}
       aria-haspopup="menu"
       title={label}
@@ -192,9 +192,9 @@ export function ContextMenuHost() {
               tabIndex={-1}
               onMouseEnter={() => setActive(n)}
               onClick={() => choose(it)}
-              className={`flex w-full items-center gap-3 px-3 text-left text-sm ${m.touch ? "min-h-12" : "min-h-9"} ${
+              className={`flex w-full items-center gap-3 px-3 text-left text-sm ${m.touch ? "min-h-[3.25rem] !gap-4 !px-5 !text-[16px]" : "min-h-9"} ${
                 it.disabled ? "cursor-default text-ivory-600" : it.danger ? "text-crimson-300" : "text-ivory-100"
-              } ${n === active && !it.disabled ? (it.danger ? "bg-crimson-950" : "bg-ink-700") : ""}`}
+              } ${n === active && !it.disabled ? (it.danger ? "bg-crimson-950" : "bg-ivory-100/[.09]") : ""}`}
             >
               <span className="grid w-4 shrink-0 place-items-center text-ivory-400">
                 {it.checked ? <span className="size-1.5 rounded-full bg-crimson-400" /> : it.icon ? <Icon name={it.icon} className="size-4" /> : null}
@@ -216,23 +216,23 @@ export function ContextMenuHost() {
         <span className="truncate">{level.title}</span>
       </button>
     ) : level.title ? (
-      <p className="truncate border-b border-ink-700 px-3 py-2 text-xs text-ivory-400">{level.title}</p>
+      <p className={`truncate ${m.touch ? "title px-5 pb-2 pt-2 text-[17px] text-ivory-50" : "border-b border-ink-700/80 px-3 py-2.5 text-[13px] text-ivory-400"}`}>{level.title}</p>
     ) : null;
 
   if (m.touch)
     return (
-      <div className="fixed inset-0 z-[70] flex items-end bg-ink-950/60" onClick={closeMenu}>
+      <div className="veil fixed inset-0 z-[70] flex items-end" onClick={closeMenu}>
         <div
           ref={box}
           tabIndex={-1}
           onKeyDown={onKey}
           onClick={(e) => e.stopPropagation()}
-          className="max-h-[75vh] w-full overflow-y-auto rounded-t-2xl border-t border-ink-700 bg-ink-900 pb-[max(env(safe-area-inset-bottom),0.75rem)] shadow-2xl outline-none"
+          className="panel max-h-[75vh] w-full animate-sheet-up overflow-y-auto rounded-b-none rounded-t-2xl pb-[max(env(safe-area-inset-bottom),0.75rem)] outline-none"
         >
           <div className="mx-auto mb-1 mt-2 h-1 w-10 rounded-full bg-ink-600" aria-hidden="true" />
           {header}
           {list}
-          <button type="button" className="mx-3 mt-1 w-[calc(100%-1.5rem)] rounded-lg bg-ink-800 py-3 text-sm text-ivory-200" onClick={closeMenu}>
+          <button type="button" className="pill-line mx-5 mt-2 h-12 w-[calc(100%-2.5rem)] text-[16px]" onClick={closeMenu}>
             {t("common.cancel")}
           </button>
         </div>
@@ -246,7 +246,7 @@ export function ContextMenuHost() {
       onKeyDown={onKey}
       onContextMenu={(e) => e.preventDefault()}
       style={pos ?? { left: m.x, top: m.y, visibility: "hidden" }}
-      className="fixed z-[70] max-h-[70vh] w-60 overflow-y-auto rounded-xl border border-ink-700 bg-ink-900/95 shadow-2xl shadow-black/50 outline-none backdrop-blur"
+      className="panel !fixed z-[70] max-h-[70vh] w-64 animate-veil-in overflow-y-auto shadow-lift outline-none"
     >
       {header}
       {list}
@@ -260,20 +260,19 @@ export function Toaster() {
   const t = useT();
   if (!list.length) return null;
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-24 z-[65] flex flex-col items-center gap-2 px-4 md:bottom-6" aria-live="polite">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--bar-h)+.75rem)] z-[65] flex flex-col items-center gap-2 px-4 md:bottom-6" aria-live="polite">
       {list.map((n) => (
         <div
           key={n.id}
           role={n.tone === "err" ? "alert" : "status"}
-          className={`pointer-events-auto flex max-w-md items-center gap-3 rounded-xl border px-4 py-2.5 text-sm shadow-xl shadow-black/40 ${
-            n.tone === "err" ? "border-crimson-800 bg-crimson-950 text-crimson-100" : "border-ink-700 bg-ink-900 text-ivory-100"
-          }`}
+          className="panel pointer-events-auto flex w-full max-w-md animate-toast-in items-center gap-3 overflow-hidden py-1.5 pl-5 pr-1.5 text-[15px] text-ivory-50 shadow-lift sm:w-auto sm:min-w-[18rem]"
         >
-          <span className="min-w-0 flex-1 select-text break-words">{n.text}</span>
+          <span className={`absolute inset-y-0 left-0 w-[3px] ${n.tone === "err" ? "bg-loss-500" : n.tone === "info" ? "bg-ivory-400" : "bg-sage-500"}`} aria-hidden="true" />
+          <span className="min-w-0 flex-1 select-text break-words py-1.5">{n.text}</span>
           {n.action && (
             <button
               type="button"
-              className="shrink-0 font-medium text-crimson-300 hover:text-crimson-200"
+              className="pill-ghost shrink-0 px-3 text-crimson-300"
               onClick={() => {
                 dismissToast(n.id);
                 n.action!.run();
@@ -282,7 +281,7 @@ export function Toaster() {
               {n.action.label}
             </button>
           )}
-          <button type="button" className="shrink-0 text-ivory-500 hover:text-ivory-200" aria-label={t("common.close")} onClick={() => dismissToast(n.id)}>
+          <button type="button" className="pill-ghost size-9 shrink-0 px-0 text-lg text-ivory-400" aria-label={t("common.close")} onClick={() => dismissToast(n.id)}>
             ×
           </button>
         </div>

@@ -6,15 +6,15 @@ import { actions, useAction, useDay, useScratchpad } from "../lib/queries";
 import { setUi, useUi } from "../lib/ui";
 import { Icon } from "./Icon";
 import { Drawer } from "./Overlay";
-import { Empty, Field, PlusIcon } from "./ui";
+import { Empty, Field, PlusIcon, SwitchRow } from "./ui";
 import { mergeBlocks, seanceBlocks, useTimetable } from "../lib/school";
 
 const KINDS: DayBlockKind[] = ["school", "work", "focus", "personal"];
-const kindBar: Record<DayBlockKind, string> = {
-  school: "bg-ivory-200",
-  work: "bg-ivory-500",
-  focus: "bg-crimson-500",
-  personal: "bg-ink-600",
+const kindInk: Record<DayBlockKind, string> = {
+  school: "text-ivory-200",
+  work: "text-ivory-500",
+  focus: "text-crimson-500",
+  personal: "text-ivory-600",
 };
 
 const nowHM = () => new Date().toTimeString().slice(0, 5);
@@ -30,27 +30,26 @@ export function DayTimeline({ blocks, compact = false }: { blocks: DayBlock[]; c
         const current = b.start <= now && now < b.end;
         const past = b.end <= now;
         return (
-          <li key={b.id} className={`group flex items-stretch gap-3 py-1.5 ${past ? "opacity-45" : ""}`}>
-            <span className="num w-[5.5rem] shrink-0 pt-0.5 text-xs text-ivory-400">
-              {b.start}–{b.end}
+          <li key={b.id} className={`group flex items-stretch gap-4 py-2 ${past ? "opacity-50" : ""}`}>
+            <span className="num w-11 shrink-0 text-right leading-tight">
+              <span className={`block text-[15px] ${current ? "font-semibold text-ivory-50" : "text-ivory-200"}`}>{b.start}</span>
+              <span className="block text-[13px] text-ivory-500">{b.end}</span>
             </span>
-            <span className={`w-[3px] shrink-0 rounded ${kindBar[b.kind]}`} aria-hidden="true" />
-            <span className="min-w-0 flex-1">
-              <span className={`block text-sm ${compact ? "truncate" : "break-words"} ${current ? "text-ivory-100" : "text-ivory-200"}`} title={b.title}>
+            <span className={`relative w-[5px] shrink-0 overflow-hidden rounded-[2px] ${current ? "bg-ivory-100" : `${kindInk[b.kind]} opacity-90`}`} aria-hidden="true">
+              {!current && <span className="hatch absolute inset-0" />}
+            </span>
+            <span className="min-w-0 flex-1 py-px">
+              <span className={`block text-[15px] leading-snug ${compact ? "truncate" : "[overflow-wrap:anywhere]"} ${current ? "font-semibold text-ivory-50" : "text-ivory-100"}`} title={b.title}>
                 {b.title}
               </span>
-              {b.place && <span className="block text-xs text-ivory-400">{b.place}</span>}
-              {!compact && (
-                <span className="text-xs text-ivory-500">
-                  {t(`day.kind.${b.kind}`)}
-                  {b.weekday !== undefined ? ` · ${t("day.repeat").toLowerCase()}` : ""}
-                </span>
-              )}
+              <span className="mt-0.5 block text-[13px] text-ivory-400">
+                {[b.place, !compact && t(`day.kind.${b.kind}`), !compact && b.weekday !== undefined && t("day.repeat").toLowerCase()].filter(Boolean).join(", ")}
+              </span>
             </span>
-            {current && <span className="self-center rounded-full bg-crimson-500 px-2 py-0.5 text-[11px] font-semibold text-white">{t("day.now")}</span>}
+            {current && <span className="self-center text-[13px] font-semibold text-crimson-400">{t("day.now")}</span>}
             {!compact && !b.id.startsWith("tt:") && (
               <button
-                className="pill-ghost size-8 self-center px-0 text-ivory-500 opacity-0 focus:opacity-100 group-hover:opacity-100"
+                className="pill-ghost size-9 self-center px-0 text-ivory-400 focus:opacity-100 group-hover:opacity-100 md:opacity-0"
                 onClick={() => del.mutate(b.id)}
                 aria-label={`${t("common.delete")} ${b.title}`}
               >
@@ -74,7 +73,7 @@ function AddBlock() {
   const create = useAction(actions.createBlock);
   return (
     <form
-      className="space-y-3 rounded-xl border border-ink-700 p-4"
+      className="panel-quiet space-y-4 p-4"
       onSubmit={(e) => {
         e.preventDefault();
         if (!title.trim() || end <= start) return;
@@ -88,8 +87,8 @@ function AddBlock() {
         <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={200} />
       </Field>
       <div className="grid grid-cols-2 gap-3">
-        <input type="time" className="field num" value={start} onChange={(e) => setStart(e.target.value)} aria-label="Start" />
-        <input type="time" className="field num" value={end} onChange={(e) => setEnd(e.target.value)} aria-label="End" />
+        <input type="time" className="field num" value={start} onChange={(e) => setStart(e.target.value)} aria-label={t("day.start")} />
+        <input type="time" className="field num" value={end} onChange={(e) => setEnd(e.target.value)} aria-label={t("day.end")} />
       </div>
       <div className="flex flex-wrap gap-1.5">
         {KINDS.map((k) => (
@@ -98,22 +97,19 @@ function AddBlock() {
             type="button"
             aria-pressed={kind === k}
             onClick={() => setKind(k)}
-            className={`h-8 rounded-full border px-3 text-xs ${kind === k ? "border-ivory-200 text-ivory-100" : "border-ink-600 text-ivory-400"}`}
+            className={`h-10 rounded-full px-3.5 text-[13px] transition-colors md:h-9 ${kind === k ? "bg-ivory-100 font-semibold text-ink-950" : "text-ivory-300 shadow-[inset_0_0_0_1px_#3F3F46] hover:text-ivory-50"}`}
           >
             {t(`day.kind.${k}`)}
           </button>
         ))}
       </div>
-      <label className="flex items-center gap-2 text-sm text-ivory-200">
-        <input type="checkbox" checked={repeat} onChange={(e) => setRepeat(e.target.checked)} className="size-4 accent-crimson-500" />
-        {t("day.repeat")}
-      </label>
+      <SwitchRow label={t("day.repeat")} checked={repeat} onChange={setRepeat} />
       {end <= start && (
         <p className="text-xs text-ember-400">
-          {start} → {end}
+          {t("day.endBeforeStart")}
         </p>
       )}
-      <button className="pill-ivory w-full" disabled={create.isPending || !title.trim() || end <= start}>
+      <button className="pill-ivory h-11 w-full" disabled={create.isPending || !title.trim() || end <= start}>
         <PlusIcon /> {t("day.add")}
       </button>
     </form>
@@ -166,10 +162,10 @@ export function ScratchDrawer() {
           clearTimeout(timer.current);
           timer.current = setTimeout(() => void actions.saveScratchpad(v).then(() => setStatus("saved")), 700);
         }}
-        className="h-[calc(100dvh-11rem)] w-full resize-none rounded-xl border border-ink-700 bg-ink-950 p-4 text-[15px] leading-relaxed placeholder:text-ivory-600 focus:border-ink-600 focus:outline-none"
+        className="ruled h-[calc(100dvh-9rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full resize-none bg-transparent text-[16px] text-ivory-100 placeholder:text-ivory-600 focus:outline-none"
         maxLength={100000}
       />
-      <p className="mt-2 h-4 text-right text-xs text-ivory-500" aria-live="polite">
+      <p className="mt-2 h-4 text-right text-[13px] text-ivory-400" aria-live="polite">
         {status === "saving" ? t("scratch.saving") : status === "saved" ? t("scratch.saved") : ""}
       </p>
     </Drawer>

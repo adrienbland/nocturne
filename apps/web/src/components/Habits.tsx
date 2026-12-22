@@ -21,7 +21,7 @@ export function lastSevenDays(): Date[] {
 
 /** Shared column template so the header lines up with the rows. */
 export const habitGrid = (editable: boolean) =>
-  `grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 ${editable ? "sm:grid-cols-[minmax(0,1fr)_17rem_2.5rem_2rem]" : "sm:grid-cols-[minmax(0,1fr)_15rem_2.5rem]"}`;
+  `grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2.5 ${editable ? "sm:grid-cols-[minmax(0,1fr)_minmax(17rem,28rem)_3.5rem_2.5rem]" : "sm:grid-cols-[minmax(0,1fr)_13rem_2.75rem]"}`;
 
 const dayLabel = (d: Date) => {
   const loc = getPrefs().lang === "fr" ? "fr-FR" : "en-GB";
@@ -31,10 +31,10 @@ const dayLabel = (d: Date) => {
 
 export function WeekHeader({ editable = false }: { editable?: boolean }) {
   return (
-    <div className={`${habitGrid(editable)} hidden sm:grid`} aria-hidden="true">
-      <div className="col-start-2 grid grid-cols-7 gap-1.5">
+    <div className={`${habitGrid(editable)} mb-1`} aria-hidden="true">
+      <div className="col-span-2 grid grid-cols-7 sm:col-span-1 sm:col-start-2">
         {lastSevenDays().map((d, i) => (
-          <span key={i} className={`text-center text-[11px] capitalize ${i === 6 ? "text-ivory-100" : "text-ivory-500"}`}>
+          <span key={i} className={`text-center text-xs capitalize ${i === 6 ? "font-semibold text-ivory-50" : "text-ivory-500"}`}>
             {dayLabel(d)}
           </span>
         ))}
@@ -43,7 +43,7 @@ export function WeekHeader({ editable = false }: { editable?: boolean }) {
   );
 }
 
-/** Habit name + 7 day cells you can tick (past days too). Done cells are filled crimson. */
+/** Habit name + 7 days you can tick (past days too). Days held in a row join up: the chain is what one keeps. */
 export function HabitRow({ h, editable = false }: { h: HabitItem; editable?: boolean }) {
   const t = useT();
   const log = useAction((date: string) => actions.logHabit(h.id, date));
@@ -52,42 +52,58 @@ export function HabitRow({ h, editable = false }: { h: HabitItem; editable?: boo
   const loc = getPrefs().lang === "fr" ? "fr-FR" : "en-GB";
   const menus = useItemMenus();
   const menu = useMenu(() => menus.habit(h), h.name);
+  const days = lastSevenDays();
+  const on = days.map((d) => done.has(todayLocal(d)));
   return (
-    <li className={`group ${habitGrid(editable)} border-t border-ink-700/80 py-2.5 first:border-t-0`} {...menu}>
+    <li className={`row group ${habitGrid(editable)} ${editable ? "py-4" : "py-3"}`} {...menu}>
       <div className="flex min-w-0 items-center gap-2.5">
         <StatGlyph stat={h.stat} className="size-3.5 shrink-0 text-ivory-500" />
-        <span className="truncate text-[15px] text-ivory-100">{h.name}</span>
+        <span className={`leading-snug text-ivory-50 [overflow-wrap:anywhere] ${editable ? "title text-[18px]" : "text-[15px]"}`}>{h.name}</span>
       </div>
-      <span className={`num order-2 text-right text-xs sm:order-3 ${h.streak >= 3 ? "text-crimson-400" : "text-ivory-500"}`}>
-        {h.streak > 0 ? t("habits.streak", { n: h.streak }) : "–"}
+      <span className="order-2 flex items-baseline justify-end gap-1 sm:order-3" title={t("habits.title")}>
+        {h.streak > 0 ? (
+          <>
+            <span className={`figure ${editable ? "text-[2.1rem]" : "text-[1.55rem]"} ${h.streak >= 3 ? "text-crimson-400" : "text-ivory-200"}`}>{h.streak}</span>
+            <span className="text-xs text-ivory-400">{t("deadlines.daysShort")}</span>
+          </>
+        ) : (
+          <span className="figure etched text-[1.55rem]">0</span>
+        )}
       </span>
-      <div className="order-3 col-span-2 grid grid-cols-7 gap-1.5 sm:order-2 sm:col-span-1">
-        {lastSevenDays().map((d, i) => {
+      <div className="order-3 col-span-2 grid grid-cols-7 sm:order-2 sm:col-span-1">
+        {days.map((d, i) => {
           const key = todayLocal(d);
-          const on = done.has(key);
-          const today = key === todayLocal();
+          const today = i === 6;
           return (
             <button
               key={key}
               type="button"
-              aria-pressed={on}
+              aria-pressed={on[i]}
               aria-label={t("habits.toggle", { name: h.name, day: new Intl.DateTimeFormat(loc, { weekday: "long", day: "numeric" }).format(d) })}
               onClick={() => {
-                if (!on) sfx.seal();
+                if (!on[i]) (navigator.vibrate?.(8), sfx.seal());
                 log.mutate(key);
               }}
               disabled={log.isPending}
-              className={`h-10 rounded-md transition-colors sm:h-8 ${
-                on ? "bg-crimson-500 hover:bg-crimson-600" : today ? "border border-ivory-500 hover:border-crimson-500" : "border border-ink-700 hover:border-ink-600"
-              }`}
+              className={`group/day relative ${editable ? "h-12" : "h-10"}`}
             >
-              <span className="text-[10px] text-ivory-100/70 sm:hidden">{i === 6 || i === 0 ? dayLabel(d) : ""}</span>
+              {on[i] ? (
+                <span
+                  className={`absolute inset-y-1.5 bg-crimson-500 transition-colors group-hover/day:bg-[#e02f46] ${on[i - 1] ? "left-0" : "left-[3px] rounded-l-full"} ${on[i + 1] ? "right-0 shadow-[inset_-1px_0_0_#8C1828]" : "right-[3px] rounded-r-full"}`}
+                />
+              ) : (
+                <span
+                  className={`absolute inset-x-[3px] inset-y-1.5 overflow-hidden rounded-full transition-shadow ${today ? "shadow-[inset_0_0_0_1.5px_#CFC9BE] group-hover/day:shadow-[inset_0_0_0_1.5px_#D7263D]" : "shadow-[inset_0_0_0_1px_#2C2C31] group-hover/day:shadow-[inset_0_0_0_1px_#858078]"}`}
+                >
+                  {!today && <span className="hatch absolute inset-0 text-ink-700" />}
+                </span>
+              )}
             </button>
           );
         })}
       </div>
       {editable && (
-        <button className="pill-ghost order-4 size-8 px-0 text-ivory-500 opacity-0 focus:opacity-100 group-hover:opacity-100 max-sm:hidden" onClick={() => archive.mutate(h.id)} aria-label={`${t("habits.archive")} ${h.name}`}>
+        <button className="pill-ghost order-4 size-9 px-0 text-ivory-400 opacity-0 focus:opacity-100 group-hover:opacity-100 max-sm:hidden" onClick={() => archive.mutate(h.id)} aria-label={`${t("habits.archive")} ${h.name}`}>
           <Icon name="trash" className="size-4" />
         </button>
       )}

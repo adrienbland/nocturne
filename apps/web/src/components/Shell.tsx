@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { markExamsSeen, markSeen, useBadges, type Badge } from "../lib/badges";
 import { Dot } from "./Dot";
 import { Link, useLocation } from "wouter";
@@ -10,17 +10,24 @@ import { NotifBell } from "./School";
 import { Icon, type IconName } from "./Icon";
 import { currentItem, currentSpace, SETTINGS, SPACES, type Space } from "./nav";
 import { useMenu } from "./ContextMenu";
-import { copyText, type MenuEntry } from "../lib/menu";
+import { copyText, openMenu, type MenuEntry } from "../lib/menu";
+import { setSky } from "../lib/sky";
+import { usePageTransitions } from "../lib/transition";
+
+function Crescent({ className = "size-7" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+      <path d="M28.880 10.220A22 22 0 1 0 51.690 41.810 19.500 19.500 0 0 1 28.880 10.220Z" fill="#D7263D" />
+    </svg>
+  );
+}
 
 function Wordmark() {
   return (
-    <Link href="/" className="flex items-center gap-2.5 rounded-md" aria-label="Nocturne">
-      <svg viewBox="0 0 64 64" className="size-7" aria-hidden="true">
-        <circle cx="32" cy="32" r="22" fill="#D7263D" />
-        <circle cx="41" cy="25.5" r="19.5" fill="#0E0E10" />
-      </svg>
-      <span className="display hidden text-[1.15rem] tracking-tight min-[430px]:inline" style={{ fontStretch: "125%" }}>
-        NOCTURNE
+    <Link href="/" className="flex h-10 items-center gap-2.5" aria-label="Nocturne">
+      <Crescent />
+      <span className="display text-[1.15rem]" style={{ fontStretch: "125%" }}>
+        Nocturne
       </span>
     </Link>
   );
@@ -33,15 +40,28 @@ const strongest = (list: (Badge | undefined)[]) => (list.filter(Boolean) as Badg
 const lastPage = new Map<string, string>();
 const spaceHome = (s: Space) => lastPage.get(s.id) ?? s.items[0]!.path;
 
+/**
+ * Where you are is lit: the icon of the current space sits on a full moon, which slides from one
+ * space to the next (`--vt` names it during a page change only, see styles.css).
+ */
+function Lit({ icon, on, small = false }: { icon: IconName; on: boolean; small?: boolean }) {
+  return (
+    <span className={`relative grid shrink-0 place-items-center ${small ? "h-8 w-8" : "size-8"}`}>
+      {on && <span className="lit-moon absolute inset-0 rounded-full bg-ivory-100" aria-hidden="true" />}
+      <Icon name={icon} className={`relative ${small ? "size-[20px]" : "size-[18px]"} ${on ? "lit-icon text-ink-950" : ""}`} />
+    </span>
+  );
+}
+
 function SpaceLink({ href, icon, label, active, badge }: { href: string; icon: IconName; label: string; active: boolean; badge?: Badge }) {
   return (
     <Link
       href={href}
       aria-current={active ? "true" : undefined}
-      className={`relative flex h-10 items-center gap-3 rounded-lg px-3 text-[15px] transition-colors ${active ? "text-ivory-50" : "text-ivory-400 hover:bg-ink-850 hover:text-ivory-100"}`}
+      className={`group relative flex h-11 items-center gap-3 rounded-full pl-1.5 pr-3 transition-colors ${active ? "text-ivory-50" : "text-ivory-400 hover:text-ivory-50"}`}
     >
-      <Icon name={icon} className={`size-[19px] ${active ? "text-crimson-400" : ""}`} />
-      <span className="flex-1">{label}</span>
+      <Lit icon={icon} on={active} />
+      <span className={`flex-1 truncate ${active ? "title text-[19px]" : "text-[15px] transition-transform duration-200 ease-night group-hover:translate-x-0.5"}`}>{label}</span>
       <Dot badge={badge} count={false} />
     </Link>
   );
@@ -63,16 +83,16 @@ function SideSpace({ space, badges }: { space: Space; badges: Record<string, Bad
         badge={open ? undefined : strongest(space.items.map((n) => badges[n.path]))}
       />
       {open && (
-        <ul className="mb-3 ml-[21px] mt-0.5 border-l border-ink-700">
+        <ul className="relative mb-4 ml-[21px] mt-1 before:absolute before:inset-y-1 before:left-0 before:w-px before:bg-ink-700">
           {space.items.map((n) => (
             <li key={n.path}>
               <Link
                 href={n.path}
                 aria-current={n === here ? "page" : undefined}
-                className={`relative flex h-9 items-center gap-2 pl-5 pr-3 text-sm transition-colors ${n === here ? "text-ivory-50" : "text-ivory-400 hover:text-ivory-100"}`}
+                className={`relative flex h-9 items-center gap-2 pl-[21px] pr-3 text-[14.5px] transition-colors ${n === here ? "font-semibold text-ivory-50" : "text-ivory-400 hover:text-ivory-100"}`}
               >
-                {n === here && <span className="absolute -left-px top-1.5 h-6 w-0.5 bg-crimson-500" aria-hidden="true" />}
-                <span className="flex-1">{t(n.label)}</span>
+                {n === here && <span className="here-mark absolute -left-px top-1.5 h-6 w-[3px] rounded-full bg-crimson-500" aria-hidden="true" />}
+                <span className="flex-1 truncate">{t(n.label)}</span>
                 <Dot badge={badges[n.path]} />
               </Link>
             </li>
@@ -90,23 +110,27 @@ function SpaceTabs() {
   const space = currentSpace(loc);
   const here = currentItem(loc);
   const { nav } = useBadges(t as never);
+  const strip = useRef<HTMLElement>(null);
   const active = useRef<HTMLAnchorElement>(null);
-  useEffect(() => {
-    active.current?.scrollIntoView({ block: "nearest", inline: "center" });
+  // Before the paint, so the page change starts from the right place.
+  useLayoutEffect(() => {
+    const el = active.current;
+    if (el && strip.current) strip.current.scrollLeft = el.offsetLeft - (strip.current.clientWidth - el.offsetWidth) / 2;
   }, [here]);
   if (!space || space.items.length < 2) return null;
   return (
-    <nav className="scrollbar-none flex gap-1 overflow-x-auto px-3 md:hidden" aria-label={t(space.label)}>
+    <nav ref={strip} className="scrollbar-none fade-x relative flex gap-5 overflow-x-auto pl-4 pr-10 md:hidden" aria-label={t(space.label)}>
       {space.items.map((n) => (
         <Link
           key={n.path}
           href={n.path}
           ref={n === here ? active : undefined}
           aria-current={n === here ? "page" : undefined}
-          className={`relative flex h-11 shrink-0 items-center gap-1.5 border-b-2 px-3 text-sm ${n === here ? "border-crimson-500 text-ivory-50" : "border-transparent text-ivory-400"}`}
+          className={`relative flex h-11 shrink-0 items-center gap-1.5 text-[15px] ${n === here ? "font-semibold text-ivory-50" : "text-ivory-400"}`}
         >
           {t(n.label)}
           <Dot badge={nav[n.path]} count={false} />
+          {n === here && <span className="here-mark absolute inset-x-0 bottom-0 h-[3px] rounded-full bg-crimson-500" aria-hidden="true" />}
         </Link>
       ))}
     </nav>
@@ -118,52 +142,90 @@ function Sidebar() {
   const [loc] = useLocation();
   const { nav } = useBadges(t as never);
   return (
-    <aside className="fixed inset-y-0 left-0 z-20 hidden w-[var(--sidebar-w)] flex-col border-r border-ink-700 bg-ink-950/90 px-4 py-5 backdrop-blur md:flex">
+    <aside className="fixed inset-y-0 left-0 z-20 hidden w-[var(--sidebar-w)] flex-col px-4 pb-4 pt-3 md:flex">
+      {/* the edge of the sidebar takes the light from above, and loses it on the way down */}
+      <span className="absolute inset-y-0 right-0 w-px bg-gradient-to-b from-ivory-100/20 via-ivory-100/[.07] to-transparent" aria-hidden="true" />
       <div className="px-2">
         <Wordmark />
       </div>
       <button
         onClick={() => setUi({ palette: true })}
-        className="mt-6 flex h-10 items-center gap-2.5 rounded-lg border border-ink-700 bg-ink-900 px-3 text-sm text-ivory-500 transition-colors hover:border-ink-600 hover:text-ivory-200"
+        className="panel-quiet mt-4 flex h-10 items-center gap-2.5 rounded-full pl-3.5 pr-2.5 text-sm text-ivory-400 transition-colors hover:text-ivory-50"
       >
         <Icon name="search" className="size-4" />
         <span className="flex-1 text-left">{t("nav.search")}</span>
         <span className="kbd">Ctrl K</span>
       </button>
-      <nav className="scrollbar-thin -mx-1 mt-6 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-1 pb-4" aria-label="Navigation">
+      <nav className="scrollbar-none -mx-1 mt-5 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-1 pb-4" aria-label="Navigation">
         {SPACES.map((s) => (
           <SideSpace key={s.id} space={s} badges={nav} />
         ))}
       </nav>
-      <div className="mt-auto flex flex-col gap-0.5">
-        <SpaceLink href={SETTINGS.path} icon={SETTINGS.icon} label={t(SETTINGS.label)} active={loc.startsWith(SETTINGS.path)} />
-      </div>
+      <SpaceLink href={SETTINGS.path} icon={SETTINGS.icon} label={t(SETTINGS.label)} active={loc.startsWith(SETTINGS.path)} />
     </aside>
   );
 }
 
+/** True once the page has moved under the bar. */
+function useScrolled(min = 8) {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const h = () => setOn(window.scrollY > min);
+    h();
+    window.addEventListener("scroll", h, { passive: true });
+    return () => window.removeEventListener("scroll", h);
+  }, [min]);
+  return on;
+}
+
 function Topbar() {
   const t = useT();
+  const [loc] = useLocation();
+  const scrolled = useScrolled();
+  const deep = useScrolled(130);
+  const space = currentSpace(loc);
+  const item = currentItem(loc);
+  const name = loc.startsWith(SETTINGS.path) ? t(SETTINGS.label) : item ? t(item.label) : loc === "/more" ? t("nav.more") : "";
+  const tools: MenuEntry[] = [
+    { label: t("focus.title"), icon: "deadlines", run: () => setUi({ focus: true }) },
+    { label: t("day.title"), icon: "calendar", run: () => setUi({ day: true }) },
+    { label: t("scratch.title"), icon: "note", run: () => setUi({ scratch: true }) },
+    "sep",
+    { label: t("nav.settings"), icon: "settings", run: () => document.querySelector<HTMLAnchorElement>("[data-go-settings]")?.click() },
+  ];
   return (
-    <div className="sticky top-0 z-10 border-b border-ink-700/70 bg-ink-950/80 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-[1240px] items-center gap-1.5 px-4 md:px-8">
-        <div className="md:hidden">
-          <Wordmark />
-        </div>
-        <div className="ml-auto flex items-center gap-1.5">
-          <button className="pill-ghost size-9 px-0 md:hidden" onClick={() => setUi({ palette: true })} aria-label={t("nav.search")}>
-            <Icon name="search" className="size-[18px]" />
+    <div className="topbar sticky top-0 z-10 pt-safe">
+      {/* clear at the top of the page, ink once it covers something */}
+      <span className={`absolute inset-0 bg-ink-950/[.96] shadow-[0_1px_0_rgb(242_237_227/.08)] transition-opacity duration-200 ${scrolled ? "opacity-100" : "opacity-0"}`} aria-hidden="true" />
+      <div className="relative mx-auto flex h-14 max-w-[1280px] items-center gap-1 px-4 md:h-16 md:gap-1.5 md:px-10">
+        <Link href="/" className="-ml-1 flex h-11 min-w-0 items-center gap-2 pr-2 md:hidden" aria-label="Nocturne">
+          <Crescent className="size-7 shrink-0" />
+          <span className="title truncate text-[19px]">{space ? t(space.label) : name}</span>
+        </Link>
+        <span
+          className={`title hidden text-[17px] text-ivory-100 transition-[opacity,transform] duration-200 ease-night md:block ${deep ? "" : "translate-y-1 opacity-0"}`}
+          aria-hidden="true"
+        >
+          {name}
+        </span>
+        <div className="ml-auto flex shrink-0 items-center md:gap-1">
+          <button className="pill-ghost size-11 px-0 md:hidden" onClick={() => setUi({ palette: true })} aria-label={t("nav.search")}>
+            <Icon name="search" className="size-5" />
           </button>
           <NotifBell />
           <FocusChip />
-          <button className="pill-ghost h-9 gap-2 px-3" onClick={() => setUi({ day: true })} aria-label={t("day.title")}>
+          <button className="pill-ghost hidden h-10 gap-2 px-3 md:inline-flex" onClick={() => setUi({ day: true })} aria-label={t("day.title")}>
             <Icon name="calendar" className="size-[18px]" />
             <span className="hidden text-sm lg:inline">{t("day.title")}</span>
           </button>
-          <button className="pill-ghost h-9 gap-2 px-3" onClick={() => setUi({ scratch: true })} aria-label={t("scratch.title")}>
+          <button className="pill-ghost hidden h-10 gap-2 px-3 md:inline-flex" onClick={() => setUi({ scratch: true })} aria-label={t("scratch.title")}>
             <Icon name="note" className="size-[18px]" />
             <span className="hidden text-sm lg:inline">{t("scratch.title")}</span>
           </button>
+          <button className="pill-ghost -mr-2 size-11 px-0 md:hidden" aria-haspopup="menu" onClick={() => openMenu({ x: 0, y: 0, touch: true, title: t("shell.tools"), entries: tools })} aria-label={t("shell.tools")}>
+            <Icon name="more" className="size-5" />
+          </button>
+          <Link href={SETTINGS.path} data-go-settings className="hidden" tabIndex={-1} aria-hidden="true" />
         </div>
       </div>
       <SpaceTabs />
@@ -190,18 +252,18 @@ function BottomNav() {
     },
   ];
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-ink-700 bg-ink-950/95 pb-safe backdrop-blur md:hidden" aria-label="Navigation">
+    <nav className="bottombar fixed inset-x-0 bottom-0 z-20 bg-ink-950 pb-safe shadow-[0_-1px_0_rgb(242_237_227/.1),0_-18px_30px_-12px_rgb(14_14_16/.9)] md:hidden" aria-label="Navigation">
       <ul className="grid grid-cols-5">
         {items.map((n) => (
           <li key={n.label}>
             <Link
               href={n.href}
               aria-current={n.active ? "page" : undefined}
-              className={`flex h-16 flex-col items-center justify-center gap-1 text-[11px] ${n.active ? "text-ivory-100" : "text-ivory-500"}`}
+              className={`flex h-16 flex-col items-center justify-center gap-0.5 text-[11.5px] transition-transform duration-150 active:scale-95 ${n.active ? "font-semibold text-ivory-50" : "text-ivory-400"}`}
             >
               <span className="relative">
-                <Icon name={n.icon} className={`size-[22px] ${n.active ? "text-crimson-400" : ""}`} />
-                <Dot badge={n.badge} className="absolute -right-1.5 -top-1" count={false} />
+                <Lit icon={n.icon} on={n.active} small />
+                <Dot badge={n.badge} className="absolute -right-0.5 -top-0.5" count={false} />
               </span>
               {n.label}
             </Link>
@@ -217,9 +279,15 @@ export function Shell({ children }: { children: ReactNode }) {
   const t = useT();
   const [loc, go] = useLocation();
   const badges = useBadges(t as never);
+  usePageTransitions();
   useEffect(() => {
     const space = currentSpace(loc);
     if (space) lastPage.set(space.id, currentItem(loc)!.path);
+    // The light moves with the space, and is looked at again as the hours pass.
+    const place = space ? SPACES.indexOf(space) / (SPACES.length - 1) : 0.5;
+    setSky(place);
+    const id = setInterval(() => setSky(place), 15 * 60_000);
+    return () => clearInterval(id);
   }, [loc]);
   // Opening a page marks it seen (its "new" dot goes away); exams are remembered by id.
   useEffect(() => {
@@ -245,14 +313,14 @@ export function Shell({ children }: { children: ReactNode }) {
     { label: t("cmd.reload"), icon: "refresh", run: () => location.reload() },
   ]);
   return (
-    <div className="relative z-[1] min-h-dvh">
-      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-ivory-100 focus:px-3 focus:py-2 focus:text-ink-950">
-        Skip
+    <div className="relative z-[1] min-h-dvh overflow-x-clip">
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-ivory-100 focus:px-3 focus:py-2 focus:text-ink-950">
+        {t("shell.skip")}
       </a>
       <Sidebar />
       <div className="md:pl-[var(--sidebar-w)]">
         <Topbar />
-        <main id="main" className="mx-auto max-w-[1240px] px-4 pb-28 pt-8 md:px-8 md:pb-16 md:pt-10" {...pageMenu}>
+        <main id="main" className="mx-auto max-w-[1280px] px-4 pb-[calc(var(--bar-h)+3rem)] pt-7 md:px-10 md:pb-20 md:pt-8" {...pageMenu}>
           {children}
         </main>
       </div>

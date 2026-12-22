@@ -8,7 +8,7 @@ import { sfx } from "../lib/sound";
 import { setUi, useUi } from "../lib/ui";
 import { Sheet } from "./Overlay";
 import { StatGlyph } from "./StatGlyph";
-import { StatPicker } from "./ui";
+import { Meter, Segmented, StatPicker } from "./ui";
 import { notify } from "../lib/notify";
 
 /** Remaining ms of the running session, ticking every second; auto-claims when it reaches zero. */
@@ -77,16 +77,21 @@ export function FocusPanel({ compact = false, presetContractId }: { compact?: bo
     const { data: contracts } = useContracts();
     const contract = contracts?.find((c) => c.id === session.contractId);
     return (
-      <div className="flex items-center gap-5">
-        <Hourglass progress={progress} className={compact ? "h-14 w-12 text-ivory-400" : "h-20 w-16 text-ivory-400"} />
-        <div className="min-w-0 flex-1">
-          <p className="num text-[clamp(2.4rem,5vw,3.4rem)] leading-none text-ivory-100" aria-live="off">{clock(remaining)}</p>
-          <p className="mt-2 flex items-center gap-1.5 truncate text-sm text-ivory-400">
-            <StatGlyph stat={session.stat} className="size-3.5" />
-            {contract ? contract.title : t(`stat.${session.stat}`)}
-          </p>
+      <div className={compact ? "py-2" : ""}>
+        <div className="flex items-center gap-5">
+          <Hourglass progress={progress} className="h-20 w-16 shrink-0 text-ivory-400" />
+          <div className="min-w-0 flex-1">
+            <p className="figure text-[clamp(3.6rem,9vw,4.75rem)] text-ivory-50" aria-live="off">
+              {clock(remaining)}
+            </p>
+            <p className="mt-2.5 flex items-center gap-1.5 text-sm text-ivory-300">
+              <StatGlyph stat={session.stat} className="size-3.5 shrink-0" />
+              <span className="truncate">{contract ? contract.title : t(`stat.${session.stat}`)}</span>
+            </p>
+          </div>
         </div>
-        <button className="pill-ghost text-ivory-400" onClick={() => cancel.mutate(session.id)} disabled={cancel.isPending}>
+        <Meter className="mt-5 h-2" value={progress} label={t("focus.running")} />
+        <button className="pill-ghost -ml-3 mt-3 text-ivory-400" onClick={() => cancel.mutate(session.id)} disabled={cancel.isPending}>
           {t("focus.cancel")}
         </button>
       </div>
@@ -116,30 +121,20 @@ function StartFocus({ presetContractId }: { presetContractId?: string }) {
       }}
     >
       <label className="block">
-        <span className="mb-1.5 block text-sm text-ivory-200">{t("focus.on")}</span>
+        <span className="mb-2 block text-sm font-medium text-ivory-200">{t("focus.on")}</span>
         <select className="field" value={contractId} onChange={(e) => setContractId(e.target.value)}>
           <option value="">{t("focus.free")}</option>
           {open.map((c: DailyContract) => (
             <option key={c.id} value={c.id}>
-              P{c.priority} · {c.title}
+              P{c.priority}, {c.title}
             </option>
           ))}
         </select>
       </label>
       {!chosen && <StatPicker value={stat} onChange={setStat} />}
-      <div className="flex items-center gap-2">
-        {[15, 25, 50].map((m) => (
-          <button
-            key={m}
-            type="button"
-            aria-pressed={minutes === m}
-            onClick={() => setMinutes(m)}
-            className={`num h-9 rounded-md border px-3 text-sm ${minutes === m ? "border-ivory-200 text-ivory-100" : "border-ink-600 text-ivory-400 hover:border-ivory-500"}`}
-          >
-            {m}
-          </button>
-        ))}
-        <button type="submit" className="pill-red ml-auto" disabled={start.isPending}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Segmented label={t("settings.focus")} value={minutes} options={[...new Set([15, 25, 50, focusMinutes])].sort((a, b) => a - b).map((m) => [m, m] as const)} onChange={setMinutes} />
+        <button type="submit" className="pill-red h-10 px-5" disabled={start.isPending}>
           {t("focus.start", { n: minutes })}
         </button>
       </div>
@@ -165,7 +160,7 @@ export function FocusChip() {
   return (
     <button
       onClick={() => setUi({ focus: true })}
-      className={session ? "pill h-9 gap-2 bg-crimson-950 px-3 text-ivory-100 ring-1 ring-crimson-700 hover:bg-crimson-900" : "pill-ghost h-9 gap-2 px-3"}
+      className={session ? "pill h-10 gap-2 bg-crimson-950 px-3 text-ivory-100 ring-1 ring-crimson-700 hover:bg-crimson-900" : "pill-ghost hidden h-10 gap-2 px-3 md:inline-flex"}
       aria-label={t("focus.title")}
     >
       <Hourglass progress={progress} className="h-5 w-4 text-ivory-400" />
