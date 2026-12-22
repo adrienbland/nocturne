@@ -1,0 +1,163 @@
+import type { BudgetPeriod } from "@nocturne/shared";
+import { addDays, addMonth, dayOf, daysInMonth, monthOf } from "./budget-money.js";
+import { daysBetween } from "../lib/time.js";
+
+/** Finds what comes back regularly, and works out when it comes next. */
+
+export interface Payment {
+  id: string;
+  date: string;
+  cents: number;
+  key: string;
+  label: string;
+  categoryId: string | null;
+}
+export interface Schedule {
+  period: BudgetPeriod;
+  /** A date it falls on, and the wanted day of the month (31 stays 31 after a February). */
+  anchor: string;
+  day: number;
+}
+export interface Detected extends Schedule {
+  key: string;
+  label: string;
+  cents: number;
+  anyAmount: boolean;
+  categoryId: string | null;
+  payments: Payment[];
+}
+
+/** `slack`: how many days early or late a payment still counts for its date. */
+const PERIODS: Record<BudgetPeriod, { min: number; max: number; need: number; months: number; slack: number; perYear: number }> = {
+  week: { min: 6, max: 8, need: 4, months: 0, slack: 2, perYear: 52 },
+  month: { min: 25, max: 36, need: 3, months: 1, slack: 6, perYear: 12 },
+  quarter: { min: 82, max: 100, need: 3, months: 3, slack: 10, perYear: 4 },
+  year: { min: 350, max: 381, need: 2, months: 12, slack: 16, perYear: 1 },
+};
+export const slack = (p: BudgetPeriod) => PERIODS[p].slack;
+export const perYear = (p: BudgetPeriod) => PERIODS[p].perYear;
+
+/** The nth date after (or before) the anchor. Always counted from the anchor, so days never drift. */
+export function occurrence(s: Schedule, n: number): string {
+  if (s.period === "week") return addDays(s.anchor, 7 * n);
+  return dayOf(addMonth(monthOf(s.anchor), n * PERIODS[s.period].months), s.day);
+}
+/** Every date from `from` to `to`, both included. */
+export function occurrences(s: Schedule, from: string, to: string): string[] {
+  const step = s.period === "week" ? 7 : PERIODS[s.period].months * 30.44;
+  let n = Math.floor(daysBetween(s.anchor, from) / step) - 1;
+  const out: string[] = [];
+  for (let d = occurrence(s, n); d <= to; d = occurrence(s, ++n)) if (d >= from) out.push(d);
+  return out;
+}
+
+/** The expected dates, each with the payment that settled it (the closest one, used once). */
+export function settle(s: Schedule, payments: { id: string; date: string }[], from: string, to: string) {
+  const free = new Set(payments);
+  const max = slack(s.period);
+  return occurrences(s, from, to).map((date) => {
+    let best: { id: string; date: string } | null = null;
+    for (const p of free) {
+      const gap = Math.abs(daysBetween(p.date, date));
+      if (gap <= max && (!best || gap < Math.abs(daysBetween(best.date, date)))) best = p;
+    }
+    if (best) free.delete(best);
+    return { date, paid: best };
+  });
+}
+
+const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
+/** The day of the month it aims for: a month-end one counts as the 31st, a weekend delay is outvoted. */
+export function usualDay(dates: string[]): number {
+  if (dates.every((d) => Number(d.slice(8)) >= daysInMonth(monthOf(d)) - 1)) return 31;
+  const count = new Map<number, number>();
+  for (const d of dates) count.set(Number(d.slice(8)), (count.get(Number(d.slice(8))) ?? 0) + 1);
+  const [day, n] = [...count].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]!;
+  return n > 1 ? day : median(dates.map((d) => Number(d.slice(8))));
+}
+
+function regular(ps: Payment[]): BudgetPeriod | null {
+  const last = ps.slice(-12);
+  const gaps = last.slice(1).map((p, i) => daysBetween(last[i]!.date, p.date));
+  for (const [name, p] of Object.entries(PERIODS) as [BudgetPeriod, (typeof PERIODS)[BudgetPeriod]][]) {
+    if (last.length < p.need) continue;
+    const good = gaps.filter((g) => g >= p.min && g <= p.max).length;
+    // One payment missed now and then is still a subscription.
+    const missed = gaps.filter((g) => g >= 2 * p.min && g <= 2 * p.max).length;
+    if (good >= p.need - 1 && good + missed === gaps.length && missed <= gaps.length / 5) return name;
+  }
+  return null;
+}
+const spread = (ps: Payment[]) => {
+  const xs = ps.slice(-12).map((p) => Math.abs(p.cents));
+  const mid = median(xs);
+  return Math.max(...xs.map((x) => Math.abs(x - mid))) / mid;
+};
+
+/** The next amount: the last one when the price is steady or has just changed, else the mean of the last three (energy bills). */
+export function expected(ps: { cents: number }[]): number {
+  const [c, b, a] = ps.slice(-3).reverse().map((p) => p.cents);
+  const alike = (x: number, y: number) => Math.abs(x - y) <= Math.abs(y) * 0.02;
+  return a === undefined || b === undefined || alike(b, c!) || alike(a, b) ? c! : Math.round((a + b + c!) / 3);
+}
+
+/** Two subscriptions of one merchant (2,99 and 9,99 at the same shop) are told apart by their amounts. */
+function clusters(ps: Payment[]): Payment[][] {
+  const out: Payment[][] = [];
+  for (const p of [...ps].sort((a, b) => Math.abs(a.cents) - Math.abs(b.cents))) {
+    const c = out[out.length - 1];
+    if (c && Math.abs(p.cents) <= Math.abs(c[c.length - 1]!.cents) * 1.2) c.push(p);
+    else out.push([p]);
+  }
+  return out.map((c) => c.sort((a, b) => (a.date < b.date ? -1 : 1)));
+}
+
+/** `payments` sorted by date, transfers left out. Only what is still running today is returned. */
+export function detect(payments: Payment[], today: string): Detected[] {
+  const groups = new Map<string, Payment[]>();
+  for (const p of payments) {
+    if (!p.key || p.date > today) continue;
+    const k = `${p.cents < 0 ? "-" : "+"}${p.key}`;
+    groups.set(k, [...(groups.get(k) ?? []), p]);
+  }
+  const out: Detected[] = [];
+  const keep = (ps: Payment[], anyAmount: boolean): boolean => {
+    const period = regular(ps);
+    if (!period) return false;
+    // Groceries every Saturday are a habit, not a subscription: amounts must hold, the more so when frequent.
+    const limit = period === "week" ? 0.05 : period === "year" ? 0.3 : ps[0]!.cents > 0 ? 0.5 : 0.4;
+    if (spread(ps) > limit) return false;
+    const last = ps[ps.length - 1]!;
+    if (daysBetween(last.date, today) > PERIODS[period].max + PERIODS[period].slack) return true; // ended
+    const day = period === "week" ? Number(last.date.slice(8)) : usualDay(ps.slice(-12).map((p) => p.date));
+    // The month the last payment was meant for: one drawn on the 1st for the 31st belongs to the month before.
+    let anchor = last.date;
+    if (period !== "week") {
+      const near = [-1, 0, 1].map((n) => dayOf(addMonth(monthOf(last.date), n), day));
+      anchor = near.sort((a, b) => Math.abs(daysBetween(a, last.date)) - Math.abs(daysBetween(b, last.date)))[0]!;
+    }
+    out.push({
+      key: last.key,
+      label: last.label,
+      cents: expected(ps),
+      anyAmount,
+      categoryId: [...ps].reverse().find((p) => p.categoryId)?.categoryId ?? null,
+      period,
+      anchor,
+      day,
+      payments: ps,
+    });
+    return true;
+  };
+  for (const ps of groups.values()) if (!keep(ps, true)) for (const c of clusters(ps)) keep(c, false);
+  return out.sort((a, b) => Math.abs(b.cents) * perYear(b.period) - Math.abs(a.cents) * perYear(a.period));
+}
+
+/** A steady price that went up: the last two payments before were equal, this one is over 1 % and 10 c more. */
+export function priceRise(payments: { id: string; date: string; cents: number }[]): { from: number; to: number; date: string; opId: string } | null {
+  for (let i = payments.length - 1; i >= Math.max(2, payments.length - 4); i--) {
+    const [a, b, c] = [payments[i - 2]!, payments[i - 1]!, payments[i]!];
+    if (a.cents === b.cents && c.cents < 0 && b.cents - c.cents >= Math.max(10, Math.abs(b.cents) / 100)) return { from: Math.abs(b.cents), to: Math.abs(c.cents), date: c.date, opId: c.id };
+  }
+  return null;
+}

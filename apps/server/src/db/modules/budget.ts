@@ -1,4 +1,162 @@
-/** Accounts, transactions, envelopes and subscriptions. */
+/**
+ * Accounts, operations, envelopes and subscriptions. Every amount is an integer number of cents,
+ * negative when money leaves the account; every date is a local day (YYYY-MM-DD).
+ */
 export const BUDGET_SCHEMA = `
-  SELECT 1;
+  CREATE TABLE budget_accounts (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('current', 'savings', 'cash', 'credit')),
+    opening_cents INTEGER NOT NULL DEFAULT 0,
+    opening_date TEXT NOT NULL,
+    archived INTEGER NOT NULL DEFAULT 0,
+    import_map_json TEXT,
+    bank_balance_cents INTEGER,
+    bank_balance_date TEXT,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE budget_categories (
+    id TEXT PRIMARY KEY,
+    grp TEXT NOT NULL,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('expense', 'income', 'transfer')),
+    sort INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE budget_ops (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES budget_accounts(id),
+    date TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL,
+    label TEXT NOT NULL,
+    raw_label TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT '',
+    search TEXT NOT NULL DEFAULT '',
+    category_id TEXT REFERENCES budget_categories(id) ON DELETE SET NULL,
+    cat_source TEXT CHECK (cat_source IN ('user', 'rule', 'guess')),
+    confidence REAL,
+    kind TEXT NOT NULL DEFAULT 'normal' CHECK (kind IN ('normal', 'adjust')),
+    origin TEXT NOT NULL DEFAULT 'manual' CHECK (origin IN ('manual', 'import')),
+    transfer_id TEXT,
+    no_transfer INTEGER NOT NULL DEFAULT 0,
+    is_split INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    deleted_at TEXT
+  );
+  CREATE INDEX budget_ops_date ON budget_ops(date);
+  CREATE INDEX budget_ops_account ON budget_ops(account_id, date);
+  CREATE INDEX budget_ops_category ON budget_ops(category_id, date);
+  CREATE INDEX budget_ops_amount ON budget_ops(amount_cents, date);
+  CREATE INDEX budget_ops_transfer ON budget_ops(transfer_id);
+  CREATE TABLE budget_splits (
+    op_id TEXT NOT NULL REFERENCES budget_ops(id) ON DELETE CASCADE,
+    pos INTEGER NOT NULL,
+    category_id TEXT REFERENCES budget_categories(id) ON DELETE SET NULL,
+    amount_cents INTEGER NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (op_id, pos)
+  );
+  CREATE TABLE budget_imports (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES budget_accounts(id),
+    at TEXT NOT NULL,
+    source TEXT NOT NULL CHECK (source IN ('csv', 'ofx', 'qif', 'bank')),
+    filename TEXT NOT NULL DEFAULT '',
+    added INTEGER NOT NULL DEFAULT 0,
+    known INTEGER NOT NULL DEFAULT 0,
+    -- The opening balance before the first import replaced it, to put it back on undo.
+    prev_opening_cents INTEGER,
+    prev_opening_date TEXT
+  );
+  -- Which operations each import held, new or already known: undoing one keeps what another also brought.
+  CREATE TABLE budget_import_ops (
+    import_id TEXT NOT NULL REFERENCES budget_imports(id) ON DELETE CASCADE,
+    op_id TEXT NOT NULL REFERENCES budget_ops(id) ON DELETE CASCADE,
+    PRIMARY KEY (import_id, op_id)
+  );
+  CREATE INDEX budget_import_ops_op ON budget_import_ops(op_id);
+  -- How an operation is recognised when it comes again. Deleted operations keep theirs, so they stay deleted.
+  CREATE TABLE budget_op_keys (
+    account_id TEXT NOT NULL,
+    key TEXT NOT NULL,
+    op_id TEXT NOT NULL REFERENCES budget_ops(id) ON DELETE CASCADE,
+    PRIMARY KEY (account_id, key)
+  );
+  CREATE INDEX budget_op_keys_op ON budget_op_keys(op_id);
+  CREATE TABLE budget_rules (
+    id TEXT PRIMARY KEY,
+    contains TEXT NOT NULL UNIQUE,
+    category_id TEXT NOT NULL REFERENCES budget_categories(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL
+  );
+  -- An amount holds from its month until the next row; NULL ends the envelope.
+  CREATE TABLE budget_envelope_amounts (
+    category_id TEXT NOT NULL REFERENCES budget_categories(id) ON DELETE CASCADE,
+    month TEXT NOT NULL,
+    amount_cents INTEGER,
+    PRIMARY KEY (category_id, month)
+  );
+  CREATE TABLE budget_envelopes (
+    category_id TEXT PRIMARY KEY REFERENCES budget_categories(id) ON DELETE CASCADE,
+    carry INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE budget_goals (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    target_cents INTEGER NOT NULL,
+    target_date TEXT,
+    account_id TEXT REFERENCES budget_accounts(id) ON DELETE SET NULL,
+    saved_cents INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE budget_recurring (
+    id TEXT PRIMARY KEY,
+    label TEXT NOT NULL,
+    match TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL,
+    any_amount INTEGER NOT NULL DEFAULT 0,
+    set_on TEXT NOT NULL,
+    period TEXT NOT NULL CHECK (period IN ('week', 'month', 'quarter', 'year')),
+    anchor TEXT NOT NULL,
+    day INTEGER NOT NULL,
+    category_id TEXT REFERENCES budget_categories(id) ON DELETE SET NULL,
+    status TEXT NOT NULL CHECK (status IN ('confirmed', 'ignored')),
+    manual INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE budget_alerts (key TEXT PRIMARY KEY, at TEXT NOT NULL);
+  CREATE TABLE budget_bank_sessions (
+    id TEXT PRIMARY KEY,
+    bank TEXT NOT NULL,
+    country TEXT NOT NULL,
+    valid_until TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'ok' CHECK (status IN ('ok', 'expired')),
+    last_sync_at TEXT,
+    last_error TEXT,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE budget_bank_accounts (
+    hash TEXT PRIMARY KEY,
+    uid TEXT NOT NULL,
+    session_id TEXT NOT NULL REFERENCES budget_bank_sessions(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    iban_end TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL,
+    currency TEXT NOT NULL,
+    account_id TEXT REFERENCES budget_accounts(id) ON DELETE SET NULL,
+    synced_to TEXT
+  );
+  -- One line per category touched: the operation itself, or each part of a split one.
+  -- neutral: money moved between one's own accounts, or a correction; neither spent nor earned.
+  CREATE VIEW budget_lines AS
+    SELECT o.id AS op_id, 0 AS pos, o.account_id, o.date, o.amount_cents, o.category_id,
+           (o.transfer_id IS NOT NULL OR (o.kind = 'adjust' AND o.category_id IS NULL) OR COALESCE(c.kind, '') = 'transfer') AS neutral,
+           COALESCE(c.kind, CASE WHEN o.amount_cents < 0 THEN 'expense' ELSE 'income' END) AS flow
+      FROM budget_ops o LEFT JOIN budget_categories c ON c.id = o.category_id
+     WHERE o.deleted_at IS NULL AND o.is_split = 0
+    UNION ALL
+    SELECT o.id, s.pos, o.account_id, o.date, s.amount_cents, s.category_id,
+           (o.transfer_id IS NOT NULL OR COALESCE(c.kind, '') = 'transfer'),
+           COALESCE(c.kind, CASE WHEN s.amount_cents < 0 THEN 'expense' ELSE 'income' END)
+      FROM budget_splits s JOIN budget_ops o ON o.id = s.op_id LEFT JOIN budget_categories c ON c.id = s.category_id
+     WHERE o.deleted_at IS NULL AND o.is_split = 1;
 `;
