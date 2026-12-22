@@ -231,6 +231,19 @@ test("automatic previews: recent non-main branches of the projects that asked, o
   assert.deepEqual(bus.list({ type: "preview." }).map((e) => e.type), ["preview.failed", "preview.ready"]);
 });
 
+test("project summary: only the facts are sent, one paragraph is kept with its date", async () => {
+  const { forge, store, s } = setup();
+  store.ensure(["app"]);
+  store.update("app", { goal: "Trier vite" });
+  store.addTask("app", "Écrire la doc", 1);
+  s.down = true;
+  let sent = "";
+  const r = await forge.summarize("app", async (m) => ((sent = m[1]!.content), { text: "Un.\n\nDeux. Trois.", model: "m" }));
+  assert.ok(sent.includes("Trier vite") && sent.includes("Écrire la doc (prioritaire)") && sent.includes("Tâches finies :\naucune"));
+  assert.equal(r.text, "Un. Deux. Trois.");
+  assert.deepEqual([store.project("app")!.summary, store.project("app")!.summaryAt], [r.text, r.at]);
+});
+
 function httpAgent() {
   const calls: { method: string; url: string; body: string }[] = [];
   const repo = (name: string, date: string, slug: string | null) => ({

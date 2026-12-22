@@ -27,7 +27,13 @@ export function Tasks({ name, tasks }: { name: string; tasks: ForgeTask[] }) {
 
   const refresh = () => qc.invalidateQueries({ queryKey: fk.all });
   const opts = { onError: sayError, onSettled: refresh };
-  const add = useMutation({ mutationFn: () => api(`/api/forge/projects/${name}/tasks`, { body: { title } }), ...opts, onSuccess: () => setTitle("") });
+  const add = useMutation({ mutationFn: (text: string) => api(`/api/forge/projects/${name}/tasks`, { body: { title: text } }), ...opts, onError: (e, text) => (setTitle((now) => now || text), sayError(e)) });
+  // The field is free at once: the next task can be typed while this one is saved.
+  const submit = () => {
+    if (!title.trim()) return;
+    add.mutate(title.trim());
+    setTitle("");
+  };
   const edit = useMutation({ mutationFn: ({ id, ...body }: { id: string; title?: string; priority?: ForgePriority }) => api(`/api/forge/tasks/${id}`, { method: "PATCH", body }), ...opts });
   const remove = useMutation({ mutationFn: (id: string) => api(`/api/forge/tasks/${id}`, { method: "DELETE" }), ...opts });
   const toggle = useMutation({
@@ -109,9 +115,9 @@ export function Tasks({ name, tasks }: { name: string; tasks: ForgeTask[] }) {
       <SectionTitle>
         <span id="forge-tasks">{t("forge.taskTitle")}</span>
       </SectionTitle>
-      <form className="mb-2 flex gap-2" onSubmit={(e) => (e.preventDefault(), title.trim() && add.mutate())}>
+      <form className="mb-2 flex gap-2" onSubmit={(e) => (e.preventDefault(), submit())}>
         <input className="field" aria-label={t("forge.taskNew")} placeholder={t("forge.taskNew")} maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
-        <button className="pill-line h-10" disabled={!title.trim() || add.isPending}>
+        <button className="pill-line h-10" disabled={!title.trim()}>
           {t("common.add")}
         </button>
       </form>
