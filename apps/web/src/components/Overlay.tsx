@@ -35,7 +35,8 @@ export function useOverlay(box: RefObject<HTMLElement | null>, onClose: () => vo
       open.splice(open.indexOf(me), 1);
       window.removeEventListener("keydown", key);
       document.body.style.overflow = overflow;
-      before?.focus?.({ preventScroll: true });
+      // Only when nothing else took it meanwhile (the palette opened right after, for instance).
+      if (!document.activeElement || document.activeElement === document.body) before?.focus?.({ preventScroll: true });
     };
   }, [box]);
 }

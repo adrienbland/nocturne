@@ -1,5 +1,6 @@
 import type { XpChange } from "@nocturne/shared";
 import { useEffect, useRef, useState } from "react";
+import { Etching } from "./Etching";
 import { useT } from "../i18n";
 import { usePrefs } from "../lib/prefs";
 import { sfx } from "../lib/sound";
@@ -68,14 +69,17 @@ function Ascension({ change, onDone }: { change: XpChange; onDone: () => void })
   }, [onDone]);
 
   return (
-    <div role="alert" className="fixed inset-0 z-[60] grid place-items-center bg-ink-950/70 backdrop-blur-sm" onClick={onDone}>
+    <div role="alert" className="fixed inset-0 z-[60] grid place-items-center veil !bg-ink-950/90" onClick={onDone}>
       {ambient && <Embers />}
-      <div className="relative animate-sheet-in px-6 text-center">
-        <p className="title text-sm text-crimson-400">{t("xp.levelUp")}</p>
-        <p className="display-wide mt-3 text-[clamp(4rem,16vw,10rem)] text-ivory-100">{change.profile.level}</p>
-        <p className="title mt-4 text-lg text-ivory-200">
-          {rankChanged ? t("xp.newRank", { rank: t(`rank.${change.newRank}`) }) : t("xp.levelUpBody", { n: change.profile.level })}
-        </p>
+      <div className="relative px-6 text-center">
+        <div className="over-moon [--fs:clamp(8rem,30vmin,17rem)] [--m:min(64vmin,34rem)] [--up:1.3]">
+          <Etching phase={0.5} className="moon" />
+          <p className="word display-wide text-ivory-50" data-text={change.profile.level}>
+            <span>{change.profile.level}</span>
+          </p>
+        </div>
+        <p className="title mt-7 text-xl text-crimson-400">{t("xp.levelUp")}</p>
+        <p className="voice mt-1.5 text-xl text-ivory-200">{rankChanged ? t("xp.newRank", { rank: t(`rank.${change.newRank}`) }) : t("xp.levelUpBody", { n: change.profile.level })}</p>
       </div>
     </div>
   );

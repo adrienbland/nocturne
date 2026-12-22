@@ -3,13 +3,14 @@ import { Link } from "wouter";
 import { useT, type MessageKey } from "../i18n";
 import { getPrefs } from "../lib/prefs";
 import { useLibrary, useTimeline } from "../lib/queries";
+import { plain } from "../lib/titles";
 import { useMasteries } from "./Revision";
 import { readiness } from "./Study";
-import { Skeleton } from "./ui";
+import { Empty, Meter, Skeleton } from "./ui";
 
 /**
- * The year as a path: each block is a track of its prosits, in order, ending on its exam. Where
- * you are is obvious (done, in progress, next), and every step opens the prosit.
+ * The year as a path: each block is a track of its prosits, in order, ending on its exam. What is
+ * behind you is cast, where you stand is lit, what is ahead is only etched. Every step opens the prosit.
  */
 
 const DAY = 86_400_000;
@@ -24,12 +25,52 @@ interface Step {
   state: "done" | "now" | "next";
 }
 
+const DISC = {
+  done: "bg-ivory-200 text-ink-950",
+  now: "bg-crimson-500 text-white shadow-[0_0_0_4px_#0E0E10,0_0_0_5.5px_#D7263D]",
+  next: "bg-ink-950 text-ivory-300 shadow-[inset_0_0_0_1px_#54545C]",
+} as const;
+
+function StepItem({ s, ready }: { s: Step; ready: number | null }) {
+  const t = useT();
+  const span = s.start && s.end && s.end.slice(0, 10) !== s.start.slice(0, 10) ? `${fmt(s.start)} – ${fmt(s.end)}` : s.start ? fmt(s.start) : t("path.noDate");
+  return (
+    <li className="relative max-sm:pb-5 sm:pr-4">
+      <span
+        aria-hidden="true"
+        className={`absolute max-sm:bottom-0 max-sm:left-[19px] max-sm:top-10 max-sm:w-[2px] sm:left-10 sm:right-0 sm:top-[19px] sm:h-[2px] ${s.state === "done" ? "bg-ivory-300/70" : "bg-ink-700"}`}
+      />
+      <Link href={`/courses/${s.unit.id}`} className="group relative flex min-h-10 gap-4 rounded-md sm:block">
+        <span className={`relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-full transition-transform duration-200 group-hover:scale-105 group-active:scale-95 ${DISC[s.state]} ${s.state === "now" ? "overflow-visible" : ""}`}>
+          {s.state === "next" && <span className="hatch absolute inset-0 text-ink-700" />}
+          <span className="figure relative text-[1.15rem]">{s.unit.number}</span>
+        </span>
+        <span className="min-w-0 flex-1 sm:mt-3 sm:block">
+          <span className={`line-clamp-3 break-words text-[14.5px] leading-snug group-hover:text-white ${s.state === "next" ? "text-ivory-300" : "font-semibold text-ivory-50"}`}>{s.unit.title || s.unit.label}</span>
+          <span className={`num mt-1 block text-[12.5px] ${s.state === "now" ? "font-semibold text-crimson-400" : "text-ivory-400"}`}>{s.state === "now" ? `${t("path.now")}, ${span}` : span}</span>
+          {ready !== null && s.state !== "next" && (
+            <span className="mt-2 block w-20" title={t("path.ready", { p: Math.round(ready * 100) })}>
+              <Meter value={ready} label={t("path.ready", { p: Math.round(ready * 100) })} tone={ready >= 0.75 ? "sage" : ready >= 0.4 ? "ember" : "crimson"} className="h-1" />
+            </span>
+          )}
+        </span>
+      </Link>
+    </li>
+  );
+}
+
 export function YearPath() {
   const t = useT();
   const lib = useLibrary();
   const tl = useTimeline();
   const mast = useMasteries();
-  if (!lib.data || !tl.data) return <Skeleton className="h-72" />;
+  if (!lib.data || !tl.data)
+    return (
+      <div className="space-y-6">
+        <Skeleton className="h-60" />
+        <Skeleton className="h-40" />
+      </div>
+    );
   const now = today();
   const items = tl.data;
   const blocks = lib.data.groups
@@ -49,110 +90,90 @@ export function YearPath() {
       const exam = exams.find((e) => day(e.start) >= now) ?? exams[exams.length - 1] ?? null;
       const over = exam ? day(exam.start) < now : steps.every((s) => s.state === "done");
       const started = steps.some((s) => s.state !== "next");
-      return { g, steps, exam, exams, phase: over ? "past" : started ? "current" : "future" } as const;
+      return { g, steps, exam, phase: over ? "past" : started ? "current" : "future" } as const;
     });
   const order = { current: 0, future: 1, past: 2 } as const;
   blocks.sort((a, b) => order[a.phase] - order[b.phase] || (a.g.number ?? 0) - (b.g.number ?? 0));
 
+  if (!blocks.length)
+    return (
+      <Empty
+        title={t("path.empty")}
+        action={
+          <Link href="/courses" className="pill-ivory">
+            {t("nav.courses")}
+          </Link>
+        }
+      >
+        {t("path.emptyLead")}
+      </Empty>
+    );
+
   return (
-    <div className="space-y-5">
-      {blocks.map(({ g, steps, exam, phase }) => {
-        const ready = steps.map((s) => readiness(mast.data?.units[s.unit.id]));
+    <div>
+      {blocks.map(({ g, steps, exam, phase }, at) => {
+        // The block you are in, or else the next one, opens the page.
+        const lead = at === 0 && phase !== "past";
         const done = steps.filter((s) => s.state === "done").length;
-        const daysToExam = exam ? Math.round((day(exam.start) - now) / DAY) : null;
+        const n = exam ? Math.round((day(exam.start) - now) / DAY) : null;
+        const head = (
+          <div className="flex min-w-0 items-end gap-5">
+            <span
+              aria-hidden="true"
+              className={`figure shrink-0 pb-[.05em] ${lead ? "text-[clamp(5.5rem,13vw,9.5rem)]" : "text-[4.5rem]"} ${phase === "current" ? "text-ivory-50" : phase === "future" ? "etched" : "text-ivory-600"}`}
+            >
+              {g.number}
+            </span>
+            <div className="min-w-0 pb-1.5">
+              <h2 className={`title break-words leading-tight ${lead ? "text-[clamp(1.35rem,3vw,2.1rem)] text-ivory-50" : "text-xl text-ivory-200"}`}>{g.title || g.label}</h2>
+              <p className="mt-1.5 text-sm text-ivory-400">
+                {t(`path.phase.${phase === "current" && done === steps.length ? "revising" : phase}` as MessageKey)}, {t("path.progress", { d: done, n: steps.length })}
+              </p>
+            </div>
+          </div>
+        );
         const body = (
-          <ol className="scrollbar-thin flex overflow-x-auto px-5 pb-5 pt-2 sm:px-6">
-            {steps.map((s, i) => (
-              <li key={s.unit.id} className="relative min-w-[112px] flex-1 pr-3">
-                {/* the track */}
-                <span className={`absolute left-4 right-0 top-[17px] h-0.5 ${s.state === "done" ? "bg-sage-600" : "bg-ink-700"}`} aria-hidden />
-                <Link href={`/courses/${s.unit.id}`} className="group relative block rounded-lg pb-1 pr-1 outline-offset-4">
-                  <span
-                    className={`relative grid size-9 place-items-center rounded-full border-2 text-sm font-medium ${
-                      s.state === "done"
-                        ? "border-sage-500 bg-sage-600/90 text-ink-950"
-                        : s.state === "now"
-                          ? "border-crimson-400 bg-crimson-600 text-white ring-4 ring-crimson-500/25"
-                          : "border-ink-600 bg-ink-900 text-ivory-400"
-                    }`}
-                  >
-                    {s.unit.number}
-                  </span>
-                  <span
-                    className={`mt-2.5 line-clamp-2 text-[13px] leading-snug group-hover:underline ${s.state === "next" ? "text-ivory-300" : "text-ivory-50"}`}
-                  >
-                    {s.unit.title || s.unit.label}
-                  </span>
-                  <span className="num mt-1 block text-[11px] text-ivory-500">
-                    {s.start ? (s.end && s.end.slice(0, 10) !== s.start.slice(0, 10) ? `${fmt(s.start)} → ${fmt(s.end)}` : fmt(s.start)) : t("path.noDate")}
-                  </span>
-                  {s.state === "now" && (
-                    <span className="mt-1 inline-block rounded-full bg-crimson-500/20 px-2 py-0.5 text-[11px] text-crimson-200">{t("path.now")}</span>
-                  )}
-                  {ready[i] !== null && s.state !== "now" && (
-                    <span className="mt-1.5 block h-1 w-16 overflow-hidden rounded-full bg-ink-800" title={t("path.ready", { p: Math.round(ready[i]! * 100) })}>
-                      <span
-                        className={`block h-full ${ready[i]! >= 0.75 ? "bg-sage-500" : ready[i]! >= 0.4 ? "bg-ember-400" : "bg-crimson-500"}`}
-                        style={{ width: `${ready[i]! * 100}%` }}
-                      />
-                    </span>
-                  )}
-                </Link>
-              </li>
+          <ol className="mt-7 grid grid-cols-[minmax(0,1fr)] gap-y-0 sm:grid-cols-[repeat(auto-fill,minmax(9.25rem,1fr))] sm:gap-y-8">
+            {steps.map((s) => (
+              <StepItem key={s.unit.id} s={s} ready={readiness(mast.data?.units[s.unit.id])} />
             ))}
-            {exam && (
-              <li className="relative w-[150px] flex-none">
-                <Link href={`/revision?exam=${exam.id}`} className="group block">
-                  <span
-                    className={`grid size-9 rotate-45 place-items-center border-2 ${
-                      phase === "past"
-                        ? "border-sage-500 bg-sage-600/90"
-                        : daysToExam !== null && daysToExam <= 7
-                          ? "border-crimson-400 bg-crimson-950"
-                          : "border-ivory-300 bg-ink-900"
-                    }`}
-                  >
-                    <span className="-rotate-45 text-[11px] font-semibold text-ivory-50">CCTL</span>
-                  </span>
-                  <span className="mt-2.5 line-clamp-2 text-[13px] leading-snug text-ivory-50 group-hover:underline">{exam.title}</span>
-                  <span className="num mt-1 block text-[11px] text-ivory-500">{fmt(exam.start)}</span>
-                  {phase !== "past" && daysToExam !== null && (
-                    <span
-                      className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] ${daysToExam <= 7 ? "bg-crimson-500/20 text-crimson-200" : "bg-ink-800 text-ivory-300"}`}
-                    >
-                      {daysToExam <= 0 ? t("path.examToday") : t("path.examIn", { n: daysToExam })}
+            {exam && n !== null && (
+              <li>
+                <Link href={phase === "past" ? "/exams" : `/revision?exam=${exam.id}`} className="group flex gap-4 rounded-md sm:block">
+                  {phase === "past" ? (
+                    <span className="grid size-10 shrink-0 place-items-center rounded-full bg-crimson-700 text-white" aria-hidden="true">
+                      <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M3.5 8.500l3 3 6-7" />
+                      </svg>
+                    </span>
+                  ) : (
+                    <span className="flex h-10 shrink-0 items-end gap-1.5 max-sm:min-w-10">
+                      <span className={`figure text-[2.9rem] ${n <= 7 ? "text-crimson-400" : n <= 14 ? "text-ivory-50" : "etched"}`}>{Math.max(0, n)}</span>
+                      <span className="text-[13px] text-ivory-400">{t("path.days")}</span>
                     </span>
                   )}
+                  <span className="min-w-0 flex-1 sm:mt-3 sm:block">
+                    <span className="line-clamp-3 break-words text-[14.5px] font-semibold leading-snug text-ivory-50 group-hover:text-white">{plain(exam.title)}</span>
+                    <span className="num mt-1 block text-[12.5px] text-ivory-400">{fmt(exam.start)}</span>
+                  </span>
                 </Link>
               </li>
             )}
           </ol>
         );
-        const head = (
-          <>
-            <div className="min-w-0 flex-1">
-              <p className="title truncate text-lg text-ivory-50">
-                {g.label}
-                {g.title && <span className="text-ivory-400"> · {g.title}</span>}
-              </p>
-              <p className="text-xs text-ivory-500">
-                {t(`path.phase.${phase === "current" && done === steps.length ? "revising" : phase}` as MessageKey)} —{" "}
-                {t("path.progress", { d: done, n: steps.length })}
-              </p>
-            </div>
-            <span className="h-1.5 w-24 overflow-hidden rounded-full bg-ink-800" aria-hidden>
-              <span className="block h-full bg-sage-500" style={{ width: `${(done / Math.max(1, steps.length)) * 100}%` }} />
-            </span>
-          </>
-        );
         return phase === "past" ? (
-          <details key={g.label} className="group rounded-2xl border border-ink-800 bg-ink-900/40">
-            <summary className="flex cursor-pointer list-none items-center gap-4 px-5 py-4 sm:px-6">{head}</summary>
+          <details key={g.label} className="group/past border-t border-ivory-100/[.09] py-5">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-md [&::-webkit-details-marker]:hidden">
+              {head}
+              <svg viewBox="0 0 16 16" className="size-4 shrink-0 text-ivory-400 transition-transform group-open/past:rotate-180" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                <path d="M3.5 6l4.5 4.500L12.5 6" />
+              </svg>
+            </summary>
             {body}
           </details>
         ) : (
-          <section key={g.label} className={`rounded-2xl border ${phase === "current" ? "border-ink-600 bg-ink-900/70" : "border-ink-800 bg-ink-900/40"}`}>
-            <header className="flex items-center gap-4 px-5 pb-2 pt-4 sm:px-6">{head}</header>
+          <section key={g.label} className="border-t border-ivory-100/[.09] py-8 first:border-t-0 first:pt-2">
+            {head}
             {body}
           </section>
         );

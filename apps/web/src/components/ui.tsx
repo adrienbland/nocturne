@@ -23,7 +23,7 @@ export function PageHeader({ title, lead, action }: { title: string; lead?: stri
 }
 
 /** Tabs of a page, scrollable on a phone. */
-export function Tabs<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: (readonly [T, string])[]; onChange: (v: T) => void }) {
+export function Tabs<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: (readonly [T, ReactNode])[]; onChange: (v: T) => void }) {
   const active = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     const el = active.current;
@@ -60,6 +60,19 @@ export function SectionTitle({ children, action }: { children: ReactNode; action
       <h2 className="title min-w-0 text-[19px] leading-snug text-ivory-50">{children}</h2>
       {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
     </div>
+  );
+}
+
+/** A block of a long form: its name and what it is for on the left, the controls on the right. */
+export function Group({ title, lead, children }: { title: ReactNode; lead?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-4 border-t border-ivory-100/[.09] py-8 lg:grid-cols-[15rem_minmax(0,1fr)]">
+      <div>
+        <h2 className="title text-[19px] leading-snug text-ivory-50">{title}</h2>
+        {lead && <p className="mt-1.5 max-w-[44ch] text-[13.5px] leading-relaxed text-ivory-400">{lead}</p>}
+      </div>
+      <div className="min-w-0 max-w-2xl">{children}</div>
+    </section>
   );
 }
 
@@ -107,7 +120,7 @@ export function Segmented<T extends string | number>({ label, value, options, on
           aria-checked={id === value}
           tabIndex={id === value ? 0 : -1}
           onClick={() => onChange(id)}
-          className={`relative h-10 min-w-10 flex-1 whitespace-nowrap rounded-full px-3.5 text-sm font-medium transition-colors duration-200 md:h-9 ${id === value ? "text-ink-950" : "text-ivory-400 hover:text-ivory-100"}`}
+          className={`relative h-10 min-w-10 flex-auto whitespace-nowrap rounded-full px-4 text-sm font-medium transition-colors duration-200 md:h-9 ${id === value ? "text-ink-950" : "text-ivory-400 hover:text-ivory-100"}`}
         >
           {text}
         </button>

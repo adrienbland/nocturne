@@ -1,11 +1,13 @@
 import type { LibraryFile } from "@nocturne/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useT } from "../i18n";
 import { api } from "../lib/api";
 import { useUnit } from "../lib/queries";
 import { fmtAgo } from "../lib/date";
 import { Icon, type IconName } from "./Icon";
+import { useOverlay } from "./Overlay";
+import { Meter, Skeleton } from "./ui";
 import { CardDeck, Exercises, Fiche, QuizMaker, useRevision, type CustomQuiz, type Mastery, type PaperChoice } from "./Revision";
 import { FileView, ViewerActions, type ViewerTarget } from "./Viewer";
 
@@ -82,16 +84,9 @@ export function StudyRoom({
   const t = useT();
   const unit = useUnit(target.kind === "unit" ? target.unitId : "");
   const workshops = target.kind === "unit" ? (unit.data?.files ?? []).filter((f) => f.kind === "workshop") : [];
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && !(e.target as HTMLElement).closest("input, textarea") && onClose();
-    window.addEventListener("keydown", k);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", k);
-      document.body.style.overflow = overflow;
-    };
-  }, [onClose]);
+  const box = useRef<HTMLDivElement>(null);
+  // Escape in a field leaves the field alone.
+  useOverlay(box, () => !document.activeElement?.closest("input, textarea") && onClose());
   const modes: [string, IconName, string][] =
     target.kind === "unit"
       ? [
@@ -109,21 +104,21 @@ export function StudyRoom({
           ["cards", "habits", t("study.cards")],
         ];
   return (
-    <div role="dialog" aria-modal="true" aria-label={target.title} className="fixed inset-0 z-40 flex flex-col bg-ink-950">
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink-800 px-4 py-3 sm:px-8">
-        <button className="pill-ghost h-9 px-3 text-sm" onClick={onClose}>
+    <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={target.title} className="fixed inset-0 z-40 flex animate-sheet-up flex-col bg-ink-950 pt-safe outline-none sm:animate-sheet-in">
+      <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink-700/80 px-4 py-3 sm:px-8">
+        <button className="pill-ghost" onClick={onClose}>
           <Icon name="back" className="size-4" />
           {t("study.back")}
         </button>
         <p className="title min-w-0 flex-1 truncate text-base text-ivory-50 sm:text-lg">{target.title}</p>
-        <nav className="order-last -mx-1 flex w-full gap-1 overflow-x-auto sm:order-none sm:w-auto" aria-label={t("study.modes")}>
+        <nav className="scrollbar-none order-last -mx-1 flex w-full gap-1 overflow-x-auto max-sm:fade-x max-sm:pr-9 lg:order-none lg:w-auto" aria-label={t("study.modes")}>
           {modes.map(([m, icon, label]) => (
             <button
               key={m}
               aria-current={target.mode === m ? "page" : undefined}
               onClick={() => onChange({ ...target, mode: m } as StudyTarget)}
-              className={`inline-flex h-9 shrink-0 items-center gap-2 rounded-full px-3.5 text-sm transition-colors ${
-                target.mode === m ? "bg-ivory-100 text-ink-950" : "text-ivory-300 hover:bg-ink-800 hover:text-ivory-50"
+              className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-full px-3.5 text-sm font-medium transition-colors ${
+                target.mode === m ? "bg-ivory-100 text-ink-950" : "text-ivory-300 hover:bg-ivory-100/[.07] hover:text-ivory-50"
               }`}
             >
               <Icon name={icon} className="size-4" />
@@ -132,7 +127,7 @@ export function StudyRoom({
           ))}
         </nav>
       </header>
-      <main className="scrollbar-thin flex-1 overflow-y-auto">
+      <div className="scrollbar-thin flex-1 overflow-y-auto overscroll-contain pb-safe">
         <div className="mx-auto w-full max-w-3xl px-5 py-8 text-[16px] sm:px-8 sm:py-12">
           {target.kind === "unit" ? (
             target.mode === "workshop" ? (
@@ -144,7 +139,7 @@ export function StudyRoom({
             <ExamStudy target={target} papers={papers} onChange={onChange} />
           )}
         </div>
-      </main>
+      </div>
     </div>
   );
 }
@@ -173,7 +168,7 @@ function WorkshopStudy({ files }: { files: LibraryFile[] }) {
             key={f.path}
             onClick={() => setOpen(f)}
             aria-pressed={open?.path === f.path}
-            className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm ${open?.path === f.path ? "border-ivory-200 bg-ivory-100 text-ink-950" : "border-ink-600 text-ivory-200 hover:border-ivory-400"}`}
+            className={open?.path === f.path ? "pill-ivory" : "pill-line"}
           >
             {solution(f.name) ? t("study.solution") : t("study.statement")}
             <span className="max-w-[22ch] truncate text-xs opacity-70">{f.name}</span>
@@ -181,7 +176,7 @@ function WorkshopStudy({ files }: { files: LibraryFile[] }) {
         ))}
       </div>
       {open && (
-        <div className="overflow-hidden rounded-xl border border-ink-700">
+        <div className="panel overflow-hidden">
           <div className="flex items-center justify-between border-b border-ink-700 px-4 py-2 text-sm text-ivory-300">
             <span className="truncate">{open.name}</span>
             <ViewerActions target={target(open)} />
@@ -228,8 +223,8 @@ function ExamStudy({ target, papers, onChange }: { target: Extract<StudyTarget, 
         <Fiche md={d.fiche.text} open />
         <p className="mt-8 flex items-center justify-end gap-3 text-xs text-ivory-500">
           {t("revp.madeAgo", { ago: fmtAgo(d.fiche.at) })}
-          <button className="pill-ghost h-8 px-3 text-xs" disabled={fiche.isPending || d.makingFiche} onClick={() => fiche.mutate()}>
-            <Icon name="refresh" className={`size-3.5 ${fiche.isPending || d.makingFiche ? "animate-spin" : ""}`} />
+          <button className="pill-ghost" disabled={fiche.isPending || d.makingFiche} onClick={() => fiche.mutate()}>
+            <Icon name="refresh" className={`size-4 ${fiche.isPending || d.makingFiche ? "animate-spin" : ""}`} />
             {d.makingFiche ? t("revp.making") : t("rev.regen")}
           </button>
         </p>
@@ -276,8 +271,8 @@ function ExamStudy({ target, papers, onChange }: { target: Extract<StudyTarget, 
   if (paper)
     return (
       <>
-        <button className="pill-ghost mb-4 h-8 px-3 text-xs" onClick={() => setPaper(null)}>
-          <Icon name="back" className="size-3.5" />
+        <button className="pill-ghost mb-4" onClick={() => setPaper(null)}>
+          <Icon name="back" className="size-4" />
           {t("study.allPapers")}
         </button>
         <FileView target={asTarget(paper)} />
@@ -297,9 +292,9 @@ function ExamStudy({ target, papers, onChange }: { target: Extract<StudyTarget, 
       ) : (
         <ul className="space-y-3">
           {groups.map((g) => (
-            <li key={g.label} className="rounded-xl border border-ink-700 bg-ink-900/60 p-4">
+            <li key={g.label} className="panel p-4 sm:p-5">
               <div className="flex items-baseline gap-3">
-                <p className="min-w-0 flex-1 text-[15px] font-medium text-ivory-50">
+                <p className="min-w-0 flex-1 title text-base text-ivory-50">
                   {g.label}
                   {g.parts.length > 0 && <span className="block text-xs font-normal text-ivory-500">{t("study.forPart", { part: g.parts.join(", ") })}</span>}
                 </p>
@@ -313,15 +308,13 @@ function ExamStudy({ target, papers, onChange }: { target: Extract<StudyTarget, 
                       key={p.path}
                       onClick={() => setPaper(p)}
                       title={p.name}
-                      className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm ${
-                        empty ? "border-ink-800 text-ivory-500" : "border-ink-600 text-ivory-100 hover:border-ivory-400"
-                      }`}
+                      className={`pill-line h-auto min-h-10 flex-wrap whitespace-normal py-1.5 text-left font-medium ${empty ? "text-ivory-500" : ""}`}
                     >
-                      <Icon name="file" className="size-3.5" />
+                      <Icon name="file" className="size-4" />
                       {p.info?.format === "etude" ? t("study.caseStudy") : t("study.mcq")}
-                      <span className="text-ivory-400">· {p.info?.session ? t(`study.session.${p.info.session}`) : t("study.session.other")}</span>
+                      <span className="font-normal text-ivory-400">{p.info?.session ? t(`study.session.${p.info.session}`) : t("study.session.other")}</span>
                       {p.info?.date && <span className="text-xs text-ivory-500">{fmtMonth(p.info.date)}</span>}
-                      {empty && <span className="text-xs text-ivory-500">· {t("study.emptyPaper")}</span>}
+                      {empty && <span className="text-xs text-ivory-400">{t("study.emptyPaper")}</span>}
                     </button>
                   );
                 })}
@@ -330,7 +323,7 @@ function ExamStudy({ target, papers, onChange }: { target: Extract<StudyTarget, 
           ))}
         </ul>
       )}
-      <p className="mt-6 text-xs text-ivory-500">{t("study.papersNote")}</p>
+      <p className="mt-6 text-[13px] text-ivory-400">{t("study.papersNote")}</p>
       <button className="pill-red mt-4" onClick={() => onChange({ ...target, mode: "annales" })}>
         <Icon name="grimoire" className="size-4" />
         {t("revp.papersQuiz")}
@@ -376,7 +369,7 @@ function Start({
 }
 
 function Loading() {
-  return <div className="h-40 animate-pulse rounded-xl bg-ink-900" />;
+  return <Skeleton className="h-40" />;
 }
 
 /* ── Tiles ─────────────────────────────────────────────────────────── */
@@ -401,25 +394,17 @@ export function Tile({
   disabled?: boolean;
   children?: ReactNode;
 }) {
-  const ring =
-    tone === "hot"
-      ? "border-crimson-600/70 hover:border-crimson-400"
-      : tone === "good"
-        ? "border-sage-600/50 hover:border-sage-400"
-        : "border-ink-700 hover:border-ivory-400";
-  const num = tone === "hot" ? "text-crimson-400" : tone === "good" ? "text-sage-400" : "text-ivory-50";
+  const tint = tone === "hot" ? "text-crimson-400" : tone === "good" ? "text-sage-400" : "text-ivory-50";
   return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      className={`group flex min-h-[132px] flex-col rounded-xl border bg-ink-900/70 p-4 text-left transition-colors disabled:opacity-50 ${ring}`}
-    >
-      <span className="flex items-baseline gap-1.5">
-        <span className={`display text-[34px] leading-none ${num}`}>{figure}</span>
-        {unit && <span className="text-xs text-ivory-500">{unit}</span>}
+    <button onClick={onClick} disabled={disabled} className="panel group flex min-h-[9.5rem] min-w-0 flex-col p-4 text-left transition-transform duration-150 ease-night enabled:active:scale-[.98] sm:p-5">
+      <span className={`flex h-11 flex-wrap items-end gap-x-1.5 ${disabled ? "text-ivory-500" : tint}`}>
+        <span className={typeof figure === "object" ? "[&_svg]:size-9 [&_svg]:[stroke-width:1.4]" : "figure text-[2.9rem]"}>{figure}</span>
+        {unit && <span className="text-[13px] text-ivory-400">{unit}</span>}
       </span>
-      <span className="mt-auto pt-4 text-[15px] font-medium text-ivory-50">{title}</span>
-      {hint && <span className="mt-0.5 text-xs text-ivory-400">{hint}</span>}
+      <span className={`title pt-5 text-[15.5px] leading-snug ${disabled ? "text-ivory-400" : "text-ivory-50"}`}>
+        <span className="bg-[linear-gradient(#D7263D,#D7263D)] bg-[length:0_2px] bg-[0_100%] bg-no-repeat pb-0.5 transition-[background-size] duration-200 group-enabled:group-hover:bg-[length:100%_2px]">{title}</span>
+      </span>
+      {hint && <span className="mt-1 text-[13px] leading-snug text-ivory-400">{hint}</span>}
       {children}
     </button>
   );
@@ -433,11 +418,7 @@ export function readiness(m?: Mastery | null): number | null {
 }
 
 export function ReadyBar({ value, className = "" }: { value: number | null; className?: string }) {
+  const t = useT();
   const v = value ?? 0;
-  const tone = value === null ? "bg-ink-600" : v >= 0.75 ? "bg-sage-500" : v >= 0.4 ? "bg-ember-400" : "bg-crimson-500";
-  return (
-    <span className={`block h-1.5 overflow-hidden rounded-full bg-ink-800 ${className}`} aria-hidden="true">
-      <span className={`block h-full rounded-full ${tone}`} style={{ width: `${Math.max(value === null ? 0 : 4, v * 100)}%` }} />
-    </span>
-  );
+  return <Meter value={value === null ? 0 : Math.max(0.03, v)} label={t("path.ready", { p: Math.round(v * 100) })} tone={v >= 0.75 ? "sage" : v >= 0.4 ? "ember" : "crimson"} className={`h-1.5 ${className}`} />;
 }

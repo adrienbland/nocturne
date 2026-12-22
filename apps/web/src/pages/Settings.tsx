@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useMailStatus } from "../components/MailBox";
+import { Icon } from "../components/Icon";
 import { MoodlePanel } from "../components/MoodlePanel";
-import { PageHeader, SectionTitle } from "../components/ui";
+import { Group, PageHeader, Segmented, SwitchRow } from "../components/ui";
 import { useT } from "../i18n";
 import { api } from "../lib/api";
 import { setPrefs, usePrefs } from "../lib/prefs";
@@ -27,21 +28,16 @@ function NotifyAndDesktop() {
     setPrefs({ notify: on });
   };
   return (
-    <section>
-      <SectionTitle>{t("settings.notifyTitle")}</SectionTitle>
-      <Toggle label={t("settings.notify")} checked={p.notify && perm === "granted"} onChange={(v) => void enable(v)} />
-      <p className="mb-3 mt-1 text-sm leading-relaxed text-ivory-500">
-        {perm === "denied"
-          ? t("settings.notifyDenied")
-          : perm === "unsupported"
-            ? t("settings.notifyUnsupported")
-            : desktop
-              ? t("settings.notifyDesktop")
-              : t("settings.notifyWeb")}
-      </p>
-      <div className="flex flex-wrap gap-2">
+    <Group title={t("settings.notifyTitle")}>
+      <SwitchRow
+        label={t("settings.notify")}
+        checked={p.notify && perm === "granted"}
+        onChange={(v) => void enable(v)}
+        hint={t(perm === "denied" ? "settings.notifyDenied" : perm === "unsupported" ? "settings.notifyUnsupported" : desktop ? "settings.notifyDesktop" : "settings.notifyWeb")}
+      />
+      <div className="mt-3 flex flex-wrap gap-2">
         {perm === "granted" && (
-          <button className="pill-ghost" onClick={() => notify("Nocturne", t("settings.notifyTestBody"), { force: true })}>
+          <button className="pill-line" onClick={() => notify("Nocturne", t("settings.notifyTestBody"), { force: true })}>
             {t("settings.notifyTest")}
           </button>
         )}
@@ -63,59 +59,16 @@ function NotifyAndDesktop() {
         )}
       </div>
       {desktop && info.data && <p className="num mt-3 text-xs text-ivory-500">{t("settings.desktopVersion", { v: info.data.version })}</p>}
-    </section>
+    </Group>
   );
 }
 
-function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+/** A line of settings: words on the left, a choice on the right (under them when there is no room). */
+function Line({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <label className="flex min-h-12 cursor-pointer items-center justify-between gap-4 border-t border-ink-700/80 py-2 first:border-t-0">
-      <span className="text-[15px]">{label}</span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        onClick={() => onChange(!checked)}
-        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${checked ? "bg-crimson-500" : "bg-ink-800 ring-1 ring-inset ring-ink-600"}`}
-      >
-        <span
-          className={`absolute left-0.5 top-0.5 size-5 rounded-full transition-transform ${checked ? "translate-x-5 bg-white" : "translate-x-0 bg-ivory-400"}`}
-        />
-      </button>
-    </label>
-  );
-}
-
-function Choice<T extends string | number>({
-  label,
-  value,
-  options,
-  onChange,
-  render,
-}: {
-  label: string;
-  value: T;
-  options: T[];
-  onChange: (v: T) => void;
-  render: (v: T) => string;
-}) {
-  return (
-    <div className="flex min-h-12 flex-wrap items-center justify-between gap-3 border-t border-ink-700/80 py-2">
-      <span className="text-[15px]">{label}</span>
-      <div className="flex gap-1" role="radiogroup" aria-label={label}>
-        {options.map((o) => (
-          <button
-            key={o}
-            type="button"
-            role="radio"
-            aria-checked={value === o}
-            onClick={() => onChange(o)}
-            className={`h-8 rounded-full border px-3 text-sm ${value === o ? "border-ivory-200 text-ivory-100" : "border-ink-600 text-ivory-400 hover:border-ivory-500"}`}
-          >
-            {render(o)}
-          </button>
-        ))}
-      </div>
+    <div className="row flex min-h-14 flex-wrap items-center justify-between gap-x-5 gap-y-1.5 py-2">
+      <span className="text-[15px] text-ivory-100">{label}</span>
+      {children}
     </div>
   );
 }
@@ -145,62 +98,58 @@ export function SettingsPage({ onLogout }: { onLogout: () => void }) {
 
   return (
     <>
-      <PageHeader title={t("settings.title")} lead={t("settings.lead")} />
-      <div className="max-w-xl space-y-10">
-        <section>
-          <Choice
+      <PageHeader title={t("settings.title")} />
+      <Group title={t("settings.device")} lead={t("settings.lead")}>
+        <Line label={t("settings.language")}>
+          <Segmented
             label={t("settings.language")}
             value={p.lang}
-            options={["fr", "en"]}
+            options={[
+              ["fr", "Français"],
+              ["en", "English"],
+            ]}
             onChange={(lang) => setPrefs({ lang })}
-            render={(v) => (v === "fr" ? "Français" : "English")}
           />
-          <Toggle label={t("settings.ambient")} checked={p.ambient} onChange={(ambient) => setPrefs({ ambient })} />
-          <Toggle label={t("settings.sound")} checked={p.sound} onChange={(sound) => setPrefs({ sound })} />
-          <Choice
-            label={t("settings.focus")}
-            value={p.focusMinutes}
-            options={[15, 25, 50]}
-            onChange={(focusMinutes) => setPrefs({ focusMinutes })}
-            render={(n) => t("settings.minutes", { n })}
-          />
-        </section>
-        <NotifyAndDesktop />
-        <MoodlePanel />
-        <section>
-          <SectionTitle>{t("settings.connections")}</SectionTitle>
-          <dl className="divide-y divide-ink-800 border-y border-ink-800 text-sm">
-            {[
-              [t("settings.mail"), mail.data ? (mail.data.configured ? `${t("settings.on")} · ${mail.data.account}` : t("settings.off")) : "…"],
-              [t("settings.discord"), mail.data ? (mail.data.notify ? t("settings.on") : t("settings.off")) : "…"],
-              [t("settings.version"), `${build.commit} · ${new Date(build.date).toLocaleDateString(p.lang === "fr" ? "fr-FR" : "en-GB")}`],
-            ].map(([k, v]) => (
-              <div key={k} className="flex items-center justify-between gap-4 py-2.5">
-                <dt className="text-ivory-400">{k}</dt>
-                <dd className="num truncate text-ivory-100">{v}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-        <TwoFactorPanel />
-        <ConnectionsPanel />
-        <section>
-          <SectionTitle>{t("settings.account")}</SectionTitle>
-          <div className="flex flex-wrap gap-2">
-            {install && (
-              <button className="pill-ivory" onClick={() => void install.prompt()}>
-                {t("settings.install")}
-              </button>
-            )}
-            <button className="pill-line" onClick={() => void logout(false)}>
-              {t("auth.logout")}
+        </Line>
+        <Line label={t("settings.focus")}>
+          <Segmented label={t("settings.focus")} value={p.focusMinutes} options={[15, 25, 50].map((n) => [n, t("settings.minutes", { n })] as const)} onChange={(focusMinutes) => setPrefs({ focusMinutes })} />
+        </Line>
+        <SwitchRow label={t("settings.ambient")} checked={p.ambient} onChange={(ambient) => setPrefs({ ambient })} />
+        <SwitchRow label={t("settings.sound")} checked={p.sound} onChange={(sound) => setPrefs({ sound })} />
+      </Group>
+      <NotifyAndDesktop />
+      <MoodlePanel />
+      <ConnectionsPanel />
+      <TwoFactorPanel />
+      <Group title={t("settings.account")}>
+        <div className="flex flex-wrap gap-2">
+          {install && (
+            <button className="pill-ivory" onClick={() => void install.prompt()}>
+              {t("settings.install")}
             </button>
-            <button className="pill-ghost text-ivory-400" onClick={() => void logout(true)}>
-              {t("auth.logoutAll")}
-            </button>
-          </div>
-        </section>
-      </div>
+          )}
+          <button className="pill-line" onClick={() => void logout(false)}>
+            {t("auth.logout")}
+          </button>
+          <button className="pill-ghost text-ivory-400" onClick={() => void logout(true)}>
+            {t("auth.logoutAll")}
+          </button>
+        </div>
+      </Group>
+      <Group title={t("settings.state")}>
+        <dl>
+          {[
+            [t("settings.mail"), mail.data ? (mail.data.configured ? `${t("settings.on")}, ${mail.data.account}` : t("settings.off")) : "…"],
+            [t("settings.discord"), mail.data ? (mail.data.notify ? t("settings.on") : t("settings.off")) : "…"],
+            [t("settings.version"), `${build.commit}, ${new Date(build.date).toLocaleDateString(p.lang === "fr" ? "fr-FR" : "en-GB")}`],
+          ].map(([k, v]) => (
+            <div key={k} className="row flex flex-wrap items-baseline justify-between gap-x-5 gap-y-0.5 py-3 text-[15px]">
+              <dt className="text-ivory-400">{k}</dt>
+              <dd className="num min-w-0 break-words text-ivory-100">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      </Group>
     </>
   );
 }
@@ -231,7 +180,7 @@ function TwoFactorPanel() {
     <input
       inputMode="text"
       autoComplete="one-time-code"
-      className="field num h-10 w-40 text-center tracking-[0.2em]"
+      className="field num w-44 text-center tracking-[0.2em]"
       placeholder="123 456"
       value={code}
       onChange={(e) => setCode(e.target.value)}
@@ -240,15 +189,14 @@ function TwoFactorPanel() {
     />
   );
   return (
-    <section>
-      <SectionTitle>{t("tfa.title")}</SectionTitle>
+    <Group title={t("tfa.title")} lead={st.data?.enabled ? undefined : t("tfa.lead")}>
       {!st.data ? (
         <p className="text-sm text-ivory-500">…</p>
       ) : recovery ? (
-        <div className="rounded-xl border border-amber-700/60 bg-amber-950/20 p-4">
-          <p className="mb-1 font-medium text-ivory-50">{t("tfa.recoveryTitle")}</p>
+        <div className="panel p-5">
+          <p className="title mb-1.5 text-ivory-50">{t("tfa.recoveryTitle")}</p>
           <p className="mb-3 text-sm text-ivory-300">{t("tfa.recoveryLead")}</p>
-          <ul className="num mb-4 grid grid-cols-2 gap-x-6 gap-y-1 text-ivory-100">
+          <ul className="num mb-5 grid grid-cols-2 gap-x-6 gap-y-2 text-[17px] text-ivory-100">
             {recovery.map((c) => (
               <li key={c}>{c}</li>
             ))}
@@ -273,7 +221,7 @@ function TwoFactorPanel() {
               </button>
             </form>
           ) : (
-            <button className="pill-ghost text-ivory-400" onClick={() => setTurningOff(true)}>
+            <button className="pill-line" onClick={() => setTurningOff(true)}>
               {t("tfa.turnOff")}
             </button>
           )}
@@ -306,13 +254,12 @@ function TwoFactorPanel() {
         </div>
       ) : (
         <div className="space-y-3 text-sm">
-          <p className="text-ivory-300">{t("tfa.lead")}</p>
           <button className="pill-red" onClick={() => start.mutate()} disabled={start.isPending}>
             {t("tfa.turnOn")}
           </button>
         </div>
       )}
-    </section>
+    </Group>
   );
 }
 
@@ -349,17 +296,15 @@ function ConnectionsPanel() {
     ["rpg", t("conn.ch.rpg")],
   ];
   return (
-    <section>
-      <SectionTitle>{t("conn.title")}</SectionTitle>
-      <p className="mb-3 text-sm text-ivory-400">{t("conn.lead")}</p>
+    <Group title={t("conn.title")} lead={t("conn.lead")}>
       <AdminBar />
-      <h3 className="mb-2 text-sm text-ivory-200">Discord</h3>
-      <ul className="space-y-2">
+      <h3 className="title mb-1 text-[15px] text-ivory-100">Discord</h3>
+      <ul>
         {channels.map(([ch, label]) => (
-          <li key={ch} className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="w-32 shrink-0 text-ivory-300">{label}</span>
+          <li key={ch} className="row flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2 text-sm">
+            <span className="w-full text-ivory-200 sm:w-28 sm:shrink-0">{label}</span>
             <input
-              className="field h-9 min-w-0 flex-1 text-xs"
+              className="field min-w-0 flex-1"
               type="password"
               autoComplete="off"
               placeholder={st.data?.discord[ch] ? t("conn.set") : t("conn.webhookHint")}
@@ -369,32 +314,32 @@ function ConnectionsPanel() {
             />
             {st.data?.discord[ch] && (
               <>
-                <button className="pill-ghost h-9 px-2 text-xs" onClick={() => void test(ch)}>
+                <button className="pill-line" onClick={() => void test(ch)}>
                   {t("conn.test")}
                 </button>
                 <button
-                  className="pill-ghost h-9 px-2 text-xs text-crimson-300"
+                  className="pill-ghost size-10 px-0 text-ivory-400 hover:text-crimson-300"
                   onClick={() => save.mutate({ discord: { [ch]: null } })}
                   aria-label={t("conn.remove")}
                 >
-                  ×
+                  <Icon name="trash" className="size-4" />
                 </button>
               </>
             )}
           </li>
         ))}
       </ul>
-      <h3 className="mb-2 mt-5 text-sm text-ivory-200">Pterodactyl</h3>
+      <h3 className="title mb-3 mt-7 text-[15px] text-ivory-100">Pterodactyl</h3>
       <div className="flex flex-wrap gap-2 text-sm">
         <input
-          className="field h-9 min-w-[14rem] flex-1 text-xs"
+          className="field min-w-[14rem] flex-1"
           placeholder={st.data?.pterodactyl.url || "http://192.168.x.x:8085"}
           value={ptero.url ?? ""}
           onChange={(e) => setPtero({ ...ptero, url: e.target.value })}
           aria-label={t("conn.pteroUrl")}
         />
         <input
-          className="field h-9 min-w-[14rem] flex-1 text-xs"
+          className="field min-w-[14rem] flex-1"
           type="password"
           autoComplete="off"
           placeholder={st.data?.pterodactyl.key ? t("conn.set") : "ptlc_…"}
@@ -403,10 +348,10 @@ function ConnectionsPanel() {
           aria-label={t("conn.pteroKey")}
         />
       </div>
-      <p className="mt-1 text-xs text-ivory-500">{t("conn.pteroHint")}</p>
-      <div className="mt-4 flex items-center gap-3">
+      <p className="mt-2 text-[13px] text-ivory-400">{t("conn.pteroHint")}</p>
+      <div className="mt-5 flex items-center gap-3">
         <button
-          className="pill-red h-9 px-4 text-sm"
+          className="pill-red"
           disabled={save.isPending || (!Object.values(draft).some(Boolean) && !ptero.url && !ptero.key)}
           onClick={() =>
             save.mutate({
@@ -417,8 +362,12 @@ function ConnectionsPanel() {
         >
           {t("conn.save")}
         </button>
-        {msg && <span className="text-sm text-ivory-300">{msg}</span>}
+        {msg && (
+          <span role="status" className="min-w-0 break-words text-sm text-ivory-300">
+            {msg}
+          </span>
+        )}
       </div>
-    </section>
+    </Group>
   );
 }

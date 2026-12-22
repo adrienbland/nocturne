@@ -80,7 +80,7 @@ export function MenuButton({ build, label, className = "" }: { build: () => Menu
       onClick={(e) => {
         e.stopPropagation();
         const r = e.currentTarget.getBoundingClientRect();
-        openMenu({ x: r.right, y: r.bottom + 4, entries: build().filter(Boolean), touch: false, title: undefined });
+        openMenu({ x: r.right, y: r.bottom + 4, entries: build().filter(Boolean), touch: matchMedia("(pointer: coarse)").matches, title: undefined });
       }}
     >
       <Icon name="more" className="size-4" />

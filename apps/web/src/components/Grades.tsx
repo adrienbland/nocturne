@@ -8,14 +8,14 @@ import { useGrades, type GradeItem, type GradeUnit } from "../lib/school";
 
 /** A–D as the school writes them; C, D and "Cna" are not passed yet. */
 export function GradeBadge({ grade, note }: { grade: string | null; note?: number | null }) {
-  if (!grade && (note === null || note === undefined)) return <span className="num w-9 shrink-0 text-center text-xs text-ivory-600">—</span>;
+  if (!grade && (note === null || note === undefined)) return <span className="hatch h-6 w-9 shrink-0 rounded-md text-ink-600" aria-hidden="true" />;
   const failed = !!grade && /^(C|D|Cna)$/i.test(grade);
   return (
     <span
-      className={`num inline-flex h-6 min-w-9 shrink-0 items-center justify-center gap-1 rounded-md px-1.5 text-xs font-semibold ${failed ? "bg-crimson-500/20 text-crimson-200" : "bg-ivory-100/10 text-ivory-100"}`}
+      className={`num inline-flex h-6 min-w-9 shrink-0 items-center justify-center gap-1 rounded-md px-1.5 text-[13px] font-bold ${failed ? "bg-crimson-500/25 text-crimson-200" : "bg-ivory-100 text-ink-950"}`}
     >
       {grade}
-      {note !== null && note !== undefined && <span className="font-normal text-ivory-400">{note}</span>}
+      {note !== null && note !== undefined && <span className="font-medium opacity-75">{note}</span>}
     </span>
   );
 }
@@ -37,11 +37,11 @@ export function GradesSection() {
   const semesters = [...new Set(data.units.map((u) => u.semester))].sort((a, b) => a - b);
   return (
     <section className="mt-14" aria-labelledby="h-grades">
-      <div className="mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 id="h-grades" className="title text-[17px] text-ivory-300">
+      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h2 id="h-grades" className="title text-[19px] text-ivory-50">
           {t("grades.title")}
         </h2>
-        <span className="text-xs text-ivory-500">
+        <span className="text-[13px] text-ivory-400">
           {data.lastError ? (
             <span className="text-crimson-300">{t("tt.error")}</span>
           ) : data.lastRun ? (
@@ -51,7 +51,7 @@ export function GradesSection() {
           )}
         </span>
         <button
-          className="ml-auto text-xs text-ivory-400 underline-offset-4 hover:text-ivory-100 hover:underline disabled:opacity-50"
+          className="link ml-auto inline-flex min-h-10 items-center disabled:opacity-50"
           disabled={busy}
           onClick={() => {
             setBusy(true);
@@ -74,28 +74,28 @@ export function GradesSection() {
         return (
           <div key={s} className="mb-8">
             <p className="mb-3 text-sm text-ivory-400">
-              {t("grades.semester", { n: s })} · {t("grades.progress", { graded, total: items.length })}
-              {ects > 0 && ` · ${t("grades.ects", { n: ects })}`}
+              <span className="title text-[15px] text-ivory-100">{t("grades.semester", { n: s })}</span>, {t("grades.progress", { graded, total: items.length })}
+              {ects > 0 && `, ${t("grades.ects", { n: ects })}`}
             </p>
             <div className="grid gap-4 lg:grid-cols-2">
               {units.map((u) => (
-                <article key={u.code} className="rounded-xl border border-ink-700 bg-ink-900/60 p-4">
+                <article key={u.code} className="panel p-4 sm:p-5">
                   <header className="mb-2 flex items-start gap-3">
-                    <h3 className="min-w-0 flex-1 text-sm font-medium leading-snug text-ivory-100">
-                      <span className="num mr-1.5 text-ivory-500">UE {u.code}</span>
+                    <h3 className="min-w-0 flex-1 title text-[15px] leading-snug text-ivory-50">
+                      <span className="num mr-1.5 font-normal text-ivory-400">UE {u.code}</span>
                       {u.title}
                     </h3>
-                    {u.ects !== null && <span className="num shrink-0 pt-0.5 text-[11px] text-ivory-500">{t("grades.ects", { n: u.ects })}</span>}
+                    {u.ects !== null && <span className="num shrink-0 pt-0.5 text-xs text-ivory-500">{t("grades.ects", { n: u.ects })}</span>}
                     <GradeBadge grade={u.grade} />
                   </header>
-                  <ul className="divide-y divide-ink-800">
+                  <ul>
                     {u.items.map((it, i) => (
-                      <li key={i} className="flex items-center gap-3 py-1.5 text-sm">
+                      <li key={i} className="row flex items-center gap-3 py-2 text-sm">
                         <span className="min-w-0 flex-1">
                           <span className={it.grade || it.note !== null ? "text-ivory-200" : "text-ivory-400"}>{shortTitle(it, u)}</span>
                           {(it.kind || it.coeff !== null) && (
-                            <span className="block text-[11px] text-ivory-600">
-                              {[it.kind, it.coeff !== null ? t("grades.coeff", { n: it.coeff }) : null].filter(Boolean).join(" · ")}
+                            <span className="block text-xs text-ivory-500">
+                              {[it.kind, it.coeff !== null ? t("grades.coeff", { n: it.coeff }) : null].filter(Boolean).join(", ")}
                             </span>
                           )}
                         </span>

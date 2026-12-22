@@ -4,7 +4,8 @@ import { Link, useLocation, useSearch } from "wouter";
 import { Icon } from "../components/Icon";
 import { WeekTimetable } from "../components/School";
 import { YearPath } from "../components/YearPath";
-import { Empty, LoadError, PageHeader, Skeleton } from "../components/ui";
+import { Empty, LoadError, PageHeader, Segmented, Skeleton } from "../components/ui";
+import { plain, splitTitle } from "../lib/titles";
 import { useT, type MessageKey } from "../i18n";
 import { getPrefs } from "../lib/prefs";
 import { useLibrary, useTimeline } from "../lib/queries";
@@ -108,19 +109,13 @@ export function TimelinePage() {
   return (
     <>
       <PageHeader title={t("nav.timeline")} lead={t("path.lead")} />
-      <div role="tablist" aria-label={t("path.views")} className="mb-6 inline-flex rounded-full border border-ink-700 p-1">
-        {views.map(([v, label]) => (
-          <button
-            key={v}
-            role="tab"
-            aria-selected={view === v}
-            onClick={() => navigate(v === "path" ? "/timeline" : `/timeline?v=${v}`, { replace: true })}
-            className={`h-9 rounded-full px-4 text-sm ${view === v ? "bg-ivory-100 text-ink-950" : "text-ivory-300 hover:text-ivory-50"}`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        label={t("path.views")}
+        value={view}
+        options={views}
+        onChange={(v) => navigate(v === "path" ? "/timeline" : `/timeline?v=${v}`, { replace: true })}
+        className="mb-9"
+      />
       {view === "path" ? <YearPath /> : view === "week" ? <WeekTimetable /> : <CalendarView />}
     </>
   );
@@ -281,38 +276,25 @@ function CalendarView() {
                   key={k}
                   aria-pressed={on}
                   onClick={() => setHidden((h) => (h.has(k) ? new Set([...h].filter((x) => x !== k)) : new Set([...h, k])))}
-                  className={`inline-flex h-9 items-center gap-2 rounded-full border px-3.5 text-sm transition-colors ${
-                    on ? "border-ivory-400/60 text-ivory-100" : "border-ink-700 text-ivory-500 line-through decoration-ink-600"
-                  }`}
+                  className={on ? "pill-line" : "pill-ghost text-ivory-500 line-through"}
                 >
-                  <LaneSwatch kind={k} />
+                  <span className={on ? "" : "opacity-40"}>
+                    <LaneSwatch kind={k} />
+                  </span>
                   {t(laneLabel[k])}
-                  <span className="num text-xs text-ivory-500">{n}</span>
+                  <span className="num text-xs font-normal text-ivory-400">{n}</span>
                 </button>
               );
             })}
-            <button
-              aria-pressed={showDone}
-              onClick={() => setShowDone((v) => !v)}
-              className={`h-9 rounded-full px-3.5 text-sm ${showDone ? "bg-ink-800 text-ivory-100" : "text-ivory-500 hover:text-ivory-200"}`}
-            >
+            <button aria-pressed={showDone} onClick={() => setShowDone((v) => !v)} className={showDone ? "pill-ivory" : "pill-ghost text-ivory-400"}>
               {t("timeline.showDone")}
             </button>
-            <div className="ml-auto flex items-center gap-1 rounded-full border border-ink-700 p-1">
-              {ZOOMS.map((z, i) => (
-                <button
-                  key={z.key}
-                  onClick={() => zoomTo(i)}
-                  aria-pressed={zoom === i}
-                  className={`h-7 rounded-full px-3 text-xs ${zoom === i ? "bg-ivory-100 text-ink-950" : "text-ivory-400 hover:text-ivory-100"}`}
-                >
-                  {t(`timeline.zoom.${z.key}` as MessageKey)}
-                </button>
-              ))}
+            <div className="flex items-center gap-2 md:ml-auto">
+              <Segmented label={t("path.view.calendar")} value={zoom} options={ZOOMS.map((z, i) => [i, t(`timeline.zoom.${z.key}` as MessageKey)] as const)} onChange={zoomTo} />
+              <button className="pill-ghost" onClick={goToday}>
+                {t("timeline.today")}
+              </button>
             </div>
-            <button className="pill-line h-9" onClick={goToday}>
-              {t("timeline.today")}
-            </button>
           </div>
 
           {!all.length ? (
@@ -334,7 +316,7 @@ function CalendarView() {
                   {lanes.map((l) => (
                     <div
                       key={l.kind}
-                      className="relative border-t border-ink-800 px-4 pt-3 text-xs text-ivory-400"
+                      className="relative border-t border-ink-800 px-4 pt-3 text-[13px] text-ivory-300"
                       style={{ height: l.rows * ROW + 16 + l.pad }}
                     >
                       <span className="flex items-center gap-2">
@@ -344,7 +326,7 @@ function CalendarView() {
                       {l.kind === "unit" &&
                         [...new Set(l.placed.map((p) => p.item.group))].map((g, row) =>
                           g === null || g === undefined ? null : (
-                            <span key={g} className="num absolute right-3 text-[11px] text-ivory-600" style={{ top: 8 + UNIT_PAD + row * ROW + 7 }}>
+                            <span key={g} className="num absolute right-3 text-xs text-ivory-500" style={{ top: 8 + UNIT_PAD + row * ROW + 7 }}>
                               {t("timeline.block", { n: g })}
                             </span>
                           ),
@@ -372,13 +354,13 @@ function CalendarView() {
                       <div key={`${m.year}-${m.label}`} className="absolute inset-y-0 border-l border-ink-700/70" style={{ left: m.x, width: m.w }}>
                         <div className="sticky left-0 inline-flex items-baseline gap-2 px-3 pt-2.5">
                           <span className={`title text-[15px] capitalize ${m.current ? "text-ivory-50" : "text-ivory-300"}`}>{m.label}</span>
-                          <span className="num text-[11px] text-ivory-600">{m.year}</span>
+                          <span className="num text-xs text-ivory-500">{m.year}</span>
                         </div>
                         {px >= 7 && (
                           <span
                             aria-hidden="true"
                             className="month-engraving pointer-events-none absolute bottom-2 left-3 whitespace-nowrap capitalize"
-                            style={{ fontSize: Math.min(Math.max(m.w / 5, 28), 140) }}
+                            style={{ fontSize: Math.min(m.w / (m.label.length * 0.9), 120) }}
                           >
                             {m.label}
                           </span>
@@ -413,8 +395,8 @@ function CalendarView() {
                     })()}
 
                     {/* Today */}
-                    <div className="pointer-events-none absolute inset-y-0 z-10" style={{ left: todayX }}>
-                      <div className="absolute inset-y-0 -left-px w-[2px] bg-crimson-500 shadow-[0_0_18px_rgba(215,38,61,.55)]" />
+                    <div className="pointer-events-none absolute inset-y-0 z-[1]" style={{ left: todayX }}>
+                      <div className="absolute inset-y-0 -left-px w-[2px] bg-crimson-500" />
                       <div className="absolute -left-[13px] top-[34px] grid size-[26px] place-items-center rounded-full border border-crimson-500 bg-ink-950">
                         <svg viewBox="0 0 16 16" className="size-3.5 text-crimson-500" aria-hidden="true">
                           <path d="M10.8 2.2a6 6 0 1 0 3 8.6A5 5 0 0 1 10.8 2.2Z" fill="currentColor" />
@@ -468,7 +450,7 @@ function DayTicks({ from, days, px }: { from: number; days: number; px: number }
           {weekend && px >= 18 && <div className="absolute inset-x-0 top-[30px] h-[2000px] bg-ink-950/40" />}
           <div className={`h-2 border-l ${monday ? "border-ivory-500/60" : "border-ink-600"}`} />
           {(px >= 18 || monday) && (
-            <span className={`num absolute left-1 top-2 text-[10px] ${monday ? "text-ivory-400" : "text-ivory-600"}`}>
+            <span className={`num absolute left-1 top-2 text-[10px] ${monday ? "text-ivory-400" : "text-ivory-500"}`}>
               {px >= 64 ? new Intl.DateTimeFormat(locale(), { weekday: "short", day: "numeric" }).format(d) : d.getDate()}
             </span>
           )}
@@ -535,21 +517,21 @@ function Marker({
     return (
       <button
         {...common}
-        title={[item.title, item.subtitle].filter(Boolean).join(" — ")}
-        className={`absolute flex h-[30px] items-center justify-center overflow-hidden rounded-md border px-1.5 text-left text-xs transition-colors ${
+        title={[item.title, item.subtitle].filter(Boolean).join(", ")}
+        className={`absolute z-[2] flex h-[30px] items-center justify-center rounded before:absolute before:inset-x-0 before:-inset-y-[5px] border px-1.5 text-left text-xs transition-colors ${
           active
-            ? "border-ivory-100 bg-ink-700"
+            ? "border-ivory-100 bg-ink-700 text-white"
             : item.done
-              ? "border-ink-600 bg-ink-850 text-ivory-500"
+              ? "border-transparent bg-ivory-300/80 text-ink-950"
               : n <= 0
-                ? "border-crimson-700 bg-crimson-950/70 text-ivory-100"
-                : "border-ivory-500/40 bg-ink-800 text-ivory-200"
+                ? "border-transparent bg-crimson-500 text-white"
+                : "border-ivory-500/50 bg-ink-950 text-ivory-200"
         }`}
         style={{ ...style, width: p.w }}
       >
         <span className="truncate whitespace-nowrap">
           <b className="font-semibold">{p.w < 64 ? (/\d+$/.exec(item.title)?.[0] ?? item.title) : item.title}</b>
-          {p.w > 140 && item.subtitle ? ` · ${item.subtitle}` : ""}
+          {p.w > 140 && item.subtitle ? ` ${item.subtitle}` : ""}
         </span>
       </button>
     );
@@ -558,7 +540,7 @@ function Marker({
   const glyph =
     item.kind === "exam" ? (
       <span
-        className={`seal-mark grid size-[30px] place-items-center rounded-full text-[11px] font-bold text-white ${item.done ? "bg-ink-600" : "bg-crimson-500"} ${urgent ? "animate-[pulse_2.4s_ease-in-out_infinite]" : ""}`}
+        className={`seal-mark grid size-[30px] place-items-center rounded-full text-xs font-bold text-white ${item.done ? "bg-ink-600" : "bg-crimson-500"} `}
       >
         <span className="num">{new Date(parse(item.start)).getDate()}</span>
       </span>
@@ -573,17 +555,17 @@ function Marker({
     );
 
   return (
-    <button {...common} className="group absolute flex items-center gap-2 text-left" style={{ ...style, transform: "translateX(-15px)" }}>
+    <button {...common} className="group absolute z-[2] flex items-center gap-2 text-left before:absolute before:-inset-x-1 before:-inset-y-[5px]" style={{ ...style, transform: "translateX(-15px)" }}>
       {glyph}
       {px >= 7 && (
         <span
-          className={`whitespace-nowrap text-[12.5px] leading-tight ${active ? "text-white" : item.done ? "text-ivory-500 line-through decoration-ink-600" : "text-ivory-200"} group-hover:text-white`}
+          className={`whitespace-nowrap rounded bg-ink-950/85 px-1 text-[13px] leading-tight ${active ? "text-white" : item.done ? "text-ivory-500 line-through decoration-ink-600" : "text-ivory-200"} group-hover:text-white`}
         >
           <span className="block max-w-[260px] truncate">
-            {item.title}
-            {p.others.length > 0 && <span className="num ml-1.5 rounded-full bg-ink-700 px-1.5 text-[10.5px] text-ivory-300">+{p.others.length}</span>}
+            {plain(item.title)}
+            {p.others.length > 0 && <span className="num ml-1.5 rounded-full bg-ink-700 px-1.5 text-xs text-ivory-200">+{p.others.length}</span>}
           </span>
-          <span className={`num block text-[10.5px] ${urgent ? "text-crimson-300" : "text-ivory-500"}`}>{countdown(item, t)}</span>
+          <span className={`num block text-xs ${urgent ? "text-crimson-300" : "text-ivory-500"}`}>{countdown(item, t)}</span>
         </span>
       )}
     </button>
@@ -603,11 +585,11 @@ function fmtWhen(item: TimelineItem) {
   const day = new Intl.DateTimeFormat(locale(), opts).format(s);
   if (item.start.length === 10) {
     if (!item.end) return day;
-    return `${day} → ${new Intl.DateTimeFormat(locale(), opts).format(new Date(parse(item.end)))}`;
+    return `${day} – ${new Intl.DateTimeFormat(locale(), opts).format(new Date(parse(item.end)))}`;
   }
   const time = new Intl.DateTimeFormat(locale(), { hour: "2-digit", minute: "2-digit" }).format(s);
   const end = item.end ? `–${new Intl.DateTimeFormat(locale(), { hour: "2-digit", minute: "2-digit" }).format(new Date(parse(item.end)))}` : "";
-  return `${day} · ${time}${end}`;
+  return `${day}, ${time}${end}`;
 }
 
 /** Blocks whose prosits have no dates yet (the timetable has not named their sessions). */
@@ -627,10 +609,10 @@ function Undated({
     .filter((r) => r.n > 0 && r.g.number !== null);
   if (!rows.length) return null;
   return (
-    <p className="mt-3 text-sm text-ivory-500">
+    <p className="mt-4 text-sm text-ivory-400">
       {rows.map((r, i) => (
         <span key={r.g.number}>
-          {i > 0 && " · "}
+          {i > 0 && ", "}
           {t("timeline.undated", { block: [r.g.label, r.g.title].filter(Boolean).join(" — "), n: r.n })}
         </span>
       ))}
@@ -659,26 +641,26 @@ function Cartouche({
     boss: "timeline.kind.boss",
   };
   return (
-    <div className="flex min-h-[84px] flex-wrap items-center gap-x-5 gap-y-3 border-t border-ink-700 bg-ink-950/60 px-5 py-4" aria-live="polite">
+    <div className="flex min-h-[92px] flex-wrap items-center gap-x-5 gap-y-3 border-t border-ink-700 px-5 py-4" aria-live="polite">
       {item ? (
         <>
           <div className="w-16 shrink-0 text-center">
             <span
-              className={`display block text-[28px] leading-none ${item.done ? "text-ivory-500" : item.kind === "exam" ? "text-crimson-500" : "text-ivory-50"}`}
+              className={`figure block text-[2.4rem] ${item.done ? "text-ivory-500" : item.kind === "exam" ? "text-crimson-400" : "text-ivory-50"}`}
             >
               {Math.abs(daysFromToday(parse(item.start)))}
             </span>
-            <span className="text-[11px] text-ivory-500">{daysFromToday(parse(item.start)) >= 0 ? t("timeline.daysLeft") : t("timeline.daysAgo")}</span>
+            <span className="text-xs text-ivory-500">{daysFromToday(parse(item.start)) >= 0 ? t("timeline.daysLeft") : t("timeline.daysAgo")}</span>
           </div>
           <div className="min-w-0 flex-1 basis-[calc(100%-6.5rem)] sm:basis-0">
             <p className="text-xs text-ivory-500">
               <LaneSwatch kind={item.kind} /> <span className="ml-1">{t(kindLabel[item.kind])}</span>
-              {item.meta && <span className="text-ivory-600"> · {metaLabel(item, t)}</span>}
+              {item.meta && <span>, {metaLabel(item, t)}</span>}
             </p>
-            <p className="title mt-1 text-lg leading-snug text-ivory-50 sm:truncate">{item.title}</p>
+            <p className="title mt-1 text-lg leading-snug text-ivory-50 sm:truncate">{plain(item.title)}</p>
             <p className="mt-0.5 text-sm capitalize-first text-ivory-400 sm:truncate">
               {fmtWhen(item)}
-              {item.subtitle ? ` · ${item.subtitle}` : ""}
+              {item.subtitle ? `, ${item.subtitle}` : ""}
             </p>
             {others.length > 0 && (
               <p className="mt-1 text-xs text-ivory-500">
@@ -699,7 +681,7 @@ function Cartouche({
               {t("courses.open")}
             </Link>
             {pinned && (
-              <button className="pill-ghost size-9 shrink-0 px-0" onClick={onClose} aria-label={t("common.close")}>
+              <button className="pill-ghost size-10 shrink-0 px-0" onClick={onClose} aria-label={t("common.close")}>
                 <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
                   <path d="M4 4l8 8M12 4l-8 8" />
                 </svg>
@@ -708,7 +690,10 @@ function Cartouche({
           </div>
         </>
       ) : (
-        <p className="text-sm text-ivory-500">{t("timeline.hint")}</p>
+        <p className="text-sm text-ivory-400">
+          <span className="hidden md:inline">{t("timeline.hint")}</span>
+          <span className="md:hidden">{t("timeline.hintTouch")}</span>
+        </p>
       )}
     </div>
   );
@@ -717,27 +702,27 @@ function Cartouche({
 function Upcoming({ items }: { items: TimelineItem[] }) {
   const t = useT();
   return (
-    <section className="mt-12" aria-labelledby="upcoming">
-      <h2 id="upcoming" className="title mb-4 text-[17px] text-ivory-100">
+    <section className="mt-14" aria-labelledby="upcoming">
+      <h2 id="upcoming" className="title mb-3 text-[19px] text-ivory-50">
         {t("timeline.upcoming")}
       </h2>
-      <ol className="divide-y divide-ink-800 border-y border-ink-800">
+      <ol className="max-w-4xl">
         {items.map((i) => {
           const n = daysFromToday(parse(i.start));
+          const [name, where] = splitTitle(i.title);
           return (
-            <li key={i.id}>
-              <Link href={i.href} className="group flex items-center gap-4 py-3">
-                <span className={`display w-14 shrink-0 text-right text-[26px] leading-none ${n <= 3 ? "text-crimson-500" : "text-ivory-100"}`}>{n}</span>
-                <span className="text-[11px] leading-tight text-ivory-500">{t("timeline.daysLeft")}</span>
+            <li key={i.id} className="row -mx-2 rounded-lg hover:bg-ivory-100/[.035]">
+              <Link href={i.href} className="group flex items-center gap-4 px-2 py-3">
+                <span className="flex w-[4.4rem] shrink-0 items-end gap-1">
+                  <span className={`figure text-[2rem] ${n <= 3 ? "text-crimson-400" : n <= 14 ? "text-ivory-50" : "etched"}`}>{n}</span>
+                  <span className="text-xs text-ivory-400">{t("path.d")}</span>
+                </span>
                 <LaneSwatch kind={i.kind} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[15px] text-ivory-100 group-hover:text-white">{i.title}</span>
-                  <span className="block truncate text-xs capitalize-first text-ivory-500">
-                    {fmtWhen(i)}
-                    {i.subtitle ? ` · ${i.subtitle}` : ""}
-                  </span>
+                  <span className="block break-words text-[15px] leading-snug text-ivory-100 group-hover:text-white">{name}</span>
+                  <span className="mt-0.5 block text-[13px] capitalize-first text-ivory-400">{[fmtWhen(i), where, i.kind === "exam" ? null : i.subtitle].filter(Boolean).join(", ")}</span>
                 </span>
-                <Icon name="back" className="size-4 shrink-0 rotate-180 text-ivory-600 group-hover:text-ivory-300" />
+                <Icon name="next" className="size-4 shrink-0 text-ivory-500 transition-transform group-hover:translate-x-0.5 group-hover:text-ivory-200" />
               </Link>
             </li>
           );

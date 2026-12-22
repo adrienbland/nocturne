@@ -13,6 +13,7 @@ import { toast } from "../lib/menu";
 import { actions, uploadFiles, useAction, useInbox, type UploadResult } from "../lib/queries";
 import { Icon } from "./Icon";
 import { Sheet } from "./Overlay";
+import { Meter } from "./ui";
 import { FileView, type ViewerTarget } from "./Viewer";
 
 export const KINDS: LibraryFileKind[] = ["subject", "aller", "return", "workshop", "past_exam", "slides", "document", "notebook", "code", "image", "data", "archive", "other"];
@@ -112,7 +113,7 @@ export function DropOverlay({ show, label }: { show: boolean; label: string }) {
     <div className="pointer-events-none fixed inset-0 z-50">
       <div className="absolute inset-2 rounded-2xl border-2 border-dashed border-crimson-500/80" />
       <div className="absolute inset-x-0 bottom-24 flex justify-center md:bottom-8">
-        <p className="flex items-center gap-3 rounded-full bg-crimson-600 px-5 py-2.5 text-sm text-white shadow-2xl shadow-black/50">
+        <p className="flex items-center gap-3 rounded-full bg-crimson-600 px-5 py-2.5 text-sm text-white shadow-lift">
           <Icon name="download" className="size-4" />
           {label}
         </p>
@@ -132,7 +133,7 @@ export function AddFilesButton({ onFiles, label, primary }: { onFiles: (f: File[
         <Icon name="download" className="size-4 rotate-180" />
         {label}
       </button>
-      <button className="pill-ghost px-3 text-sm" onClick={() => folder.current?.click()} title={t("import.folderHint")}>
+      <button className="pill-ghost" onClick={() => folder.current?.click()} title={t("import.folderHint")}>
         {t("import.folder")}
       </button>
       <input
@@ -163,26 +164,22 @@ export function UploadStatus({ progress, message, onDismiss }: { progress: numbe
   const t = useT();
   if (progress !== null)
     return (
-      <div className="mb-6 rounded-xl border border-ink-700 bg-ink-900 px-4 py-3" role="status">
+      <div className="panel mb-6 px-4 py-3" role="status">
         <div className="mb-2 flex justify-between text-sm">
           <span className="text-ivory-200">{progress < 1 ? t("import.sending") : t("import.reading")}</span>
           <span className="num text-ivory-400">{Math.round(progress * 100)} %</span>
         </div>
-        <div className="h-1 overflow-hidden rounded-full bg-ink-800">
-          <div className="h-full bg-crimson-500 transition-[width]" style={{ width: `${progress * 100}%` }} />
-        </div>
+        <Meter value={progress} label={t("import.sending")} className="h-1.5" />
       </div>
     );
   if (!message) return null;
   return (
     <div
       role="status"
-      className={`mb-6 flex items-center justify-between gap-4 rounded-xl border px-4 py-3 text-sm ${
-        message.tone === "ok" ? "border-ink-700 bg-ink-900 text-ivory-200" : "border-crimson-700 bg-crimson-950/50 text-ivory-100"
-      }`}
+      className={`mb-6 flex items-center justify-between gap-4 panel px-4 py-2.5 text-sm ${message.tone === "ok" ? "text-ivory-200" : "text-crimson-300"}`}
     >
       <span>{message.text}</span>
-      <button className="pill-ghost h-8" onClick={onDismiss}>
+      <button className="pill-ghost" onClick={onDismiss}>
         {t("common.close")}
       </button>
     </div>
@@ -213,7 +210,7 @@ export function InboxSection({ library }: { library: LibraryOverview }) {
   return (
     <section className="mb-14" aria-labelledby="inbox-title">
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
-        <h2 id="inbox-title" className="title text-[1.35rem] text-ivory-50">
+        <h2 id="inbox-title" className="title text-[22px] text-ivory-50">
           {t("import.inbox")} <span className="num text-base text-crimson-400">{items.length}</span>
         </h2>
         {confident > 0 && (
@@ -222,7 +219,7 @@ export function InboxSection({ library }: { library: LibraryOverview }) {
           </button>
         )}
       </div>
-      <ul className="grid gap-3 xl:grid-cols-2">
+      <ul className="grid grid-cols-[minmax(0,1fr)] gap-3 xl:grid-cols-2">
         {items.map((i) => (
           <InboxCard key={i.id} item={i} library={library} />
         ))}
@@ -236,7 +233,7 @@ function InboxCard({ item, library }: { item: InboxItem; library: LibraryOvervie
   const qc = useQueryClient();
   const s = item.suggestion;
   const units = library.groups.flatMap((g) =>
-    g.units.map((u) => ({ key: unitKey(u.group, u.number), label: `${g.label ? `${g.label} · ` : ""}${u.number === null ? t("courses.general") : `${u.label}${u.title ? ` — ${u.title}` : ""}`}` }))
+    g.units.map((u) => ({ key: unitKey(u.group, u.number), label: `${g.label ? `${g.label}, ` : ""}${u.number === null ? t("courses.general") : `${u.label}${u.title ? `, ${u.title}` : ""}`}` }))
   );
   const suggestedKey = s && (s.group !== null || s.unit !== null) ? unitKey(s.group, s.unit) : "";
   const [target, setTarget] = useState(suggestedKey && units.some((u) => u.key === suggestedKey) ? suggestedKey : suggestedKey ? "new" : "");
@@ -277,22 +274,20 @@ function InboxCard({ item, library }: { item: InboxItem; library: LibraryOvervie
   const viewer: ViewerTarget = { root: "inbox", path: `${item.id}/${item.name}`, name: item.name, preview: item.preview };
 
   return (
-    <li className="panel flex cursor-grab flex-col gap-3 p-4 active:cursor-grabbing" {...menu} {...dragProps({ t: "inbox", id: item.id, name: item.name })} title={t("ops.dragHint")}>
+    <li className="panel flex min-w-0 cursor-grab flex-col gap-3 p-4 active:cursor-grabbing sm:p-5" {...menu} {...dragProps({ t: "inbox", id: item.id, name: item.name })} title={t("ops.dragHint")}>
       <div className="flex items-start gap-3">
         <Icon name="file" className="mt-0.5 size-5 shrink-0 text-ivory-500" />
         <div className="min-w-0 flex-1">
           <p className="break-words text-[15px] leading-snug text-ivory-50">{item.name}</p>
-          <p className="num mt-0.5 text-[11px] text-ivory-500">
-            {sizeLabel(item.size)} · {fmtAgo(item.createdAt)}
-            {item.links.length > 0 && ` · ${t("import.links", { n: item.links.length })}`}
+          <p className="num mt-0.5 text-[13px] text-ivory-400">
+            {sizeLabel(item.size)}, {fmtAgo(item.createdAt)}
+            {item.links.length > 0 && `, ${t("import.links", { n: item.links.length })}`}
           </p>
         </div>
         {s && (
           <span
             title={t(`import.reason.${s.reason}` as MessageKey)}
-            className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] ${
-              s.confidence === "high" ? "bg-crimson-500 text-white" : s.confidence === "medium" ? "border border-crimson-700 text-crimson-300" : "border border-ink-600 text-ivory-400"
-            }`}
+            className={`chip ${s.confidence === "high" ? "!bg-ivory-100 !text-ink-950" : ""}`}
           >
             {t(conf[s.confidence]!)}
           </span>
@@ -350,7 +345,7 @@ function InboxCard({ item, library }: { item: InboxItem; library: LibraryOvervie
 
       {preview && (
         <Sheet title={item.name} onClose={() => setPreview(false)} wide>
-          <div className="scrollbar-thin -mx-5 max-h-[70vh] overflow-y-auto sm:-mx-6">
+          <div className="scrollbar-thin -mx-5 sm:-mx-6">
             <FileView target={viewer} />
           </div>
         </Sheet>
@@ -387,8 +382,8 @@ export function LinksPanel({ unitId, links }: { unitId: string; links: LibraryLi
   return (
     <div>
       <div className="mb-1.5 flex items-center justify-between">
-        <h2 className="text-xs font-medium text-ivory-500">{t("courses.links")}</h2>
-        <button className="text-xs text-ivory-500 hover:text-ivory-200" onClick={() => setAdding((v) => !v)}>
+        <h3 className="title text-[17px] text-ivory-50">{t("courses.links")}</h3>
+        <button className="link inline-flex min-h-10 items-center" onClick={() => setAdding((v) => !v)}>
           {adding ? t("common.cancel") : t("common.add")}
         </button>
       </div>
@@ -407,14 +402,14 @@ export function LinksPanel({ unitId, links }: { unitId: string; links: LibraryLi
       {!links.length && !adding && <p className="px-2 text-[13px] leading-relaxed text-ivory-500">{t("courses.noLinks")}</p>}
       <ul className="-mx-2">
         {links.map((l) => (
-          <li key={l.id} className="group flex items-start gap-3 rounded-lg px-2 py-2 hover:bg-ink-900">
-            <Icon name="link" className="mt-0.5 size-[18px] shrink-0 text-ivory-500" />
-            <a href={l.url} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1">
+          <li key={l.id} className="group flex items-start gap-3 rounded-lg px-2 py-2 hover:bg-ivory-100/[.04]">
+            <Icon name="link" className="mt-2.5 size-[18px] shrink-0 text-ivory-500" />
+            <a href={l.url} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1 py-1.5">
               <span className="block break-words text-[14px] leading-snug text-ivory-200 group-hover:text-white">{l.label || prettyUrl(l.url)}</span>
-              <span className="num mt-0.5 block truncate text-[11px] text-ivory-500">{l.label ? prettyUrl(l.url) : l.sourcePath?.split("/").pop() ?? ""}</span>
+              <span className="num mt-0.5 block truncate text-[12.5px] text-ivory-400">{l.label ? prettyUrl(l.url) : l.sourcePath?.split("/").pop() ?? ""}</span>
             </a>
             <button
-              className="shrink-0 text-ivory-600 opacity-0 transition-opacity hover:text-crimson-400 focus:opacity-100 group-hover:opacity-100"
+              className="grid size-10 shrink-0 place-items-center text-ivory-500 transition-opacity hover:text-crimson-400 focus:opacity-100 group-hover:opacity-100 md:opacity-0"
               aria-label={t("common.delete")}
               onClick={() => void api(`/api/library/links/${l.id}`, { method: "DELETE" }).then(refresh)}
             >
@@ -432,7 +427,7 @@ export function KindPicker({ path, kind, onChanged }: { path: string; kind: Libr
   const t = useT();
   return (
     <select
-      className="field h-8 w-auto py-0 pr-8 text-xs"
+      className="field w-auto"
       value={kind}
       aria-label={t("import.kind")}
       onChange={(e) => void api("/api/library/file-kind", { method: "PUT", body: { path, kind: e.target.value } }).then(onChanged)}
@@ -447,7 +442,7 @@ export function KindPicker({ path, kind, onChanged }: { path: string; kind: Libr
 }
 
 export function Meta({ children }: { children: ReactNode }) {
-  return <span className="num text-[11px] text-ivory-500">{children}</span>;
+  return <span className="num text-xs text-ivory-500">{children}</span>;
 }
 
 /* ── Unit schedule: aller / retour, deliverables, exams ───────── */
@@ -502,8 +497,8 @@ export function UnitSchedule({ unit }: { unit: LibraryUnit }) {
   return (
     <div>
       <div className="mb-1.5 flex items-center justify-between">
-        <h2 className="text-xs font-medium text-ivory-500">{t("unit.schedule")}</h2>
-        <button className="text-xs text-ivory-500 hover:text-ivory-200" onClick={() => setEditDates((v) => !v)}>
+        <h3 className="title text-[17px] text-ivory-50">{t("unit.schedule")}</h3>
+        <button className="link inline-flex min-h-10 items-center" onClick={() => setEditDates((v) => !v)}>
           {editDates ? t("common.cancel") : s || e ? t("common.edit") : t("unit.setDates")}
         </button>
       </div>
@@ -511,16 +506,16 @@ export function UnitSchedule({ unit }: { unit: LibraryUnit }) {
       {editDates ? (
         <form className="mb-3 space-y-2" onSubmit={(ev) => { ev.preventDefault(); void saveDates(); }}>
           <div className="grid grid-cols-2 gap-2">
-            <label className="text-[11px] text-ivory-500">{t("unit.aller")}<input type="date" className="field num mt-1 h-9" value={startsOn} onChange={(ev) => setStartsOn(ev.target.value)} /></label>
-            <label className="text-[11px] text-ivory-500">{t("unit.retour")}<input type="date" className="field num mt-1 h-9" value={endsOn} onChange={(ev) => setEndsOn(ev.target.value)} /></label>
+            <label className="text-[13px] text-ivory-300">{t("unit.aller")}<input type="date" className="field num mt-1" value={startsOn} onChange={(ev) => setStartsOn(ev.target.value)} /></label>
+            <label className="text-[13px] text-ivory-300">{t("unit.retour")}<input type="date" className="field num mt-1" value={endsOn} onChange={(ev) => setEndsOn(ev.target.value)} /></label>
           </div>
           {err && <p className="text-xs text-crimson-300">{err}</p>}
-          <button className="pill-line h-8 text-xs">{t("common.save")}</button>
+          <button className="pill-line">{t("common.save")}</button>
         </form>
       ) : s || e ? (
         <div className="mb-3 flex items-stretch gap-2 px-0.5">
           <DatePill label={t("unit.aller")} date={s} />
-          <span aria-hidden="true" className="self-center text-ivory-600">→</span>
+          <span aria-hidden="true" className="h-px w-6 self-center bg-ivory-100/30" />
           <DatePill label={t("unit.retour")} date={e} />
         </div>
       ) : null}
@@ -529,20 +524,20 @@ export function UnitSchedule({ unit }: { unit: LibraryUnit }) {
         {items.map((i) => {
           const n = daysTo(i.at);
           return (
-            <li key={i.id} className="flex items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-ink-900">
+            <li key={i.id} className="flex items-center gap-3 min-h-11 rounded-lg px-2 py-1 hover:bg-ivory-100/[.04]">
               {i.exam ? (
-                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-crimson-500 text-[10px] font-bold text-white" aria-hidden="true">!</span>
+                <span className="mx-[7px] size-2.5 shrink-0 rounded-full bg-crimson-500" aria-hidden="true" />
               ) : (
-                <button className="grid size-6 shrink-0 place-items-center" onClick={() => toggle.mutate(i.id, { onSuccess: () => void refresh() })} aria-label={i.title} aria-pressed={i.done}>
+                <button className="-my-1 -ml-2 grid size-10 shrink-0 place-items-center" onClick={() => toggle.mutate(i.id, { onSuccess: () => void refresh() })} aria-label={i.title} aria-pressed={i.done}>
                   <span className={`size-2.5 rotate-45 ${i.done ? "border border-ivory-500" : "bg-ivory-100"}`} />
                 </button>
               )}
               {i.exam ? (
-                <Link href={`/exams#${i.id}`} className="min-w-0 flex-1 truncate text-[14px] text-ivory-100 hover:text-white">{i.title}</Link>
+                <Link href={`/exams#${i.id}`} className="tap min-w-0 flex-1 break-words text-[14.5px] leading-snug text-ivory-100 hover:text-white">{i.title}</Link>
               ) : (
-                <span className={`min-w-0 flex-1 truncate text-[14px] ${i.done ? "text-ivory-500 line-through decoration-ink-600" : "text-ivory-200"}`}>{i.title}</span>
+                <span className={`min-w-0 flex-1 break-words text-[14.5px] leading-snug ${i.done ? "text-ivory-500 line-through decoration-ink-600" : "text-ivory-200"}`}>{i.title}</span>
               )}
-              <span className={`num shrink-0 text-[11px] ${!i.done && n >= 0 && n <= 3 ? "text-crimson-300" : "text-ivory-500"}`} title={dayFmt(i.at)}>
+              <span className={`num shrink-0 text-xs ${!i.done && n >= 0 && n <= 3 ? "text-crimson-300" : "text-ivory-500"}`} title={dayFmt(i.at)}>
                 {n === 0 ? t("timeline.d0") : n > 0 ? t("timeline.dIn", { n }) : dayFmt(i.at)}
               </span>
             </li>
@@ -552,28 +547,29 @@ export function UnitSchedule({ unit }: { unit: LibraryUnit }) {
 
       {adding ? (
         <form className="mt-2 space-y-2" onSubmit={(ev) => { ev.preventDefault(); void addDeliverable(); }}>
-          <input className="field h-9" placeholder={t("unit.deliverablePh")} value={title} onChange={(ev) => setTitle(ev.target.value)} autoFocus maxLength={200} />
+          <input className="field" placeholder={t("unit.deliverablePh")} value={title} onChange={(ev) => setTitle(ev.target.value)} autoFocus maxLength={200} />
           <div className="flex gap-2">
-            <input type="date" className="field num h-9" value={due} onChange={(ev) => setDue(ev.target.value)} required />
-            <input type="time" className="field num h-9 w-28" value={dueTime} onChange={(ev) => setDueTime(ev.target.value)} />
+            <input type="date" className="field num" value={due} onChange={(ev) => setDue(ev.target.value)} required />
+            <input type="time" className="field num w-28" value={dueTime} onChange={(ev) => setDueTime(ev.target.value)} />
           </div>
           <div className="flex gap-2">
-            <button className="pill-line h-8 text-xs">{t("common.add")}</button>
-            <button type="button" className="pill-ghost h-8 text-xs" onClick={() => setAdding(false)}>{t("common.cancel")}</button>
+            <button className="pill-line">{t("common.add")}</button>
+            <button type="button" className="pill-ghost" onClick={() => setAdding(false)}>{t("common.cancel")}</button>
           </div>
         </form>
       ) : (
-        <button className="mt-1 text-xs text-ivory-500 hover:text-ivory-200" onClick={() => setAdding(true)}>+ {t("unit.addDeliverable")}</button>
+        <button className="link mt-1 inline-flex min-h-10 items-center" onClick={() => setAdding(true)}>{t("unit.addDeliverable")}</button>
       )}
     </div>
   );
 }
 
 function DatePill({ label, date }: { label: string; date: string | null }) {
+  const t = useT();
   return (
-    <div className="min-w-0 flex-1 rounded-lg border border-ink-700 px-2.5 py-1.5">
-      <span className="block text-[10.5px] text-ivory-500">{label}</span>
-      <span className="block truncate text-[13px] capitalize-first text-ivory-100">{date ? dayFmt(date) : "—"}</span>
+    <div className="panel-quiet min-w-0 flex-1 px-3 py-2">
+      <span className="block text-[12.5px] text-ivory-400">{label}</span>
+      <span className="block truncate text-sm font-semibold capitalize-first text-ivory-50">{date ? dayFmt(date) : t("path.noDate")}</span>
     </div>
   );
 }

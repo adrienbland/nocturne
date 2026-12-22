@@ -1,10 +1,11 @@
 import { MasteryChip, RevisionPanel, useMasteries } from "../components/Revision";
 import type { LibraryFile, LibraryFileKind, LibraryGroup, LibraryNote, LibraryOverview, LibrarySearchHit, LibraryUnitSummary } from "@nocturne/shared";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { Icon } from "../components/Icon";
 import { AddFilesButton, DropOverlay, InboxSection, KindPicker, LinksPanel, sizeLabel, UnitSchedule, UploadStatus, useUploader } from "../components/Library";
+import { useOverlay } from "../components/Overlay";
 import { Empty, LoadError, PageHeader, Skeleton } from "../components/ui";
 import { FileView, ViewerActions, type ViewerTarget } from "../components/Viewer";
 import { useT, type MessageKey } from "../i18n";
@@ -17,8 +18,8 @@ import { markSeen, unitIsNew, unitMissing, useSeen, type Missing } from "../lib/
 import { Dot } from "../components/Dot";
 import { useMinWidth } from "../lib/ui";
 import { fmtAgo, fmtDateTime } from "../lib/date";
+import { nb } from "../lib/titles";
 
-const pad = (n: number) => String(n).padStart(2, "0");
 const targetKey = (t: { root: string; path: string }) => `${t.root}:${t.path}`;
 
 function noteTarget(n: LibraryNote): ViewerTarget {
@@ -70,14 +71,14 @@ export function CoursesPage() {
       <DropOverlay show={up.dragging} label={t("import.dropInbox")} />
       <UploadStatus progress={up.progress} message={up.message} onDismiss={up.clearMessage} />
       <div className="relative mb-10 max-w-2xl">
-        <Icon name="search" className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-ivory-500" />
+        <Icon name="search" className="pointer-events-none absolute left-4 top-1/2 z-[1] size-5 -translate-y-1/2 text-ivory-500" />
         <input
           type="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder={t("courses.search")}
           aria-label={t("courses.search")}
-          className="field h-12 rounded-full pl-12 text-[15px]"
+          className="field h-12 rounded-full pl-12 text-base"
         />
       </div>
 
@@ -97,15 +98,15 @@ export function CoursesPage() {
         <>
           <InboxSection library={lib.data} />
           <RecentStrip library={lib.data} />
-          <div className="space-y-16">
+          <div className="space-y-20">
             {lib.data.groups.map((g) => (
               <GroupSection key={g.number ?? "none"} group={g} send={up.send} />
             ))}
           </div>
-          <p className="num mt-14 text-xs text-ivory-600">
-            {t("courses.totals", { files: lib.data.fileCount, notes: lib.data.noteCount })} · {t("courses.scanned", { at: fmtDateTime(lib.data.scannedAt) })}
+          <p className="num mt-16 text-[13px] text-ivory-400">
+            {t("courses.totals", { files: lib.data.fileCount, notes: lib.data.noteCount })}. {t("courses.scanned", { at: fmtDateTime(lib.data.scannedAt) })}
           </p>
-          <p className="mt-2 max-w-[60ch] text-xs leading-relaxed text-ivory-600">{t("import.hint")}</p>
+          <p className="mt-1.5 max-w-[60ch] text-[13px] leading-relaxed text-ivory-500">{t("import.hint")}</p>
         </>
       )}
     </>
@@ -116,20 +117,20 @@ function RecentStrip({ library }: { library: LibraryOverview }) {
   const t = useT();
   if (!library.recent.length) return null;
   return (
-    <section className="mb-14" aria-labelledby="recent-title">
-      <h2 id="recent-title" className="mb-3 text-sm text-ivory-400">
+    <section className="mb-16" aria-labelledby="recent-title">
+      <h2 id="recent-title" className="title mb-2 text-[19px] text-ivory-50">
         {t("courses.recent")}
       </h2>
-      <ul className="scrollbar-thin -mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-2">
-        {library.recent.map((r) => (
-          <li key={`${r.root}:${r.path}`} className="w-56 shrink-0 snap-start">
-            <Link
-              href={`/courses/${r.unitId}?f=${encodeURIComponent(`${r.root}:${r.path}`)}`}
-              className="flex h-full flex-col rounded-xl border border-ink-700 bg-ink-900/70 p-3 transition-colors hover:border-ink-600 hover:bg-ink-900"
-            >
-              <span className="text-[11px] text-ivory-500">{r.unitLabel || t("courses.general")}</span>
-              <span className="mt-1 line-clamp-2 break-words text-[13.5px] leading-snug text-ivory-100">{r.name}</span>
-              <span className="num mt-auto pt-2 text-[11px] text-ivory-500" title={fmtDateTime(r.mtime)}>
+      <ul className="grid gap-x-12 md:grid-cols-2">
+        {library.recent.slice(0, 6).map((r) => (
+          <li key={`${r.root}:${r.path}`} className="min-w-0 border-t border-ivory-100/[.075] max-md:[&:nth-child(n+5)]:hidden">
+            <Link href={`/courses/${r.unitId}?f=${encodeURIComponent(`${r.root}:${r.path}`)}`} className="group flex min-h-14 items-center gap-3 py-2">
+              <Icon name="file" className="size-[18px] shrink-0 text-ivory-500" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px] text-ivory-100 group-hover:text-white">{r.name}</span>
+                <span className="block truncate text-[13px] text-ivory-400">{r.unitLabel || t("courses.general")}</span>
+              </span>
+              <span className="num shrink-0 text-[13px] text-ivory-400" title={fmtDateTime(r.mtime)}>
                 {fmtAgo(r.mtime)}
               </span>
             </Link>
@@ -146,21 +147,18 @@ function GroupSection({ group, send }: { group: LibraryGroup; send: (f: File[], 
   const general = group.units.find((u) => u.number === null);
   return (
     <section aria-labelledby={`g-${group.number}`}>
-      <header className="mb-5 flex items-end gap-5 border-b border-ink-700 pb-4">
+      <header className="mb-4 flex items-end gap-5">
         {group.number !== null && (
-          <span aria-hidden="true" className="display -mb-1 text-[clamp(3.5rem,8vw,5.5rem)] leading-none text-crimson-500">
+          <span aria-hidden="true" className="figure shrink-0 text-[clamp(5rem,11vw,8rem)] text-ivory-50">
             {group.number}
           </span>
         )}
-        <div className="min-w-0 flex-1 pb-1">
-          <p className="text-sm text-ivory-500">{group.number !== null ? group.label : t("courses.other")}</p>
-          <h2 id={`g-${group.number}`} className="title text-[clamp(1.25rem,2.4vw,1.6rem)] leading-tight text-ivory-50">
-            {group.title || group.label || t("courses.other")}
-          </h2>
-        </div>
+        <h2 id={`g-${group.number}`} className="title min-w-0 break-words pb-1 text-[clamp(1.35rem,3vw,2rem)] leading-tight text-ivory-50">
+          {group.title || group.label || t("courses.other")}
+        </h2>
       </header>
 
-      <ul className="grid gap-x-10 md:grid-cols-2">
+      <ul className="grid gap-x-12 md:grid-cols-2">
         {units.map((u) => (
           <UnitRow key={u.id} unit={u} send={send} />
         ))}
@@ -168,11 +166,6 @@ function GroupSection({ group, send }: { group: LibraryGroup; send: (f: File[], 
       </ul>
     </section>
   );
-}
-
-function Flag({ on, children }: { on: boolean; children: string }) {
-  if (!on) return null;
-  return <span className="rounded-full border border-ink-600 px-2 py-0.5 text-[11px] text-ivory-300">{children}</span>;
 }
 
 function UnitRow({ unit, send }: { unit: LibraryUnitSummary; send: (f: File[], unit?: string) => Promise<void> }) {
@@ -193,50 +186,38 @@ function UnitRow({ unit, send }: { unit: LibraryUnitSummary; send: (f: File[], u
   const fresh = unitIsNew(unit, seen);
   const missing = unitMissing(unit);
   const mastery = useMasteries();
+  const parts = [unit.noteCount > 0 && t("courses.parts.note"), unit.hasSubject && t("courses.parts.subject"), unit.hasReturn && t("courses.parts.return")].filter(Boolean).join(", ");
+  const meta = general
+    ? t("courses.items", { n: unit.noteCount + unit.fileCount })
+    : [parts && parts[0]!.toUpperCase() + parts.slice(1), unit.fileCount > 0 && t(unit.fileCount === 1 ? "courses.file" : "courses.files", { n: unit.fileCount }), unit.updatedAt && fmtAgo(unit.updatedAt)]
+        .filter(Boolean)
+        .join(", ");
   return (
-    <li className={`relative min-w-0 border-b border-ink-800 transition-colors ${drop.over ? "bg-crimson-950/60" : ""}`} {...drop.props} {...menu}>
+    <li className={`relative min-w-0 border-t border-ivory-100/[.075] transition-colors ${drop.over ? "bg-crimson-950/60" : ""}`} {...drop.props} {...menu}>
       {drop.over && (
         <span className="pointer-events-none absolute inset-0 z-10 flex items-center justify-end rounded-lg border-2 border-crimson-500 pr-4 text-sm text-crimson-200">
           {t("ops.dropHere", { unit: general ? t("courses.general") : unit.label })}
         </span>
       )}
-      <Link href={`/courses/${unit.id}`} className="group flex min-h-[72px] items-center gap-4 py-3">
-        <span className={`relative display w-12 shrink-0 text-right text-[30px] leading-none ${general ? "text-ink-600" : "text-ivory-100"}`}>
-          {general ? "·" : pad(unit.number!)}
-          {fresh && <Dot badge={{ tone: "new", hint: t("badge.newFiles") }} className="absolute -right-2 -top-1" />}
+      <Link href={`/courses/${unit.id}`} className="group flex min-h-[4.75rem] items-center gap-4 py-3">
+        <span className="relative w-11 shrink-0">
+          {general ? (
+            <Icon name="courses" className="size-6 text-ivory-500" />
+          ) : (
+            <span className={`figure block text-[2.4rem] transition-transform duration-200 ease-night group-hover:translate-x-0.5 ${done || unit.hasReturn ? "text-ivory-50" : "etched"}`}>{unit.number}</span>
+          )}
+          {fresh && <Dot badge={{ tone: "new", hint: t("badge.newFiles") }} className="absolute right-0 top-0" />}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-xs text-ivory-500">{general ? t("courses.general") : unit.label}</span>
-          <span className={`line-clamp-2 text-[15px] leading-snug group-hover:text-white md:truncate ${unit.title ? "text-ivory-100" : "text-ivory-500"}`}>
-            {general ? t("courses.items", { n: unit.noteCount + unit.fileCount }) : unit.title || t("courses.noTitle")}
+          <span className={`line-clamp-2 break-words text-[15.5px] leading-snug group-hover:text-white ${unit.title || general ? "font-semibold text-ivory-50" : "text-ivory-400"}`}>
+            {general ? t("courses.general") : unit.title || t("courses.noTitle")}
           </span>
-          {missing.length > 0 && (
-            <span className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-ember-400">
-              {missing.map((m) => (
-                <span key={m} className="inline-flex items-center gap-1.5">
-                  <span className="size-1.5 rounded-full bg-ember-400" aria-hidden="true" />
-                  {t(`badge.missing.${m}` as MessageKey)}
-                </span>
-              ))}
-            </span>
-          )}
+          <span className="num mt-1 block text-[13px] leading-snug text-ivory-400" title={unit.updatedAt ? fmtDateTime(unit.updatedAt) : undefined}>
+            {meta}
+          </span>
+          {missing.length > 0 && <span className="mt-0.5 block text-[13px] text-ember-400 capitalize-first">{missing.map((m) => t(`badge.missing.${m}` as MessageKey)).join(", ")}</span>}
         </span>
         {!general && <MasteryChip m={mastery.data?.units[unit.id]} />}
-        <span className="hidden shrink-0 items-center gap-1.5 sm:flex">
-          <Flag on={!general && unit.noteCount > 0}>{t("courses.hasNote")}</Flag>
-          <Flag on={unit.hasSubject}>{t("courses.hasSubject")}</Flag>
-          <Flag on={unit.hasReturn}>{t("courses.hasReturn")}</Flag>
-        </span>
-        <span
-          className="num w-[5.5rem] shrink-0 whitespace-nowrap text-right text-[11px] leading-tight text-ivory-500"
-          title={unit.updatedAt ? fmtDateTime(unit.updatedAt) : undefined}
-        >
-          {unit.updatedAt ? fmtAgo(unit.updatedAt) : ""}
-          {unit.fileCount > 0 && (
-            <span className="block text-ivory-600">{t(unit.fileCount === 1 ? "courses.file" : "courses.files", { n: unit.fileCount })}</span>
-          )}
-        </span>
-        {done && <span title={unit.status!} className="size-2 shrink-0 rounded-full bg-crimson-500" />}
       </Link>
     </li>
   );
@@ -248,13 +229,13 @@ function SearchResults({ q }: { q: string }) {
   if (!res.data) return <Skeleton className="h-40" />;
   if (!res.data.length) return <Empty>{t("courses.noResults", { q })}</Empty>;
   return (
-    <ul className="max-w-3xl divide-y divide-ink-800 border-y border-ink-800">
+    <ul className="max-w-3xl">
       {res.data.map((h, i) => (
-        <li key={i}>
-          <Link href={hitHref(h)} className="flex items-center gap-3 py-3 hover:text-white">
+        <li key={i} className="row -mx-2 rounded-lg hover:bg-ivory-100/[.04]">
+          <Link href={hitHref(h)} className="flex min-h-12 items-center gap-3 px-2 py-2.5">
             <Icon name={h.kind === "unit" ? "courses" : h.kind === "note" ? "note" : "file"} className="size-[18px] shrink-0 text-ivory-500" />
-            <span className="min-w-0 flex-1 truncate text-[15px] text-ivory-100">{h.title}</span>
-            <span className="shrink-0 text-xs text-ivory-500">{h.unitLabel}</span>
+            <span className="min-w-0 flex-1 break-words text-[15px] text-ivory-100">{h.title}</span>
+            <span className="shrink-0 text-[13px] text-ivory-400">{h.unitLabel}</span>
           </Link>
         </li>
       ))}
@@ -341,24 +322,24 @@ export function UnitPage({ id }: { id: string }) {
 
   return (
     <>
-      <Link href="/courses" className="mb-6 inline-flex items-center gap-2 text-sm text-ivory-400 hover:text-ivory-100">
+      <Link href="/courses" className="mb-4 inline-flex min-h-10 items-center gap-2 text-sm text-ivory-400 hover:text-ivory-50">
         <Icon name="back" className="size-4" />
         {t("courses.back")}
       </Link>
       <header className="mb-8">
-        <p className="text-sm text-ivory-500">{[general ? t("courses.general") : u.label, u.groupTitle].filter(Boolean).join(" · ")}</p>
-        <h1 className="display mt-2 max-w-[22ch] text-[clamp(2rem,4.6vw,3.4rem)]">{general ? u.groupTitle || t("courses.other") : u.title || u.label}</h1>
+        <p className="voice text-lg text-ivory-300">{[general ? t("courses.general") : u.label, u.groupTitle].filter(Boolean).join(", ")}</p>
+        <h1 className="display mt-2 max-w-[20ch] break-words text-[clamp(2.1rem,5.2vw,4rem)] !leading-[1]">{general ? u.groupTitle || t("courses.other") : nb(u.title || u.label)}</h1>
         <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-ivory-400">
           {u.status && <span>{t("courses.status", { s: u.status })}</span>}
           {u.updatedAt && <span title={fmtDateTime(u.updatedAt)}>{t("courses.updated", { ago: fmtAgo(u.updatedAt) })}</span>}
-          <span className="num text-xs text-ivory-500">
-            {t(u.fileCount === 1 ? "courses.file" : "courses.files", { n: u.fileCount })} ·{" "}
-            {t(u.noteCount === 1 ? "courses.notes1" : "courses.notesN", { n: u.noteCount })} ·{" "}
+          <span className="num">
+            {t(u.fileCount === 1 ? "courses.file" : "courses.files", { n: u.fileCount })},{" "}
+            {t(u.noteCount === 1 ? "courses.notes1" : "courses.notesN", { n: u.noteCount })},{" "}
             {t(u.links.length === 1 ? "courses.links1" : "courses.linksN", { n: u.links.length })}
           </span>
-          <span className="ml-auto flex items-center gap-1">
+          <span className="flex items-center gap-1 md:ml-auto">
             <AddFilesButton onFiles={(f) => void up.send(f)} label={t("import.addHere")} />
-            <a className="pill-ghost px-3 text-sm" href={`/api/library/units/${u.id}/zip`} title={t("ops.downloadZip")}>
+            <a className="pill-ghost" href={`/api/library/units/${u.id}/zip`} title={t("ops.downloadZip")}>
               <Icon name="download" className="size-4" />
               <span className="hidden sm:inline">Zip</span>
             </a>
@@ -389,7 +370,7 @@ export function UnitPage({ id }: { id: string }) {
                     target={noteTarget(n)}
                     selected={selected}
                     onPick={pick}
-                    meta={[n.status, fmtAgo(n.mtime)].filter(Boolean).join(" · ")}
+                    meta={[n.status, fmtAgo(n.mtime)].filter(Boolean).join(", ")}
                     title={n.created ? t("courses.created", { d: n.created }) : undefined}
                     sub={noteFolder(n.path)}
                     icon="note"
@@ -400,20 +381,20 @@ export function UnitPage({ id }: { id: string }) {
             {sections.map(
               ([label, groups]) =>
                 groups.length > 0 && (
-                  <section key={label} className="space-y-5 border-t border-ink-800 pt-5 first:border-t-0 first:pt-0">
-                    <h3 className="title text-[15px] text-ivory-100">{t(label)}</h3>
+                  <section key={label} className="space-y-5 border-t border-ivory-100/[.09] pt-6 first:border-t-0 first:pt-0">
+                    <h3 className="title text-[17px] text-ivory-50">{t(label)}</h3>
                     {groups.map(([kind, files]) => (
                       <FileGroup key={kind} kind={kind} files={files} selected={selected} onPick={pick} unitId={u.id} />
                     ))}
                   </section>
                 ),
             )}
-            <p className="text-xs text-ivory-500">{t("courses.kindTip")}</p>
+            <p className="text-[13px] leading-relaxed text-ivory-500">{t("courses.kindTip")}</p>
             <LinksPanel unitId={u.id} links={u.links} />
           </nav>
 
           {wide ? (
-            <section className="panel sticky top-6 flex h-[calc(100vh-3rem)] min-w-0 flex-col overflow-hidden">
+            <section className="panel sticky top-[4.75rem] flex h-[calc(100dvh-6rem)] min-w-0 flex-col overflow-hidden">
               {selected ? (
                 <>
                   <ViewerBar target={selected} vault={lib.data?.vaultName} onKind={() => void qc.invalidateQueries({ queryKey: ["library"] })} />
@@ -449,13 +430,12 @@ function MissingBanner({ missing, onAdd }: { missing: Missing[]; onAdd: () => vo
   const t = useT();
   if (!missing.length) return null;
   return (
-    <div className="mb-6 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-ember-400/30 bg-ember-400/5 px-4 py-3 text-sm">
-      <span className="flex items-center gap-2 text-ember-400">
-        <span className="size-2 rounded-full bg-ember-400" aria-hidden="true" />
+    <div className="mb-8 flex flex-wrap items-center gap-x-5 gap-y-2 border-l-[3px] border-ember-400 py-1 pl-4 text-sm">
+      <span className="font-semibold text-ember-400">
         {t("badge.missingTitle")}
       </span>
-      <span className="min-w-0 flex-1 text-ivory-300">{missing.map((m) => t(`badge.missingHelp.${m}` as MessageKey)).join(" · ")}</span>
-      <button className="pill-ghost h-8 px-3 text-sm" onClick={onAdd}>
+      <span className="min-w-0 flex-1 text-ivory-300">{missing.map((m) => t(`badge.missingHelp.${m}` as MessageKey)).join(" ")}</span>
+      <button className="pill-ghost" onClick={onAdd}>
         {t("import.addHere")}
       </button>
     </div>
@@ -465,13 +445,13 @@ function MissingBanner({ missing, onAdd }: { missing: Missing[]; onAdd: () => vo
 function ViewerBar({ target, vault, onClose, onKind }: { target: ViewerTarget; vault?: string | null; onClose?: () => void; onKind?: () => void }) {
   const t = useT();
   return (
-    <div className="flex items-center gap-3 border-b border-ink-700 px-4 py-2.5">
+    <div className="flex items-center gap-3 border-b border-ink-700/80 px-3 py-2 sm:px-4">
       {onClose && (
-        <button className="pill-ghost size-9 shrink-0 px-0" onClick={onClose} aria-label={t("common.close")}>
+        <button className="pill-ghost size-10 shrink-0 px-0" onClick={onClose} aria-label={t("common.close")}>
           <Icon name="back" className="size-[18px]" />
         </button>
       )}
-      <p className="min-w-0 flex-1 truncate text-sm text-ivory-100" title={target.name}>
+      <p className="min-w-0 flex-1 truncate text-sm font-semibold text-ivory-50" title={target.name}>
         {target.name}
       </p>
       {target.root === "courses" && target.kind && onKind && (
@@ -485,18 +465,10 @@ function ViewerBar({ target, vault, onClose, onKind }: { target: ViewerTarget; v
 }
 
 function MobileViewer({ target, vault, onClose, onKind }: { target: ViewerTarget; vault?: string | null; onClose: () => void; onKind?: () => void }) {
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", k);
-    const o = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", k);
-      document.body.style.overflow = o;
-    };
-  }, [onClose]);
+  const box = useRef<HTMLDivElement>(null);
+  useOverlay(box, onClose);
   return (
-    <div role="dialog" aria-modal="true" aria-label={target.name} className="fixed inset-0 z-40 flex animate-drawer-in flex-col bg-ink-950">
+    <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={target.name} className="fixed inset-0 z-40 flex animate-sheet-up flex-col bg-ink-950 pt-safe outline-none">
       <ViewerBar target={target} vault={vault} onClose={onClose} onKind={onKind} />
       <div className="flex-1 overflow-y-auto pb-safe">
         <FileView target={target} />
@@ -508,7 +480,7 @@ function MobileViewer({ target, vault, onClose, onKind }: { target: ViewerTarget
 function DocGroup({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <h2 className="mb-1.5 text-xs font-medium text-ivory-500">{label}</h2>
+      <h4 className="mb-1 text-[13px] text-ivory-400">{label}</h4>
       <ul className="-mx-2">{children}</ul>
     </div>
   );
@@ -539,14 +511,14 @@ function FileGroup({
           target={fileTarget(f)}
           selected={selected}
           onPick={onPick}
-          meta={`${f.ext} · ${sizeLabel(f.size)} · ${fmtAgo(f.mtime)}`}
+          meta={`${f.ext}, ${sizeLabel(f.size)}, ${fmtAgo(f.mtime)}`}
           title={fmtDateTime(f.mtime)}
           sub={subPath(f.path)}
         />
       ))}
       {shown.length < files.length && (
         <li>
-          <button className="px-2 py-2 text-sm text-crimson-300 hover:text-crimson-400" onClick={() => setOpen(true)}>
+          <button className="link ml-2 inline-flex min-h-10 items-center" onClick={() => setOpen(true)}>
             {t("courses.showAll", { n: files.length })}
           </button>
         </li>
@@ -602,14 +574,14 @@ function DocItem({
         }}
         onClick={() => onPick(target)}
         aria-current={active ? "true" : undefined}
-        className={`relative flex w-full items-start gap-3 rounded-lg px-2 py-2 text-left transition-colors ${active ? "bg-ink-800 text-white" : "text-ivory-200 hover:bg-ink-900"}`}
+        className={`relative flex w-full items-start gap-3 rounded-lg px-2 py-2.5 text-left transition-colors ${active ? "bg-ivory-100/[.09] text-white" : "text-ivory-200 hover:bg-ivory-100/[.04]"}`}
       >
         {active && <span className="absolute -left-1 top-2 bottom-2 w-[3px] rounded-full bg-crimson-500" />}
         <Icon name={icon} className={`mt-0.5 size-[18px] shrink-0 ${active ? "text-crimson-400" : "text-ivory-500"}`} />
         <span className="min-w-0 flex-1">
           <span className="block break-words text-[14px] leading-snug">{target.name}</span>
-          <span className="num mt-0.5 block text-[11px] text-ivory-500" title={title}>
-            {sub ? `${sub}/ · ` : ""}
+          <span className="num mt-0.5 block text-[12.5px] text-ivory-400" title={title}>
+            {sub ? `${sub}/, ` : ""}
             {meta}
           </span>
         </span>

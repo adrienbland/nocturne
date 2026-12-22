@@ -8,7 +8,7 @@ import { Icon } from "../components/Icon";
 import { Sheet } from "../components/Overlay";
 import { FileView, ViewerActions, type ViewerTarget } from "../components/Viewer";
 import { WaxSeal } from "../components/WaxSeal";
-import { Empty, Field, LoadError, PageHeader, PlusIcon, Skeleton } from "../components/ui";
+import { Empty, Field, LoadError, Meter, PageHeader, PlusIcon, Skeleton, Tabs } from "../components/ui";
 import { GradeBadge, GradesSection } from "../components/Grades";
 import { cctlGrades, useGrades } from "../lib/school";
 import { useT, type MessageKey } from "../i18n";
@@ -16,7 +16,7 @@ import { api } from "../lib/api";
 import { getPrefs } from "../lib/prefs";
 import { fmtDateTime } from "../lib/date";
 import { actions, useAction, useBosses, useExams, useLibrary } from "../lib/queries";
-import { useMenu } from "../components/ContextMenu";
+import { MenuButton, useMenu } from "../components/ContextMenu";
 import { useRun } from "../components/ItemMenus";
 import { copyText, type MenuEntry } from "../lib/menu";
 import { downloadIcs } from "../lib/ics";
@@ -79,21 +79,21 @@ export function ExamsPage() {
         </Empty>
       ) : (
         <>
-          <ol className="space-y-6">
+          <ol className="space-y-5">
             {upcoming.map((e, i) => (
               <ExamCard key={e.id} exam={e} lead={i === 0} onEdit={() => setEditing(e)} />
             ))}
           </ol>
           {past.length > 0 && (
             <section className="mt-14">
-              <h2 className="title mb-3 text-[17px] text-ivory-300">{t("exams.past")}</h2>
-              <ul className="divide-y divide-ink-800 border-y border-ink-800">
+              <h2 className="title mb-3 text-[19px] text-ivory-50">{t("exams.past")}</h2>
+              <ul>
                 {past.map((e) => (
-                  <li key={e.id} id={`exam-${e.id}`} className="flex items-center gap-4 py-3 text-sm">
-                    <span className="num w-24 shrink-0 text-ivory-500">
+                  <li key={e.id} id={`exam-${e.id}`} className="row flex items-center gap-x-4 gap-y-1 py-2.5 text-[15px] max-sm:flex-wrap">
+                    <span className="num w-24 shrink-0 text-sm text-ivory-400">
                       {new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short", year: "2-digit" }).format(new Date(e.startsAt))}
                     </span>
-                    <span className="min-w-0 flex-1 truncate text-ivory-300">{e.title}</span>
+                    <span className="min-w-0 flex-1 break-words text-ivory-200 max-sm:order-first max-sm:basis-full">{e.title}</span>
                     {cctlGrades(grades.data?.units, e.group)
                       .filter((g) => g.grade || g.note !== null)
                       .map((g, k) => (
@@ -106,7 +106,7 @@ export function ExamsPage() {
                         {e.boss.defeated ? t("exams.bossDown") : `${e.boss.maxHp - e.boss.currentHp}/${e.boss.maxHp}`}
                       </span>
                     )}
-                    <button className="pill-ghost h-8 px-3 text-xs" onClick={() => setEditing(e)}>
+                    <button className="pill-ghost" onClick={() => setEditing(e)}>
                       {t("common.edit")}
                     </button>
                   </li>
@@ -172,104 +172,81 @@ function ExamCard({ exam: e, lead, onEdit }: { exam: ExamItem; lead: boolean; on
   ];
   const menu = useMenu(build, e.title);
 
-  return (
-    <li {...menu} id={`exam-${e.id}`} className={`panel overflow-hidden ${lead ? "border-crimson-700/70" : ""}`}>
-      <div className="grid gap-5 p-5 sm:grid-cols-[7.5rem_1fr] sm:p-6">
-        {/* Countdown */}
-        <div className="flex items-baseline gap-3 sm:block sm:text-center">
-          <span className={`display block text-[56px] leading-[.9] ${n <= 3 ? "text-crimson-500" : "text-ivory-50"}`}>{n}</span>
-          <span className="text-sm text-ivory-400">{n === 0 ? t("timeline.d0") : n === 1 ? t("exams.day1") : t("timeline.daysLeft")}</span>
-        </div>
-
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-xs text-ivory-500">{kindLabel(t, e.kind)}</p>
-              <h2 className="title mt-1 text-2xl text-ivory-50">{e.title}</h2>
-            </div>
-            <button className="pill-ghost h-8 px-3 text-xs" onClick={onEdit}>
-              {t("common.edit")}
-            </button>
-          </div>
-
-          <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
-            <Meta
-              label={t("exams.date")}
-              value={
-                <span className="capitalize-first">{new Intl.DateTimeFormat(locale(), { weekday: "long", day: "numeric", month: "long" }).format(start)}</span>
-              }
-            />
-            <Meta
-              label={t("exams.time")}
-              value={`${localTime(start)}${e.durationMin ? `–${localTime(new Date(start.getTime() + e.durationMin * 60_000))}` : ""}`}
-            />
-            <Meta
-              label={t("exams.duration")}
-              value={
-                e.durationMin
-                  ? e.durationMin < 60
-                    ? `${e.durationMin} min`
-                    : `${Math.floor(e.durationMin / 60)} h${e.durationMin % 60 ? pad(e.durationMin % 60) : ""}`
-                  : "—"
-              }
-            />
-            <Meta label={t("exams.room")} value={e.room ?? "—"} />
-          </dl>
-
-          {units.length > 0 && (
-            <div className="mt-5">
-              <p className="mb-2 text-xs text-ivory-500">{t("exams.covers")}</p>
-              <div className="flex flex-wrap gap-2">
-                {units.map((u) => (
-                  <Link
-                    key={u.id}
-                    href={`/courses/${u.id}`}
-                    className="rounded-full border border-ink-600 px-3 py-1 text-[13px] text-ivory-200 hover:border-ivory-400 hover:text-white"
-                    title={u.title}
-                  >
-                    {u.label}
-                    {u.title && <span className="hidden text-ivory-500 md:inline"> · {u.title.length > 28 ? `${u.title.slice(0, 27)}…` : u.title}</span>}
-                  </Link>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {e.notes && <p className="mt-4 whitespace-pre-line text-sm text-ivory-300">{e.notes}</p>}
-        </div>
-      </div>
-
+  const facts = [
+    new Intl.DateTimeFormat(locale(), { weekday: "long", day: "numeric", month: "long" }).format(start),
+    `${localTime(start)}${e.durationMin ? `–${localTime(new Date(start.getTime() + e.durationMin * 60_000))}` : ""}`,
+    e.durationMin ? (e.durationMin < 60 ? `${e.durationMin} min` : `${Math.floor(e.durationMin / 60)} h${e.durationMin % 60 ? ` ${pad(e.durationMin % 60)}` : ""}`) : "",
+    e.room ? `${t("exams.room").toLowerCase()} ${e.room}` : "",
+  ].filter(Boolean);
+  const steps = boss?.subtasks.length ?? 0;
+  const work = (
+    <>
       {boss && (
-        <div className="border-t border-ink-700 bg-ink-950/50 px-5 py-4 sm:px-6">
-          <div className="mb-2 flex items-center justify-between text-xs">
-            <span className="text-ivory-400">{boss.defeated ? t("exams.bossDown") : t("exams.revision")}</span>
-            <span className="num text-ivory-500">{hp}%</span>
+        <div className="px-5 pb-6 sm:px-7">
+          <div className="mb-3 flex items-baseline justify-between gap-4">
+            <h3 className="title text-[15px] text-ivory-50">{boss.defeated ? t("exams.bossDown") : t("exams.revision")}</h3>
+            <span className="num text-sm text-ivory-400">{hp} %</span>
           </div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-ink-800" role="progressbar" aria-valuenow={hp ?? 0} aria-valuemin={0} aria-valuemax={100}>
-            <div className="h-full rounded-full bg-crimson-500 transition-[width] duration-500" style={{ width: `${hp}%` }} />
-          </div>
-          <ul className="mt-3 grid gap-1 sm:grid-cols-2">
+          <Meter value={(hp ?? 0) / 100} label={t("exams.revision")} marks={steps || undefined} className="h-2.5" />
+          <ul className="mt-3 grid gap-x-8 sm:grid-cols-2">
             {boss.subtasks.map((s) => (
-              <li key={s.id} className="flex items-center gap-3 py-1">
+              <li key={s.id} className="flex min-h-11 items-center gap-3">
                 <WaxSeal size="sm" checked={s.done} label={s.title} onToggle={() => toggle.mutate({ id: boss.id, sub: s.id })} />
-                <span className={`text-sm ${s.done ? "text-ivory-500 line-through decoration-ink-600" : "text-ivory-200"}`}>{s.title}</span>
+                <span className={`min-w-0 break-words text-[15px] ${s.done ? "text-ivory-500 line-through decoration-crimson-700" : "text-ivory-100"}`}>{s.title}</span>
               </li>
             ))}
           </ul>
         </div>
       )}
-
       <ExamParts exam={e} />
-    </li>
+    </>
   );
-}
 
-function Meta({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div className="min-w-0">
-      <dt className="text-xs text-ivory-500">{label}</dt>
-      <dd className="mt-0.5 truncate text-ivory-100">{value}</dd>
-    </div>
+    <li {...menu} id={`exam-${e.id}`} className="panel overflow-hidden">
+      <div className={`grid gap-x-8 gap-y-4 p-5 sm:p-7 ${lead ? "md:grid-cols-[auto_minmax(0,1fr)]" : "sm:grid-cols-[6.5rem_minmax(0,1fr)]"}`}>
+        <div className="flex items-end gap-2.5 sm:block">
+          <span className={`figure block ${lead ? "text-[clamp(7.500rem,17vw,12.500rem)]" : "text-[4.25rem]"} ${n <= 3 ? "text-crimson-400" : n <= 14 ? "text-ivory-50" : "etched"}`}>{n}</span>
+          <span className={`text-ivory-400 sm:mt-2 sm:block ${lead ? "text-base" : "text-sm"}`}>{n === 0 ? t("timeline.d0") : n === 1 ? t("exams.day1") : t("timeline.daysLeft")}</span>
+        </div>
+
+        <div className="min-w-0 self-center">
+          <div className="flex items-start justify-between gap-3">
+            <h2 className={`min-w-0 break-words text-ivory-50 ${lead ? "display text-[clamp(1.8rem,4vw,3.1rem)] !leading-[1.02]" : "title text-2xl leading-tight"}`}>{e.title}</h2>
+            <MenuButton build={build} label={t("menu.more")} className="-mr-2 -mt-1" />
+          </div>
+          <p className={`voice mt-3 capitalize-first text-ivory-200 ${lead ? "text-xl" : "text-[17px]"}`}>{facts.join(", ")}</p>
+          {!e.title.toLowerCase().includes(kindLabel(t, e.kind).toLowerCase()) && <p className="mt-1 text-sm text-ivory-400">{kindLabel(t, e.kind)}</p>}
+          {units.length > 0 && (
+            <div className="mt-5 flex flex-wrap gap-2" aria-label={t("exams.covers")}>
+              {units.map((u) => (
+                <Link key={u.id} href={`/courses/${u.id}`} className="pill-line max-w-full font-medium" title={u.title}>
+                  <span className="truncate">{u.label !== u.id ? u.label : `${lib.data?.unitWord ?? "Prosit"} ${/u(\d+)$/.exec(u.id)?.[1] ?? u.id}`}</span>
+                </Link>
+              ))}
+            </div>
+          )}
+          {e.notes && <p className="mt-5 max-w-[60ch] whitespace-pre-line text-sm leading-relaxed text-ivory-400">{e.notes}</p>}
+        </div>
+      </div>
+      {/* The next exam shows its work; the others keep it folded. */}
+      {lead ? (
+        work
+      ) : (
+        <details open={location.hash === `#${e.id}`} className="group/work border-t border-ivory-100/[.07]">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-5 text-sm text-ivory-300 hover:text-ivory-50 sm:px-7 [&::-webkit-details-marker]:hidden">
+            <Icon name="next" className="size-3.5 transition-transform group-open/work:rotate-90" />
+            <span className="font-semibold">{t("exams.revision")}</span>
+            {boss && (
+              <span className="num text-ivory-400">
+                {boss.subtasks.filter((s) => s.done).length}/{steps}
+              </span>
+            )}
+          </summary>
+          <div className="pt-3">{work}</div>
+        </details>
+      )}
+    </li>
   );
 }
 
@@ -316,32 +293,32 @@ function ExamScope({ exam, partId }: { exam: ExamItem; partId: string }) {
   return (
     <div className="mt-5">
       <div className="mb-2 flex flex-wrap items-center gap-3">
-        <p className="text-xs text-ivory-500">{t("scope.title")}</p>
+        <h4 className="title text-[15px] text-ivory-50">{t("scope.title")}</h4>
         {q.data.available && (
-          <button className="pill-ghost ml-auto h-7 px-3 text-xs" disabled={estimate.isPending} onClick={() => estimate.mutate()}>
-            <Icon name="refresh" className={`size-3.5 ${estimate.isPending ? "animate-spin" : ""}`} />
+          <button className="pill-ghost ml-auto" disabled={estimate.isPending} onClick={() => estimate.mutate()}>
+            <Icon name="refresh" className={`size-4 ${estimate.isPending ? "animate-spin" : ""}`} />
             {estimate.isPending ? t("scope.estimating") : t("scope.estimate")}
           </button>
         )}
       </div>
-      {!rows.length && <p className="mb-2 text-sm text-ivory-500">{t("scope.none")}</p>}
-      <ul className="divide-y divide-ink-800">
+      {!rows.length && <p className="mb-2 text-sm text-ivory-400">{t("scope.none")}</p>}
+      <ul>
         {sorted.map((u) => {
           const w = weight(u.id);
           const n = w?.weight ?? null;
           return (
-            <li key={u.id} className={`flex items-center gap-3 py-2 ${n === 0 ? "opacity-45" : ""}`}>
+            <li key={u.id} className={`row flex items-center gap-3 py-1 ${n === 0 ? "opacity-55" : ""}`}>
               <button
-                className="flex gap-1 rounded p-1 hover:bg-ink-800"
-                title={`${n === null ? "—" : t(WEIGHT_KEY[n]!)}${w?.why ? ` — ${w.why}` : ""}\n${t("scope.hint")}`}
+                className="-ml-2 flex h-10 items-center gap-1 rounded-md px-2 hover:bg-ivory-100/[.07]"
+                title={`${n === null ? "?" : t(WEIGHT_KEY[n]!)}${w?.why ? `, ${w.why}` : ""}\n${t("scope.hint")}`}
                 onClick={() => set.mutate({ unitId: u.id, weight: ((n ?? 0) + 1) % 4 })}
               >
                 {[1, 2, 3].map((k) => (
-                  <span key={k} className={`size-2 rounded-full ${n !== null && n >= k ? "bg-crimson-500" : "bg-ink-600"}`} />
+                  <span key={k} className={`h-4 w-[5px] rounded-[1px] ${n !== null && n >= k ? "bg-crimson-500" : "bg-ink-700"}`} />
                 ))}
               </button>
-              <Link href={`/courses/${u.id}`} className="min-w-0 flex-1 truncate text-sm text-ivory-200 hover:text-ivory-50">
-                <span className="text-ivory-500">{u.label}</span> {u.title}
+              <Link href={`/courses/${u.id}`} className="min-w-0 flex-1 truncate py-2.5 text-sm text-ivory-200 hover:text-ivory-50">
+                {u.label} <span className="text-ivory-400">{u.title}</span>
               </Link>
               {w?.byUser && <Icon name="note" className="size-3 text-ivory-500" />}
               <MasteryChip m={mastery.data?.units[u.id]} />
@@ -372,8 +349,8 @@ function ExamPractice({ exam, partId, partTitle }: { exam: ExamItem; partId?: st
   const m = q.data.mastery;
   const total = m?.cardsTotal ?? 0;
   return (
-    <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-ink-800 pt-4">
-      <p className="mr-auto text-xs text-ivory-500">
+    <div className="mt-6 flex flex-wrap items-center gap-2">
+      <p className="mr-auto text-sm text-ivory-300">
         {t("exams.practice")}
         {m?.bestScore != null && (
           <span className="num ml-2 text-ivory-300">
@@ -381,27 +358,27 @@ function ExamPractice({ exam, partId, partTitle }: { exam: ExamItem; partId?: st
           </span>
         )}
       </p>
-      <Link href={`/revision?exam=${exam.id}`} className="pill-red h-8 px-3 text-xs">
-        <Icon name="note" className="size-3.5" />
+      <Link href={`/revision?exam=${exam.id}`} className="pill-red">
+        <Icon name="note" className="size-4" />
         {t("exams.revise")}
       </Link>
-      <button className="pill-line h-8 px-3 text-xs" onClick={() => setOpen("quiz")}>
-        <Icon name="grimoire" className="size-3.5" />
+      <button className="pill-line" onClick={() => setOpen("quiz")}>
+        <Icon name="grimoire" className="size-4" />
         {t("exams.quiz")}
       </button>
       {total > 0 ? (
-        <button className="pill-line h-8 px-3 text-xs" onClick={() => setOpen("cards")}>
+        <button className="pill-line" onClick={() => setOpen("cards")}>
           {t("exams.cards", { due: m?.cardsDue ?? 0, n: total })}
         </button>
       ) : (
-        <button className="pill-ghost h-8 px-3 text-xs" disabled={cards.isPending || q.data.makingCards} onClick={() => cards.mutate()}>
+        <button className="pill-ghost" disabled={cards.isPending || q.data.makingCards} onClick={() => cards.mutate()}>
           {cards.isPending || q.data.makingCards ? <span className="size-2.5 animate-pulse rounded-full bg-current" /> : null}
           {cards.isPending || q.data.makingCards ? t("exams.makingCards") : t("exams.makeCards")}
         </button>
       )}
       {open && (
-        <Sheet title={`${exam.title}${open === "quiz" && partTitle ? ` — ${partTitle}` : ""}`} onClose={() => setOpen(null)} wide>
-          <div className="max-h-[75vh] overflow-auto">
+        <Sheet title={`${exam.title}${open === "quiz" && partTitle ? `, ${partTitle}` : ""}`} onClose={() => setOpen(null)} wide>
+          <div>
             {open === "quiz" ? (
               <QuizMaker
                 scoreKey={`exam:${exam.id}`}
@@ -416,7 +393,7 @@ function ExamPractice({ exam, partId, partTitle }: { exam: ExamItem; partId?: st
                 <CardDeck unitId={`exam:${exam.id}`} />
                 {total < 25 && (
                   <p className="mt-4 text-center">
-                    <button className="pill-ghost h-7 px-3 text-xs" disabled={cards.isPending} onClick={() => cards.mutate()}>
+                    <button className="pill-ghost" disabled={cards.isPending} onClick={() => cards.mutate()}>
                       {cards.isPending ? t("exams.makingCards") : t("exams.moreCards")}
                     </button>
                   </p>
@@ -443,14 +420,14 @@ function ExamParts({ exam }: { exam: ExamItem }) {
   const list = (papers: Paper[]) => (
     <ul className="flex flex-wrap gap-2">
       {papers.map((f) => (
-        <li key={f.path}>
+        <li key={f.path} className="max-w-full">
           <button
-            className="inline-flex max-w-full items-center gap-2 rounded-lg border border-ink-700 px-3 py-1.5 text-left text-[13px] text-ivory-200 hover:border-ivory-400"
+            className="pill-line max-w-full font-medium"
             onClick={() =>
               setOpen({ root: "courses", path: f.path, name: f.name, preview: f.preview as ViewerTarget["preview"], kind: f.kind as ViewerTarget["kind"] })
             }
           >
-            <Icon name="file" className="size-3.5 shrink-0 text-ivory-500" />
+            <Icon name="file" className="size-4 shrink-0 text-ivory-400" />
             <span className="truncate">{f.name}</span>
           </button>
         </li>
@@ -459,39 +436,36 @@ function ExamParts({ exam }: { exam: ExamItem }) {
   );
   if (!parts.length && !otherPapers.length)
     return exam.group !== null ? (
-      <div className="border-t border-ink-700 px-5 py-4 sm:px-6">
+      <div className="px-5 pb-6 sm:px-7">
         <ExamScope exam={exam} partId="" />
         <ExamPractice exam={exam} />
       </div>
     ) : null;
   return (
-    <div className="border-t border-ink-700 px-5 py-4 sm:px-6">
+    <div className="px-5 pb-6 sm:px-7">
       {parts.length > 0 && (
         <>
-          <p className="mb-2 text-xs text-ivory-500">{t("exams.parts", { n: parts.length })}</p>
-          <div role="tablist" className="mb-3 flex flex-wrap gap-2">
-            {parts.map((p, i) => (
-              <button
-                key={p.id}
-                role="tab"
-                aria-selected={p === part}
-                onClick={() => setTab(i)}
-                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm ${p === part ? "border-ivory-300 bg-ivory-100/10 text-ivory-50" : "border-ink-700 text-ivory-300 hover:border-ink-600"}`}
-              >
+          <Tabs
+            label={t("exams.parts", { n: parts.length })}
+            value={part?.id ?? ""}
+            onChange={(id) => setTab(parts.findIndex((p) => p.id === id))}
+            options={parts.map((p) => [
+              p.id,
+              <span key={p.id} className="inline-flex items-center gap-2">
                 {partLabel(p.title, titles)}
                 {(p.grade || p.note !== null) && <GradeBadge grade={p.grade} note={p.note} />}
-              </button>
-            ))}
-          </div>
+              </span>,
+            ])}
+          />
           {part && (
             <div role="tabpanel" className="mb-4">
               {part.papers.length ? (
                 <>
-                  <p className="mb-2 text-xs text-ivory-500">{t("exams.partPapers")}</p>
+                  <p className="mb-2 text-sm text-ivory-400">{t("exams.partPapers")}</p>
                   {list(part.papers)}
                 </>
               ) : (
-                <p className="text-sm text-ivory-500">{t("exams.noPapers")}</p>
+                <p className="text-sm text-ivory-400">{t("exams.noPapers")}</p>
               )}
               <ExamScope exam={exam} partId={part.id} />
             </div>
@@ -500,7 +474,7 @@ function ExamParts({ exam }: { exam: ExamItem }) {
       )}
       {otherPapers.length > 0 && (
         <>
-          <p className="mb-2 text-xs text-ivory-500">{parts.length ? t("exams.otherPapers") : t("exams.papers")}</p>
+          <p className="mb-2 text-sm text-ivory-400">{parts.length ? t("exams.otherPapers") : t("exams.papers")}</p>
           {list(otherPapers)}
           {!parts.length && <ExamScope exam={exam} partId="" />}
         </>
@@ -508,7 +482,7 @@ function ExamParts({ exam }: { exam: ExamItem }) {
       {exam.group !== null && <ExamPractice exam={exam} partId={part?.id} partTitle={part ? partLabel(part.title, titles) : undefined} />}
       {open && (
         <Sheet title={open.name} onClose={() => setOpen(null)} wide>
-          <div className="max-h-[75vh] overflow-auto">
+          <div>
             <FileView target={open} />
             <div className="mt-3">
               <ViewerActions target={open} />
@@ -603,21 +577,21 @@ function ExamSheet({ exam, fromMail, onClose }: { exam: ExamItem | null; fromMai
 
   return (
     <Sheet title={exam ? t("exams.edit") : t("exams.add")} onClose={onClose} wide>
-      <form onSubmit={submit} className="max-h-[72vh] space-y-4 overflow-y-auto pr-1">
+      <form onSubmit={submit} className="space-y-5">
         {!exam && fromMail && (
-          <div className="rounded-lg border border-ink-700 bg-ink-950/60 p-3 text-xs leading-relaxed text-ivory-400">
+          <div className="panel-quiet p-3.5 text-[13px] leading-relaxed text-ivory-400">
             <p className="mb-1 text-ivory-200">{fromMail.subject}</p>
             <p className="line-clamp-4">{fromMail.excerpt}</p>
           </div>
         )}
         {!exam && !fromMail && (
-          <div className="rounded-lg border border-dashed border-ink-600 p-3">
-            <label className="text-xs text-ivory-400" htmlFor="paste">
+          <div className="panel-quiet p-3.5">
+            <label className="text-sm font-medium text-ivory-200" htmlFor="paste">
               {t("exams.paste")}
             </label>
             <textarea id="paste" className="field mt-2 h-24 py-2" value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={t("exams.pastePh")} />
             <div className="mt-2 flex items-center gap-3">
-              <button type="button" className="pill-line h-8 text-xs" onClick={() => void read()} disabled={!paste.trim()}>
+              <button type="button" className="pill-line" onClick={() => void read()} disabled={!paste.trim()}>
                 {t("exams.read")}
               </button>
               {parsed && (
@@ -667,7 +641,7 @@ function ExamSheet({ exam, fromMail, onClose }: { exam: ExamItem | null; fromMai
               {groups.map((g) => (
                 <option key={g.label} value={g.number ?? ""}>
                   {g.label}
-                  {g.title ? ` · ${g.title}` : ""}
+                  {g.title ? `, ${g.title}` : ""}
                 </option>
               ))}
             </select>
@@ -676,7 +650,7 @@ function ExamSheet({ exam, fromMail, onClose }: { exam: ExamItem | null; fromMai
 
         {groupUnits.length > 0 && (
           <fieldset>
-            <legend className="mb-2 text-xs text-ivory-400">{t("exams.covers")}</legend>
+            <legend className="mb-2 text-sm font-medium text-ivory-200">{t("exams.covers")}</legend>
             <div className="flex flex-wrap gap-2">
               {groupUnits.map((u) => {
                 const on = unitIds.includes(u.id);
@@ -687,7 +661,7 @@ function ExamSheet({ exam, fromMail, onClose }: { exam: ExamItem | null; fromMai
                     aria-pressed={on}
                     title={u.title}
                     onClick={() => setUnitIds((ids) => (on ? ids.filter((x) => x !== u.id) : [...ids, u.id]))}
-                    className={`rounded-full border px-3 py-1 text-[13px] ${on ? "border-crimson-500 bg-crimson-950/60 text-white" : "border-ink-600 text-ivory-400 hover:text-ivory-100"}`}
+                    className={`min-h-10 rounded-full border px-3.5 text-sm md:min-h-9 ${on ? "border-ivory-100 bg-ivory-100 font-semibold text-ink-950" : "border-ink-600 text-ivory-300 hover:text-ivory-50"}`}
                   >
                     {u.label}
                   </button>
@@ -703,7 +677,7 @@ function ExamSheet({ exam, fromMail, onClose }: { exam: ExamItem | null; fromMai
 
         {!exam && (
           <label className="flex items-start gap-3 text-sm text-ivory-200">
-            <input type="checkbox" checked={boss} onChange={(e) => setBoss(e.target.checked)} className="mt-0.5 size-4 accent-crimson-500" />
+            <input type="checkbox" checked={boss} onChange={(e) => setBoss(e.target.checked)} className="mt-0.5 size-5" />
             <span>
               {t("exams.makeBoss")}
               <span className="block text-xs text-ivory-500">{t("exams.makeBossHint")}</span>

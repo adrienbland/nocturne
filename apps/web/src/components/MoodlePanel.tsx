@@ -7,7 +7,7 @@ import { fmtAgo } from "../lib/date";
 import { toast } from "../lib/menu";
 import { sizeLabel } from "./Library";
 import { Sheet } from "./Overlay";
-import { SectionTitle } from "./ui";
+import { Group } from "./ui";
 
 interface MoodleStatus {
   configured: boolean;
@@ -122,13 +122,11 @@ export function MoodlePanel() {
   const preview = () => run("plan", async () => setPlan(await api<Plan>("/api/moodle/preview")));
 
   return (
-    <section>
-      <SectionTitle>Moodle</SectionTitle>
+    <Group title="Moodle" lead={s.configured ? (s.connected ? t("moodle.daily") : t("moodle.intro")) : undefined}>
       {!s.configured ? (
         <p className="text-sm leading-relaxed text-ivory-400">{t("moodle.notConfigured")}</p>
       ) : !s.connected ? (
         <div className="space-y-4 text-sm leading-relaxed text-ivory-300">
-          <p>{t("moodle.intro")}</p>
           <form
             className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]"
             onSubmit={(e) => {
@@ -158,13 +156,13 @@ export function MoodlePanel() {
             </button>
           </form>
           {failure && (
-            <p role="alert" className="rounded-md border border-crimson-500/40 bg-crimson-500/10 px-3 py-2 text-sm text-crimson-200">
+            <p role="alert" className="border-l-2 border-loss-500 pl-3 text-sm text-crimson-300">
               {failure}
             </p>
           )}
-          <p className="text-xs text-ivory-500">{t("moodle.passwordNote")}</p>
-          <details className="text-ivory-500">
-            <summary className="cursor-pointer text-ivory-400">{t("moodle.altTitle")}</summary>
+          <p className="text-[13px] text-ivory-400">{t("moodle.passwordNote")}</p>
+          <details className="text-ivory-400">
+            <summary className="flex min-h-10 cursor-pointer items-center text-ivory-300 hover:text-ivory-50">{t("moodle.altTitle")}</summary>
             <p className="mt-2">
               {t("moodle.alt")}{" "}
               <a className="text-crimson-300 underline-offset-2 hover:underline" href={s.launchUrl!} target="_blank" rel="noopener">
@@ -197,12 +195,12 @@ export function MoodlePanel() {
         <div className="space-y-3 text-sm">
           <p className="text-ivory-300">
             {t("moodle.as", { user: s.user ?? "", site: s.site ?? "" })}
-            {s.lastRun && <span className="text-ivory-500"> · {t("moodle.lastRun", { ago: fmtAgo(s.lastRun) })}</span>}
-            {s.schoolAccount && <span className="block text-xs text-ivory-500">{t("moodle.viaSchool", { user: s.schoolAccount })}</span>}
+            {s.lastRun && <span className="text-ivory-400">, {t("moodle.lastRun", { ago: fmtAgo(s.lastRun) })}</span>}
+            {s.schoolAccount && <span className="block text-[13px] text-ivory-400">{t("moodle.viaSchool", { user: s.schoolAccount })}</span>}
           </p>
           {s.lastError === "token" && <p className="text-crimson-300">{t("moodle.tokenExpired")}</p>}
           {s.lastResult && (
-            <p className="num text-xs text-ivory-500">
+            <p className="num text-[13px] leading-relaxed text-ivory-400">
               {t("moodle.synced", {
                 files: s.lastResult.files,
                 pages: s.lastResult.pages,
@@ -210,7 +208,7 @@ export function MoodlePanel() {
                 deadlines: s.lastResult.deadlines,
                 folders: s.lastResult.folders,
               })}
-              {s.lastResult.errors.length > 0 && ` · ${t("moodle.errors", { n: s.lastResult.errors.length })}`}
+              {s.lastResult.errors.length > 0 && `, ${t("moodle.errors", { n: s.lastResult.errors.length })}`}
             </p>
           )}
           <div className="flex flex-wrap gap-2">
@@ -228,11 +226,10 @@ export function MoodlePanel() {
             </button>
           </div>
           <TimetableStatus />
-          <p className="text-xs text-ivory-600">{t("moodle.daily")}</p>
         </div>
       )}
       {plan && <PlanSheet plan={plan} onClose={() => setPlan(null)} onSync={() => (setPlan(null), void sync())} />}
-    </section>
+    </Group>
   );
 }
 
@@ -267,15 +264,15 @@ function PlanSheet({ plan: first, onClose, onSync }: { plan: Plan; onClose: () =
         })}
         {k.skippedSections > 0 && <span className="text-ivory-500"> {t("moodle.planSkipped", { n: k.skippedSections })}</span>}
       </p>
-      <div className="scrollbar-thin -mx-1 max-h-[55vh] overflow-y-auto px-1">
+      <div>
         {plan.courses.map((c) => (
           <div key={c.id} className="mb-5">
-            <div className="mb-1.5 flex items-center gap-2">
-              <h3 className="min-w-0 flex-1 truncate text-xs font-medium text-ivory-400" title={c.name}>
+            <div className="mb-2 flex items-center gap-3">
+              <h3 className="min-w-0 flex-1 title truncate text-[15px] text-ivory-100" title={c.name}>
                 {c.name}
               </h3>
               <select
-                className="field h-8 w-auto py-0 text-xs"
+                className="field w-auto"
                 disabled={saving}
                 value={c.group === null ? "none" : String(c.group)}
                 aria-label={t("moodle.blockOf", { name: c.name })}
@@ -293,16 +290,16 @@ function PlanSheet({ plan: first, onClose, onSync }: { plan: Plan; onClose: () =
                 <option value="skip">{t("moodle.skipCourse")}</option>
               </select>
             </div>
-            <ul className="divide-y divide-ink-800 border-y border-ink-800">
+            <ul>
               {plan.sections
                 .filter((s) => s.course === c.name && s.items.length)
                 .map((s, i) => (
-                  <li key={i} className={`flex items-center gap-3 py-2 text-sm ${s.skipped ? "text-ivory-500" : "text-ivory-100"}`}>
-                    <span className={`w-20 shrink-0 text-xs ${s.skipped ? "text-ivory-600" : "text-crimson-300"}`}>{s.unitLabel ?? t("moodle.ignored")}</span>
+                  <li key={i} className={`row flex items-center gap-3 py-2.5 text-sm ${s.skipped ? "text-ivory-500" : "text-ivory-100"}`}>
+                    <span className={`w-20 shrink-0 text-xs ${s.skipped ? "text-ivory-500" : "text-crimson-400"}`}>{s.unitLabel ?? t("moodle.ignored")}</span>
                     <span className="min-w-0 flex-1 truncate" title={s.folder ?? undefined}>
                       {s.section || "—"}
                     </span>
-                    <span className="num shrink-0 text-[11px] text-ivory-500">
+                    <span className="num shrink-0 text-xs text-ivory-400">
                       {[
                         [count(s.items, ["file"]), "f"],
                         [count(s.items, ["page", "summary"]), "p"],
@@ -311,7 +308,7 @@ function PlanSheet({ plan: first, onClose, onSync }: { plan: Plan; onClose: () =
                       ]
                         .filter(([n]) => n)
                         .map(([n, x]) => t(`moodle.short.${x}` as never, { n }))
-                        .join(" · ")}
+                        .join(", ")}
                     </span>
                   </li>
                 ))}
@@ -321,7 +318,7 @@ function PlanSheet({ plan: first, onClose, onSync }: { plan: Plan; onClose: () =
       </div>
       {plan.available.length > 0 && (
         <select
-          className="field mt-3 h-9 text-sm"
+          className="field mt-3"
           value=""
           disabled={saving}
           aria-label={t("moodle.addCourse")}
@@ -354,9 +351,9 @@ function TimetableStatus() {
   const [busy, setBusy] = useState(false);
   if (!data?.available) return null;
   return (
-    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ivory-500">
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-0 text-[13px] text-ivory-400">
       <span>
-        {t("tt.title")} :{" "}
+        {t("tt.title")}{" "}
         {data.lastError ? (
           <span className="text-crimson-300">{data.lastError}</span>
         ) : data.lastRun ? (
@@ -366,7 +363,7 @@ function TimetableStatus() {
         )}
       </span>
       <button
-        className="text-ivory-300 underline-offset-4 hover:underline disabled:opacity-50"
+        className="link inline-flex min-h-10 items-center disabled:opacity-50"
         disabled={busy}
         onClick={() => {
           setBusy(true);

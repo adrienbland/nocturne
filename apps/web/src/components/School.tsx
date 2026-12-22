@@ -9,6 +9,7 @@ import { setUi, useUi } from "../lib/ui";
 import { Icon, type IconName } from "./Icon";
 import { Drawer } from "./Overlay";
 import { Empty } from "./ui";
+import { plain } from "../lib/titles";
 
 const hm = (iso: string) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 /** "Mardi 15 décembre": only the first letter up (CSS capitalize would do every word). */
@@ -47,10 +48,10 @@ function sessionKind(s: Seance): "exam" | "prosit" | "group" | "class" {
   return "class";
 }
 const KIND_STYLE = {
-  exam: "border-crimson-500 bg-crimson-500/15",
-  prosit: "border-ember-400 bg-ember-500/10",
-  group: "border-ink-600 bg-ink-850",
-  class: "border-ivory-300/70 bg-ivory-100/5",
+  exam: "bg-crimson-500/20 before:bg-crimson-500",
+  prosit: "bg-ember-500/[.11] before:bg-ember-400",
+  group: "bg-ivory-100/[.035] before:hatch before:text-ivory-400",
+  class: "bg-ivory-100/[.07] before:bg-ivory-200",
 } as const;
 
 /** The school week, Monday to Friday: one column a day, a day without classes is a company day. */
@@ -74,70 +75,66 @@ export function WeekTimetable() {
   const fmt = (d: string, o: Intl.DateTimeFormatOptions) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, o);
   const school = days.filter((d) => byDay.has(d)).length;
   return (
-    <section aria-labelledby="h-week" className="mb-10">
-      <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 id="h-week" className="title text-lg">
+    <section aria-labelledby="h-week" className="mb-12">
+      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1">
+        <h2 id="h-week" className="title text-[19px] text-ivory-50">
           {offset === 0 ? t("tt.thisWeek") : offset === 1 ? t("tt.nextWeek") : t("tt.title")}
         </h2>
         <span className="text-sm text-ivory-400">
-          {t("tt.range", { from: fmt(days[0]!, { day: "numeric" }), to: fmt(days.at(-1)!, { day: "numeric", month: "long" }) })}
-          {" · "}
+          {t("tt.range", { from: fmt(days[0]!, { day: "numeric" }), to: fmt(days.at(-1)!, { day: "numeric", month: "long" }) })},{" "}
           {school ? t("tt.schoolDays", { n: school }) : t("tt.companyWeek")}
         </span>
         <div className="ml-auto flex items-center gap-1">
-          <button className="pill-ghost size-8 px-0" onClick={() => setOffset((o) => o - 1)} aria-label={t("tt.prev")}>
-            ‹
+          {offset !== 0 && (
+            <button className="pill-ghost" onClick={() => setOffset(0)}>
+              {t("tt.now")}
+            </button>
+          )}
+          <button className="pill-ghost size-10 px-0" onClick={() => setOffset((o) => o - 1)} aria-label={t("tt.prev")}>
+            <Icon name="next" className="size-4 rotate-180" />
           </button>
-          <button className="pill-ghost h-8 px-2 text-xs" disabled={offset === 0} onClick={() => setOffset(0)}>
-            {t("tt.now")}
-          </button>
-          <button className="pill-ghost size-8 px-0" onClick={() => setOffset((o) => o + 1)} aria-label={t("tt.next")}>
-            ›
+          <button className="pill-ghost size-10 px-0" onClick={() => setOffset((o) => o + 1)} aria-label={t("tt.next")}>
+            <Icon name="next" className="size-4" />
           </button>
         </div>
       </div>
-      <div className="grid gap-2 sm:grid-cols-5" style={days.length > 5 ? { gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` } : undefined}>
+      <div className="grid sm:grid-cols-5" style={days.length > 5 ? { gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` } : undefined}>
         {days.map((d) => {
           const blocks = merge(byDay.get(d) ?? []);
           const isToday = d === today;
           return (
-            <div
-              key={d}
-              className={`flex min-h-28 flex-col rounded-xl border p-2.5 ${isToday ? "border-crimson-500/60 bg-crimson-500/5" : "border-ink-700 bg-ink-900/60"}`}
-            >
-              <p className={`mb-2 flex items-baseline gap-1.5 px-0.5 text-xs ${isToday ? "text-crimson-300" : "text-ivory-400"}`}>
-                <span className="font-medium capitalize">{fmt(d, { weekday: "short" })}</span>
-                <span className="num">{fmt(d, { day: "numeric" })}</span>
-                {isToday && <span className="ml-auto text-[10.5px]">{t("tt.today")}</span>}
+            <div key={d} className={`relative flex flex-col gap-2 border-t-2 py-3 max-sm:grid max-sm:grid-cols-[4.5rem_minmax(0,1fr)] sm:min-h-36 sm:px-2 sm:pb-1 ${isToday ? "border-crimson-500" : "border-ivory-100/[.12]"}`}>
+              <p className={`flex items-baseline gap-1.5 max-sm:flex-col max-sm:gap-1 ${isToday ? "text-ivory-50" : d < today ? "text-ivory-500" : "text-ivory-300"}`}>
+                <span className="figure text-[1.6rem]">{fmt(d, { day: "numeric" })}</span>
+                <span className="text-[13px] capitalize">{fmt(d, { weekday: "long" })}</span>
               </p>
               {!blocks.length ? (
-                <p className="m-auto text-xs text-ivory-600">{t("tt.companyDay")}</p>
+                <p className="text-[13px] text-ivory-500 max-sm:self-center">{t("tt.companyDay")}</p>
               ) : (
                 <ol className="space-y-1.5">
                   {blocks.map((s) => {
                     const k = sessionKind(s);
                     const live = new Date(s.startsAt).getTime() <= now && now < new Date(s.endsAt).getTime();
                     const past = new Date(s.endsAt).getTime() < now;
+                    const look = `relative block overflow-hidden rounded-md py-2 pl-3.5 pr-2 before:absolute before:inset-y-0 before:left-0 before:w-[4px] before:content-[''] ${KIND_STYLE[k]}`;
                     const body = (
                       <>
-                        <span className="num flex items-center gap-1.5 text-[11px] text-ivory-400">
+                        <span className={`num block text-xs ${live ? "font-semibold text-crimson-300" : "text-ivory-400"}`}>
                           {hm(s.startsAt)}–{hm(s.endsAt)}
-                          {live && <span className="size-1.5 animate-pulse rounded-full bg-crimson-500" aria-label={t("tt.live")} />}
+                          {live && `, ${t("tt.live")}`}
                         </span>
-                        <span className="block text-[13.5px] leading-snug text-ivory-50">{s.title}</span>
-                        {(s.room || s.teacher) && (
-                          <span className="block break-words text-[11px] text-ivory-500">{[s.room, s.teacher].filter(Boolean).join(" · ")}</span>
-                        )}
+                        <span className={`mt-0.5 block break-words text-[14px] font-semibold leading-snug ${past ? "text-ivory-400" : "text-ivory-50"}`}>{s.title}</span>
+                        {(s.room || s.teacher) && <span className="mt-0.5 block break-words text-xs leading-snug text-ivory-400">{[s.room, s.teacher].filter(Boolean).join(", ")}</span>}
                       </>
                     );
                     return (
-                      <li key={s.code} className={past ? "opacity-55" : ""}>
+                      <li key={s.code}>
                         {s.unitId ? (
-                          <Link href={`/courses/${s.unitId}`} className={`block rounded-lg border-l-2 px-2 py-1.5 hover:bg-ink-800 ${KIND_STYLE[k]}`}>
+                          <Link href={`/courses/${s.unitId}`} className={`${look} hover:brightness-125`}>
                             {body}
                           </Link>
                         ) : (
-                          <div className={`rounded-lg border-l-2 px-2 py-1.5 ${KIND_STYLE[k]}`}>{body}</div>
+                          <div className={look}>{body}</div>
                         )}
                       </li>
                     );
@@ -148,7 +145,7 @@ export function WeekTimetable() {
           );
         })}
       </div>
-      <p className="mt-2 text-xs text-ivory-600">
+      <p className="mt-3 text-xs text-ivory-500">
         {data.lastError ? (
           <span className="text-crimson-300">{t("tt.error")}</span>
         ) : data.lastRun ? (
@@ -204,39 +201,39 @@ export function NotificationsDrawer() {
       {!data?.length ? (
         <Empty>{t("notifs.empty")}</Empty>
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-8">
           {[...groups].map(([day, items]) => (
             <section key={day}>
-              <h3 className="mb-2 text-xs font-medium text-ivory-500">{dayLabel(day)}</h3>
-              <ul className="divide-y divide-ink-800 overflow-hidden rounded-xl border border-ink-700">
+              <h3 className="title mb-1 text-[15px] text-ivory-50">{dayLabel(day)}</h3>
+              <ul>
                 {items.map((a) => {
+                  const fresh = unreadAtOpen.has(a.id);
                   const inner = (
                     <>
-                      <span className="relative mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-ink-800 text-ivory-300">
-                        <Icon name={KIND_ICON[a.kind] ?? "note"} className="size-4" />
-                        {unreadAtOpen.has(a.id) && <span className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-crimson-500" />}
+                      <span className={`mt-0.5 grid size-5 shrink-0 place-items-center ${fresh ? "text-crimson-400" : "text-ivory-500"}`}>
+                        <Icon name={KIND_ICON[a.kind] ?? "note"} className="size-[18px]" />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block text-sm text-ivory-100">{a.title}</span>
+                        <span className={`block text-[14.5px] leading-snug ${fresh ? "font-semibold text-ivory-50" : "text-ivory-200"}`}>{plain(a.title)}</span>
                         {a.detail && (
-                          <span className="block truncate text-xs text-ivory-500">
+                          <span className="mt-0.5 block text-[13px] leading-snug text-ivory-400">
                             {a.kind.startsWith("deadline") && /^\d{4}-/.test(a.detail)
                               ? new Date(a.detail).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
-                              : a.detail}
+                              : plain(a.detail)}
                           </span>
                         )}
                       </span>
-                      <span className="num shrink-0 text-[11px] text-ivory-600">{hm(a.at)}</span>
+                      <span className="num shrink-0 pt-0.5 text-xs text-ivory-500">{hm(a.at)}</span>
                     </>
                   );
                   return (
-                    <li key={a.id}>
+                    <li key={a.id} className="row -mx-2 rounded-lg hover:bg-ivory-100/[.04]">
                       {a.link ? (
-                        <Link href={a.link} onClick={close} className="flex gap-3 p-3 hover:bg-ink-850">
+                        <Link href={a.link} onClick={close} className="flex gap-3 px-2 py-3">
                           {inner}
                         </Link>
                       ) : (
-                        <div className="flex gap-3 p-3">{inner}</div>
+                        <div className="flex gap-3 px-2 py-3">{inner}</div>
                       )}
                     </li>
                   );
@@ -244,7 +241,7 @@ export function NotificationsDrawer() {
               </ul>
             </section>
           ))}
-          <button className="text-sm text-ivory-400 underline-offset-4 hover:underline" onClick={() => (close(), go("/settings"))}>
+          <button className="pill-line" onClick={() => (close(), go("/settings"))}>
             {t("notifs.settings")}
           </button>
         </div>

@@ -1,7 +1,8 @@
-import { useState } from "react";
-import { MoonRing } from "../components/MoonRing";
+import { useLayoutEffect, useState } from "react";
+import { Etching } from "../components/Etching";
 import { useT } from "../i18n";
 import { api, ApiError } from "../lib/api";
+import { setSky } from "../lib/sky";
 
 export function Login({ onSuccess }: { onSuccess: () => void }) {
   const t = useT();
@@ -12,14 +13,19 @@ export function Login({ onSuccess }: { onSuccess: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // The light stands right behind the moon.
+  useLayoutEffect(() => setSky(0.55), []);
+
   return (
-    <main className="relative z-[1] grid min-h-dvh place-items-center px-6 py-12">
-      <div className="w-full max-w-sm">
-        <div className="mb-10 flex flex-col items-center text-center">
-          <MoonRing progress={0} className="size-36" label="Nocturne" />
-          <h1 className="display-wide mt-8 text-[clamp(2.6rem,12vw,3.6rem)]">NOCTURNE</h1>
-          <p className="mt-3 text-ivory-400">{t("auth.title")}</p>
-        </div>
+    <main className="relative z-[1] flex min-h-dvh flex-col items-center justify-center overflow-x-clip px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))]">
+      <div className="over-moon">
+        <Etching lines={104} className="moon" />
+        <h1 className="word display-wide text-ivory-50" data-text="NOCTURNE">
+          <span>NOCTURNE</span>
+        </h1>
+      </div>
+      <p className="voice mb-7 mt-3 text-center text-[clamp(1.1rem,2.4vw,1.5rem)] text-ivory-200 md:mt-5">{t("auth.title")}</p>
+      <div className="w-full max-w-[21rem]">
         <form
           className="space-y-3"
           onSubmit={async (e) => {
@@ -69,7 +75,7 @@ export function Login({ onSuccess }: { onSuccess: () => void }) {
                 aria-describedby={error ? "pw-err" : "code-hint"}
                 className="field num h-12 text-center text-xl tracking-[0.3em]"
               />
-              <p id="code-hint" className="text-center text-xs text-ivory-500">
+              <p id="code-hint" className="text-center text-[13px] text-ivory-400">
                 {t("auth.codeHint")}
               </p>
             </>

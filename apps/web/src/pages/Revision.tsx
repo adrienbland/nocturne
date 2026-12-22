@@ -5,8 +5,8 @@ import { Link } from "wouter";
 import { Icon, type IconName } from "../components/Icon";
 import { useMasteries } from "../components/Revision";
 import { StudyTracker } from "../components/StudyTracker";
-import { ReadyBar, StudyRoom, Tile, groupPapers, readiness, useExamRevision, type Paper, type StudyTarget } from "../components/Study";
-import { Empty, PageHeader, Skeleton } from "../components/ui";
+import { StudyRoom, Tile, groupPapers, readiness, useExamRevision, type Paper, type StudyTarget } from "../components/Study";
+import { Empty, Etching, Meter, PageHeader, Skeleton, Tabs } from "../components/ui";
 import { useT, type MessageKey } from "../i18n";
 import { api } from "../lib/api";
 import { useExams, useLibrary } from "../lib/queries";
@@ -54,22 +54,17 @@ export function RevisionPage() {
       ) : (
         <>
           {soon.length > 1 && (
-            <div role="tablist" aria-label={t("revp.whichExam")} className="mb-6 flex gap-2 overflow-x-auto pb-1">
-              {soon.map((e) => (
-                <button
-                  key={e.id}
-                  role="tab"
-                  aria-selected={e === exam}
-                  onClick={() => setPick(e.id)}
-                  className={`shrink-0 rounded-full border px-4 py-2 text-sm ${e === exam ? "border-ivory-200 bg-ivory-100 text-ink-950" : "border-ink-700 text-ivory-300 hover:border-ivory-400"}`}
-                >
-                  {e.title}
-                  <span className={`num ml-2 text-xs ${e === exam ? "text-ink-700" : "text-ivory-500"}`}>
-                    {t("revp.inDays", { n: Math.max(0, daysTo(e.startsAt)) })}
-                  </span>
-                </button>
-              ))}
-            </div>
+            <Tabs
+              label={t("revp.whichExam")}
+              value={exam.id}
+              onChange={setPick}
+              options={soon.map((e) => [
+                e.id,
+                <span key={e.id}>
+                  {e.title} <span className="num text-[13px] font-normal text-ivory-400">{t("revp.inDays", { n: Math.max(0, daysTo(e.startsAt)) })}</span>
+                </span>,
+              ])}
+            />
           )}
           <ExamRevisionView key={exam.id} exam={exam} />
         </>
@@ -112,7 +107,7 @@ function ExamRevisionView({ exam }: { exam: ExamItem }) {
   const overall = known.length ? ready.reduce<number>((a, x) => a + (x ?? 0), 0) / ready.length : null;
   const weak = units.filter((_, i) => (ready[i] ?? 0) < 0.5).length;
   const examTitle = part
-    ? `${exam.title} — ${shortPart(
+    ? `${exam.title}, ${shortPart(
         part.title,
         pList.map((p) => p.title),
       )}`
@@ -121,49 +116,41 @@ function ExamRevisionView({ exam }: { exam: ExamItem }) {
 
   return (
     <>
-      {/* Where I stand */}
-      <section className="mb-10 grid gap-6 rounded-2xl border border-ink-700 bg-ink-900/60 p-5 grid-cols-[1fr_auto] items-end sm:p-7">
-        <div className="min-w-0">
-          <h2 className="title text-2xl text-ivory-50 sm:text-3xl">{exam.title}</h2>
-          <p className="mt-1 text-ivory-400">{new Date(exam.startsAt).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</p>
-          <div className="mt-5 max-w-md">
-            <ReadyBar value={overall} className="h-2.5" />
-            <p className="mt-2 text-sm text-ivory-300">{overall === null ? t("revp.readyNone") : t("revp.ready", { p: pct(overall), weak })}</p>
+      {/* Where I stand: the moon grows with what is known. */}
+      <section className="mb-14 grid items-center gap-x-12 gap-y-6 sm:grid-cols-[minmax(0,1fr)_auto]">
+        <div className="min-w-0 max-sm:order-last">
+          <h2 className="display break-words text-[clamp(1.9rem,4.4vw,3.4rem)] !leading-[1.02] text-ivory-50">{exam.title}</h2>
+          <p className="voice mt-3 text-xl text-ivory-200">
+            <span className="capitalize-first inline-block">{new Date(exam.startsAt).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</span>
+          </p>
+          <div className="mt-6 flex items-end gap-3">
+            <span className={`figure text-[clamp(4.5rem,9vw,6.5rem)] ${days <= 3 ? "text-crimson-400" : days <= 14 ? "text-ivory-50" : "etched"}`}>{Math.max(0, days)}</span>
+            <span className="pb-1 text-ivory-400">{t("revp.daysLeft", { n: Math.max(0, days) })}</span>
           </div>
+          <p className="mt-5 max-w-[46ch] text-[15px] leading-relaxed text-ivory-300">{overall === null ? t("revp.readyNone") : t("revp.ready", { p: pct(overall), weak })}</p>
         </div>
-        <div className="text-right">
-          <p className={`display text-[48px] leading-none sm:text-[64px] ${days <= 3 ? "text-crimson-400" : "text-ivory-50"}`}>{Math.max(0, days)}</p>
-          <p className="text-sm text-ivory-400">{t("revp.daysLeft", { n: Math.max(0, days) })}</p>
+        <div role="img" aria-label={t("revp.moon", { p: overall === null ? 0 : pct(overall) })} className="relative size-[min(15rem,62vw)] sm:size-[clamp(13rem,24vw,21rem)]">
+          <Etching phase={(overall ?? 0) * 0.5} lines={80} className="size-full" />
         </div>
         {pList.length > 1 && (
-          <div className="col-span-2 flex flex-wrap gap-1" role="tablist" aria-label={t("revp.part")}>
-            {[undefined, ...pList.map((p) => p.id)].map((id) => (
-              <button
-                key={id ?? "all"}
-                role="tab"
-                aria-selected={partId === id}
-                onClick={() => setPartId(id)}
-                className={`rounded-full border px-3.5 py-1.5 text-sm ${partId === id ? "border-ivory-200 bg-ivory-100 text-ink-950" : "border-ink-700 text-ivory-300 hover:border-ivory-400"}`}
-              >
-                {id === undefined
-                  ? t("revp.allParts")
-                  : shortPart(
-                      pList.find((p) => p.id === id)!.title,
-                      pList.map((p) => p.title),
-                    )}
-              </button>
-            ))}
+          <div className="-mb-7 min-w-0 max-sm:order-last sm:col-span-2">
+            <Tabs
+              label={t("revp.part")}
+              value={partId ?? ""}
+              onChange={(id) => setPartId(id || undefined)}
+              options={[["", t("revp.allParts")] as const, ...pList.map((p) => [p.id, shortPart(p.title, titles)] as const)]}
+            />
           </div>
         )}
       </section>
 
       {/* The whole exam */}
       <section className="mb-12" aria-labelledby="h-exam">
-        <h3 id="h-exam" className="title mb-1 text-xl text-ivory-50">
+        <h3 id="h-exam" className="title mb-1 text-[22px] text-ivory-50">
           {t("revp.wholeExam")}
         </h3>
         <p className="mb-4 text-sm text-ivory-400">{t("revp.wholeExamLead")}</p>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
           <Tile
             figure={<Icon name="note" className="size-8" />}
             title={t("study.examFiche")}
@@ -214,7 +201,7 @@ function ExamRevisionView({ exam }: { exam: ExamItem }) {
 
       {/* Prosit by prosit */}
       <section aria-labelledby="h-units">
-        <h3 id="h-units" className="title mb-1 text-xl text-ivory-50">
+        <h3 id="h-units" className="title mb-1 text-[22px] text-ivory-50">
           {t("revp.byUnit")}
         </h3>
         <p className="mb-4 text-sm text-ivory-400">{t("revp.byUnitHint")}</p>
@@ -223,47 +210,47 @@ function ExamRevisionView({ exam }: { exam: ExamItem }) {
             const w = weight(u.id);
             const um = masteries.data?.units[u.id];
             const has = !!um?.hasRevision;
-            const title = `${u.label}${u.title ? ` — ${u.title}` : ""}`;
+            const title = `${u.label}${u.title ? `, ${u.title}` : ""}`;
             const go = (mode: "fiche" | "quiz" | "cards") => setRoom({ kind: "unit", unitId: u.id, title, mode });
             const btn = (mode: "fiche" | "quiz" | "cards", icon: IconName, label: string) => (
-              <button
-                onClick={() => go(mode)}
-                className="flex flex-1 flex-col items-center gap-1 rounded-lg border border-ink-700 py-2.5 text-xs text-ivory-200 transition-colors hover:border-ivory-400 hover:text-ivory-50"
-              >
+              <button onClick={() => go(mode)} className="flex min-h-[3.75rem] flex-1 flex-col items-center justify-center gap-1.5 rounded-lg text-[13px] text-ivory-300 shadow-[inset_0_0_0_1px_#3F3F46] transition-[box-shadow,color,transform] hover:text-ivory-50 hover:shadow-[inset_0_0_0_1px_#858078] active:scale-[.97]">
                 <Icon name={icon} className="size-5" />
                 {label}
               </button>
             );
+            const p = ready[i] ?? null;
             return (
-              <article key={u.id} className={`flex flex-col rounded-xl border border-ink-700 bg-ink-900/60 p-4 ${w === 0 ? "opacity-50" : ""}`}>
-                <div className="flex items-start gap-3">
-                  <span className="display text-[28px] leading-none text-ivory-500">{u.number}</span>
+              <article key={u.id} className={`panel flex flex-col p-4 sm:p-5 ${w === 0 ? "opacity-60" : ""}`}>
+                <div className="flex items-start gap-4">
+                  <span className={`figure w-9 shrink-0 text-[2.7rem] ${p !== null && p >= 0.75 ? "text-ivory-50" : "etched"}`}>{u.number}</span>
                   <div className="min-w-0 flex-1">
-                    <Link href={`/courses/${u.id}`} className="line-clamp-2 text-[15px] leading-snug text-ivory-50 hover:underline">
+                    <Link href={`/courses/${u.id}`} className="tap title block break-words text-[15.5px] leading-snug text-ivory-50 hover:text-white hover:underline hover:decoration-crimson-500 hover:underline-offset-4">
                       {u.title || u.label}
                     </Link>
-                    <p className="mt-1 flex items-center gap-2 text-xs text-ivory-500">
+                    <p className="mt-1.5 flex items-center gap-2 text-[13px] text-ivory-400">
                       {w !== null && (
-                        <span className="flex gap-0.5" title={t("revp.weight", { n: w })}>
+                        <span className="flex items-end gap-[2px]" title={t("revp.weight", { n: w })}>
                           {[1, 2, 3].map((k) => (
-                            <span key={k} className={`size-1.5 rounded-full ${w >= k ? "bg-crimson-500" : "bg-ink-600"}`} />
+                            <span key={k} className={`w-[3px] rounded-[1px] ${["h-1.5", "h-2.5", "h-3.5"][k - 1]} ${w >= k ? "bg-crimson-500" : "bg-ink-700"}`} />
                           ))}
                         </span>
                       )}
                       {w !== null ? t(`revp.w${Math.min(3, w)}` as MessageKey) : u.label}
                     </p>
                   </div>
-                  <span className="num text-sm text-ivory-300">{ready[i] === null ? "" : `${pct(ready[i])} %`}</span>
+                  <span className="num shrink-0 text-sm font-semibold text-ivory-200">{p === null ? "" : `${pct(p)} %`}</span>
                 </div>
-                <ReadyBar value={ready[i]} className="mt-3" />
+                <div className="mb-4 mt-4">
+                  <Meter value={p ?? 0} label={t("path.ready", { p: p === null ? 0 : pct(p) })} tone={p !== null && p >= 0.75 ? "sage" : p !== null && p >= 0.4 ? "ember" : "crimson"} className="h-1.5" />
+                </div>
                 {has ? (
-                  <div className="mt-4 flex gap-2">
+                  <div className="mt-auto flex gap-2">
                     {btn("fiche", "note", t("study.fiche"))}
                     {btn("quiz", "grimoire", t("study.quiz"))}
-                    {btn("cards", "habits", um?.cardsDue ? t("revp.cardsDue", { n: um.cardsDue }) : t("study.cards"))}
+                    {btn("cards", "habits", um?.cardsDue ? `${t("study.cards")} (${um.cardsDue})` : t("study.cards"))}
                   </div>
                 ) : (
-                  <Link href={`/courses/${u.id}`} className="pill-line mt-4 justify-center">
+                  <Link href={`/courses/${u.id}`} className="pill-line mt-auto">
                     {t("revp.prepare")}
                   </Link>
                 )}

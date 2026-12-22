@@ -223,7 +223,7 @@ function TextView({ url, name }: { url: string; name: string }) {
     const rows = parseCsv(data);
     return (
       <div className="p-3 sm:p-5">
-        <div className="scrollbar-thin overflow-auto rounded-lg border border-ink-700">
+        <div className="scrollbar-thin overflow-auto panel-quiet rounded-lg">
           <table className="num w-full border-collapse text-xs">
             <thead className="sticky top-0 bg-ink-850 text-ivory-200">
               <tr>
@@ -304,13 +304,13 @@ export function ViewerActions({ target, obsidianVault }: { target: ViewerTarget;
   return (
     <div className="flex shrink-0 items-center gap-1">
       {obsidian && (
-        <a className="pill-ghost h-9 px-3 text-sm" href={obsidian}>
+        <a className="pill-ghost" href={obsidian}>
           {t("courses.openObsidian")}
         </a>
       )}
       {codeLike && (
         <button
-          className="pill-ghost h-9 px-3 text-sm"
+          className="pill-ghost"
           onClick={() => void import("../pages/Code").then((m) => m.openInEditor(target.root as "courses" | "vault", target.path, target.name, go))}
           title={t("code.openHint")}
         >
@@ -318,11 +318,11 @@ export function ViewerActions({ target, obsidianVault }: { target: ViewerTarget;
           {t("code.open")}
         </button>
       )}
-      <a className="pill-ghost size-9 px-0" href={openUrl} target="_blank" rel="noopener" title={t("courses.open")} aria-label={t("courses.open")}>
+      <a className="pill-ghost size-10 px-0" href={openUrl} target="_blank" rel="noopener" title={t("courses.open")} aria-label={t("courses.open")}>
         <Icon name="external" className="size-[18px]" />
       </a>
       <a
-        className="pill-ghost size-9 px-0"
+        className="pill-ghost size-10 px-0"
         href={fileUrl(target.root, target.path, { download: true })}
         title={t("courses.download")}
         aria-label={t("courses.download")}

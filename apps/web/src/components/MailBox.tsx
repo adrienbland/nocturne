@@ -57,15 +57,15 @@ export function MailPanel({ onCreate, onEdit }: { onCreate: (m: MailItem) => voi
 
   if (!s.configured)
     return (
-      <div className="mb-8 rounded-xl border border-dashed border-ink-600 px-5 py-4 text-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-ivory-300">{t("mail.off")}</p>
-          <button className="text-xs text-ivory-400 underline decoration-ink-600 underline-offset-4 hover:text-ivory-100" onClick={() => setHelp((v) => !v)} aria-expanded={help}>
+      <div className="mb-8 text-sm">
+        <div className="flex flex-wrap items-center gap-x-4">
+          <p className="text-ivory-400">{t("mail.off")}</p>
+          <button className="link inline-flex min-h-10 items-center" onClick={() => setHelp((v) => !v)} aria-expanded={help}>
             {help ? t("common.close") : t("mail.how")}
           </button>
         </div>
         {help && (
-          <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-[13px] leading-relaxed text-ivory-400">
+          <ol className="panel mt-2 max-w-2xl list-decimal space-y-2 py-4 pl-9 pr-5 text-sm leading-relaxed text-ivory-300">
             <li>{t("mail.step1")}</li>
             <li>{t("mail.step2")}</li>
             <li>
@@ -83,16 +83,16 @@ export function MailPanel({ onCreate, onEdit }: { onCreate: (m: MailItem) => voi
 
   return (
     <section className="mb-10" aria-labelledby="mail-title">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink-800 pb-3">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pb-1">
         <h2 id="mail-title" className="flex items-center gap-2 text-sm text-ivory-200">
           <span className={`size-2 rounded-full ${s.lastError ? "bg-crimson-500" : "bg-sage-400"}`} aria-hidden="true" />
           {t("mail.on", { account: s.account ?? "", folder: s.folder })}
         </h2>
-        <span className="text-xs text-ivory-500">
+        <span className="text-[13px] text-ivory-400">
           {s.lastRunAt ? t("mail.last", { ago: fmtAgo(s.lastRunAt), n: s.pollMinutes }) : t("mail.never")}
         </span>
-        <button className="pill-line ml-auto h-8 text-xs" onClick={() => void sync()} disabled={busy || s.running}>
-          <Icon name="refresh" className={`size-3.5 ${busy ? "animate-spin" : ""}`} />
+        <button className="pill-line ml-auto" onClick={() => void sync()} disabled={busy || s.running}>
+          <Icon name="refresh" className={`size-4 ${busy ? "animate-spin" : ""}`} />
           {busy ? t("mail.checking") : t("mail.check")}
         </button>
       </div>
@@ -118,30 +118,30 @@ export function MailPanel({ onCreate, onEdit }: { onCreate: (m: MailItem) => voi
               <Icon name="exam" className="mt-0.5 hidden size-5 shrink-0 text-ivory-500 sm:block" />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] ${m.reason === "incomplete" ? "bg-ink-800 text-ivory-300" : "bg-ember-400/15 text-ember-400"}`}>
+                  <span className={`chip ${m.reason === "incomplete" ? "" : "!text-ember-400"}`}>
                     {t(m.reason === "change" ? "mail.reason.change" : m.reason === "unverified" ? "mail.reason.unverified" : "mail.reason.incomplete")}
                   </span>
-                  <span className="text-xs text-ivory-500">{t("mail.received", { d: fmtWhen(m.receivedAt, false) })}</span>
+                  <span className="text-[13px] text-ivory-400">{t("mail.received", { d: fmtWhen(m.receivedAt, false) })}</span>
                 </div>
-                <p className="mt-1.5 text-[15px] text-ivory-100">{m.subject}</p>
-                <p className="mt-1 text-xs text-ivory-400">
+                <p className="title mt-2 break-words text-base text-ivory-50">{m.subject}</p>
+                <p className="mt-1 text-sm text-ivory-300">
                   {[
                     m.parsed.startsAt && fmtWhen(m.parsed.startsAt, m.parsed.found.includes("time")),
                     m.parsed.room,
                     m.parsed.group !== null && t("mail.block", { n: m.parsed.group }),
                   ]
                     .filter(Boolean)
-                    .join(" · ") || t("mail.nothing")}
+                    .join(", ") || t("mail.nothing")}
                 </p>
                 <p className="mt-2 line-clamp-2 text-[13px] leading-relaxed text-ivory-500">{m.excerpt}</p>
               </div>
               <div className="flex shrink-0 gap-2">
                 {m.reason === "change" && concerned(m) ? (
-                  <button className="pill-red h-8 text-xs" onClick={() => onEdit(concerned(m)!)} title={concerned(m)!.title}>{t("mail.update")}</button>
+                  <button className="pill-red" onClick={() => onEdit(concerned(m)!)} title={concerned(m)!.title}>{t("mail.update")}</button>
                 ) : (
-                  <button className={`${m.reason === "change" ? "pill-line" : "pill-red"} h-8 text-xs`} onClick={() => onCreate(m)}>{t("mail.create")}</button>
+                  <button className={`${m.reason === "change" ? "pill-line" : "pill-red"}`} onClick={() => onCreate(m)}>{t("mail.create")}</button>
                 )}
-                <button className="pill-ghost h-8 text-xs" onClick={() => void dismiss(m.id)}>{m.reason === "change" ? t("mail.noted") : t("mail.dismiss")}</button>
+                <button className="pill-ghost" onClick={() => void dismiss(m.id)}>{m.reason === "change" ? t("mail.noted") : t("mail.dismiss")}</button>
               </div>
             </li>
           ))}
