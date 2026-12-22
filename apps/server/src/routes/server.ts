@@ -1,16 +1,11 @@
 import type { FastifyReply } from "fastify";
 import type { Container, Honeypot, Job, KeyboardLights, ListeningPort, Power, ServerSummary, StacksState, Traffic } from "@nocturne/shared";
-import { randomBytes } from "node:crypto";
-import { createReadStream, existsSync, mkdirSync } from "node:fs";
-import { readFile, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { createReadStream } from "node:fs";
 import type { Readable } from "node:stream";
 import { INNER, innerToken } from "../lib/inner.js";
 import { getState, setState } from "../lib/state.js";
-import { localDate } from "../lib/time.js";
 import { AgentError } from "../services/agent.js";
 import { type Actions, Automations, fill, okPattern, RULE_ACTIONS, type RuleInput } from "../services/automations.js";
-import { BRIEFING_DEFAULT, type BriefingSettings, dayText, type Episode, news, rss, write } from "../services/briefing.js";
 import { capture, CAPTURE_DEFAULT } from "../services/capture.js";
 import { DISCORD_CHANNELS, type DiscordChannel } from "../services/connections.js";
 import { COLORS } from "../services/discord.js";
@@ -403,95 +398,6 @@ export function registerServerRoutes(hub: Hub) {
     return reply.send(createReadStream(shares.path(s.id)));
   });
 
-  /* ── The spoken briefing ── */
-
-  const dir = join(hub.dataDir, "briefing");
-  const bset = () => ({ ...BRIEFING_DEFAULT, ...getState<Partial<BriefingSettings>>(db, "briefing.settings", {}) });
-  const episodes = () => getState<Episode[]>(db, "briefing.episodes", []);
-  const feedToken = () => {
-    let t = getState<string | null>(db, "briefing.token", null);
-    if (!t) setState(db, "briefing.token", (t = randomBytes(24).toString("base64url")));
-    return t;
-  };
-  let making: Promise<Episode> | null = null;
-  const make = async (): Promise<Episode> => {
-    if (!agent) throw Object.assign(new Error("No server agent configured."), { status: 503 });
-    const now = new Date();
-    const budget = await inner<{ remaining: number; daysLeft: number }>("/api/budget/summary");
-    const text = await write(await dayText(db, agent, budget, now), await news(bset().feeds), hub.chat);
-    const mp3 = Buffer.from((await agent.post<{ mp3: string }>("/voice/speak", { text })).mp3, "base64");
-    mkdirSync(dir, { recursive: true });
-    const e: Episode = { date: localDate(now), text, size: mp3.length, at: now.toISOString() };
-    await writeFile(join(dir, `${e.date}.mp3`), mp3);
-    const all = [e, ...episodes().filter((x) => x.date !== e.date)];
-    for (const old of all.slice(30)) await rm(join(dir, `${old.date}.mp3`), { force: true });
-    setState(db, "briefing.episodes", all.slice(0, 30));
-    bus.publish({ type: "briefing.ready", title: "Le briefing du jour est prêt.", data: { date: e.date } });
-    return e;
-  };
-  const makeOnce = () => (making ??= make().finally(() => (making = null)));
-
-  app.get("/api/briefing", async () => ({
-    settings: bset(),
-    episodes: episodes(),
-    making: !!making,
-    voice: agent ? await agent.get<{ ready: boolean; installing: boolean; error: string | null }>("/voice").catch(() => null) : null,
-    feed: `/api/public/podcast/${feedToken()}/feed.xml`,
-  }));
-  app.put<{ Body: BriefingSettings }>(
-    "/api/briefing",
-    {
-      schema: {
-        body: {
-          type: "object",
-          required: ["on", "at", "feeds"],
-          additionalProperties: false,
-          properties: {
-            on: { type: "boolean" },
-            at: TIME,
-            feeds: {
-              type: "array",
-              maxItems: 8,
-              items: {
-                type: "object",
-                required: ["name", "url"],
-                additionalProperties: false,
-                properties: { name: { type: "string", minLength: 1, maxLength: 60 }, url: { type: "string", maxLength: 500, pattern: "^https?://\\S+$" } },
-              },
-            },
-          },
-        },
-      },
-    },
-    async (req) => (setState(db, "briefing.settings", req.body), bset()),
-  );
-  app.post("/api/briefing", (_req, reply) => via(reply, makeOnce));
-  app.post("/api/briefing/voice", async (req, reply) => {
-    if (needAdmin(req, reply)) return reply;
-    audit(req.ip, "voice.install");
-    return via(reply, (a) => a.post("/voice/install", {}));
-  });
-  const sendMp3 = async (reply: FastifyReply, date: string, range?: string) => {
-    const f = join(dir, `${date}.mp3`);
-    if (!/^\d{4}-\d\d-\d\d$/.test(date) || !existsSync(f)) return reply.code(404).send({ error: "Not found." });
-    const b = await readFile(f);
-    reply.header("content-type", "audio/mpeg").header("accept-ranges", "bytes");
-    // iPhones refuse to play a sound whose parts cannot be asked for.
-    const m = /^bytes=(\d+)-(\d*)$/.exec(range ?? "");
-    if (!m || +m[1]! >= b.length) return reply.send(b);
-    const end = Math.min(b.length - 1, m[2] ? +m[2] : b.length - 1);
-    return reply.code(206).header("content-range", `bytes ${m[1]}-${end}/${b.length}`).send(b.subarray(+m[1]!, end + 1));
-  };
-  app.get<{ Params: { date: string } }>("/api/briefing/:date.mp3", (req, reply) => sendMp3(reply, req.params.date, req.headers.range));
-  app.get<{ Params: { token: string; file: string } }>("/api/public/podcast/:token/:file", async (req, reply) => {
-    if (req.params.token !== feedToken()) return reply.code(404).send({ error: "Not found." });
-    if (req.params.file === "feed.xml") {
-      const base = `${hub.config.appOrigin || `${req.protocol}://${req.host}`}/api/public/podcast/${req.params.token}`;
-      return reply.header("content-type", "application/rss+xml; charset=utf-8").send(rss(base, episodes()));
-    }
-    return sendMp3(reply, req.params.file.replace(/\.mp3$/, ""), req.headers.range);
-  });
-
   /* ── The laptop's keyboard lights ── */
 
   const HEX = { type: "string", pattern: "^#[0-9a-fA-F]{6}$" } as const;
@@ -570,17 +476,6 @@ export function registerServerRoutes(hub: Hub) {
     if (jobs.some((j) => j.state === "running" || j.state === "waiting")) return;
     const r = await agent.post<{ jobs: Job[] }>("/docker/stack", { action: "sync" });
     if (r.jobs.length) bus.publish({ type: "stack.sync", title: `Remis en accord avec Git : ${r.jobs.map((j) => j.title).join(", ")}.` });
-  });
-  hub.every(1, "briefing", async () => {
-    const s = bset();
-    const now = new Date();
-    const at = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-    if (!s.on || at < s.at || episodes()[0]?.date === localDate(now)) return;
-    // One failure is retried after half an hour, not every minute.
-    const tried = getState(db, "briefing.tried", "");
-    if (tried && Date.now() - Date.parse(tried) < 30 * 60_000) return;
-    setState(db, "briefing.tried", now.toISOString());
-    await makeOnce();
   });
 
   /* ── In short: the home page and the phone ── */

@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import { useT } from "../../i18n";
 import { api, ApiError } from "../../lib/api";
+import { Empty } from "../ui";
 
 /** The admin mode: a fresh two-step code opens the sensitive tools for 15 minutes. */
 
@@ -40,23 +41,22 @@ export function AdminBar() {
   const ss = String(Math.floor((a.left % 60000) / 1000)).padStart(2, "0");
   return (
     <div
-      className={`mb-6 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 text-sm ${a.open ? "border-crimson-700 bg-crimson-950/40" : "border-ink-700 bg-ink-900/50"}`}
+      className={`mb-8 flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 text-sm ${a.open ? "panel shadow-[inset_3px_0_0_#D7263D]" : "panel-quiet"}`}
       role="status"
     >
-      <span className={`size-2 rounded-full ${a.open ? "animate-pulse bg-crimson-500" : "bg-ink-600"}`} />
       {a.open ? (
         <>
           <span className="text-ivory-100">
-            {t("admin.open")} <span className="num text-crimson-300">{`${mm}:${ss}`}</span>
+            {t("admin.open")} <span className="num text-crimson-400">{`${mm}:${ss}`}</span>
           </span>
-          <button className="pill-ghost ml-auto h-8 px-3 text-xs" onClick={() => close.mutate()}>
+          <button className="pill-ghost ml-auto" onClick={() => close.mutate()}>
             {t("admin.close")}
           </button>
         </>
       ) : !a.data.available ? (
         <>
           <span className="text-ivory-300">{t("admin.need2fa")}</span>
-          <Link href="/settings" className="pill-line ml-auto h-8 px-3 text-xs">
+          <Link href="/settings" className="pill-line ml-auto">
             {t("code.go2fa")}
           </Link>
         </>
@@ -70,20 +70,20 @@ export function AdminBar() {
             autoFocus
             inputMode="numeric"
             autoComplete="one-time-code"
-            className="field num h-8 w-32 text-center tracking-[0.2em]"
+            className="field num w-36 text-center tracking-[0.2em]"
             value={code}
             onChange={(e) => setCode(e.target.value)}
             aria-invalid={open.isError}
           />
-          <button className="pill-red h-8 px-3 text-xs" disabled={!code || open.isPending}>
+          <button className="pill-red" disabled={!code || open.isPending}>
             {t("admin.unlock")}
           </button>
-          {open.isError && <span className="text-crimson-300">{open.error instanceof ApiError ? t("tfa.badCode") : String(open.error)}</span>}
+          {open.isError && <span className="text-crimson-400">{open.error instanceof ApiError ? t("tfa.badCode") : String(open.error)}</span>}
         </form>
       ) : (
         <>
-          <span className="text-ivory-400">{t("admin.closed")}</span>
-          <button className="pill-red ml-auto h-8 px-3 text-xs" onClick={() => setAsking(true)}>
+          <span className="min-w-0 flex-1 basis-60 text-ivory-300">{t("admin.closed")}</span>
+          <button className="pill-red ml-auto" onClick={() => setAsking(true)}>
             {t("admin.openBtn")}
           </button>
         </>
@@ -98,12 +98,7 @@ export function AdminGate({ children }: { children: ReactNode }) {
   const a = useAdmin();
   if (a.open) return <>{children}</>;
   return (
-    <div className="grid min-h-[240px] place-items-center rounded-xl border border-dashed border-ink-700 p-8 text-center">
-      <div>
-        <p className="title text-lg text-ivory-100">{t("admin.gateTitle")}</p>
-        <p className="mt-1 max-w-[48ch] text-sm text-ivory-400">{t("admin.gateLead")}</p>
-      </div>
-    </div>
+    <Empty title={t("admin.gateTitle")}>{t("admin.gateLead")}</Empty>
   );
 }
 

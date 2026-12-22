@@ -69,7 +69,8 @@ export interface Traffic {
   names: Count[];
   talkers: Count[];
   protocols: Count[];
-  alerts: { at: string; title: string; category: string; severity: number; from: string; to: string; count: number }[];
+  alerts: { at: string; title: string; category: string; severity: number; from: string | null; to: string | null; count: number }[];
+  /** The last 24 hours; "alerts" counts the serious ones only. */
   hours: { at: string; events: number; alerts: number }[];
 }
 export interface Honeypot {

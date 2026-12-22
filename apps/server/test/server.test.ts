@@ -10,7 +10,6 @@ import { loadConfig } from "../src/config.js";
 import { openDatabase } from "../src/db/database.js";
 import { hashPassword } from "../src/lib/password.js";
 import { Automations, fill, matches, okPattern, type Actions } from "../src/services/automations.js";
-import { dayText, parseFeed, rss, write } from "../src/services/briefing.js";
 import { captureNote } from "../src/services/capture.js";
 import { Eco, inWindow } from "../src/services/eco.js";
 import { EventBus } from "../src/services/events.js";
@@ -150,9 +149,6 @@ test("API keys, quick actions, capture, events and shares through the real app",
   assert.equal(hits[0].kind, "note");
   assert.ok((await as("GET", "/api/search?q=web")).json().some((h: { kind: string }) => h.kind === "container"));
 
-  const feed = (await as("GET", "/api/briefing")).json().feed;
-  assert.equal((await app.inject({ method: "GET", url: feed })).statusCode, 200);
-  assert.equal((await app.inject({ method: "GET", url: "/api/public/podcast/wrong/feed.xml" })).statusCode, 404);
   await app.close();
   host.srv.close();
 });
@@ -261,20 +257,9 @@ test("game servers: players counted by the real protocol, stopped only when sure
   assert.deepEqual(done, ["save-all", "stop"]);
 });
 
-test("captured notes and the briefing say only what is true", async () => {
+test("a captured note has a readable name and keeps its link", async () => {
   const n = captureNote('Regarder "Rust": https://www.example.com/x?a=1', new Date(2026, 1, 3, 9, 5), "Téléphone");
   assert.equal(n.file, "2026-02-03 09h05 Regarder Rust example.com x a=1.md");
   assert.match(n.text, /url: "https:\/\/www\.example\.com\/x\?a=1"/);
   assert.match(captureNote("???", new Date(2026, 1, 3), "x").file, /Capture\.md$/);
-
-  const db = openDatabase(":memory:");
-  const now = new Date(2026, 1, 3, 7);
-  const facts = await dayText(db, null, { remaining: 12_345, daysLeft: 1 }, now);
-  assert.match(facts, /mardi 3 février/);
-  assert.match(facts, /Pas de cours/);
-  assert.match(facts, /123 euros pour 1 jour\./);
-  const items = parseFeed("<rss><item><title><![CDATA[Un & deux]]></title><description>&lt;b&gt;Gras&lt;/b&gt; l&#39;été</description></item></rss>");
-  assert.deepEqual(items, [{ title: "Un & deux", text: "Gras l'été" }]);
-  assert.match(await write(facts, [{ name: "Test", items }], async () => Promise.reject(new Error("down"))), /Du côté de Test\.\nUn & deux\./);
-  assert.match(rss("https://x/a", [{ date: "2026-02-03", text: "a < b", size: 3, at: now.toISOString() }]), /length="3".*\n?<\/channel>/s);
 });

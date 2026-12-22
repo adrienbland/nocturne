@@ -1,9 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "wouter";
 import { useT } from "../../i18n";
 import { api } from "../../lib/api";
+import { Gauge, LoadError, Meter, SectionTitle, Skeleton } from "../ui";
 import { bytes } from "./admin";
+import { clock, useAgo } from "./kit";
 
-/** The server's pulse: gauges, the last two hours, disks, containers. Read-only. */
+/** The server's pulse: dials, the last two hours, disks, and what needs a look. Read-only. */
 
 interface Pulse {
   host: string;
@@ -21,120 +24,90 @@ export const usePulse = () => useQuery({ queryKey: ["pulse"], queryFn: () => api
 
 export function PulseView() {
   const t = useT();
+  const ago = useAgo();
   const q = usePulse();
-  if (q.isError) return <p className="text-ivory-400">{t("srv.noAgent")}</p>;
-  if (!q.data) return <div className="h-64 animate-pulse rounded-2xl bg-ink-900" />;
+  if (q.isError) return <LoadError onRetry={() => void q.refetch()} />;
+  if (!q.data) return <Skeleton className="h-96" />;
   const p = q.data;
-  const memUse = 1 - (p.mem.available ?? p.mem.free) / p.mem.total;
-  const days = Math.floor(p.uptime / 86400);
-  const running = p.containers?.filter((c) => c.state === "running").length ?? 0;
+  const used = p.mem.total - (p.mem.available ?? p.mem.free);
   // Pterodactyl names its game servers' containers by UUID: they are off most of the time, by design.
-  const isGame = (name: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-/.test(name);
-  const stopped = p.containers?.filter((c) => c.state !== "running" && !isGame(c.name)) ?? [];
+  const mine = p.containers?.filter((c) => !/^[0-9a-f]{8}-[0-9a-f]{4}-/.test(c.name)) ?? [];
+  const bad = mine.filter((c) => c.state !== "running" || /unhealthy/.test(c.status));
+  const dials: [label: string, value: number | null, sub: string, hot: boolean, series: (number | null)[]][] = [
+    [t("srv.cpu"), p.cpu.use, `${p.cpu.cores} ${t("srv.threads")}${p.cpu.temp ? `, ${Math.round(p.cpu.temp)} °C` : ""}`, (p.cpu.temp ?? 0) >= 90, p.history.map((h) => h.cpu)],
+    [t("srv.ram"), used / p.mem.total, `${bytes(used)} / ${bytes(p.mem.total)}`, false, p.history.map((h) => h.mem)],
+    [t("server.m.gpu"), p.gpu?.use ?? null, p.gpu ? `${bytes(p.gpu.memUsed)} / ${bytes(p.gpu.memTotal)}, ${p.gpu.temp} °C` : t("srv.noGpu"), (p.gpu?.temp ?? 0) >= 80, p.history.map((h) => h.gpu)],
+  ];
   return (
     <>
-      <p className="mb-5 text-sm text-ivory-400">{t("srv.pulseLead", { host: p.host, days, load: p.load[0]!.toFixed(2) })}</p>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Gauge
-          label={t("srv.cpu")}
-          value={p.cpu.use}
-          sub={`${p.cpu.cores} ${t("srv.threads")}${p.cpu.temp ? ` · ${Math.round(p.cpu.temp)} °C` : ""}`}
-          series={p.history.map((h) => h.cpu)}
-        />
-        <Gauge
-          label={t("srv.ram")}
-          value={memUse}
-          sub={`${bytes(p.mem.total - (p.mem.available ?? p.mem.free))} / ${bytes(p.mem.total)}`}
-          series={p.history.map((h) => h.mem)}
-        />
-        {p.gpu ? (
-          <Gauge
-            label="GPU"
-            value={p.gpu.use}
-            sub={`${p.gpu.temp} °C · ${bytes(p.gpu.memUsed)} / ${bytes(p.gpu.memTotal)} VRAM`}
-            series={p.history.map((h) => h.gpu)}
-            hot={p.gpu.temp >= 80}
-          />
+      <p className="voice mb-8 text-[clamp(1.2rem,2.2vw,1.6rem)] text-ivory-100">
+        {bad.length ? (
+          <Link href="/server/containers" className="underline decoration-crimson-500 decoration-2 underline-offset-4">
+            {t("server.m.bad", { names: bad.slice(0, 3).map((c) => c.name).join(", ") + (bad.length > 3 ? "…" : "") })}
+          </Link>
         ) : (
-          <Gauge label="GPU" value={null} sub={t("srv.noGpu")} series={[]} />
-        )}
-        <div className="rounded-xl border border-ink-700 bg-ink-900/60 p-4">
-          <p className="text-sm text-ivory-400">{t("srv.containers")}</p>
-          <p className="display mt-1 text-4xl text-ivory-50">{running}</p>
-          <p className="text-xs text-ivory-500">{t("srv.running", { n: p.containers?.length ?? 0 })}</p>
-        </div>
+          t("server.m.fine")
+        )}{" "}
+        <span className="text-ivory-400">
+          {p.host}, {t("server.m.up", { t: ago(new Date(Date.now() - p.uptime * 1000).toISOString()) })}.
+        </span>
+      </p>
+      <div className="mb-12 grid gap-x-10 gap-y-8 lg:grid-cols-3">
+        {dials.map(([label, value, sub, hot, series]) => (
+          <section key={label} className="flex items-center gap-5">
+            <Gauge value={value} label="%" warn={hot ? 0 : 0.9} className="size-28 shrink-0" text={value === null ? "–" : String(Math.round(value * 100))} />
+            <div className="min-w-0 flex-1">
+              <h3 className="title text-[17px] text-ivory-50">{label}</h3>
+              <p className={`truncate text-[13px] ${hot ? "text-crimson-400" : "text-ivory-400"}`}>{sub}</p>
+              <Line series={series} />
+            </div>
+          </section>
+        ))}
       </div>
-
-      <h3 className="title mb-3 mt-8 text-lg text-ivory-50">{t("srv.disks")}</h3>
-      <ul className="space-y-3">
+      <SectionTitle>{t("srv.disks")}</SectionTitle>
+      <ul className="grid gap-x-14 gap-y-6 md:grid-cols-2">
         {p.disks.map((d) => {
-          const pct = d.size ? d.used / d.size : 0;
+          const v = d.size ? d.used / d.size : 0;
           return (
             <li key={d.label}>
-              <p className="mb-1 flex items-baseline justify-between text-sm">
-                <span className="text-ivory-200">
-                  {d.label} <span className="text-xs text-ivory-500">{d.path}</span>
+              <p className="mb-2 flex items-baseline justify-between gap-4">
+                <span className="truncate text-[15px] text-ivory-100">
+                  {d.label} <span className="ml-1 font-mono text-xs text-ivory-500">{d.path}</span>
                 </span>
-                <span className="num text-ivory-300">
-                  {bytes(d.used)} / {bytes(d.size)}
+                <span className="num shrink-0 text-sm text-ivory-400">
+                  {t("server.m.free", { n: bytes(d.avail) })} / {bytes(d.size)}
                 </span>
               </p>
-              <span className="block h-2 overflow-hidden rounded-full bg-ink-800">
-                <span
-                  className={`block h-full rounded-full ${pct > 0.9 ? "bg-crimson-500" : pct > 0.75 ? "bg-ember-400" : "bg-sage-500"}`}
-                  style={{ width: `${pct * 100}%` }}
-                />
-              </span>
+              <Meter value={v} label={d.label} tone={v > 0.9 ? "crimson" : "ivory"} className="h-2.5" />
             </li>
           );
         })}
       </ul>
-
-      {p.containers && (
-        <>
-          <h3 className="title mb-3 mt-8 text-lg text-ivory-50">{t("srv.containersList")}</h3>
-          {stopped.length > 0 && <p className="mb-2 text-sm text-ember-400">{t("srv.stopped", { names: stopped.map((c) => c.name).join(", ") })}</p>}
-          <ul className="grid gap-x-6 text-sm sm:grid-cols-2 lg:grid-cols-3">
-            {p.containers
-              .slice()
-              .sort((a, b) => Number(a.state === "running") - Number(b.state === "running") || a.name.localeCompare(b.name))
-              .map((c) => (
-                <li key={c.name} className="flex items-center gap-2 border-b border-ink-800 py-1.5">
-                  <span className={`size-1.5 shrink-0 rounded-full ${c.state === "running" ? "bg-sage-500" : "bg-crimson-500"}`} />
-                  <span className="truncate text-ivory-200">{isGame(c.name) ? `${t("srv.gameServer")} ${c.name.slice(0, 8)}` : c.name}</span>
-                  <span className="ml-auto shrink-0 text-xs text-ivory-500">{c.status.replace(/\(healthy\)/, "✓")}</span>
-                </li>
-              ))}
-          </ul>
-        </>
+      {p.history.length > 1 && (
+        <p className="mt-8 text-xs text-ivory-500">
+          {t("server.m.past")} ({clock(p.history[0]!.at)} – {clock(p.history.at(-1)!.at)})
+        </p>
       )}
     </>
   );
 }
 
-function Gauge({ label, value, sub, series, hot }: { label: string; value: number | null; sub: string; series: (number | null)[]; hot?: boolean }) {
-  const pts = series.map((v, i) => [i, v] as const).filter((x): x is readonly [number, number] => x[1] !== null);
-  const w = 200;
-  const h = 40;
+/** The recent past in one stroke; empty minutes leave a gap. */
+function Line({ series }: { series: (number | null)[] }) {
   const n = Math.max(1, series.length - 1);
-  const d = pts.map(([i, v], k) => `${k ? "L" : "M"}${((i / n) * w).toFixed(1)},${(h - v * h).toFixed(1)}`).join("");
+  let pen = false;
+  const d = series
+    .map((v, i) => {
+      if (v === null) return (pen = false), "";
+      const s = `${pen ? "L" : "M"}${((i / n) * 200).toFixed(1)},${(30 - v * 29).toFixed(1)}`;
+      pen = true;
+      return s;
+    })
+    .join("");
+  if (series.length < 2) return null;
   return (
-    <div className="rounded-xl border border-ink-700 bg-ink-900/60 p-4">
-      <p className="text-sm text-ivory-400">{label}</p>
-      <p className={`display mt-1 text-4xl ${hot ? "text-crimson-400" : "text-ivory-50"}`}>{value === null ? "—" : `${Math.round(value * 100)} %`}</p>
-      <p className="truncate text-xs text-ivory-500">{sub}</p>
-      {pts.length > 1 && (
-        <svg viewBox={`0 0 ${w} ${h}`} className="mt-3 h-10 w-full" preserveAspectRatio="none" aria-hidden>
-          <path
-            d={d}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            className={hot ? "text-crimson-500" : "text-crimson-400/80"}
-            vectorEffect="non-scaling-stroke"
-          />
-        </svg>
-      )}
-    </div>
+    <svg viewBox="0 0 200 31" className="mt-3 h-8 w-full border-b border-ivory-100/10 text-ivory-300" preserveAspectRatio="none" aria-hidden="true">
+      <path d={d} fill="none" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+    </svg>
   );
 }

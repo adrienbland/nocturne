@@ -22,6 +22,8 @@ const Stacks = view(() => import("../components/server/Stacks"), "StacksView");
 const Network = view(() => import("../components/server/Network"), "NetworkView");
 const Automations = view(() => import("../components/server/Automations"), "AutomationsView");
 const Keys = view(() => import("../components/server/Automations"), "KeysView");
+const Energy = view(() => import("../components/server/Energy"), "EnergyView");
+const Share = view(() => import("../components/server/Share"), "ShareView");
 const Events = view(() => import("../components/server/Events"), "EventsView");
 
 type Tab = [id: string, label: MessageKey, view: ComponentType];
@@ -30,7 +32,13 @@ interface Page {
   tabs: Tab[];
 }
 const PAGES: Record<string, Page> = {
-  "/server": { lead: "srv.lead", tabs: [["pulse", "srv.tab.pulse", Pulse]] },
+  "/server": {
+    lead: "srv.lead",
+    tabs: [
+      ["pulse", "srv.tab.pulse", Pulse],
+      ["energy", "server.tab.energy", Energy],
+    ],
+  },
   "/server/containers": { lead: "server.containers.lead", tabs: [["containers", "nav.containers", Containers]] },
   "/server/services": {
     lead: "server.services.lead",
@@ -47,6 +55,7 @@ const PAGES: Record<string, Page> = {
       ["term", "srv.tab.term", Terminal],
       ["files", "srv.tab.files", Files],
       ["desk", "srv.tab.desk", Desktop],
+      ["share", "server.tab.share", Share],
     ],
   },
   "/server/automations": {

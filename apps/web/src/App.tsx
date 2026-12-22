@@ -28,6 +28,7 @@ const page = <K extends string>(load: () => Promise<Record<K, ComponentType>>, n
   );
 };
 const CodeWorkspace = lazy(() => import("./pages/Code").then((m) => ({ default: m.CodeWorkspace })));
+const SharedPage = lazy(() => import("./pages/Shared").then((m) => ({ default: m.SharedPage })));
 const UnitPage = lazy(() => import("./pages/Courses").then((m) => ({ default: m.UnitPage })));
 
 /** A page that has pages below it ("/budget/*") reads the rest of the address itself. */
@@ -121,7 +122,16 @@ function Gate() {
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <Gate />
+      <Switch>
+        <Route path="/s/:id">
+          {(p: { id: string }) => (
+            <Suspense fallback={null}>
+              <SharedPage id={p.id} />
+            </Suspense>
+          )}
+        </Route>
+        <Route>{() => <Gate />}</Route>
+      </Switch>
     </QueryClientProvider>
   );
 }
