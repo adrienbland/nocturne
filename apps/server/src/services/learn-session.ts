@@ -17,7 +17,7 @@ export interface Candidate {
   recall: number;
   /** The example holds the word (a gap can be made). */
   hasGap: boolean;
-  /** Words in the example. */
+  /** Words in the example; 0 when it has no translation to order them by. */
   exampleWords: number;
 }
 

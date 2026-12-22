@@ -1,10 +1,11 @@
 import type { ImportPreview, LearnLanguage, LearnWord, NewWord, WordSource } from "@nocturne/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useDeferredValue, useState, type ReactNode } from "react";
+import { Choice } from "../Choice";
 import { useT } from "../../../i18n";
 import { api } from "../../../lib/api";
 import { toast } from "../../../lib/menu";
-import { Dialog, Empty, Field, LoadError, Segmented, Skeleton } from "../../ui";
+import { Dialog, Empty, Field, LoadError, Skeleton } from "../../ui";
 import { said, useWords, type WordFilter } from "./api";
 import { SpeakButton } from "./Session";
 import { useVoice } from "./speech";
@@ -26,7 +27,7 @@ export function Words({ language, chat, first }: { language: LearnLanguage; chat
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <input className="field w-full sm:w-64" type="search" placeholder={t("lang.search")} aria-label={t("lang.search")} value={q} onChange={(e) => (setQ(e.target.value), setOffset(0))} />
         <div className="scrollbar-none max-w-full overflow-x-auto">
-          <Segmented
+          <Choice
             label={t("lang.filter")}
             value={filter}
             options={(["all", "learning", "fresh", "leech"] as const).map((f) => [f, t(`lang.filter.${f}`)] as const)}
@@ -193,7 +194,7 @@ function AddWords({ language, chat, onClose }: { language: LearnLanguage; chat: 
   );
   return (
     <Dialog title={t("lang.addWords")} onClose={onClose} wide>
-      <Segmented label={t("lang.addWords")} value={way} options={(["hand", "list", "text"] as const).map((w) => [w, t(`lang.way.${w}`)] as const)} onChange={setWay} className="mb-5 w-full" />
+      <Choice label={t("lang.addWords")} value={way} options={(["hand", "list", "text"] as const).map((w) => [w, t(`lang.way.${w}`)] as const)} onChange={setWay} className="mb-5 w-full" />
       {way === "hand" && (
         <form className="space-y-4" onSubmit={(e) => (e.preventDefault(), add.mutate({ words: [one], source: "manual" }))}>
           <WordFields value={one} onChange={setOne} />

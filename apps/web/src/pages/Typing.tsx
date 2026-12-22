@@ -1,6 +1,7 @@
 import type { TypingOverview, TypingRunInput, TypingRunResult } from "@nocturne/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Choice } from "../components/learn/Choice";
 import { byFinger } from "../components/learn/typing/advice";
 import { accuracy, curve, rightChars, wpm, type Run } from "../components/learn/typing/engine";
 import { Hands } from "../components/learn/typing/Hands";
@@ -10,13 +11,14 @@ import { currentLesson, freeText, learnedAt, LESSONS, lessonText, random, weakTe
 import type { LightMode } from "../components/learn/typing/lights";
 import { KeyTips, lessonName, Path } from "../components/learn/typing/Path";
 import { GOALS, setTyping, touchOnly, useTypingPrefs, type Goal } from "../components/learn/typing/prefs";
+import { Signal, useSignal } from "../components/learn/typing/signal";
 import { Results, type Finished } from "../components/learn/typing/Results";
 import { CODE_LANGS, SNIPPETS, type CodeLang } from "../components/learn/typing/snippets";
 import { Stats } from "../components/learn/typing/Stats";
 import { Surface, type SurfaceHandle } from "../components/learn/typing/Surface";
 import { useKeyboardInfo, useLights } from "../components/learn/typing/useLights";
 import { EN_SENTENCES, EN_WORDS, FR_SENTENCES, FR_WORDS } from "../components/learn/typing/words";
-import { LoadError, Segmented, Skeleton, SwitchRow, Tabs } from "../components/ui";
+import { LoadError, Skeleton, SwitchRow, Tabs } from "../components/ui";
 import { useT } from "../i18n";
 import { api } from "../lib/api";
 import { emitXp } from "../lib/xp";
@@ -76,8 +78,9 @@ function Practice({ tab, data }: { tab: Exclude<Tab, "stats">; data: TypingOverv
   const current = currentLesson(passed);
   const [open, setOpen] = useState(current);
   const [seed, setSeed] = useState(newSeed);
-  const [next, setNext] = useState<Stroke | null>(null);
-  const [down, setDown] = useState<ReadonlySet<string>>(new Set());
+  const [next] = useState(() => new Signal<Stroke | null>(null));
+  const [down] = useState(() => new Signal<ReadonlySet<string>>(new Set()));
+  const [lightsFailed, setLightsFailed] = useState(false);
   const [result, setResult] = useState<Finished | null>(null);
   const [otherLayout, setOtherLayout] = useState(false);
   const surface = useRef<SurfaceHandle>(null);
@@ -104,8 +107,6 @@ function Practice({ tab, data }: { tab: Exclude<Tab, "stats">; data: TypingOverv
     for (const c of chars) for (const s of strokesFor(c)) codes.add(s.code);
     return codes;
   }, [open, current, tab]);
-
-  const lightsFailed = useLights(p.lights, result ? null : next, learned);
 
   const save = useMutation({
     mutationFn: (b: TypingRunInput) => api<TypingRunResult>("/api/learn/typing/runs", { body: b }),
@@ -158,6 +159,7 @@ function Practice({ tab, data }: { tab: Exclude<Tab, "stats">; data: TypingOverv
   const nextOk = tab === "course" && open < LESSONS.length - 1 && !!result && (result.accuracy >= 95 || passed.has(lesson.id));
   return (
     <>
+      <Lights next={next} learned={learned} onFailed={setLightsFailed} />
       {tab === "course" && <Path passed={passed} current={current} open={open} onOpen={goTo} />}
       {tab !== "course" && <Choices tab={tab} weakReady={byFinger(data.keys).reduce((n, f) => n + f.strokes, 0) > 100} />}
       {result ? (
@@ -182,20 +184,12 @@ function Practice({ tab, data }: { tab: Exclude<Tab, "stats">; data: TypingOverv
               stopOnError={p.stopOnError}
               onFinish={finish}
               onRestart={restart}
-              onNext={setNext}
-              onKeys={setDown}
+              onNext={next.set}
+              onKeys={down.set}
               onOtherLayout={() => setOtherLayout(true)}
             />
             {otherLayout && <p className="mt-2 text-sm text-ember-400">{t("typing.otherLayout")}</p>}
-            <div className="relative mt-3">
-              <Keyboard next={next} pressed={down} learned={learned} letters={p.letters} label={t("typing.keyboardLabel")} />
-              {p.hands && (
-                <div className="relative mt-1.5">
-                  <Hands active={activeFingers(next)} label={t("typing.handsLabel")} />
-                  <NextKey next={next} />
-                </div>
-              )}
-            </div>
+            <Instrument next={next} down={down} learned={tab === "course" ? learned : undefined} />
           </div>
           <aside className="space-y-7 xl:pt-8">
             {tab === "course" && (
@@ -232,6 +226,33 @@ function Practice({ tab, data }: { tab: Exclude<Tab, "stats">; data: TypingOverv
   );
 }
 
+/** Lights the real keyboard; draws nothing. */
+function Lights({ next, learned, onFailed }: { next: Signal<Stroke | null>; learned: ReadonlySet<string>; onFailed: (v: boolean) => void }) {
+  const failed = useLights(useTypingPrefs().lights, useSignal(next), learned);
+  useEffect(() => onFailed(failed), [failed, onFailed]);
+  return null;
+}
+
+/** The keyboard and the hands: the part of the page that follows every key. */
+function Instrument({ next, down, learned }: { next: Signal<Stroke | null>; down: Signal<ReadonlySet<string>>; learned?: ReadonlySet<string> }) {
+  const t = useT();
+  const p = useTypingPrefs();
+  const to = useSignal(next);
+  const pressed = useSignal(down);
+  const active = useMemo(() => activeFingers(to), [to]);
+  return (
+    <div className="relative mt-3">
+      <Keyboard next={to} pressed={pressed} learned={learned} letters={p.letters} label={t("typing.keyboardLabel")} />
+      {p.hands && (
+        <div className="relative">
+          <Hands active={active} label={t("typing.handsLabel")} />
+          <NextKey next={to} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** The next key and its finger in words, beside the right hand: colour is never the only sign. */
 function NextKey({ next }: { next: Stroke | null }) {
   const t = useT();
@@ -255,12 +276,12 @@ function Choices({ tab, weakReady }: { tab: "text" | "code" | "weak"; weakReady:
   if (tab === "code")
     return (
       <div className="scrollbar-none mb-5 overflow-x-auto">
-        <Segmented label={t("typing.codeLang")} value={p.code} options={Object.entries(CODE_LANGS) as [CodeLang, string][]} onChange={(code) => setTyping({ code })} />
+        <Choice label={t("typing.codeLang")} value={p.code} options={Object.entries(CODE_LANGS) as [CodeLang, string][]} onChange={(code) => setTyping({ code })} />
       </div>
     );
   return (
     <div className="mb-5 flex flex-wrap items-center gap-3">
-      <Segmented
+      <Choice
         label={t("typing.language")}
         value={p.textLang}
         options={[
@@ -270,7 +291,7 @@ function Choices({ tab, weakReady }: { tab: "text" | "code" | "weak"; weakReady:
         onChange={(textLang) => setTyping({ textLang })}
       />
       {tab === "text" && (
-        <Segmented
+        <Choice
           label={t("typing.kind")}
           value={p.textKind}
           options={[

@@ -1,7 +1,8 @@
 import type { KeyStat, TypingOverview } from "@nocturne/shared";
 import { useMemo, useState } from "react";
+import { Choice } from "../Choice";
 import { useT } from "../../../i18n";
-import { Empty, SectionTitle, Segmented, Stat } from "../../ui";
+import { Empty, SectionTitle, Stat } from "../../ui";
 import { LineChart } from "../charts";
 import { byFinger } from "./advice";
 import { COLOURS, FINGERS, KEY, strokesFor } from "./keyboard";
@@ -65,29 +66,31 @@ export function Stats({ data, onWeak }: { data: TypingOverview; onWeak?: () => v
         {data.fingers.answered > 0 && <Stat value={`${Math.round(data.fingers.kept * 100)} %`} label={t("typing.fingersKept", { n: data.fingers.answered })} />}
       </div>
 
-      <section>
-        <SectionTitle
-          action={
-            <Segmented
-              label={t("typing.measure")}
-              value={measure}
-              options={[
-                ["wpm", t("typing.speed")],
-                ["accuracy", t("typing.accuracy")],
-              ]}
-              onChange={setMeasure}
-            />
-          }
-        >
-          {t("typing.overTime")}
-        </SectionTitle>
-        <LineChart points={data.days.map((d) => ({ label: day(d.date), value: d[measure] }))} unit={measure === "wpm" ? t("typing.wpm") : "%"} label={t("typing.overTime")} height={200} dots />
-      </section>
+      {data.days.length > 1 && (
+        <section>
+          <SectionTitle
+            action={
+              <Choice
+                label={t("typing.measure")}
+                value={measure}
+                options={[
+                  ["wpm", t("typing.speed")],
+                  ["accuracy", t("typing.accuracy")],
+                ]}
+                onChange={setMeasure}
+              />
+            }
+          >
+            {t("typing.overTime")}
+          </SectionTitle>
+          <LineChart points={data.days.map((d) => ({ label: day(d.date), value: d[measure] }))} unit={measure === "wpm" ? t("typing.wpm") : "%"} label={t("typing.overTime")} height={200} dots />
+        </section>
+      )}
 
       <section>
         <SectionTitle
           action={
-            <Segmented
+            <Choice
               label={t("typing.heatmap")}
               value={by}
               options={[

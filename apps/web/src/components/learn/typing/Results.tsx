@@ -1,9 +1,10 @@
 import type { TypingRunResult } from "@nocturne/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
+import { Choice } from "../Choice";
 import { useT } from "../../../i18n";
 import { api } from "../../../lib/api";
-import { Segmented, Stat } from "../../ui";
+import { Stat } from "../../ui";
 import { LineChart } from "../charts";
 import { advise } from "./advice";
 import type { Run } from "./engine";
@@ -54,8 +55,20 @@ export function Results({
   const advice = advise(result.accuracy, fingers, keys);
   // The last letters may still be on their way: the button only takes the focus once the hands stop.
   useEffect(() => {
-    const id = setTimeout(() => main.current?.focus({ preventScroll: true }), 900);
-    return () => clearTimeout(id);
+    let id: ReturnType<typeof setTimeout>;
+    const wait = () => {
+      clearTimeout(id);
+      id = setTimeout(() => {
+        window.removeEventListener("keydown", wait);
+        main.current?.focus({ preventScroll: true });
+      }, 900);
+    };
+    wait();
+    window.addEventListener("keydown", wait);
+    return () => {
+      clearTimeout(id);
+      window.removeEventListener("keydown", wait);
+    };
   }, []);
   const pass = course && result.accuracy >= 95;
   const before = saved?.previousBest;
@@ -97,7 +110,7 @@ export function Results({
       <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-4 border-t border-ink-700 pt-6">
         <div className="min-w-0 flex-1 basis-80">
           <p className="mb-2.5 text-[15px] text-ivory-100">{t("typing.fingersAsk")}</p>
-          <Segmented
+          <Choice
             label={t("typing.fingersAsk")}
             value={fingers ?? -1}
             options={[

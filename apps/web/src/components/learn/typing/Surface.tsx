@@ -290,7 +290,7 @@ export const Surface = forwardRef<SurfaceHandle, Props>(function Surface({ text,
           }}
         />
         {!focused && (
-          <div className="pointer-events-none absolute inset-0 grid place-items-center bg-ink-950/75">
+          <div className="pointer-events-none absolute inset-0 grid place-items-center bg-ink-950/90">
             <p className="voice text-[17px] text-ivory-100">{t(started ? "typing.paused" : "typing.clickToType")}</p>
           </div>
         )}

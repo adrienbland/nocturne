@@ -81,6 +81,7 @@ export function Session({ language, onLeave }: { language: LearnLanguage; onLeav
         sessionId={session.id}
         step={session.step}
         code={language.code}
+        language={language.name.toLocaleLowerCase("fr")}
         voice={voice}
         busy={answer.isPending}
         onAnswer={(grade, as) => !answer.isPending && answer.mutate({ position: session.position, grade, as })}
@@ -98,6 +99,8 @@ interface StepProps {
   sessionId: string;
   step: LearnStep;
   code: string;
+  /** Its name, inside a sentence. */
+  language: string;
   voice: SpeechSynthesisVoice | null;
   busy: boolean;
   onAnswer: (g: LearnGrade, as?: "flashcard") => void;
@@ -111,7 +114,7 @@ function Step(p: StepProps) {
   return (
     <section className="animate-sheet-in">
       <p className="mb-5 flex items-center gap-3 text-sm text-ivory-400">
-        {t(`lang.kind.${kind}`)}
+        {t(`lang.kind.${kind}`, { l: p.language })}
         {step.isNew && <span className="chip">{t("lang.newWord")}</span>}
         {step.again && <span className="chip">{t("lang.againChip")}</span>}
       </p>
@@ -425,7 +428,7 @@ function Done({ session, language, onLeave, onMore }: { session: LearnSession; l
       <p className="voice mt-3 text-[18px] text-ivory-300">{t(session.missed.length ? "lang.doneMissed" : "lang.doneClean")}</p>
       <div className="mt-8 flex gap-12">
         <Stat value={session.right} unit={`/ ${session.answered}`} label={t("lang.rightAnswers")} />
-        <Stat value={language.known} label={t("lang.known")} />
+        {language.known > 0 && <Stat value={language.known} label={t("lang.known")} />}
       </div>
       {session.missed.length > 0 && (
         <ul className="mt-8">

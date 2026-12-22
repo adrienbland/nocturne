@@ -266,7 +266,7 @@ export class Languages {
   }
 
   private candidate(w: WordRow, direction: LearnDirection, recall: number): Candidate {
-    return { wordId: w.id, direction, recall, hasGap: !!w.gap, exampleWords: w.example.split(/\s+/).filter(Boolean).length };
+    return { wordId: w.id, direction, recall, hasGap: !!w.gap, exampleWords: !w.example_translation ? 0 : w.example.split(/\s+/).filter(Boolean).length };
   }
 
   /** Starts today's session, or gives back the one that was left. `extra`: more new words than the daily limit. */

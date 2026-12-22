@@ -1,9 +1,10 @@
 import type { LearnLanguage, LearnLevel } from "@nocturne/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Choice } from "../Choice";
 import { useT } from "../../../i18n";
 import { api } from "../../../lib/api";
-import { Dialog, Field, Segmented, SwitchRow } from "../../ui";
+import { Dialog, Field, SwitchRow } from "../../ui";
 import { KNOWN, langKey, LEVELS, said, WITH_DECK } from "./api";
 
 /** A language to add, or the settings of one. */
@@ -66,12 +67,12 @@ export function Setup({ language, taken = [], onClose, onDone, onRemoved }: { la
         )}
         <div>
           <p className="mb-2 text-sm font-medium text-ivory-200">{t("lang.level")}</p>
-          <Segmented label={t("lang.level")} value={level} options={LEVELS.map((l) => [l, l] as const)} onChange={setLevel} className="w-full" />
+          <Choice label={t("lang.level")} value={level} options={LEVELS.map((l) => [l, l] as const)} onChange={setLevel} className="w-full" />
           <p className="mt-2 text-[13px] text-ivory-400">{t(`lang.level.${level}`)}</p>
         </div>
         <div>
           <p className="mb-2 text-sm font-medium text-ivory-200">{t("lang.minutes")}</p>
-          <Segmented label={t("lang.minutes")} value={minutes} options={[5, 10, 15].map((m) => [m, `${m} min`] as const)} onChange={setMinutes} />
+          <Choice label={t("lang.minutes")} value={minutes} options={[5, 10, 15].map((m) => [m, `${m} min`] as const)} onChange={setMinutes} />
         </div>
         <Field label={t("lang.newPerDay")} hint={t("lang.newPerDayHint")}>
           <input type="number" min={0} max={40} className="field w-28" value={newPerDay} onChange={(e) => setNew(Math.min(40, Math.max(0, Math.round(Number(e.target.value)))))} />

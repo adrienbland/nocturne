@@ -29,10 +29,19 @@ async function askJson<T>(chat: Chat, messages: AiMessage[], maxTokens: number, 
   throw new AiError("AI: the answer cannot be used");
 }
 
-export function readWords(o: Record<string, unknown>, max = 40): NewWord[] {
+/** The sentence of the text that holds these words, as it is written there. */
+export function sentenceWith(text: string, seen: string): string {
+  if (!seen) return "";
+  const s = text.split(/(?<=[.!?…])\s+|\n+/).find((x) => x.toLowerCase().includes(seen.toLowerCase()));
+  const flat = s?.replace(/\s+/g, " ").trim() ?? "";
+  return flat.length <= 300 ? flat : "";
+}
+
+export function readWords(o: Record<string, unknown>, text = "", max = 40): NewWord[] {
   const seen = new Set<string>();
   return items(o.words)
-    .map((w) => ({ term: str(w.term, 120), translation: str(w.translation, 200), example: str(w.example, 300), exampleTranslation: str(w.exampleTranslation, 300) }))
+    .map((w) => ({ term: str(w.term, 120), translation: str(w.translation, 200), example: sentenceWith(text, str(w.seen, 120)), exampleTranslation: str(w.exampleTranslation, 300) }))
+    .map((w) => (w.example ? w : { ...w, exampleTranslation: "" }))
     .filter((w) => w.term && w.translation && !seen.has(w.term.toLowerCase()) && !!seen.add(w.term.toLowerCase()))
     .slice(0, max);
 }
@@ -52,17 +61,17 @@ export function extractWords(chat: Chat, language: string, level: LearnLevel, te
 ${text}
 </texte>
 
-Choisis 8 à 20 mots ou expressions de ce texte utiles à un apprenant de niveau ${level}, ni évidents ni trop rares. Pour chacun :
+Choisis 6 à 12 mots ou expressions de ce texte utiles à un apprenant de niveau ${level}, ni évidents ni trop rares. Pour chacun :
 - "term" : forme du dictionnaire dans la langue étudiée (verbe à l'infinitif, nom au singulier avec son article si la langue a des genres) ;
 - "translation" : traduction française, dans le sens du texte ;
-- "example" : la phrase du texte qui le contient, raccourcie si elle est longue, dans la langue étudiée ;
-- "exampleTranslation" : traduction française de cette phrase.
-${have.length ? `Déjà connus, à ne pas reprendre : ${have.join(", ")}.\n` : ""}Réponds par {"words":[{"term":"…","translation":"…","example":"…","exampleTranslation":"…"}]}`,
+- "seen" : ces mots exactement comme ils sont écrits dans le texte ;
+- "exampleTranslation" : traduction française de toute la phrase du texte qui les contient.
+${have.length ? `Déjà connus, à ne pas reprendre : ${have.join(", ")}.\n` : ""}Réponds par {"words":[{"term":"…","translation":"…","seen":"…","exampleTranslation":"…"}]}`,
       },
     ],
-    3500,
+    2000,
     (o) => {
-      const words = readWords(o);
+      const words = readWords(o, text);
       return words.length ? words : null;
     },
   );

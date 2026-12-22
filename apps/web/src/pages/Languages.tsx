@@ -132,7 +132,7 @@ function Today({ language: l, onStart, onTalk }: { language: LearnLanguage; onSt
       <p className="voice max-w-[30ch] text-[clamp(1.5rem,3.6vw,2.5rem)] leading-[1.18] text-ivory-50">
         {t(l.openSession ? "lang.todayOpen" : l.doneToday ? "lang.todayDone" : nothing ? (l.words ? "lang.todayNothing" : "lang.todayEmpty") : "lang.todayReady", { m: l.minutes })}
       </p>
-      <div className="mt-8 flex flex-wrap gap-x-14 gap-y-6">
+      <div className="mt-8 flex flex-wrap gap-x-14 gap-y-6 [&_.etched]:-my-[.06em]">
         <Stat size="lg" value={l.due} label={t("lang.toReview")} etched={!l.due} />
         <Stat size="lg" value={l.fresh} label={t("lang.newToday")} etched={!l.fresh} />
         <Stat size="lg" value={l.known} unit={`/ ${l.words}`} label={t("lang.known")} etched={!l.known} />

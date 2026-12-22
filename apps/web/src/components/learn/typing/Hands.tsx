@@ -1,10 +1,12 @@
-import { useId } from "react";
+import { memo, useId } from "react";
 import { COLOURS, type Finger } from "./keyboard";
 import { BOARD_W } from "./Keyboard";
 
 /** Two hands under the keyboard, each fingertip below the key it rests on. At rest they are engraved; the finger to use is solid. */
 
 const H = 172;
+/** Room above for a raised finger. */
+const UP = 8;
 /** Left hand: tip, knuckle, width. The right hand is its mirror. */
 const SHAPE: Record<"p" | "r" | "m" | "i" | "t", [tx: number, ty: number, mx: number, my: number, bx: number, by: number, w: number]> = {
   p: [137, 74, 146, 104, 172, 150, 33],
@@ -17,17 +19,17 @@ const PALM = "M158 146C176 126 206 124 250 124C286 124 306 130 312 146C322 176 3
 /** Mirror line: half way between F and J. */
 const AXIS = 405;
 
-export function Hands({ active, label, className = "" }: { active: ReadonlySet<Finger>; label: string; className?: string }) {
+export const Hands = memo(function Hands({ active, label, className = "" }: { active: ReadonlySet<Finger>; label: string; className?: string }) {
   const id = useId();
   return (
-    <svg viewBox={`0 0 ${BOARD_W} ${H}`} className={`block w-full select-none ${className}`} role="img" aria-label={label}>
+    <svg viewBox={`0 ${-UP} ${BOARD_W} ${H + UP}`} className={`block w-full select-none ${className}`} role="img" aria-label={label}>
       <defs>
         <linearGradient id={`${id}fade`} x1="0" x2="0" y1="0" y2={H} gradientUnits="userSpaceOnUse">
           <stop offset=".62" stopColor="#fff" />
           <stop offset="1" stopColor="#000" />
         </linearGradient>
-        <mask id={`${id}wrist`} maskUnits="userSpaceOnUse" x="0" y="0" width={BOARD_W} height={H}>
-          <rect width={BOARD_W} height={H} fill={`url(#${id}fade)`} />
+        <mask id={`${id}wrist`} maskUnits="userSpaceOnUse" x="0" y={-UP} width={BOARD_W} height={H + UP}>
+          <rect y={-UP} width={BOARD_W} height={H + UP} fill={`url(#${id}fade)`} />
         </mask>
         <pattern id={`${id}palm`} width="4" height="4" patternUnits="userSpaceOnUse">
           <line x2="4" y1="1" y2="1" stroke="#CFC9BE" strokeWidth=".9" opacity=".34" />
@@ -73,4 +75,4 @@ export function Hands({ active, label, className = "" }: { active: ReadonlySet<F
       </g>
     </svg>
   );
-}
+});

@@ -245,14 +245,14 @@ test("leeches leave the sessions and come back on demand; a deleted word is pass
 test("chat answers: checked field by field, asked again once, invented mistakes dropped", async () => {
   let n = 0;
   const words = await extractWords(
-    async () => ({ model: "m", text: n++ ? '```json\n{"words":[{"term":"to ship","translation":"livrer","example":"We ship."},{"term":"x"},{"term":"To ship","translation":"bis"},7]}\n```' : "sorry" }),
+    async () => ({ model: "m", text: n++ ? '```json\n{"words":[{"term":"to ship","translation":"livrer","seen":"SHIPPED","exampleTranslation":"Nous avons livré."},{"term":"x"},{"term":"To ship","translation":"bis"},7]}\n```' : "sorry" }),
     "Anglais",
     "B1",
-    "We ship.",
+    "It works. We shipped\nit! Then we slept.",
     [],
   );
   assert.equal(n, 2);
-  assert.deepEqual(words, [{ term: "to ship", translation: "livrer", example: "We ship.", exampleTranslation: "" }]);
+  assert.deepEqual(words, [{ term: "to ship", translation: "livrer", example: "We shipped", exampleTranslation: "Nous avons livré." }]);
   await assert.rejects(talk(async () => ({ model: "m", text: "{}" }), "Anglais", "B1", "un café", []));
   const r = readTalk(
     {

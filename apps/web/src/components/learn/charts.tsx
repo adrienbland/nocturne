@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type PointerEvent } from "react";
+import { useId, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 
 /** Small charts drawn by hand: one series, a hairline grid, the value under the pointer. */
 
@@ -17,8 +17,18 @@ export function LineChart({ points, unit, label, height = 180, dots = false }: {
   const id = useId();
   const box = useRef<SVGSVGElement>(null);
   const [at, setAt] = useState<number | null>(null);
-  if (!points.length) return null;
-  const [W, H] = [640, height];
+  // Drawn at its real width: the figures keep their size on a phone and on a wide screen.
+  const [W, setW] = useState(640);
+  const empty = !points.length;
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const o = new ResizeObserver(() => setW(Math.max(200, el.clientWidth)));
+    o.observe(el);
+    return () => o.disconnect();
+  }, [empty]);
+  if (empty) return null;
+  const H = height;
   const [l, r, t, b] = [34, 12, 14, 22];
   const top = niceMax(Math.max(...points.map((p) => p.value), 1));
   const x = (i: number) => (points.length === 1 ? (l + W - r) / 2 : l + (i * (W - l - r)) / (points.length - 1));
@@ -37,6 +47,7 @@ export function LineChart({ points, unit, label, height = 180, dots = false }: {
       <svg
         ref={box}
         viewBox={`0 0 ${W} ${H}`}
+        style={{ height: H }}
         className="num block w-full touch-pan-y"
         role="img"
         aria-label={label}
@@ -75,7 +86,7 @@ export function LineChart({ points, unit, label, height = 180, dots = false }: {
         {at !== null && <line x1={px} x2={px} y1={t} y2={H - b} stroke="#54545C" />}
         <circle cx={px} cy={y(p.value)} r="5" fill="#D7263D" stroke="#0E0E10" strokeWidth="2" />
       </svg>
-      <figcaption className="num mt-1 flex justify-between text-[13px] text-ivory-400">
+      <figcaption className="num mt-1 flex justify-end gap-2.5 text-[13px] text-ivory-400">
         <span>{p.label}</span>
         <span className="text-ivory-100">
           {Math.round(p.value)} {unit}

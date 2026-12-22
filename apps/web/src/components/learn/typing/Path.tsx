@@ -70,7 +70,7 @@ export function Path({ passed, current, open, onOpen }: { passed: ReadonlySet<st
                 aria-current={i === open ? "step" : undefined}
                 aria-label={t(locked ? "typing.lessonLocked" : done ? "typing.lessonDone" : "typing.lessonOpen", { n: i + 1, l: name })}
                 title={name}
-                className={`relative h-10 w-full min-w-[34px] overflow-hidden rounded-md px-1 font-mono text-[12px] transition-colors ${
+                className={`relative h-10 w-full min-w-[34px] md:min-w-0 overflow-hidden rounded-md px-1 font-mono text-[12px] transition-colors ${
                   i === open ? "bg-ivory-100 font-semibold text-ink-950" : locked ? "text-ivory-600" : "bg-ivory-100/[.08] text-ivory-100 hover:bg-ivory-100/[.14]"
                 }`}
               >

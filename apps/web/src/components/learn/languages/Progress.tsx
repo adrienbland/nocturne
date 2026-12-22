@@ -15,7 +15,7 @@ export function Progress({ language, onLeeches }: { language: LearnLanguage; onL
   const all = Math.max(1, p.words.known + p.words.learning + p.words.fresh);
   return (
     <div className="space-y-14">
-      <div className="flex flex-wrap gap-x-12 gap-y-6">
+      <div className="flex flex-wrap gap-x-12 gap-y-6 [&_.etched]:-my-[.06em]">
         <Stat value={p.streak} label={t(p.streak === 1 ? "typing.streak1" : "typing.streakN")} />
         <Stat value={p.retention === null ? "–" : `${Math.round(p.retention * 100)} %`} etched={p.retention === null} label={p.retention === null ? t("lang.retentionNone") : t("lang.retention", { n: p.reviews30 })} />
         <Stat value={p.words.known} label={t("lang.known")} />
@@ -75,7 +75,7 @@ function Days({ days }: { days: { date: string; reviews: number }[] }) {
   const pad = (new Date(`${days[0]!.date}T12:00:00`).getDay() + 6) % 7;
   const most = Math.max(10, ...days.map((d) => d.reviews));
   return (
-    <div className="scrollbar-thin overflow-x-auto" dir="rtl">
+    <div className="scrollbar-thin w-fit max-w-full overflow-x-auto" dir="rtl">
       <div className="grid w-max grid-flow-col grid-rows-7 gap-[3px]" dir="ltr">
         {Array.from({ length: pad }, (_, i) => (
           <span key={`p${i}`} />

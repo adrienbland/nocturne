@@ -94,7 +94,7 @@ export function Talk({ language, chat }: { language: LearnLanguage; chat: boolea
   if (!state)
     return (
       <section className="max-w-3xl">
-        <p className="voice text-[19px] text-ivory-100">{t("lang.talkLead", { l: language.name, v: language.level })}</p>
+        <p className="voice text-[19px] text-ivory-100">{t("lang.talkLead", { l: language.name.toLocaleLowerCase("fr"), v: language.level })}</p>
         <ul className="mt-6">
           {(Object.keys(SITUATIONS) as SituationId[]).map((id) => (
             <li key={id} className="row">
