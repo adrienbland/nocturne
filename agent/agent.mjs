@@ -13,6 +13,7 @@ import { pipeline } from "node:stream/promises";
 import { WebSocketServer } from "ws";
 import * as docker from "./docker.mjs";
 import * as forge from "./forge.mjs";
+import * as host from "./host.mjs";
 import * as keyboard from "./keyboard.mjs";
 import * as lab from "./lab.mjs";
 import pty from "@homebridge/node-pty-prebuilt-multiarch";
@@ -431,7 +432,7 @@ async function list(root, rel) {
 
 /* ── Areas in their own files: each exports init(ctx) and handle(method, path, query, readBody) ── */
 
-const areas = [docker, forge, lab, keyboard];
+const areas = [docker, forge, lab, keyboard, host];
 const ctx = { env, run, git, gh, Bad, DEV, ROOTS, repoPath, repos, okRef, okHash, okSlug };
 for (const a of areas) a.init(ctx);
 
