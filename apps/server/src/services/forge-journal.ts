@@ -45,6 +45,8 @@ export const oneParagraph = (s: string, max: number) =>
 export class Journal {
   private chain: Promise<unknown> = Promise.resolve();
   private retryAt = 0;
+  /** The day being written now. */
+  writing: string | null = null;
 
   constructor(
     private o: { db: Database.Database; store: ForgeStore; bus: EventBus; agent: Agent; chat: Chat | null; log: (msg: string, e: unknown) => void },
@@ -112,7 +114,13 @@ export class Journal {
 
   /** Writes (or rewrites) the note of a day. null: no commit that day. One at a time. */
   write(date: string): Promise<ForgeJournalEntry | null> {
-    const p = this.chain.then(() => this.writeNow(date));
+    const p = this.chain
+      .then(() => ((this.writing = date), this.writeNow(date)))
+      .catch((e: unknown) => {
+        this.o.store.setState("journal.error", String((e as Error).message ?? e).slice(0, 300));
+        throw e;
+      })
+      .finally(() => (this.writing = null));
     this.chain = p.catch(() => undefined);
     return p;
   }
@@ -203,7 +211,6 @@ export class Journal {
       await this.write(date);
     } catch (e) {
       if (!(e instanceof ForeignNote)) throw e;
-      this.o.store.setState("journal.error", e.message);
     }
   }
 }

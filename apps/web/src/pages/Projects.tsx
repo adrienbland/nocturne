@@ -1,7 +1,9 @@
-import { PageHeader } from "../components/ui";
-import { useT } from "../i18n";
+import { useLocation } from "wouter";
+import { ProjectList } from "../components/forge/ProjectList";
+import { ProjectPage } from "../components/forge/ProjectPage";
 
 export function ProjectsPage() {
-  const t = useT();
-  return <PageHeader title={t("nav.projects")} lead={t("forge.soon")} />;
+  const [loc] = useLocation();
+  const name = decodeURIComponent(loc.split("/")[2] ?? "");
+  return name ? <ProjectPage key={name} name={name} /> : <ProjectList />;
 }

@@ -79,7 +79,7 @@ function setup() {
       if (!kind) return ok();
       return ok(
         boxes
-          .filter((b) => b.labels[kind] === "1")
+          .filter((b) => b.labels[kind] === "1" && a.includes(`label=nocturne.agent=${b.labels["nocturne.agent"]}`))
           .map((b) => [b.id, b.name, b.state, ...["id", "repo", "branch", "commit", "port", "expires", "started", "image"].map((k) => b.labels[`nocturne.${k}`] ?? "")].join("\t"))
           .join("\n"),
       );
@@ -90,7 +90,7 @@ function setup() {
       if (a[3] === "{{.State.Running}}") return ok(String(b.state === "running"));
       if (a[3]!.includes("Config.Env")) return ok(JSON.stringify(["PASSWORD=from-the-container"]));
       const kind = /"(nocturne\.\w+)"/.exec(a[3]!)![1]!;
-      return ok(`${b.id}\t/${b.name}\t${b.labels[kind] ?? ""}`);
+      return ok(`${b.id}\t/${b.name}\t${b.labels[kind] ?? ""}\t${b.labels["nocturne.agent"] ?? ""}`);
     }
     if (a[0] === "image" && a[1] === "inspect") return images.has(last) ? ok(images.get(last)!["nocturne.preview"] ?? "") : no;
     if (a[0] === "image") return ok();
@@ -329,14 +329,17 @@ test("workspace: one folder mounted, as the user, password only in the container
   const foreign = { id: "f".repeat(64), name: "production", state: "running", labels: {}, image: "db", args: [] };
   // Right name, but not our label.
   const lookalike = { ...foreign, id: "e".repeat(64), name: box.name.replace(/app/, "zzz") };
-  s.boxes.push(foreign, lookalike);
+  // Ours by its labels, but of another agent on the same machine.
+  const other = { ...foreign, id: "d".repeat(64), name: box.name.replace(/app/, "yyy"), labels: { ...box.labels, "nocturne.agent": "0" } };
+  s.boxes.push(foreign, lookalike, other);
+  await assert.rejects(mod.checkOwn("workspace", other.id), /n'appartient pas/);
   await assert.rejects(mod.checkOwn("preview", foreign.id), /n'appartient pas/);
   await assert.rejects(mod.checkOwn("workspace", lookalike.name), /n'appartient pas/);
   await assert.rejects(mod.checkOwn("preview", box.id), /n'appartient pas/, "a workspace is not a preview");
   await assert.rejects(mod.checkOwn("preview", "production"), /bad container/);
   await mod.reap(Date.now() + 4 * 3_600_000);
-  assert.deepEqual(s.boxes.map((b) => b.name), ["production", lookalike.name], "only ours stops after its 3 hours");
-  assert.ok(!s.calls.some((c) => c[0] === "rm" && [foreign.id, lookalike.id].includes(c[c.length - 1]!)));
+  assert.deepEqual(s.boxes.map((b) => b.name), ["production", lookalike.name, other.name], "only ours stops after its 3 hours");
+  assert.ok(!s.calls.some((c) => c[0] === "rm" && [foreign.id, lookalike.id, other.id].includes(c[c.length - 1]!)));
   assert.ok(!readFileSync(new URL("../../../agent/forge.mjs", import.meta.url), "utf8").includes("shell: true"));
   await s.close();
 });

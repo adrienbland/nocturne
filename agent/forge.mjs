@@ -30,6 +30,8 @@ export function init(c) {
     image: env.AGENT_WORKSPACE_IMAGE || "codercom/code-server:latest",
     scan: argv(env.AGENT_VAULT_SCAN),
   };
+  // Two agents on one machine (a test one next to the real one) leave each other's containers alone.
+  S.me = sha(S.dir).slice(0, 12);
   mkdirSync(join(S.dir, "previews"), { recursive: true, mode: 0o700 });
   rmSync(join(S.dir, "tmp"), { recursive: true, force: true });
   previews.clear();
@@ -187,6 +189,7 @@ async function repoDetail(name) {
   const hs = await heads(name);
   const main = await mainBranch(name, hs);
   const base = main && (hs.some((h) => h.branch === main) ? `refs/heads/${main}` : `refs/remotes/origin/${main}`);
+  const remote = (await ctx.git(name, ["remote"])).stdout.trim() !== "";
   const count = async (a, b) => {
     const r = await ctx.git(name, ["rev-list", "--left-right", "--count", `${a}...${b}`]);
     const [behind, ahead] = r.stdout.trim().split("\t").map(Number);
@@ -200,7 +203,7 @@ async function repoDetail(name) {
         ...h,
         main: h.branch === main,
         ...((base && h.branch !== main && (await count(base, `refs/heads/${h.branch}`))) || { ahead: 0, behind: 0 }),
-        unpushed: Number((await ctx.git(name, ["rev-list", "--count", `refs/heads/${h.branch}`, "--not", "--remotes"])).stdout.trim()) || 0,
+        unpushed: remote ? Number((await ctx.git(name, ["rev-list", "--count", `refs/heads/${h.branch}`, "--not", "--remotes"])).stdout.trim()) || 0 : 0,
       })),
     ),
   ]);
@@ -278,7 +281,7 @@ const nameRe = { preview: /^nocturne-preview-[a-z0-9-]+$/, workspace: /^nocturne
 async function owned({ kind }) {
   const f = ["ID", "Names", "State"].map((x) => `{{.${x}}}`);
   const l = ["id", "repo", "branch", "commit", "port", "expires", "started", "image"].map((x) => `{{.Label "nocturne.${x}"}}`);
-  const r = await docker(["ps", "-a", "--no-trunc", "--filter", `label=nocturne.${kind}=1`, "--format", [...f, ...l].join("\t")], { timeout: 15_000 });
+  const r = await docker(["ps", "-a", "--no-trunc", "--filter", `label=nocturne.${kind}=1`, "--filter", `label=nocturne.agent=${S.me}`, "--format", [...f, ...l].join("\t")], { timeout: 15_000 });
   if (!r.ok) throw bad("Docker ne répond pas.", 502);
   return lines(r.stdout).map((x) => {
     const [cid, name, state, id, repo, branch, commit, port, expires, started, image] = x.split("\t");
@@ -290,10 +293,10 @@ async function owned({ kind }) {
 export async function checkOwn(kind, ref) {
   if (!nameRe[kind]) throw bad("bad kind");
   if (typeof ref !== "string" || !(/^[0-9a-f]{12,64}$/.test(ref) || nameRe[kind].test(ref))) throw bad("bad container");
-  const r = await docker(["container", "inspect", "--format", `{{.Id}}\t{{.Name}}\t{{index .Config.Labels "nocturne.${kind}"}}`, ref], { timeout: 10_000 });
+  const r = await docker(["container", "inspect", "--format", `{{.Id}}\t{{.Name}}\t{{index .Config.Labels "nocturne.${kind}"}}\t{{index .Config.Labels "nocturne.agent"}}`, ref], { timeout: 10_000 });
   if (!r.ok) return null;
-  const [id, name, label] = r.stdout.trim().split("\t");
-  if (label !== "1" || !nameRe[kind].test(name.replace(/^\//, ""))) throw bad("Ce conteneur n'appartient pas à Nocturne.", 403);
+  const [id, name, label, agent] = r.stdout.trim().split("\t");
+  if (label !== "1" || agent !== S.me || !nameRe[kind].test(name.replace(/^\//, ""))) throw bad("Ce conteneur n'appartient pas à Nocturne.", 403);
   return id;
 }
 async function removeContainer(kind, ref) {
@@ -528,9 +531,10 @@ async function build({ entry, config, ctl }, out) {
         [
           "run",
           "-d",
+          "--init", // so that "docker stop" is heard at once
           "--name",
           name,
-          ...flags({ ...labels, "nocturne.id": id, "nocturne.port": port, "nocturne.image": tag, "nocturne.started": t, "nocturne.expires": t + PREVIEW.hours * HOUR }),
+          ...flags({ ...labels, "nocturne.agent": S.me, "nocturne.id": id, "nocturne.port": port, "nocturne.image": tag, "nocturne.started": t, "nocturne.expires": t + PREVIEW.hours * HOUR }),
           "--memory",
           `${config.memory}m`,
           "--memory-swap",
@@ -672,7 +676,7 @@ export async function startWorkspace(repo) {
         "-d",
         "--name",
         name,
-        ...Object.entries({ workspace: 1, id: name, repo, port, started: t, expires: t + WORKSPACE.hours * HOUR }).flatMap(([k, v]) => ["--label", `nocturne.${k}=${v}`]),
+        ...Object.entries({ workspace: 1, agent: S.me, id: name, repo, port, started: t, expires: t + WORKSPACE.hours * HOUR }).flatMap(([k, v]) => ["--label", `nocturne.${k}=${v}`]),
         "--user",
         `${process.getuid()}:${process.getgid()}`,
         "--memory",

@@ -53,6 +53,17 @@ export function registerForgeRoutes(hub: Hub) {
     hub.every(2, "forge watch", alone(() => forge.watch()));
   }
 
+  /** A slow local model must not hold the page: after a while the answer is "still working". */
+  const PATIENCE_MS = 40_000;
+  const patient = async <T>(work: Promise<T>): Promise<T | "pending"> => {
+    let timer: NodeJS.Timeout | undefined;
+    work.catch((e) => app.log.warn({ err: String(e) }, "forge"));
+    try {
+      return await Promise.race([work, new Promise<"pending">((r) => (timer = setTimeout(() => r("pending"), PATIENCE_MS)))]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
   const fail = (reply: FastifyReply, e: unknown) => {
     if (e instanceof ForeignNote) return reply.code(409).send({ error: e.message });
     if (e instanceof AgentError) return reply.code(e.status >= 500 || e.status === 401 ? 502 : e.status).send({ error: e.message });
@@ -125,9 +136,9 @@ export function registerForgeRoutes(hub: Hub) {
     if (unknown(reply, req.params.name)) return;
     if (!chat) return reply.code(503).send({ error: "Aucun modèle n'est configuré." });
     try {
-      return await forge.summarize(req.params.name, chat);
-    } catch (e) {
-      app.log.warn({ err: String(e) }, "forge summary");
+      const r = await patient(forge.summarize(req.params.name, chat));
+      return r === "pending" ? reply.code(202).send({ pending: true }) : r;
+    } catch {
       return reply.code(502).send({ error: "Le modèle n'a pas répondu. Réessaie plus tard." });
     }
   });
@@ -279,6 +290,7 @@ export function registerForgeRoutes(hub: Hub) {
       repos: store.projects().map((p) => p.name),
       settings: journal!.settings(),
       lastError: journal!.lastError(),
+      writing: journal!.writing,
       entries: journal!.entries(),
     };
     return out;
@@ -301,7 +313,8 @@ export function registerForgeRoutes(hub: Hub) {
       if (Number.isNaN(Date.parse(`${date}T00:00:00`)) || date > localDate()) return reply.code(400).send({ error: "Date refusée." });
       hub.audit(req.ip, "journal.write", date);
       try {
-        return { entry: await journal!.write(date) };
+        const entry = await patient(journal!.write(date));
+        return entry === "pending" ? reply.code(202).send({ pending: true }) : { entry };
       } catch (e) {
         return fail(reply, e);
       }

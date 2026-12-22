@@ -171,6 +171,8 @@ export interface ForgeJournal {
   repos: string[];
   settings: ForgeJournalSettings;
   lastError: string | null;
+  /** The day being written now, when the model takes its time. */
+  writing: string | null;
   entries: ForgeJournalEntry[];
 }
 export interface ForgeSummary {
