@@ -1,9 +1,10 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
-import { useT } from "../i18n";
+import { useT, type MessageKey } from "../i18n";
 import { getPrefs, setPrefs } from "../lib/prefs";
 import { actions, uploadFiles, useAction, useContracts, useDeadlines, useExams, useLibrary } from "../lib/queries";
-import { useQueryClient } from "@tanstack/react-query";
+import type { SearchHit } from "@nocturne/shared";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { copyText, toast } from "../lib/menu";
 import { pickFiles } from "./LibraryMenus";
@@ -15,13 +16,25 @@ import { Empty } from "./ui";
 interface Cmd {
   id: string;
   label: string;
-  group: "nav" | "actions";
+  group: "nav" | "found" | "actions";
   icon: IconName;
   hint?: string;
   /** Typed after G, from anywhere: G then C opens Contracts. */
   letter?: string;
   run: () => void;
 }
+
+/** What the server finds beyond the pages: notes, mails, cards, containers… (contracts, deadlines and exams are already here). */
+const FOUND: Partial<Record<SearchHit["kind"], [IconName, MessageKey]>> = {
+  note: ["note", "server.f.note"],
+  mail: ["file", "server.f.mail"],
+  card: ["courses", "server.f.card"],
+  class: ["timeline", "server.f.class"],
+  project: ["target", "server.f.project"],
+  task: ["check", "server.f.task"],
+  container: ["box", "server.f.container"],
+  event: ["bolt", "server.f.event"],
+};
 
 /** The letters just searched, in crimson: why this line is here. */
 function Marked({ text, words }: { text: string; words: string[] }) {
@@ -58,6 +71,19 @@ export function CommandPalette() {
   const exams = useExams().data;
   const deadlines = useDeadlines().data;
   const qc = useQueryClient();
+  const [slow, setSlow] = useState("");
+  useEffect(() => {
+    const id = setTimeout(() => setSlow(q.trim()), 250);
+    return () => clearTimeout(id);
+  }, [q]);
+  const hits = useQuery({
+    queryKey: ["search", slow],
+    queryFn: () => api<SearchHit[]>(`/api/search?q=${encodeURIComponent(slow.slice(0, 100))}`),
+    enabled: ui.palette && slow.length > 1 && !slow.startsWith("/"),
+    staleTime: 30_000,
+    retry: false,
+    placeholderData: (prev) => prev,
+  }).data;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -144,7 +170,26 @@ export function CommandPalette() {
     // Every word must match (« prosit 7 », « cctl si »); long lists only appear once something is typed.
     const words = nq.split(/\s+/).filter(Boolean);
     const matched = nq ? base.filter((c) => words.every((w) => norm(`${c.label} ${c.hint ?? ""}`).includes(w))).slice(0, 40) : base.filter((c) => !/^[cued]:/.test(c.id));
-    if (query.length > 1)
+    if (query.length > 1) {
+      for (const [i, h] of (hits ?? []).entries()) {
+        const kind = FOUND[h.kind];
+        if (!kind || !words.every((w) => norm(`${h.title} ${h.detail} ${h.link}`).includes(w))) continue;
+        matched.push({
+          id: `f:${i}`,
+          label: h.title,
+          hint: t(kind[1]),
+          group: "found",
+          icon: kind[0],
+          run: h.kind === "note" ? () => (close(), void (location.href = `obsidian://open?file=${encodeURIComponent(h.link)}`)) : go(h.link),
+        });
+      }
+      matched.push({
+        id: "capture",
+        label: t("server.f.capture", { title: query }),
+        group: "actions",
+        icon: "note",
+        run: () => (close(), void api("/api/capture", { body: { text: query } }).then(() => toast(t("server.f.captured")), (e) => toast(e instanceof Error ? e.message : t("common.error"), { tone: "err" }))),
+      });
       matched.push({
         id: "new",
         label: t("cmd.newContract", { title: query }),
@@ -155,13 +200,14 @@ export function CommandPalette() {
           close();
         },
       });
+    }
     return matched;
-  }, [q, contracts, library, exams, deadlines, t, navigate, create, qc]);
+  }, [q, hits, contracts, library, exams, deadlines, t, navigate, create, qc]);
 
   useEffect(() => setSel(0), [q]);
   if (!ui.palette) return null;
 
-  const groups = (["nav", "actions"] as const).map((g) => ({ g, items: cmds.filter((c) => c.group === g) })).filter((x) => x.items.length);
+  const groups = (["nav", "found", "actions"] as const).map((g) => ({ g, items: cmds.filter((c) => c.group === g) })).filter((x) => x.items.length);
   const flat = groups.flatMap((x) => x.items);
   const words = norm(q.trim()).split(/\s+/).filter(Boolean);
   const move = (to: number) => {
@@ -209,7 +255,7 @@ export function CommandPalette() {
           )}
           {groups.map(({ g, items }) => (
             <li key={g} role="presentation">
-              <p className="px-3 pb-1.5 pt-3.5 text-[13px] text-ivory-400">{t(g === "nav" ? "cmd.group.nav" : "cmd.group.actions")}</p>
+              <p className="px-3 pb-1.5 pt-3.5 text-[13px] text-ivory-400">{t(g === "nav" ? "cmd.group.nav" : g === "found" ? "server.f.found" : "cmd.group.actions")}</p>
               <ul role="presentation">
                 {items.map((c) => {
                   const i = flat.indexOf(c);

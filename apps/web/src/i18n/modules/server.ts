@@ -346,6 +346,17 @@ export const fr = {
   "server.m.fine": "Tout tourne.",
   "server.m.free": "{n} libres",
   "server.m.gpu": "Carte graphique",
+  "server.f.found": "Trouvé partout",
+  "server.f.note": "note Obsidian",
+  "server.f.mail": "mail",
+  "server.f.card": "carte",
+  "server.f.class": "cours",
+  "server.f.project": "projet",
+  "server.f.task": "tâche",
+  "server.f.container": "conteneur",
+  "server.f.event": "événement",
+  "server.f.capture": "Noter dans Obsidian : « {title} »",
+  "server.f.captured": "Noté dans Obsidian.",
 } as const;
 
 export const en: Record<keyof typeof fr, string> = {
@@ -696,4 +707,15 @@ export const en: Record<keyof typeof fr, string> = {
   "server.m.fine": "Everything is running.",
   "server.m.free": "{n} free",
   "server.m.gpu": "Graphics card",
+  "server.f.found": "Found everywhere",
+  "server.f.note": "Obsidian note",
+  "server.f.mail": "mail",
+  "server.f.card": "card",
+  "server.f.class": "class",
+  "server.f.project": "project",
+  "server.f.task": "task",
+  "server.f.container": "container",
+  "server.f.event": "event",
+  "server.f.capture": "Note in Obsidian: \"{title}\"",
+  "server.f.captured": "Noted in Obsidian.",
 };
