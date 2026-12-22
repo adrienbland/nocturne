@@ -101,7 +101,7 @@ Situation : ${situation}. Tu joues l'autre personne, naturellement, sans jamais 
 "reply" : ta réplique, entièrement en ${language}, une à trois phrases, au niveau indiqué ; termine le plus souvent par une question qui fait parler.
 "corrections" : les vraies fautes de langue du dernier message de l'étudiant, et seulement elles (pas la ponctuation, pas les majuscules, pas de simple préférence de style) ; liste vide s'il n'y en a pas. Pour chacune : "wrong" les mots exacts qu'il a écrits, "right" leur forme correcte, "why" la règle en français en une phrase, "meaning" le sens français de "right".
 Ne parle jamais des corrections dans "reply".
-Réponds uniquement par {"reply":"…","corrections":[{"wrong":"…","right":"…","why":"…","meaning":"…"}]}`,
+Réponds uniquement par {"reply":"…","corrections":[{"wrong":"…","right":"…","why":"(en français)","meaning":"(en français)"}]}`,
       },
       ...(messages.length ? messages : [{ role: "user" as const, content: "(Commence la conversation.)" }]),
     ],
