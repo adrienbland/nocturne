@@ -12,7 +12,7 @@ import { StatGlyph } from "../components/StatGlyph";
 import { Empty, Field, LoadError, PageHeader, PlusIcon, SectionTitle, Skeleton, StatPicker, STATS } from "../components/ui";
 import { useT } from "../i18n";
 import { fmtDateTime, fmtShortDate, todayLocal } from "../lib/date";
-import { NAV_GROUPS } from "../components/nav";
+import { SPACES } from "../components/nav";
 import { Dot } from "../components/Dot";
 import { useBadges } from "../lib/badges";
 import { actions, useAction, useBosses, useContracts, useDeadlines, useEvents, useHabits, useHistory, useRpg } from "../lib/queries";
@@ -517,8 +517,6 @@ export function MorePage() {
   const today = todayLocal();
   const doneToday = habits.data?.filter((h) => h.completedDates.includes(today)).length ?? 0;
   const p = rpg.data;
-  // The bottom bar already has these.
-  const bar = ["/", "/contracts", "/timeline", "/courses"];
   const sub: Record<string, string | undefined> = {
     "/habits": habits.data ? `${doneToday} / ${habits.data.length}` : undefined,
     "/grimoire": p ? `${t("home.level", { n: p.level })} · ${t(`rank.${p.rank}`)}` : undefined,
@@ -527,12 +525,11 @@ export function MorePage() {
     <>
       <PageHeader title={t("nav.more")} />
       <div className="space-y-6">
-        {NAV_GROUPS.map((g) => {
-          const items = g.items.filter((n) => !bar.includes(n.path));
-          if (!items.length) return null;
+        {SPACES.filter((g) => !["today", "school", "money", "server"].includes(g.id)).map((g) => {
+          const items = g.items;
           return (
             <section key={g.id}>
-              {g.label && <h2 className="mb-2 px-1 text-[13px] font-medium text-ivory-500">{t(g.label)}</h2>}
+              <h2 className="mb-2 px-1 text-[13px] font-medium text-ivory-500">{t(g.label)}</h2>
               <div className="divide-y divide-ink-800 overflow-hidden rounded-xl border border-ink-700 bg-ink-900/80">
                 {items.map((n) => (
                   <Link key={n.path} href={n.path} className="flex items-center gap-4 p-4 active:bg-ink-850">

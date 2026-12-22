@@ -1,9 +1,18 @@
 import { usePrefs, getPrefs } from "../lib/prefs";
-import { en } from "./en";
-import { fr, type MessageKey } from "./fr";
+import { en as baseEn } from "./en";
+import { fr as baseFr } from "./fr";
+import * as shell from "./modules/shell";
+import * as budget from "./modules/budget";
+import * as forge from "./modules/forge";
+import * as server from "./modules/server";
+import * as learn from "./modules/learn";
+import * as lab from "./modules/lab";
 
-export type { MessageKey };
-const dicts = { fr, en } as const;
+/** Each area keeps its own words in modules/ (French first, English checked against it). */
+const fr = { ...baseFr, ...shell.fr, ...budget.fr, ...forge.fr, ...server.fr, ...learn.fr, ...lab.fr };
+export type MessageKey = keyof typeof fr;
+const en: Record<MessageKey, string> = { ...baseEn, ...shell.en, ...budget.en, ...forge.en, ...server.en, ...learn.en, ...lab.en };
+const dicts = { fr, en };
 
 function format(s: string, vars?: Record<string, string | number>): string {
   return vars ? s.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? `{${k}}`)) : s;

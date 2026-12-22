@@ -11,6 +11,8 @@ import { basename, dirname, join, resolve, sep } from "node:path";
 import { timingSafeEqual } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import { WebSocketServer } from "ws";
+import * as docker from "./docker.mjs";
+import * as forge from "./forge.mjs";
 import pty from "@homebridge/node-pty-prebuilt-multiarch";
 
 const env = process.env;
@@ -425,6 +427,12 @@ async function list(root, rel) {
   return { root, path: rel ?? "", items: items.filter(Boolean).sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name)) };
 }
 
+/* ── Areas in their own files: each exports init(ctx) and handle(method, path, query, readBody) ── */
+
+const areas = [docker, forge];
+const ctx = { env, run, git, gh, Bad, DEV, ROOTS, repoPath, repos, okRef, okHash, okSlug };
+for (const a of areas) a.init(ctx);
+
 /* ── HTTP ── */
 
 const authOk = (h) => {
@@ -458,6 +466,10 @@ const server = createServer(async (req, res) => {
   if (p === "/health") return send(200, { ok: true, roots: ROOTS.map((r) => r.label) });
   if (!authOk(req.headers.authorization)) return send(401, { error: "unauthorized" });
   try {
+    for (const a of areas) {
+      const out = await a.handle(req.method, p, q, () => body(req));
+      if (out !== undefined) return send(200, out);
+    }
     if (req.method === "GET") {
       if (p === "/metrics") return send(200, await metrics());
       if (p === "/git/repos") return send(200, await repos());

@@ -32,3 +32,4 @@ Thumbs.db
 
 # Local personal terms for the privacy guard (never commit)
 .privacy-blocklist
+.dev-data*

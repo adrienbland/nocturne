@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { markExamsSeen, markSeen, useBadges, type Badge } from "../lib/badges";
 import { Dot } from "./Dot";
 import { Link, useLocation } from "wouter";
@@ -7,14 +7,10 @@ import { usePrefs } from "../lib/prefs";
 import { setUi } from "../lib/ui";
 import { FocusChip } from "./Focus";
 import { NotifBell } from "./School";
-import { Icon } from "./Icon";
-import { NAV, NAV_GROUPS, SETTINGS, type NavGroup, type NavItem } from "./nav";
+import { Icon, type IconName } from "./Icon";
+import { currentItem, currentSpace, SETTINGS, SPACES, type Space } from "./nav";
 import { useMenu } from "./ContextMenu";
 import { copyText, type MenuEntry } from "../lib/menu";
-
-function isActive(loc: string, path: string) {
-  return path === "/" ? loc === "/" : loc.startsWith(path);
-}
 
 function Wordmark() {
   return (
@@ -23,32 +19,9 @@ function Wordmark() {
         <circle cx="32" cy="32" r="22" fill="#D7263D" />
         <circle cx="41" cy="25.5" r="19.5" fill="#0E0E10" />
       </svg>
-      <span className="display text-[1.15rem] tracking-tight" style={{ fontStretch: "125%" }}>
+      <span className="display hidden text-[1.15rem] tracking-tight min-[430px]:inline" style={{ fontStretch: "125%" }}>
         NOCTURNE
       </span>
-    </Link>
-  );
-}
-
-function SideLink({ item, badge }: { item: NavItem; badge?: Badge }) {
-  const [loc] = useLocation();
-  const t = useT();
-  const active = isActive(loc, item.path);
-  return (
-    <Link
-      href={item.path}
-      aria-current={active ? "page" : undefined}
-      className={`group relative flex h-10 items-center gap-3 rounded-lg px-3 text-[15px] transition-colors ${
-        active ? "bg-ink-800 text-ivory-100" : "text-ivory-400 hover:bg-ink-850 hover:text-ivory-100"
-      }`}
-    >
-      {active && <span className="absolute -left-3 top-2 h-6 w-[3px] rounded-r bg-crimson-500" aria-hidden="true" />}
-      <span className="relative">
-        <Icon name={item.icon} className={`size-[19px] ${active ? "text-crimson-400" : ""}`} />
-        {badge && !badge.count && <Dot badge={badge} className="absolute -right-1 -top-1" />}
-      </span>
-      <span className="flex-1">{t(item.label)}</span>
-      {badge?.count ? <Dot badge={badge} /> : null}
     </Link>
   );
 }
@@ -56,51 +29,93 @@ function SideLink({ item, badge }: { item: NavItem; badge?: Badge }) {
 const RANK = { alert: 0, new: 1, warn: 2 } as const;
 const strongest = (list: (Badge | undefined)[]) => (list.filter(Boolean) as Badge[]).sort((a, b) => RANK[a.tone] - RANK[b.tone])[0];
 
-const FOLDED_KEY = "nocturne.nav.folded";
-const readFolded = (): string[] => {
-  try {
-    return JSON.parse(localStorage.getItem(FOLDED_KEY) ?? "[]");
-  } catch {
-    return [];
-  }
-};
+/** Where each space was left, to come back to the same page. */
+const lastPage = new Map<string, string>();
+const spaceHome = (s: Space) => lastPage.get(s.id) ?? s.items[0]!.path;
 
-/** A space of the sidebar: its title folds it (remembered); folded, it keeps its strongest dot and the page you are on. */
-function SideGroup({ group, badges }: { group: NavGroup; badges: Record<string, Badge | undefined> }) {
+function SpaceLink({ href, icon, label, active, badge }: { href: string; icon: IconName; label: string; active: boolean; badge?: Badge }) {
+  return (
+    <Link
+      href={href}
+      aria-current={active ? "true" : undefined}
+      className={`relative flex h-10 items-center gap-3 rounded-lg px-3 text-[15px] transition-colors ${active ? "text-ivory-50" : "text-ivory-400 hover:bg-ink-850 hover:text-ivory-100"}`}
+    >
+      <Icon name={icon} className={`size-[19px] ${active ? "text-crimson-400" : ""}`} />
+      <span className="flex-1">{label}</span>
+      <Dot badge={badge} count={false} />
+    </Link>
+  );
+}
+
+/** One space: its line, and its pages when it is the current one. */
+function SideSpace({ space, badges }: { space: Space; badges: Record<string, Badge | undefined> }) {
   const t = useT();
   const [loc] = useLocation();
-  const [folded, setFolded] = useState(() => readFolded().includes(group.id));
-  const toggle = () => {
-    const next = !folded;
-    setFolded(next);
-    const list = readFolded().filter((x) => x !== group.id);
-    localStorage.setItem(FOLDED_KEY, JSON.stringify(next ? [...list, group.id] : list));
-  };
-  if (!group.label) return group.items.map((n) => <SideLink key={n.path} item={n} badge={badges[n.path]} />);
-  const shown = folded ? group.items.filter((n) => isActive(loc, n.path)) : group.items;
-  const dot = folded ? strongest(group.items.filter((n) => !isActive(loc, n.path)).map((n) => badges[n.path])) : undefined;
+  const open = currentSpace(loc) === space;
+  const here = currentItem(loc);
   return (
-    <div className="mt-4 flex flex-col gap-0.5">
-      <button
-        onClick={toggle}
-        aria-expanded={!folded}
-        className="group flex h-7 items-center gap-2 rounded-md px-3 text-left text-[12.5px] font-medium text-ivory-500 transition-colors hover:text-ivory-200"
-      >
-        <span className="flex-1">{t(group.label)}</span>
-        {dot && <Dot badge={dot} count={false} />}
-        <svg viewBox="0 0 16 16" className={`size-3 transition-transform ${folded ? "-rotate-90" : ""}`} aria-hidden="true">
-          <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </button>
-      {shown.map((n) => (
-        <SideLink key={n.path} item={n} badge={badges[n.path]} />
-      ))}
+    <div>
+      <SpaceLink
+        href={open ? space.items[0]!.path : spaceHome(space)}
+        icon={space.icon}
+        label={t(space.label)}
+        active={open}
+        badge={open ? undefined : strongest(space.items.map((n) => badges[n.path]))}
+      />
+      {open && (
+        <ul className="mb-3 ml-[21px] mt-0.5 border-l border-ink-700">
+          {space.items.map((n) => (
+            <li key={n.path}>
+              <Link
+                href={n.path}
+                aria-current={n === here ? "page" : undefined}
+                className={`relative flex h-9 items-center gap-2 pl-5 pr-3 text-sm transition-colors ${n === here ? "text-ivory-50" : "text-ivory-400 hover:text-ivory-100"}`}
+              >
+                {n === here && <span className="absolute -left-px top-1.5 h-6 w-0.5 bg-crimson-500" aria-hidden="true" />}
+                <span className="flex-1">{t(n.label)}</span>
+                <Dot badge={badges[n.path]} />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
+  );
+}
+
+/** Phone: the pages of the current space, under the top bar. */
+function SpaceTabs() {
+  const t = useT();
+  const [loc] = useLocation();
+  const space = currentSpace(loc);
+  const here = currentItem(loc);
+  const { nav } = useBadges(t as never);
+  const active = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    active.current?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [here]);
+  if (!space || space.items.length < 2) return null;
+  return (
+    <nav className="scrollbar-none flex gap-1 overflow-x-auto px-3 md:hidden" aria-label={t(space.label)}>
+      {space.items.map((n) => (
+        <Link
+          key={n.path}
+          href={n.path}
+          ref={n === here ? active : undefined}
+          aria-current={n === here ? "page" : undefined}
+          className={`relative flex h-11 shrink-0 items-center gap-1.5 border-b-2 px-3 text-sm ${n === here ? "border-crimson-500 text-ivory-50" : "border-transparent text-ivory-400"}`}
+        >
+          {t(n.label)}
+          <Dot badge={nav[n.path]} count={false} />
+        </Link>
+      ))}
+    </nav>
   );
 }
 
 function Sidebar() {
   const t = useT();
+  const [loc] = useLocation();
   const { nav } = useBadges(t as never);
   return (
     <aside className="fixed inset-y-0 left-0 z-20 hidden w-[var(--sidebar-w)] flex-col border-r border-ink-700 bg-ink-950/90 px-4 py-5 backdrop-blur md:flex">
@@ -116,12 +131,12 @@ function Sidebar() {
         <span className="kbd">Ctrl K</span>
       </button>
       <nav className="scrollbar-thin -mx-1 mt-6 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-1 pb-4" aria-label="Navigation">
-        {NAV_GROUPS.map((g) => (
-          <SideGroup key={g.id} group={g} badges={nav} />
+        {SPACES.map((s) => (
+          <SideSpace key={s.id} space={s} badges={nav} />
         ))}
       </nav>
       <div className="mt-auto flex flex-col gap-0.5">
-        <SideLink item={SETTINGS} />
+        <SpaceLink href={SETTINGS.path} icon={SETTINGS.icon} label={t(SETTINGS.label)} active={loc.startsWith(SETTINGS.path)} />
       </div>
     </aside>
   );
@@ -151,40 +166,47 @@ function Topbar() {
           </button>
         </div>
       </div>
+      <SpaceTabs />
     </div>
   );
 }
 
-/** Mobile bottom navigation: the four daily screens + the rest. */
+/** Phone: the spaces used most, and the rest behind "More". */
+const BAR = ["today", "school", "money", "server"];
 function BottomNav() {
   const [loc] = useLocation();
   const t = useT();
   const { nav } = useBadges(t as never);
-  // "Plus" carries the strongest dot of the pages it hides.
-  const bar = ["/", "/contracts", "/timeline", "/courses"];
-  const moreBadge = strongest(NAV.filter((n) => !bar.includes(n.path)).map((n) => nav[n.path]));
-  const items = [NAV[0], NAV.find((n) => n.path === "/contracts")!, NAV.find((n) => n.path === "/timeline")!, NAV.find((n) => n.path === "/courses")!, { path: "/more", label: "nav.more", icon: "more" } as NavItem];
+  const space = currentSpace(loc);
+  const badge = (list: Space[]) => strongest(list.flatMap((s) => s.items.map((n) => nav[n.path])));
+  const items = [
+    ...SPACES.filter((s) => BAR.includes(s.id)).map((s) => ({ href: spaceHome(s), label: t(s.label), icon: s.icon, active: space === s, badge: badge([s]) })),
+    {
+      href: "/more",
+      label: t("nav.more"),
+      icon: "more" as IconName,
+      active: !space || !BAR.includes(space.id),
+      badge: badge(SPACES.filter((s) => !BAR.includes(s.id))),
+    },
+  ];
   return (
     <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-ink-700 bg-ink-950/95 pb-safe backdrop-blur md:hidden" aria-label="Navigation">
       <ul className="grid grid-cols-5">
-        {items.map((n) => {
-          const active = n.path === "/more" ? [...NAV.filter((x) => !bar.includes(x.path)).map((x) => x.path), "/settings", "/more"].some((p) => loc.startsWith(p)) : isActive(loc, n.path);
-          return (
-            <li key={n.path}>
-              <Link
-                href={n.path}
-                aria-current={active ? "page" : undefined}
-                className={`flex h-16 flex-col items-center justify-center gap-1 text-[11px] ${active ? "text-ivory-100" : "text-ivory-500"}`}
-              >
-                <span className="relative">
-                  <Icon name={n.icon} className={`size-[22px] ${active ? "text-crimson-400" : ""}`} />
-                  <Dot badge={n.path === "/more" ? moreBadge : nav[n.path]} className="absolute -right-1.5 -top-1" count={false} />
-                </span>
-                {t(n.label)}
-              </Link>
-            </li>
-          );
-        })}
+        {items.map((n) => (
+          <li key={n.label}>
+            <Link
+              href={n.href}
+              aria-current={n.active ? "page" : undefined}
+              className={`flex h-16 flex-col items-center justify-center gap-1 text-[11px] ${n.active ? "text-ivory-100" : "text-ivory-500"}`}
+            >
+              <span className="relative">
+                <Icon name={n.icon} className={`size-[22px] ${n.active ? "text-crimson-400" : ""}`} />
+                <Dot badge={n.badge} className="absolute -right-1.5 -top-1" count={false} />
+              </span>
+              {n.label}
+            </Link>
+          </li>
+        ))}
       </ul>
     </nav>
   );
@@ -195,6 +217,10 @@ export function Shell({ children }: { children: ReactNode }) {
   const t = useT();
   const [loc, go] = useLocation();
   const badges = useBadges(t as never);
+  useEffect(() => {
+    const space = currentSpace(loc);
+    if (space) lastPage.set(space.id, currentItem(loc)!.path);
+  }, [loc]);
   // Opening a page marks it seen (its "new" dot goes away); exams are remembered by id.
   useEffect(() => {
     const area = loc.split("/")[1] || "home";

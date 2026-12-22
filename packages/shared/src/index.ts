@@ -369,3 +369,10 @@ export interface LibrarySearchHit {
   path?: string;
   preview?: PreviewMode;
 }
+
+// One file per area of the hub
+export * from "./budget.js";
+export * from "./forge.js";
+export * from "./learn.js";
+export * from "./lab.js";
+export * from "./server.js";

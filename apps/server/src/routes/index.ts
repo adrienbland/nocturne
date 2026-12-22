@@ -1,3 +1,12 @@
+import type { Hub } from "./module.js";
+import { registerBudgetRoutes } from "./budget.js";
+import { registerForgeRoutes } from "./forge.js";
+import { registerServerRoutes } from "./server.js";
+import { registerLearnRoutes } from "./learn.js";
+import { registerLabRoutes } from "./lab.js";
+import { EventBus } from "../services/events.js";
+import { aiClient } from "../services/ai.js";
+import { audit, isAdmin } from "./auth.js";
 import { registerRevisionRoutes } from "./revision.js";
 import { registerCodeRoutes } from "./code.js";
 import { registerHostRoutes } from "./host.js";
@@ -81,4 +90,33 @@ export async function registerRoutes(app: FastifyInstance, config: AppConfig, db
   }
   registerOpsRoutes(app, config, db, connections, discord);
   registerDesktopRoutes(app, config, db);
+
+  const hub: Hub = {
+    app,
+    config,
+    db,
+    bus: new EventBus(db),
+    agent: host.agent,
+    chat: aiClient({ gatewayUrl: config.aiGatewayUrl, gatewayKey: config.aiGatewayKey, model: config.aiModel, ollamaUrl: config.ollamaUrl, ollamaModel: config.ollamaModel }),
+    discord,
+    connections,
+    dataDir: library.dataDir,
+    needAdmin: (req, reply) => {
+      if (isAdmin(db, config, req)) return false;
+      reply.code(403).send({ error: "Open the admin mode first.", needsAdmin: true });
+      return true;
+    },
+    audit: (ip, action, detail) => audit(db, ip ?? "", action, detail),
+    every: (minutes, name, run) => {
+      if (process.env.NODE_ENV === "test") return;
+      const t = setInterval(() => void Promise.resolve().then(run).catch((e) => app.log.warn({ err: String(e) }, name)), minutes * 60_000);
+      t.unref();
+      app.addHook("onClose", async () => clearInterval(t));
+    },
+  };
+  registerServerRoutes(hub);
+  registerBudgetRoutes(hub);
+  registerForgeRoutes(hub);
+  registerLearnRoutes(hub);
+  registerLabRoutes(hub);
 }

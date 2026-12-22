@@ -9,7 +9,7 @@ import { copyText, toast } from "../lib/menu";
 import { pickFiles } from "./LibraryMenus";
 import { setUi, useUi } from "../lib/ui";
 import { Icon, type IconName } from "./Icon";
-import { NAV, SETTINGS } from "./nav";
+import { SETTINGS, SPACES } from "./nav";
 
 interface Cmd {
   id: string;
@@ -64,7 +64,7 @@ export function CommandPalette() {
       close();
     };
     const base: Cmd[] = [
-      ...[...NAV, SETTINGS].map((n) => ({ id: n.path, label: t(n.label), group: "nav" as const, icon: n.icon, run: go(n.path) })),
+      ...SPACES.flatMap((s) => s.items.map((n) => ({ ...n, space: t(s.label) }))).concat({ ...SETTINGS, space: "" }).map((n) => ({ id: n.path, label: t(n.label), hint: n.space, group: "nav" as const, icon: n.icon, run: go(n.path) })),
       { id: "focus", label: t("cmd.startFocus", { n: getPrefs().focusMinutes }), group: "actions", icon: "deadlines", run: () => setUi({ palette: false, focus: true }) },
       { id: "day", label: t("cmd.openDay"), group: "actions", icon: "calendar", run: () => setUi({ palette: false, day: true }) },
       { id: "scratch", label: t("cmd.openScratch"), group: "actions", icon: "note", run: () => setUi({ palette: false, scratch: true }) },

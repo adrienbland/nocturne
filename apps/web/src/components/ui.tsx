@@ -17,6 +17,24 @@ export function PageHeader({ title, lead, action }: { title: string; lead?: stri
   );
 }
 
+/** Tabs of a page, scrollable on a phone. */
+export function Tabs<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: (readonly [T, string])[]; onChange: (v: T) => void }) {
+  return (
+    <nav className="scrollbar-none mb-6 flex gap-1 overflow-x-auto border-b border-ink-800" aria-label={label}>
+      {options.map(([id, text]) => (
+        <button
+          key={id}
+          onClick={() => onChange(id)}
+          aria-current={id === value ? "page" : undefined}
+          className={`-mb-px h-11 shrink-0 border-b-2 px-3 text-sm transition-colors ${id === value ? "border-crimson-500 text-ivory-50" : "border-transparent text-ivory-400 hover:text-ivory-100"}`}
+        >
+          {text}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
 /** Small section heading inside a page or panel. */
 export function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (

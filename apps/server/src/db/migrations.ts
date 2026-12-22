@@ -1,4 +1,9 @@
 import type Database from "better-sqlite3";
+import { HUB_SCHEMA } from "./modules/hub.js";
+import { BUDGET_SCHEMA } from "./modules/budget.js";
+import { FORGE_SCHEMA } from "./modules/forge.js";
+import { LEARN_SCHEMA } from "./modules/learn.js";
+import { LAB_SCHEMA } from "./modules/lab.js";
 
 /**
  * Ordered schema migrations. `PRAGMA user_version` stores how many have run.
@@ -349,6 +354,12 @@ export const MIGRATIONS: readonly string[] = [
   );
   CREATE INDEX IF NOT EXISTS audit_log_at ON audit_log(at);
   `,
+  // 16 to 20: the hub's areas, one file each in modules/.
+  HUB_SCHEMA,
+  BUDGET_SCHEMA,
+  FORGE_SCHEMA,
+  LEARN_SCHEMA,
+  LAB_SCHEMA,
 ];
 
 export function migrate(db: Database.Database): void {

@@ -1,58 +1,131 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect, type ComponentType } from "react";
 import { useLocation, useSearch } from "wouter";
+import { currentItem } from "../components/nav";
 import { AdminBar } from "../components/server/admin";
-import { PageHeader } from "../components/ui";
+import { PageHeader, Skeleton, Tabs } from "../components/ui";
 import { useT, type MessageKey } from "../i18n";
 
-/** The server, in Nocturne: its pulse, Git & GitHub, a terminal, files, game servers, apps. */
+/** The server and its tools. Each page is one view; Access and Apps hold a few tabs. */
 
-const Pulse = lazy(() => import("../components/server/Pulse").then((m) => ({ default: m.PulseView })));
-const Git = lazy(() => import("../components/server/Git").then((m) => ({ default: m.GitView })));
-const GitHub = lazy(() => import("../components/server/GitHub").then((m) => ({ default: m.GitHubView })));
-const Terminal = lazy(() => import("../components/server/Terminal").then((m) => ({ default: m.TerminalView })));
-const Desktop = lazy(() => import("../components/server/Desktop").then((m) => ({ default: m.DesktopView })));
-const Files = lazy(() => import("../components/server/Files").then((m) => ({ default: m.FilesView })));
-const Games = lazy(() => import("../components/server/Ops").then((m) => ({ default: m.GamesView })));
-const Apps = lazy(() => import("../components/server/Ops").then((m) => ({ default: m.AppsView })));
-const Audit = lazy(() => import("../components/server/Ops").then((m) => ({ default: m.AuditView })));
+const view = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) => lazy(() => load().then((m) => ({ default: m[name] })));
+const Pulse = view(() => import("../components/server/Pulse"), "PulseView");
+const Git = view(() => import("../components/server/Git"), "GitView");
+const GitHub = view(() => import("../components/server/GitHub"), "GitHubView");
+const Terminal = view(() => import("../components/server/Terminal"), "TerminalView");
+const Desktop = view(() => import("../components/server/Desktop"), "DesktopView");
+const Files = view(() => import("../components/server/Files"), "FilesView");
+const Games = view(() => import("../components/server/Ops"), "GamesView");
+const Apps = view(() => import("../components/server/Ops"), "AppsView");
+const Audit = view(() => import("../components/server/Ops"), "AuditView");
+const Containers = view(() => import("../components/server/Containers"), "ContainersView");
+const Stacks = view(() => import("../components/server/Stacks"), "StacksView");
+const Network = view(() => import("../components/server/Network"), "NetworkView");
+const Automations = view(() => import("../components/server/Automations"), "AutomationsView");
+const Keys = view(() => import("../components/server/Automations"), "KeysView");
+const Events = view(() => import("../components/server/Events"), "EventsView");
 
-const TABS = [
-  ["pulse", "srv.tab.pulse", Pulse],
-  ["git", "srv.tab.git", Git],
-  ["github", "srv.tab.github", GitHub],
-  ["term", "srv.tab.term", Terminal],
-  ["desk", "srv.tab.desk", Desktop],
-  ["files", "srv.tab.files", Files],
-  ["games", "srv.tab.games", Games],
-  ["apps", "srv.tab.apps", Apps],
-  ["audit", "srv.tab.audit", Audit],
-] as const;
+type Tab = [id: string, label: MessageKey, view: ComponentType];
+interface Page {
+  lead: MessageKey;
+  tabs: Tab[];
+}
+const PAGES: Record<string, Page> = {
+  "/server": { lead: "srv.lead", tabs: [["pulse", "srv.tab.pulse", Pulse]] },
+  "/server/containers": { lead: "server.containers.lead", tabs: [["containers", "nav.containers", Containers]] },
+  "/server/services": {
+    lead: "server.services.lead",
+    tabs: [
+      ["apps", "server.tab.portals", Apps],
+      ["stacks", "server.tab.stacks", Stacks],
+    ],
+  },
+  "/server/games": { lead: "server.games.lead", tabs: [["games", "srv.tab.games", Games]] },
+  "/server/network": { lead: "server.network.lead", tabs: [["network", "nav.network", Network]] },
+  "/server/access": {
+    lead: "server.access.lead",
+    tabs: [
+      ["term", "srv.tab.term", Terminal],
+      ["files", "srv.tab.files", Files],
+      ["desk", "srv.tab.desk", Desktop],
+    ],
+  },
+  "/server/automations": {
+    lead: "server.automations.lead",
+    tabs: [
+      ["rules", "server.tab.rules", Automations],
+      ["keys", "server.tab.keys", Keys],
+    ],
+  },
+  "/server/log": {
+    lead: "server.log.lead",
+    tabs: [
+      ["events", "server.tab.events", Events],
+      ["audit", "server.tab.audit", Audit],
+    ],
+  },
+};
+
+/** Addresses from before the spaces ("/server?t=git"). */
+const OLD: Record<string, string> = {
+  pulse: "/server",
+  git: "/git",
+  github: "/github",
+  term: "/server/access?t=term",
+  desk: "/server/access?t=desk",
+  files: "/server/access?t=files",
+  games: "/server/games",
+  apps: "/server/services",
+  audit: "/server/log?t=audit",
+};
+
+function Loaded({ view: View }: { view: ComponentType }) {
+  return (
+    <>
+      <AdminBar />
+      <Suspense fallback={<Skeleton className="h-64" />}>
+        <View />
+      </Suspense>
+    </>
+  );
+}
 
 export function ServerPage() {
   const t = useT();
-  const search = new URLSearchParams(useSearch());
-  const [, go] = useLocation();
-  const tab = TABS.find(([k]) => k === search.get("t")) ?? TABS[0];
-  const View = tab[2];
+  const [loc, go] = useLocation();
+  const asked = new URLSearchParams(useSearch()).get("t");
+  const old = loc === "/server" && asked ? OLD[asked] : undefined;
+  useEffect(() => {
+    if (old) go(old, { replace: true });
+  }, [old, go]);
+  const item = currentItem(loc);
+  const page = PAGES[item?.path ?? "/server"] ?? PAGES["/server"]!;
+  const tab = page.tabs.find(([id]) => id === asked) ?? page.tabs[0]!;
   return (
     <>
-      <PageHeader title={t("srv.title")} lead={t("srv.lead")} />
-      <nav className="mb-5 flex gap-1 overflow-x-auto border-b border-ink-800" aria-label={t("srv.title")}>
-        {TABS.map(([k, label]) => (
-          <button
-            key={k}
-            onClick={() => go(`/server?t=${k}`)}
-            aria-current={k === tab[0] ? "page" : undefined}
-            className={`-mb-px shrink-0 border-b-2 px-3 py-2 text-sm ${k === tab[0] ? "border-crimson-500 text-ivory-50" : "border-transparent text-ivory-400 hover:text-ivory-100"}`}
-          >
-            {t(label as MessageKey)}
-          </button>
-        ))}
-      </nav>
-      <AdminBar />
-      <Suspense fallback={<div className="h-64 animate-pulse rounded-2xl bg-ink-900" />}>
-        <View />
-      </Suspense>
+      <PageHeader title={t(item?.label ?? "nav.pulse")} lead={t(page.lead)} />
+      {page.tabs.length > 1 && (
+        <Tabs label={t(item?.label ?? "nav.pulse")} value={tab[0]} options={page.tabs.map(([id, label]) => [id, t(label)])} onChange={(id) => go(`${loc}?t=${id}`)} />
+      )}
+      <Loaded view={tab[2]} />
+    </>
+  );
+}
+
+export function GitPage() {
+  const t = useT();
+  return (
+    <>
+      <PageHeader title={t("nav.git")} lead={t("server.git.lead")} />
+      <Loaded view={Git} />
+    </>
+  );
+}
+export function GitHubPage() {
+  const t = useT();
+  return (
+    <>
+      <PageHeader title={t("nav.github")} />
+      <Loaded view={GitHub} />
     </>
   );
 }

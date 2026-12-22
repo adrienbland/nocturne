@@ -41,7 +41,8 @@ export default defineConfig({
     }),
   ],
   server: {
-    port: 4201,
-    proxy: { "/api": { target: "http://localhost:4200", changeOrigin: true, ws: true } },
+    port: Number(process.env.WEB_PORT ?? 4201),
+    // NOCTURNE_API: another server than the one on :4200 (a worktree has its own)
+    proxy: { "/api": { target: process.env.NOCTURNE_API ?? "http://localhost:4200", changeOrigin: true, ws: true } },
   },
 });

@@ -1,11 +1,12 @@
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, type ComponentType } from "react";
 import { Route, Switch } from "wouter";
 import { CommandPalette } from "./components/CommandPalette";
 import { DayDrawer, ScratchDrawer } from "./components/Drawers";
 import { NotificationsDrawer } from "./components/School";
 import { FocusSheet } from "./components/Focus";
 import { Shell } from "./components/Shell";
+import { Skeleton } from "./components/ui";
 import { UpdatePrompt } from "./components/UpdatePrompt";
 import { AskHost, ContextMenuHost, Toaster } from "./components/ContextMenu";
 import { Reminders } from "./components/Reminders";
@@ -17,15 +18,43 @@ import { Login } from "./pages/Login";
 import { BossesPage, ContractsPage, DeadlinesPage, GrimoirePage, HabitsPage, MorePage } from "./pages/Pages";
 import { SettingsPage } from "./pages/Settings";
 
-// The library pulls in the PDF, Markdown and maths renderers: load it on demand.
-const CoursesPage = lazy(() => import("./pages/Courses").then((m) => ({ default: m.CoursesPage })));
-const TimelinePage = lazy(() => import("./pages/Timeline").then((m) => ({ default: m.TimelinePage })));
-const ExamsPage = lazy(() => import("./pages/Exams").then((m) => ({ default: m.ExamsPage })));
-const RevisionPage = lazy(() => import("./pages/Revision").then((m) => ({ default: m.RevisionPage })));
-const ServerPage = lazy(() => import("./pages/Server").then((m) => ({ default: m.ServerPage })));
-const CodePage = lazy(() => import("./pages/Code").then((m) => ({ default: m.CodePage })));
+// Heavy pages (PDF, maths, editors, charts) are loaded on demand.
+const page = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) => {
+  const Page: ComponentType = lazy(() => load().then((m) => ({ default: m[name] as ComponentType })));
+  return () => (
+    <Suspense fallback={<Skeleton className="h-72" />}>
+      <Page />
+    </Suspense>
+  );
+};
 const CodeWorkspace = lazy(() => import("./pages/Code").then((m) => ({ default: m.CodeWorkspace })));
 const UnitPage = lazy(() => import("./pages/Courses").then((m) => ({ default: m.UnitPage })));
+
+/** A page that has pages below it ("/budget/*") reads the rest of the address itself. */
+const ROUTES: [string, ComponentType][] = [
+  ["/", Home],
+  ["/contracts", ContractsPage],
+  ["/deadlines", DeadlinesPage],
+  ["/habits", HabitsPage],
+  ["/grimoire", GrimoirePage],
+  ["/bosses", BossesPage],
+  ["/more", MorePage],
+  ["/timeline", page(() => import("./pages/Timeline"), "TimelinePage")],
+  ["/courses", page(() => import("./pages/Courses"), "CoursesPage")],
+  ["/exams", page(() => import("./pages/Exams"), "ExamsPage")],
+  ["/revision", page(() => import("./pages/Revision"), "RevisionPage")],
+  ["/budget/*?", page(() => import("./pages/Budget"), "BudgetPage")],
+  ["/projects/*?", page(() => import("./pages/Projects"), "ProjectsPage")],
+  ["/git", page(() => import("./pages/Server"), "GitPage")],
+  ["/github", page(() => import("./pages/Server"), "GitHubPage")],
+  ["/code", page(() => import("./pages/Code"), "CodePage")],
+  ["/journal", page(() => import("./pages/Journal"), "JournalPage")],
+  ["/server/*?", page(() => import("./pages/Server"), "ServerPage")],
+  ["/languages/*?", page(() => import("./pages/Languages"), "LanguagesPage")],
+  ["/typing", page(() => import("./pages/Typing"), "TypingPage")],
+  ["/simulations/*?", page(() => import("./pages/Simulations"), "SimulationsPage")],
+  ["/models", page(() => import("./pages/Models"), "ModelsPage")],
+];
 
 function Gate() {
   const me = useQuery({
@@ -53,56 +82,13 @@ function Gate() {
     <>
       <Shell>
         <Switch>
-          <Route path="/" component={Home} />
-          <Route path="/contracts" component={ContractsPage} />
-          <Route path="/deadlines" component={DeadlinesPage} />
-          <Route path="/bosses" component={BossesPage} />
-          <Route path="/courses">
-            {() => (
-              <Suspense fallback={null}>
-                <CoursesPage />
-              </Suspense>
-            )}
-          </Route>
+          {ROUTES.map(([path, component]) => (
+            <Route key={path} path={path} component={component} />
+          ))}
           <Route path="/courses/:id">
             {(p: { id: string }) => (
               <Suspense fallback={null}>
                 <UnitPage key={p.id} id={p.id} />
-              </Suspense>
-            )}
-          </Route>
-          <Route path="/timeline">
-            {() => (
-              <Suspense fallback={null}>
-                <TimelinePage />
-              </Suspense>
-            )}
-          </Route>
-          <Route path="/exams">
-            {() => (
-              <Suspense fallback={null}>
-                <ExamsPage />
-              </Suspense>
-            )}
-          </Route>
-          <Route path="/revision">
-            {() => (
-              <Suspense fallback={null}>
-                <RevisionPage />
-              </Suspense>
-            )}
-          </Route>
-          <Route path="/server">
-            {() => (
-              <Suspense fallback={null}>
-                <ServerPage />
-              </Suspense>
-            )}
-          </Route>
-          <Route path="/code">
-            {() => (
-              <Suspense fallback={null}>
-                <CodePage />
               </Suspense>
             )}
           </Route>
@@ -113,9 +99,6 @@ function Gate() {
               </Suspense>
             )}
           </Route>
-          <Route path="/habits" component={HabitsPage} />
-          <Route path="/grimoire" component={GrimoirePage} />
-          <Route path="/more" component={MorePage} />
           <Route path="/settings">{() => <SettingsPage onLogout={() => queryClient.setQueryData(["me"], null)} />}</Route>
           <Route>{() => <Home />}</Route>
         </Switch>
