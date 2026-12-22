@@ -5,6 +5,8 @@ import WebSocket from "ws";
 import type { AppConfig } from "../config.js";
 import { type ConnectionStore, DISCORD_CHANNELS, type DiscordChannel, isDiscordWebhook } from "../services/connections.js";
 import { COLORS, type Discord } from "../services/discord.js";
+import { Ptero } from "../services/ptero.js";
+import { getState, setState } from "../lib/state.js";
 import { audit, isAdmin } from "./auth.js";
 
 /** Settings' connections (Discord, Pterodactyl), the game servers' deck, and the app portals. */
@@ -18,13 +20,6 @@ export interface Portal {
   healthUrl?: string;
   description?: string;
 }
-
-const getState = <T>(db: Database.Database, key: string): T | null => {
-  const r = db.prepare("SELECT value FROM app_state WHERE key = ?").get(key) as { value: string } | undefined;
-  return r ? (JSON.parse(r.value) as T) : null;
-};
-const setState = (db: Database.Database, key: string, v: unknown) =>
-  db.prepare("INSERT OR REPLACE INTO app_state (key, value) VALUES (?, ?)").run(key, JSON.stringify(v));
 
 export function registerOpsRoutes(app: FastifyInstance, config: AppConfig, db: Database.Database, store: ConnectionStore, discord: Discord) {
   const needAdmin = (req: FastifyRequest, reply: FastifyReply) => {
@@ -97,20 +92,8 @@ export function registerOpsRoutes(app: FastifyInstance, config: AppConfig, db: D
 
   /* ── Pterodactyl (client API, the key of your panel account) ── */
 
-  const ptero = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
-    const p = store.get().pterodactyl;
-    if (!p.url || !p.key) throw Object.assign(new Error("Pterodactyl is not connected."), { status: 503 });
-    const r = await fetch(`${p.url}/api/client${path}`, {
-      ...init,
-      headers: { accept: "application/json", "content-type": "application/json", authorization: `Bearer ${p.key}`, ...(init.headers ?? {}) },
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (r.status === 204) return {} as T;
-    const data = (await r.json().catch(() => ({}))) as T & { errors?: { detail?: string }[] };
-    if (!r.ok)
-      throw Object.assign(new Error(data.errors?.[0]?.detail ?? `Pterodactyl ${r.status}`), { status: r.status === 401 || r.status === 403 ? 400 : 502 });
-    return data;
-  };
+  const panel = new Ptero(store);
+  const ptero = <T>(path: string, init?: RequestInit) => panel.call<T>(path, init);
   const pfail = (reply: FastifyReply, e: unknown) => reply.code((e as { status?: number }).status ?? 502).send({ error: (e as Error).message });
 
   app.get("/api/ptero/servers", async (_req, reply) => {
@@ -180,8 +163,8 @@ export function registerOpsRoutes(app: FastifyInstance, config: AppConfig, db: D
     if (!isAdmin(db, config, req) || !/^[a-z0-9]{8}$/.test(req.params.id)) return socket.close(4403, "admin");
     try {
       const creds = await ptero<{ data: { token: string; socket: string } }>(`/servers/${req.params.id}/websocket`);
-      const panel = store.get().pterodactyl.url!;
-      const up = new WebSocket(creds.data.socket, { origin: panel });
+      const origin = store.get().pterodactyl.url!;
+      const up = new WebSocket(creds.data.socket, { origin });
       up.on("open", () => up.send(JSON.stringify({ event: "auth", args: [creds.data.token] })));
       up.on("message", async (raw) => {
         const m = JSON.parse(raw.toString()) as { event: string; args?: string[] };
@@ -205,7 +188,7 @@ export function registerOpsRoutes(app: FastifyInstance, config: AppConfig, db: D
 
   /* ── Portals: your apps, checked from the server ── */
 
-  const portals = () => getState<Portal[]>(db, "portals") ?? [];
+  const portals = () => getState<Portal[]>(db, "portals", []);
   app.get("/api/portals", async () => {
     const list = portals();
     const status = await Promise.all(

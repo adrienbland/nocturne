@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { createHash, randomBytes } from "node:crypto";
 import type { AppConfig } from "../config.js";
+import { isInner } from "../lib/inner.js";
 import { verifyPassword } from "../lib/password.js";
 import { TwoFactor } from "../services/totp.js";
 
@@ -33,6 +34,8 @@ const SESSION_DAYS = 30;
 const MAX_FAILURES = 5;
 const FAILURE_WINDOW_MS = 15 * 60_000;
 const PUBLIC_ROUTES = new Set(["/api/health", "/api/auth/login"]);
+/** /api/v1 checks its own keys (routes/v1.ts); /api/public holds what is shared by a secret link. */
+const OWN_AUTH = ["/api/v1/", "/api/public/"];
 
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
@@ -66,7 +69,7 @@ export function registerAuth(app: FastifyInstance, config: AppConfig, db: Databa
 
   app.addHook("onRequest", async (req, reply) => {
     const path = req.url.split("?")[0];
-    if (!path.startsWith("/api/") || PUBLIC_ROUTES.has(path) || config.authDisabled) return;
+    if (!path.startsWith("/api/") || PUBLIC_ROUTES.has(path) || OWN_AUTH.some((p) => path.startsWith(p)) || config.authDisabled || isInner(req)) return;
     if (!isValidSession(readToken(req))) return reply.code(401).send({ error: "Authentication required." });
   });
 

@@ -33,4 +33,15 @@ export const HUB_SCHEMA = `
     last_used_at TEXT,
     last_ip TEXT
   );
+  CREATE TABLE hub_shares (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('file', 'text')),
+    label TEXT NOT NULL,
+    meta TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    max_downloads INTEGER,
+    downloads INTEGER NOT NULL DEFAULT 0
+  );
 `;

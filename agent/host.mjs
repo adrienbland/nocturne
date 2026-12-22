@@ -1,7 +1,7 @@
 // The machine: battery and power, what listens on the network, the intrusion logs, search in
 // the notes, and the spoken briefing. Files are only read, except the battery limit.
 import { spawn } from "node:child_process";
-import { accessSync, constants, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { accessSync, constants, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { open, readdir, readFile, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
@@ -257,7 +257,7 @@ async function installVoice() {
   const uv = existsSync(join(homedir(), ".local/bin/uv")) ? join(homedir(), ".local/bin/uv") : "uv";
   for (const [cmd, args] of [
     [uv, ["venv", "--allow-existing", join(VOICE, "venv")]],
-    [uv, ["pip", "install", "--python", piper(), "piper-tts==1.3.0"]],
+    [uv, ["pip", "install", "--python", piper(), "piper-tts==1.9.2", "lameenc==1.9.0"]],
     [piper(), ["-m", "piper.download_voices", MODEL, "--data-dir", VOICE]],
   ]) {
     const r = await ctx.run(cmd, args, { timeout: 900_000 });
@@ -267,18 +267,18 @@ async function installVoice() {
 async function speak(b) {
   if (typeof b.text !== "string" || !b.text.trim() || b.text.length > 20_000) throw new ctx.Bad("text required");
   if (!voiceReady()) throw new ctx.Bad("voice not installed", 409);
-  const out = join(VOICE, `out-${process.pid}-${Date.now()}.wav`);
+  const out = join(VOICE, `out-${process.pid}-${Date.now()}.mp3`);
   try {
     await new Promise((res, rej) => {
-      const p = spawn(piper(), ["-m", "piper", "-m", MODEL, "--data-dir", VOICE, "-f", out, "--sentence-silence", "0.35"], { stdio: ["pipe", "ignore", "pipe"] });
+      const p = spawn(piper(), [join(import.meta.dirname, "voice.py"), join(VOICE, `${MODEL}.onnx`), out], { stdio: ["pipe", "ignore", "pipe"] });
       let err = "";
       const t = setTimeout(() => p.kill(), 300_000);
       p.stderr.on("data", (d) => (err += d));
       p.on("error", rej);
-      p.on("close", (c) => (clearTimeout(t), c === 0 ? res() : rej(new ctx.Bad(err.slice(-400) || "piper failed", 502))));
-      p.stdin.end(b.text.replace(/\s*\n\s*/g, "\n"));
+      p.on("close", (c) => (clearTimeout(t), c === 0 ? res() : rej(new ctx.Bad(err.slice(-400) || "voice failed", 502))));
+      p.stdin.end(b.text);
     });
-    return { wav: (await readFile(out)).toString("base64"), size: statSync(out).size };
+    return { mp3: (await readFile(out)).toString("base64") };
   } finally {
     await rm(out, { force: true });
   }
