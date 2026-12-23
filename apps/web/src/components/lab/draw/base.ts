@@ -22,7 +22,7 @@ export const C = {
 } as const;
 
 /** One colour per family. */
-export const LINEAGE = ["#E5475B", "#EE8A3A", "#7CCBA8", "#E8C47A", "#8FA8E8", "#F2EDE3", "#D58BB4", "#58AFA6"];
+export const LINEAGE = ["#E5475B", "#EE8A3A", "#7CCBA8", "#E8C47A", "#8FA8E8", "#F2EDE3", "#C97B5A", "#58AFA6"];
 export const lineageColor = (l: number) => LINEAGE[l % LINEAGE.length]!;
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
@@ -105,4 +105,4 @@ export class View {
 export const DISPLAY = "850 100px Archivo, 'Arial Black', sans-serif";
 export const font = (px: number, weight = 800) => `${weight} ${px}px Archivo, "Arial Black", sans-serif`;
 export const mono = (px: number) => `500 ${px}px "JetBrains Mono Variable", ui-monospace, monospace`;
-export const num = (v: number, d = 1) => v.toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
+export const num = (v: number, d = 1) => (+v.toFixed(d) || 0).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });

@@ -422,7 +422,7 @@ export class Pole implements Engine {
     this.series.push(this.update, { score, longest: this.lasted.length ? Math.max(...this.lasted) : 0 });
   }
   score() {
-    return this.lasted.length ? this.lasted.reduce((a, b) => a + b, 0) / this.lasted.length : 0;
+    return this.lasted.length ? this.lasted.reduce((a, b) => a + b, 0) / this.lasted.length : this.replay ? this.best : 0;
   }
 
   frame(): PoleFrame {

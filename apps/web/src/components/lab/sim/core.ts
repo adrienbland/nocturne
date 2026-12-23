@@ -60,12 +60,22 @@ export class Series {
   x: number[] = [];
   y: Record<string, number[]> = {};
   rev = 0;
+  /** One point kept out of `every`, so a long story keeps its beginning; the newest is always there. */
+  private every = 1;
+  private count = 0;
   constructor(private max = 1200) {}
   push(x: number, values: Record<string, number>) {
+    if (this.count % this.every) {
+      this.x.pop();
+      for (const v of Object.values(this.y)) v.pop();
+    }
+    this.count++;
     this.x.push(x);
     for (const [k, v] of Object.entries(values)) (this.y[k] ??= []).push(Math.round(v * 1000) / 1000);
     if (this.x.length > this.max) {
-      const half = <T>(a: T[]) => a.filter((_, i) => i % 2 === 1);
+      this.every *= 2;
+      this.count = 0;
+      const half = <T>(a: T[]) => a.filter((_, i) => i % 2 === 0);
       this.x = half(this.x);
       for (const k of Object.keys(this.y)) this.y[k] = half(this.y[k]!);
     }

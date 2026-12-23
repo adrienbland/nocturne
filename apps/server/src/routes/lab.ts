@@ -118,7 +118,7 @@ export function registerLabRoutes(hub: Hub) {
 
   const oneSet = (id: string) => db.prepare("SELECT * FROM lab_datasets WHERE id = ?").get(id) as DatasetRow | undefined;
   const rowsOf = (id: string) => db.prepare("SELECT id, prompt, answer, split FROM lab_rows WHERE dataset_id = ? ORDER BY id").all(id) as PairRow[];
-  const dataset = (d: DatasetRow): LabDataset & { testShare: number } => {
+  const dataset = (d: DatasetRow): LabDataset => {
     const c = db.prepare("SELECT COUNT(*) n, SUM(split = 'test') t FROM lab_rows WHERE dataset_id = ?").get(d.id) as { n: number; t: number | null };
     return { id: d.id, name: d.name, system: d.system, testShare: d.test_share, rows: c.n, train: c.n - (c.t ?? 0), test: c.t ?? 0, updatedAt: d.updated_at };
   };
@@ -310,6 +310,17 @@ export function registerLabRoutes(hub: Hub) {
     try {
       const r = await agent!.post("/lab/setup", {});
       hub.audit(req.ip, "lab.setup");
+      return r;
+    } catch (e) {
+      return fail(reply, e);
+    }
+  });
+  /** Whatever is running: the installation of the tools, a training, a move into Ollama. */
+  app.post("/api/lab/stop", async (req, reply) => {
+    if (noAgent(reply) || hub.needAdmin(req, reply)) return;
+    try {
+      const r = await agent!.post("/lab/stop", {});
+      hub.audit(req.ip, "lab.stop");
       return r;
     } catch (e) {
       return fail(reply, e);

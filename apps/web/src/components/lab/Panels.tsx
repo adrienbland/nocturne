@@ -56,7 +56,7 @@ export function Learning({ world, source, replay }: { world: WorldId; source: Wo
   const summary = main ? t("lab.curveSum", { name: main.label, a: main.values[0]?.toFixed(1) ?? "", b: main.values.at(-1)?.toFixed(1) ?? "" }) : t("lab.curveEmpty");
   return (
     <section>
-      <SectionTitle>{t("lab.curve")}</SectionTitle>
+      <SectionTitle>{t(world === "ecosysteme" ? "lab.curveLife" : "lab.curve")}</SectionTitle>
       <p className="-mt-2 mb-3 max-w-[64ch] text-[13.5px] leading-relaxed text-ivory-400">{t(`lab.c.${world}` as MessageKey)}</p>
       <Curve
         x={x}
@@ -97,7 +97,7 @@ export function Compass({ source }: { source: WorkerSource | null }) {
     <section>
       <SectionTitle>{t("lab.compass")}</SectionTitle>
       <p className="-mt-2 mb-5 text-[13.5px] leading-relaxed text-ivory-400">{t("lab.compassLead")}</p>
-      <svg viewBox="0 0 320 230" className="mx-auto block w-full max-w-md" role="img" aria-label={dirs.map((d, i) => `${t(`lab.dir.${d}` as MessageKey)} ${v[i]!.toFixed(2)}`).join(", ")}>
+      <svg viewBox="0 0 320 230" className="mx-auto block w-full max-w-[340px]" role="img" aria-label={dirs.map((d, i) => `${t(`lab.dir.${d}` as MessageKey)} ${v[i]!.toFixed(2)}`).join(", ")}>
         <circle cx="160" cy="115" r="13" fill="#F2EDE3" />
         {dirs.map((d, i) => {
           const dx = [0, 1, 0, -1][i]!;
@@ -120,7 +120,7 @@ export function Compass({ source }: { source: WorkerSource | null }) {
               <text x={160 + dx * 118} y={115 + dy * 96 + (dy ? 4 : -4)} textAnchor="middle" fontSize="13" fill={on ? "#F7F3EC" : "#9A958D"} fontWeight={on ? 700 : 400}>
                 {t(`lab.dir.${d}` as MessageKey)}
                 <tspan x={160 + dx * 118} dy={dy < 0 ? -15 : 15} fill={on ? "#F7F3EC" : "#B5B0A8"}>
-                  {v[i]!.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  {(+v[i]!.toFixed(2) || 0).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </tspan>
               </text>
             </g>
@@ -169,7 +169,7 @@ export function Genes({ source }: { source: WorkerSource | null }) {
     <section>
       <SectionTitle>{t("lab.genes")}</SectionTitle>
       <p className="-mt-2 mb-5 max-w-[70ch] text-[13.5px] leading-relaxed text-ivory-400">{t("lab.genesLead")}</p>
-      <div className="grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-2 gap-x-5 gap-y-8 sm:gap-x-10 lg:grid-cols-3">
         {GENES.map((g) => (
           <div key={g}>
             <h3 className="mb-1.5 text-[15px] font-semibold text-ivory-100">{t(`lab.gene.${g}` as MessageKey)}</h3>

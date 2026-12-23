@@ -3,7 +3,7 @@ import { at, C, lerp, lerpAngle, ramp, View, type Drawer, type DrawOptions } fro
 
 // Families drift around these rings: neighbours in colour are cousins.
 const GRAZERS = ramp(["#F2EDE3", "#E8C47A", "#EE9A52", "#C9D98C", "#7CCBA8", "#8FC5D8", "#F2EDE3"], 96);
-const HUNTERS = ramp(["#D7263D", "#F0707F", "#D9583B", "#B8328A", "#D7263D"], 96);
+const HUNTERS = ramp(["#D7263D", "#F0707F", "#E2603A", "#F0A08A", "#D7263D"], 96);
 
 /** A meadow seen from above, through its seasons. */
 export class LifeDrawer implements Drawer {

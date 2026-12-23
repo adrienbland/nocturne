@@ -57,6 +57,7 @@ export class Circuit implements Engine {
   dist!: Float32Array;
   private at!: Int32Array;
   private stuck!: Float32Array;
+  private mark!: Float32Array;
   private rays = new Float32Array(RAYS.length);
   private t = 0;
   gen = 0;
@@ -103,6 +104,7 @@ export class Circuit implements Engine {
     this.dist = new Float32Array(n);
     this.at = new Int32Array(n);
     this.stuck = new Float32Array(n);
+    this.mark = new Float32Array(n);
     // A loose starting grid: side by side only for the eye, cars go through one another.
     for (let i = 0; i < n; i++) {
       const side = n > 1 ? ((i % 5) - 2) * this.track.half * 0.22 : 0;
@@ -173,8 +175,10 @@ export class Circuit implements Engine {
       if (Math.floor(this.dist[i]! / lap) > Math.floor(before / lap) && this.dist[i]! < lap * 1.5) {
         if (!this.bestLap || this.t < this.bestLap) this.bestLap = this.t;
       }
-      this.stuck[i] = bestJ > 0 ? 0 : this.stuck[i]! + dt;
-      if (this.stuck[i]! > 1.6 || this.dist[i]! < -40) this.alive[i] = 0;
+      // Out of the race: less than 45 units (about four car lengths) in two seconds.
+      this.stuck[i]! += dt;
+      if (this.dist[i]! - this.mark[i]! > 45) ((this.stuck[i] = 0), (this.mark[i] = this.dist[i]!));
+      if (this.stuck[i]! > 2 || this.dist[i]! < -40) this.alive[i] = 0;
       else running++;
     }
     if (!running || this.t >= this.p.duration!) this.endRound();

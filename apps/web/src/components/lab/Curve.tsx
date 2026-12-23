@@ -19,7 +19,7 @@ export function ticks(max: number, min = 0, n = 4): number[] {
   for (let v = Math.ceil(min / step - 1e-9) * step; v <= max + step * 1e-6; v += step) out.push(Math.round(v * 1e6) / 1e6);
   return out;
 }
-const fr = (v: number, d: number) => v.toLocaleString("fr-FR", { maximumFractionDigits: d });
+const fr = (v: number, d: number) => (+v.toFixed(d) || 0).toLocaleString("fr-FR", { maximumFractionDigits: d });
 
 /** A line chart that lives: axis in round numbers, crosshair with the values, names at the end of the lines. */
 export function Curve({
@@ -63,10 +63,13 @@ export function Curve({
   const seen = Math.max(...lines.map((l) => l.values.reduce((a, b) => Math.max(a, b), -Infinity)), -Infinity);
   const yTicks = ticks(max ?? Math.max(lo + 1e-3, seen * 1.06), lo, compact ? 2 : 4);
   const hi = max ?? Math.max(seen, yTicks.at(-1) ?? 1);
+  const whole = x.every(Number.isInteger);
   const x0 = x[0] ?? 0;
   const x1 = Math.max(x0 + 1e-6, x[n - 1] ?? 1);
   const px = (v: number) => L + ((v - x0) / (x1 - x0)) * (W - L - R);
   const py = (v: number) => H - B - ((v - lo) / (hi - lo || 1)) * (H - T - B);
+
+  const xTicks = ticks(x1, x0, 6).filter((v) => !whole || Number.isInteger(v));
 
   const paths = useMemo(
     () =>
@@ -82,7 +85,7 @@ export function Curve({
     [x, lines, hi, lo, H],
   );
 
-  if (n < 2)
+  if (n < 2 || x[n - 1] === x[0])
     return (
       <div className="panel-quiet grid place-items-center rounded-lg px-6 text-center text-sm text-ivory-400" style={{ height: compact ? H : Math.min(H, 170) }}>
         {empty}
@@ -112,7 +115,7 @@ export function Curve({
               <span className="num text-ivory-50">{fr(l.values[i ?? n - 1]!, digits)}{unit}</span>
             </span>
           ))}
-          {i !== null && <span className="num ml-auto text-ivory-400">{`${xLabel} ${fr(x[i]!, 1)}`}</span>}
+          {i !== null && <span className="num ml-auto text-ivory-400">{`${xLabel} ${fr(x[i]!, whole ? 0 : 2)}`}</span>}
         </figcaption>
       )}
       <svg ref={box} viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full touch-pan-y select-none" role="img" aria-label={summary} onPointerMove={move} onPointerDown={move} onPointerLeave={() => setAt(null)}>
@@ -130,9 +133,9 @@ export function Curve({
           </g>
         ))}
         {!compact &&
-          ticks(x1, x0, 6).map((v) => (
+          xTicks.map((v) => (
             <text key={v} x={px(v)} y={H - 6} textAnchor="middle" fontSize="12" fill="#9A958D">
-              {fr(v, 1)}
+              {fr(v, 2)}
             </text>
           ))}
         <g clipPath={`url(#${clip})`}>

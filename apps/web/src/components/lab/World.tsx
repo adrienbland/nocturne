@@ -18,6 +18,7 @@ import { PARAMS, readBrain } from "./sim";
 import { BODIES, type Body } from "./sim/body";
 import type { BrainData, EngineOptions, WorldId } from "./sim/core";
 import { trackFromStroke } from "./sim/track";
+import { Slider } from "./Slider";
 import { SimCanvas, type CanvasHandle } from "./SimCanvas";
 import { WorkerSource } from "./source";
 
@@ -30,7 +31,7 @@ interface Config {
   replay?: string;
 }
 const SPEEDS = [1, 4, 16, -1] as const;
-const num = (v: number, d = 0) => v.toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
+const num = (v: number, d = 0) => (+v.toFixed(d) || 0).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
 const defaults = (w: WorldId) => Object.fromEntries(PARAMS[w].map((p) => [p.id, p.value]));
 
 /** The figures under the picture: value, unit, name. */
@@ -110,7 +111,7 @@ function Rate({ source, playing }: { source: WorkerSource | null; playing: boole
   const t = useT();
   useHud(source);
   const r = playing ? (source?.rate ?? 0) : 0;
-  return <span className="num text-[13px] text-ivory-500">{r > 0.05 ? t("lab.real", { n: num(r, r < 10 ? 1 : 0) }) : ""}</span>;
+  return <span className="num text-[13px] text-ivory-500 max-sm:hidden">{r > 0.05 ? t("lab.real", { n: num(r, r < 10 ? 1 : 0) }) : ""}</span>;
 }
 
 export function World({ world }: { world: WorldId }) {
@@ -388,7 +389,7 @@ export function World({ world }: { world: WorldId }) {
             <button className="pill-line size-10 px-0" onClick={() => restart({ brain: undefined, replay: undefined })} aria-label={t("lab.reset")} title={t("lab.reset")}>
               <LabIcon name="zero" />
             </button>
-            <Segmented label={t("lab.speed")} value={speed} options={SPEEDS.map((s) => [s, s === -1 ? <span title={t("lab.maxHint")}>{t("lab.max")}</span> : `×${s}`] as const)} onChange={(s) => (setSpeed(s), setPlaying(true))} />
+            <Segmented className="max-sm:[&_button]:px-2.5" label={t("lab.speed")} value={speed} options={SPEEDS.map((s) => [s, s === -1 ? <span title={t("lab.maxHint")}>{t("lab.max")}</span> : `×${s}`] as const)} onChange={(s) => (setSpeed(s), setPlaying(true))} />
             <Rate source={source} playing={playing} />
           </div>
           <div className={row}>
@@ -417,7 +418,7 @@ export function World({ world }: { world: WorldId }) {
             )}
             <button className="pill-line" onClick={() => void save()}>
               <LabIcon name="save" className="size-4" />
-              {t("lab.save")}
+              {t(world === "ecosysteme" ? "lab.saveLife" : "lab.save")}
             </button>
             {document.fullscreenEnabled && (
               <button className="pill-line size-10 px-0" onClick={() => void (full ? document.exitFullscreen() : stage.current?.requestFullscreen())} aria-label={t(full ? "lab.fullExit" : "lab.full")} title={t(full ? "lab.fullExit" : "lab.full")}>
@@ -551,26 +552,6 @@ export function World({ world }: { world: WorldId }) {
         />
       )}
     </>
-  );
-}
-
-/** A slider with a filled track; `onCommit` when the hand lets go. */
-function Slider({ min, max, step, value, label, onChange, onCommit }: { min: number; max: number; step: number; value: number; label: string; onChange: (n: number) => void; onCommit: (n: number) => void }) {
-  const p = ((value - min) / (max - min)) * 100;
-  return (
-    <input
-      type="range"
-      aria-label={label}
-      min={min}
-      max={max}
-      step={step}
-      value={value}
-      onChange={(e) => onChange(Number(e.target.value))}
-      onPointerUp={(e) => onCommit(Number(e.currentTarget.value))}
-      onKeyUp={(e) => onCommit(Number(e.currentTarget.value))}
-      style={{ background: `linear-gradient(90deg,#CFC9BE ${p}%,#3F3F46 ${p}%) center/100% 3px no-repeat` }}
-      className="my-1 block h-8 w-full cursor-pointer appearance-none rounded-full [&::-moz-range-thumb]:size-[18px] [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-ivory-50 [&::-webkit-slider-thumb]:size-[18px] [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-ivory-50 [&::-webkit-slider-thumb]:shadow-[0_2px_0_#000]"
-    />
   );
 }
 

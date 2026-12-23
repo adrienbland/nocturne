@@ -31,6 +31,8 @@ export interface LabDataset {
   name: string;
   /** Instruction given to the model before every question. */
   system: string;
+  /** Part of the rows kept for the test, 0 to 0.5. */
+  testShare: number;
   rows: number;
   train: number;
   test: number;
@@ -91,7 +93,7 @@ export interface LabRun {
   name: string;
   base: string;
   status: LabJobStatus;
-  /** What it is doing: "loading", "before", "training", "after", "saving"… */
+  /** What it is doing: "downloading", "loading", "before", "training", "after", "saving"… */
   phase: string;
   step: number;
   steps: number;

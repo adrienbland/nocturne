@@ -337,7 +337,7 @@ export class Life implements Engine {
       for (let i = 0; i < G; i++) sums[a.meat ? 1 : 0]![i]! += a.g[i]!;
     }
     for (let i = 0; i < G; i++) {
-      out[`g_${GENES[i]}`] = sums[0]![i]! / Math.max(1, out.grazers!);
+      out[`g_${GENES[i]}`] = out.grazers ? sums[0]![i]! / out.grazers : (this.series.last(`g_${GENES[i]}`) ?? 0.4);
       out[`h_${GENES[i]}`] = out.hunters ? sums[1]![i]! / out.hunters : (this.series.last(`h_${GENES[i]}`) ?? 0.4);
     }
     this.series.push(round(this.t / YEAR, 3), out);
@@ -383,7 +383,7 @@ export class Life implements Engine {
     const x = ((m.x ?? 0) + LIFE_W) % LIFE_W;
     const y = ((m.y ?? 0) + LIFE_H) % LIFE_H;
     if (m.type === "pick") {
-      let d = 34 ** 2;
+      let d = 70 ** 2;
       this.picked = 0;
       for (const a of this.animals) {
         const q = near(a.x - x, LIFE_W) ** 2 + near(a.y - y, LIFE_H) ** 2;

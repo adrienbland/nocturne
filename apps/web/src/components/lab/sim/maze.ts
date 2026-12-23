@@ -226,7 +226,7 @@ export class Maze implements Engine {
       this.episode += this.replay ? 0 : 1;
       this.recent.push(this.total);
       if (this.recent.length > 20) this.recent.shift();
-      this.series.push(this.episode, { total: Math.max(-2, this.total), average: Math.max(-2, this.average()) });
+      if (!this.replay) this.series.push(this.episode, { total: Math.max(-2, this.total), average: Math.max(-2, this.average()) });
       this.pause = 2;
     }
   }

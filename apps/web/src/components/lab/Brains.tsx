@@ -10,7 +10,7 @@ import { brainApi } from "./api";
 const LAPSE: Record<string, MessageKey> = { labyrinthe: "lab.ep", equilibre: "lab.upd", ecosysteme: "lab.yr" };
 /** "1,8 tour", "24,5 m": the score with its unit. */
 export function scoreText(world: string, v: number) {
-  const f = (d: number) => v.toLocaleString("fr-FR", { maximumFractionDigits: d });
+  const f = (d: number) => (+v.toFixed(d) || 0).toLocaleString("fr-FR", { maximumFractionDigits: d });
   return { circuit: `${f(2)} tours`, marcheurs: `${f(1)} m`, labyrinthe: f(2), chasse: `${f(0)} / 100`, equilibre: `${f(1)} s`, ecosysteme: f(0) }[world] ?? f(1);
 }
 
