@@ -28,7 +28,8 @@ const must = async (args, o) => {
 
 const jobs = new Map();
 let chain = Promise.resolve();
-function job(title, steps) {
+/** Steps are programs, or functions given `step` to run some and `add` to write in the log. */
+export function job(title, steps) {
   const j = { id: randomUUID(), title, state: "waiting", log: "", startedAt: new Date().toISOString(), endedAt: null };
   jobs.set(j.id, j);
   for (const old of [...jobs.keys()].slice(0, -30)) jobs.delete(old);
@@ -46,7 +47,7 @@ function job(title, steps) {
   const p = chain.then(async () => {
     j.state = "running";
     try {
-      for (const s of steps) await step(s);
+      for (const s of steps) await (typeof s === "function" ? s(step, add) : step(s));
       j.state = "done";
     } catch (e) {
       add(`\n${e.message}\n`);
@@ -57,7 +58,7 @@ function job(title, steps) {
   chain = p;
   return j;
 }
-const pub = (j, full) => ({ ...j, log: full ? j.log : j.log.trim().split("\n").at(-1)?.slice(0, 300) ?? "" });
+export const pub = (j, full) => ({ ...j, log: full ? j.log : j.log.trim().split("\n").at(-1)?.slice(0, 300) ?? "" });
 
 /* ── Containers ── */
 
