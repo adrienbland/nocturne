@@ -219,7 +219,8 @@ export function registerForgeRoutes(hub: Hub) {
 
   app.get("/api/forge/previews", async () => forge.previews());
   app.get<{ Params: { id: string } }>("/api/forge/previews/:id/log", { schema: { params: idParams } }, async (req, reply) => {
-    if (needAgent(reply)) return;
+    // A build may print what it was given.
+    if (needAgent(reply) || hub.needAdmin(req, reply)) return;
     try {
       return await agent!.get("/forge/preview-log", { id: req.params.id });
     } catch (e) {
