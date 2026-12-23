@@ -3,6 +3,7 @@ import { sound } from "../../../../lib/sound";
 import { life, typing, useLife } from "../../alive";
 import type { Spot } from "../../moments";
 import { easeIn, easeInOut, easeOut } from "../../stage";
+import { away, breathing } from "./breathing";
 import { breathe, burnEdge, dissolve, flock } from "./breath";
 import { trophy } from "./trophies";
 import { BEASTS, H, W, mix, type BeastId, type Marks, type Mood } from "./index";
@@ -124,34 +125,27 @@ export const Arena = forwardRef<ArenaHandle, { kind: BeastId; hp: number; rage: 
     paint();
   }, [hp, rage, kind]);
 
-  // Now and then it stirs: a breath truly drawn, a head that turns. Not for an empty chair.
+  // It breathes while it is seen; now and then the first one stirs, truly drawn: a head that turns.
+  const lives = alive === 2 && seen && hp > 0;
+  useEffect(() => (lives ? breathing(ref.current!, rage) : undefined), [lives, rage]);
   useEffect(() => {
-    if (!lead || alive < 2 || !seen || hp <= 0) return;
+    if (!lead || !lives) return;
     let id = 0;
-    let here = performance.now();
-    const awake = () => void (here = performance.now());
-    addEventListener("pointermove", awake, { passive: true });
-    addEventListener("keydown", awake, { passive: true });
     const stir = () => {
-      const idle = performance.now() - here;
-      if (!document.hidden && !typing() && !scene.current && idle < 45_000) {
+      if (!document.hidden && !typing() && !scene.current && !away(30_000)) {
         const turn = 0.05 + Math.random() * 0.08;
         const snarl = rage && Math.random() < 0.5 ? 0.28 : 0;
-        void run(2.6, (t) => {
-          const f = Math.sin((t / 2.6) * Math.PI) ** 2;
+        void run(2.2, (t) => {
+          const f = Math.sin((t / 2.2) * Math.PI) ** 2;
           mood.current.recoil = f * turn;
           mood.current.strike = f * snarl;
-        }, 24);
+        }, 15);
       }
-      id = window.setTimeout(stir, 17_000 + Math.random() * 12_000);
+      id = window.setTimeout(stir, 40_000 + Math.random() * 30_000);
     };
-    id = window.setTimeout(stir, 5000);
-    return () => {
-      clearTimeout(id);
-      removeEventListener("pointermove", awake);
-      removeEventListener("keydown", awake);
-    };
-  }, [lead, alive, seen, hp <= 0, rage]);
+    id = window.setTimeout(stir, 6000);
+    return () => clearTimeout(id);
+  }, [lead, lives, rage]);
 
   useImperativeHandle(handle, () => {
     const size = () => (ref.current?.clientWidth ?? 600) / W;
@@ -270,7 +264,7 @@ export const Arena = forwardRef<ArenaHandle, { kind: BeastId; hp: number; rage: 
   }, [kind]);
 
   return (
-    <div className={`beast ${alive === 2 && seen && hp > 0 ? "beast-breathes" : ""} ${rage ? "beast-rages" : ""} ${className}`}>
+    <div className={`beast ${className}`}>
       <canvas ref={ref} role="img" aria-label={label} style={{ aspectRatio: `${W} / ${TALL}` }} />
     </div>
   );

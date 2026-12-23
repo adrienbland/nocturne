@@ -153,7 +153,8 @@ function RunningFocus({ session, remaining, progress }: { session: FocusSession;
         <span className="truncate">{contract ? contract.title : t(`stat.${session.stat}`)}</span>
         {remaining < 60_000 && <span className="voice shrink-0 text-crimson-400">{t("focus.gutter")}</span>}
       </p>
-      <Meter className="mt-4 h-2" value={progress} label={t("focus.running")} />
+      {/* By half percents: moved every second, its transition would never rest. */}
+      <Meter className="mt-4 h-2" value={Math.floor(progress * 200) / 200} label={t("focus.running")} />
     </div>
   );
 }
