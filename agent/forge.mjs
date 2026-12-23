@@ -305,12 +305,28 @@ async function removeContainer(kind, ref) {
 }
 async function removeImage(tag) {
   if (!/^nocturne-preview\/[a-z0-9-]+:[a-z0-9-]+$/.test(tag ?? "")) return pruneOurs();
-  const r = await docker(["image", "inspect", "--format", '{{index .Config.Labels "nocturne.preview"}}', tag], { timeout: 10_000 });
-  if (r.ok && r.stdout.trim() === "1") await docker(["rmi", tag], { timeout: 60_000 });
+  const r = await docker(["image", "inspect", "--format", '{{index .Config.Labels "nocturne.preview"}}\t{{.Parent}}', tag], { timeout: 10_000 });
+  const [label, parent] = r.stdout.trim().split("\t");
+  if (r.ok && label === "1" && (await docker(["rmi", tag], { timeout: 60_000 })).ok) await removeSteps(parent);
   await pruneOurs();
 }
-/** The same commit built again leaves its former image without a name; only ours carry the label. */
-const pruneOurs = () => docker(["image", "prune", "-f", "--filter", "label=nocturne.preview=1"], { timeout: 60_000 });
+/** Docker keeps the unnamed steps of a build. Goes up from the image just removed, and stops at the first one with a name (the base). */
+async function removeSteps(id) {
+  for (let i = 0; i < 100 && /^sha256:[0-9a-f]{64}$/.test(id ?? ""); i++) {
+    const r = await docker(["image", "inspect", "--format", "{{len .RepoTags}}\t{{len .RepoDigests}}\t{{.Parent}}", id], { timeout: 10_000 });
+    const [tags, digests, parent] = r.stdout.trim().split("\t");
+    if (!r.ok || tags !== "0" || digests !== "0" || !(await docker(["rmi", id], { timeout: 60_000 })).ok) return;
+    id = parent;
+  }
+}
+/**
+ * The same commit built again leaves its former image without a name. Docker writes one step per label, in
+ * alphabetical order: only a finished image carries "nocturne.repo", so the steps of a live one are left alone.
+ */
+async function pruneOurs() {
+  const r = await docker(["image", "ls", "-q", "--no-trunc", "--filter", "dangling=true", "--filter", "label=nocturne.preview=1", "--filter", "label=nocturne.repo"], { timeout: 30_000 });
+  for (const id of new Set(r.ok ? r.stdout.split("\n").filter(Boolean) : [])) await removeSteps(id);
+}
 
 const freeOn = (port) =>
   new Promise((ok) => {

@@ -29,6 +29,9 @@ class Bad extends Error {
   }
 }
 
+const STEP = `sha256:${"a".repeat(64)}`;
+const BASE = `sha256:${"b".repeat(64)}`;
+
 function setup() {
   const base = realpathSync(mkdtempSync(join(tmpdir(), "nct-forge-")));
   const DEV = join(base, "dev");
@@ -92,7 +95,11 @@ function setup() {
       const kind = /"(nocturne\.\w+)"/.exec(a[3]!)![1]!;
       return ok(`${b.id}\t/${b.name}\t${b.labels[kind] ?? ""}\t${b.labels["nocturne.agent"] ?? ""}`);
     }
-    if (a[0] === "image" && a[1] === "inspect") return images.has(last) ? ok(images.get(last)!["nocturne.preview"] ?? "") : no;
+    // Every image comes from one unnamed step, itself built on a named base.
+    if (a[0] === "image" && last === STEP) return ok(`0\t0\t${BASE}`);
+    if (a[0] === "image" && last === BASE) return ok("1\t1\t");
+    if (a[0] === "image" && a[1] === "inspect" && images.has(last)) return ok(`${images.get(last)!["nocturne.preview"] ?? ""}\t${STEP}`);
+    if (a[0] === "image" && a[1] === "inspect") return no;
     if (a[0] === "image") return ok();
     if (a[0] === "rmi") return (images.delete(last), ok());
     if (a[0] === "rename") return ((find(a[1]!)!.name = a[2]!), ok());
@@ -279,6 +286,9 @@ test("previews: one build at a time, locked-down container, replaced on the same
   await mod.reap(Date.now() + 49 * 3_600_000);
   assert.equal(s.boxes.length, 0, "stopped by hand, and after 48 hours");
   assert.equal(s.images.size, 0);
+  // The unnamed steps go with the image, never the base.
+  const gone = s.calls.filter((c) => c[0] === "rmi").map((c) => c.at(-1));
+  assert.ok(gone.includes(STEP) && !gone.includes(BASE));
   await s.close();
 });
 
