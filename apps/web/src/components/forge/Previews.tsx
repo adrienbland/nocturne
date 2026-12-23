@@ -37,6 +37,17 @@ export const usePreviews = () =>
 const isBusy = (p?: ForgePreview) => !p || p.state === "queued" || p.state === "building";
 const EXTEND = [24, 72, 168, 336];
 
+/** Its page in small. The server takes a moment to draw it; nothing is shown when it cannot. */
+function Shot({ url, src, name }: { url: string; src: string; name: string }) {
+  const [state, setState] = useState<"wait" | "ok" | "none">("wait");
+  if (state === "none") return null;
+  return (
+    <a href={url} target="_blank" rel="noreferrer" tabIndex={-1} aria-hidden="true" className="hatch relative mt-1 block aspect-[8/5] w-24 shrink-0 overflow-hidden rounded-[4px] text-ink-700 sm:w-36">
+      <img src={src} alt={name} loading="lazy" className={`size-full object-cover object-top transition-opacity duration-300 motion-reduce:transition-none ${state === "ok" ? "" : "opacity-0"}`} onLoad={() => setState("ok")} onError={() => setState("none")} />
+    </a>
+  );
+}
+
 /** One preview: its state, what its page answers, how long it stays, and what can be done. */
 function PreviewRow({ p, host, head, canBuild, named, onRoot }: { p: ForgePreview; host: string | null; head?: ForgeBranch; canBuild: boolean; named?: string; onRoot?: () => void }) {
   const t = useT();
@@ -70,6 +81,7 @@ function PreviewRow({ p, host, head, canBuild, named, onRoot }: { p: ForgePrevie
   return (
     <li className="row py-4">
       <div className="flex items-start gap-3">
+        {url && live.status != null && !silent && <Shot url={url} src={`/api/forge/previews/${p.id}/shot?at=${encodeURIComponent(live.startedAt)}`} name={p.branch} />}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             {named && (
@@ -140,7 +152,7 @@ export function Previews({ name, branches, config, dockerfiles }: { name: string
     return api(`/api/forge/projects/${name}/previews`, { body: { branch: b } });
   });
   const mine = (q.data?.items ?? []).filter((p) => p.repo === name);
-  const shown = [...mine.filter((p) => p.live || p.state !== "stopped"), ...mine.filter((p) => !p.live && p.state === "stopped").slice(0, 2)];
+  const shown = [...mine.filter((p) => p.live), ...mine.filter((p) => !p.live && p.state !== "stopped"), ...mine.filter((p) => !p.live && p.state === "stopped").slice(0, 2)];
   const logged = mine.find((p) => p.id === log);
   return (
     <section aria-labelledby="forge-previews" className="min-w-0">

@@ -56,19 +56,20 @@ export function ForgejoPanel({ projects }: { projects: ForgeProject[] }) {
     <>
       <AdminBar />
       <div className="mb-6 flex flex-wrap items-center gap-2">
-        <p className="min-w-0 flex-1 basis-60 text-sm text-ivory-400">
+        <p className="min-w-0 flex-1 basis-60 text-sm text-ivory-400 max-sm:order-1">
           {t("forge.fj.as", { login: s.data.login ?? "" })}{" "}
           <a className="link break-all" href={s.data.url!} target="_blank" rel="noreferrer">
             {s.data.url}
           </a>
         </p>
-        <button className="pill-red" disabled={!admin.open} onClick={() => setOpen("publish")}>
+        <button className="pill-red max-sm:order-3" disabled={!admin.open} onClick={() => setOpen("publish")}>
           {t("forge.fj.publish")}
         </button>
-        <button className="pill-line" disabled={!admin.open} onClick={() => setOpen("mirror")}>
+        <button className="pill-line max-sm:order-3" disabled={!admin.open} onClick={() => setOpen("mirror")}>
           {t("forge.fj.mirror")}
         </button>
         <MenuButton
+          className="max-sm:order-2"
           label={t("forge.fj.connection")}
           build={() => [
             { label: t("forge.fj.change"), icon: "settings", disabled: !admin.open, run: () => setOpen("connect") },
@@ -97,7 +98,7 @@ export function ForgejoPanel({ projects }: { projects: ForgeProject[] }) {
                   <span className="text-[13px] text-ivory-500">{[t(r.private ? "forge.fj.private" : "forge.fj.public"), r.empty ? t("forge.fj.empty") : bytes(r.size), fmtAgo(r.updatedAt)].join(", ")}</span>
                 </p>
                 {r.description && <p className="mt-0.5 break-words text-sm text-ivory-300">{r.description}</p>}
-                {r.mirror && <p className="mt-0.5 break-all text-[13px] text-ivory-400">{t("forge.fj.mirrorOf", { url: r.mirrorOf ?? "?", ago: r.mirroredAt ? fmtAgo(r.mirroredAt) : t("forge.fj.never") })}</p>}
+                {r.mirror && <p className="mt-0.5 text-[13px] [overflow-wrap:anywhere] text-ivory-400">{r.mirroredAt ? t("forge.fj.mirrorOf", { url: r.mirrorOf ?? "?", ago: fmtAgo(r.mirroredAt) }) : t("forge.fj.mirrorNew", { url: r.mirrorOf ?? "?" })}</p>}
                 {r.local && (
                   <p className="mt-0.5 text-[13px] text-ivory-400">
                     {t("forge.fj.local")}{" "}

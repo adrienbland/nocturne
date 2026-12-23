@@ -335,10 +335,10 @@ async function removeContainer(kind, ref) {
   await docker(["rm", "-f", "-v", id], { timeout: 60_000 });
   if (ends[id]) (delete ends[id], writeState("expiry.json", ends));
 }
-/** Puts off (or brings closer) the end of one of our containers. */
+/** Puts off the end of one of our containers, by that many hours; never further than the most one may last from now. */
 async function setEnd(o, c, hours) {
   if (!between(hours, 1, o.most)) throw bad(`Entre 1 et ${o.most} heures.`);
-  ends[c.cid] = Date.now() + hours * HOUR;
+  ends[c.cid] = Math.min(Math.max(c.expires, Date.now()) + hours * HOUR, Date.now() + o.most * HOUR);
   writeState("expiry.json", ends);
   return { expiresAt: iso(ends[c.cid]) };
 }

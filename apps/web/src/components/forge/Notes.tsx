@@ -82,7 +82,7 @@ function Vault({ name }: { name: string }) {
           <li key={n.path} className="row flex items-start gap-2 py-1.5">
             <a className="min-h-10 min-w-0 flex-1 py-1.5" href={`obsidian://open?file=${encodeURIComponent(n.path)}`} title={n.path}>
               <span className="block break-words text-[15px] text-ivory-100 hover:text-white">{n.title}</span>
-              {n.excerpt && <span className="mt-0.5 line-clamp-1 text-[13px] text-ivory-500">{n.excerpt}</span>}
+              {n.excerpt && <span className="mt-0.5 line-clamp-1 text-[13px] text-ivory-500">{n.excerpt.replace(/^\s*---[\s\S]*? ---\s*/, "").replace(/(^|\s)#+\s/g, "$1")}</span>}
             </a>
             <button className={n.pinned ? "pill-ghost shrink-0" : "pill-line shrink-0"} disabled={pin.isPending} aria-label={t(n.pinned ? "forge.vault.unpinName" : "forge.vault.pinName", { name: n.title })} onClick={() => pin.mutate(n)}>
               {t(n.pinned ? "forge.vault.unpin" : "forge.vault.pin")}

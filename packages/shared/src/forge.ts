@@ -372,6 +372,7 @@ export interface GitBranch {
   gone: boolean;
   ahead: number;
   behind: number;
+  /** All its commits are in the main branch. */
   merged: boolean;
   hash: string;
   date: string;
@@ -384,6 +385,7 @@ export interface GitStash {
   date: string;
 }
 export interface GitState {
+  main: string | null;
   operation: GitOperation | null;
   conflicts: string[];
   stashes: GitStash[];

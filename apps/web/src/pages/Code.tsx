@@ -414,7 +414,7 @@ export function CodeWorkspace({ id }: { id: string }) {
           className="pill-red h-9 px-4"
           onClick={() => void run()}
           disabled={!canRun || running || !runnable(project.lang, project.entry)}
-          title={canRun ? t("code.runKey") : t("code.need2fa")}
+          title={t(canRun ? "code.runKey" : list.data?.runner === false ? "code.noRunner" : "code.need2fa")}
         >
           <Icon name="play" className="size-4" />
           {running ? t("code.running") : t("code.run")}
@@ -566,7 +566,7 @@ export function CodeWorkspace({ id }: { id: string }) {
                 {running ? (
                   <span className="text-ivory-500">{t("code.running")}</span>
                 ) : !result ? (
-                  <span className="text-ivory-600">{canRun ? t("code.consoleEmpty") : t("code.need2fa")}</span>
+                  <span className="text-ivory-600">{t(canRun ? "code.consoleEmpty" : list.data?.runner === false ? "code.noRunner" : "code.need2fa")}</span>
                 ) : "error" in result ? (
                   <span className="text-crimson-300">{result.error}</span>
                 ) : (

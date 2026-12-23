@@ -11,6 +11,7 @@ import { Icon } from "../Icon";
 import { SectionTitle, Segmented, Stat } from "../ui";
 import { Due, Tick, useMoveTask } from "./Board";
 import { ciTone, fk, sayError, spent, useForge } from "./common";
+import { hubLink } from "./github/shared";
 import { address, usePreviews } from "./Previews";
 import { Where } from "./Where";
 import { useOpenWorkspace } from "./Workspace";
@@ -41,6 +42,8 @@ function Resume({ detail: d, onTab }: { detail: ForgeProjectDetail; onTab: (t: "
   const p = d.project;
   const r = p.repo!;
   const [, go] = useLocation();
+  // Of the branch in progress: another one may have moved since.
+  const last = d.branches.find((b) => b.branch === r.branch) ?? r.last;
   const { admin, w, open, waiting } = useOpenWorkspace(p.name);
   const previews = usePreviews();
   const online = previews.data?.items.find((x) => x.repo === p.name && x.live && (x.branch === r.branch || !previews.data!.items.some((y) => y.repo === p.name && y.live && y.branch === r.branch)));
@@ -58,9 +61,9 @@ function Resume({ detail: d, onTab }: { detail: ForgeProjectDetail; onTab: (t: "
             <Icon name="branch" className="size-4 shrink-0 text-ivory-500" />
             <span className="min-w-0 break-words font-semibold">{r.branch ?? t("forge.detached")}</span>
           </p>
-          {r.last && (
+          {last && (
             <p className="mt-1.5 text-[15px] leading-relaxed text-ivory-300">
-              {r.last.subject} <span className="text-[13px] text-ivory-500">{fmtAgo(r.last.date)}</span>
+              {last.subject} <span className="text-[13px] text-ivory-500">{fmtAgo(last.date)}</span>
             </p>
           )}
           {doing.length > 0 && (
@@ -89,9 +92,9 @@ function Resume({ detail: d, onTab }: { detail: ForgeProjectDetail; onTab: (t: "
               {t("forge.openFiles")}
             </button>
             {r.slug && (
-              <a className="pill-line" href={`https://github.com/${r.slug}`} target="_blank" rel="noreferrer">
-                GitHub <Icon name="external" className="size-3.5" />
-              </a>
+              <button className="pill-line" onClick={() => go(hubLink(r.slug!))}>
+                GitHub
+              </button>
             )}
           </div>
         </div>
@@ -184,6 +187,12 @@ function Next({ detail: d, onAll }: { detail: ForgeProjectDetail; onAll: () => v
   );
 }
 
+/** The run of GitHub, opened in Nocturne. */
+const ciLink = (url: string) => {
+  const [, slug = "", id] = /github\.com\/([^/]+\/[^/]+)\/actions\/runs\/(\d+)/.exec(url) ?? [];
+  return hubLink(slug, "actions", Number(id));
+};
+
 /* ── Health: only what deserves a look, each with where to deal with it ── */
 
 const TONE = { bad: "bg-crimson-500", warn: "bg-ember-400", note: "bg-ivory-500" };
@@ -212,7 +221,7 @@ function Health({ detail: d, ci, onTab }: { detail: ForgeProjectDetail; ci?: For
         </button>
       );
     if (h.id === "gone") return null;
-    const to = h.id === "down" ? `/server/containers?c=${encodeURIComponent(h.names[0] ?? "")}` : h.id === "noReadme" ? `/code?repo=${name}&file=README.md` : `/git?repo=${name}`;
+    const to = h.id === "down" ? `/server/containers?c=${encodeURIComponent(h.names[0] ?? "")}` : h.id === "noReadme" ? `/code?repo=${name}&file=README.md` : `/git?repo=${name}${h.id === "stash" ? "&t=aside" : h.id === "stale" || h.id === "merged" ? "&t=branches" : ""}`;
     return (
       <Link className={link} href={to}>
         {t(h.id === "noReadme" ? "forge.readme.write" : "forge.health.see")}
@@ -232,9 +241,9 @@ function Health({ detail: d, ci, onTab }: { detail: ForgeProjectDetail; ci?: For
             "bad",
             t("forge.ci.failed"),
             `${ci.workflow}, ${ci.branch}, ${fmtAgo(ci.at)}`,
-            <a className={link} href={ci.url} target="_blank" rel="noreferrer">
+            <Link className={link} href={ciLink(ci.url)}>
               {t("forge.health.see")}
-            </a>,
+            </Link>,
           )}
         {d.health.map((h) => line(h.id, h.tone, t(`forge.health.${h.id}${h.n === 1 ? "" : ".n"}` as MessageKey, { n: h.n }), h.names.join(", "), act(h)))}
       </ul>

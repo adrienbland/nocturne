@@ -1,9 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
-import { useT } from "../../i18n";
+import { useT, type MessageKey } from "../../i18n";
 import { api, ApiError } from "../../lib/api";
+import { fmtAgo } from "../../lib/date";
 import { askText, toast } from "../../lib/menu";
+import { Actions } from "../forge/github/Actions";
+import { Releases } from "../forge/github/Releases";
+import { HUB_TABS, hubLink, type HubTab } from "../forge/github/shared";
+import { Threads } from "../forge/github/Threads";
+import { Icon } from "../Icon";
+import { Skeleton, Tabs } from "../ui";
 import { useAdmin } from "./admin";
 import { Graph, type Commit } from "./Git";
 
@@ -32,9 +39,9 @@ export function GitHubView() {
   });
   const repos = useQuery({ queryKey: ["gh", "repos"], queryFn: () => api<GhRepo[]>("/api/github/repos"), retry: false, staleTime: 120_000 });
   // "/github?repo=owner/name": straight to a repository.
-  const [, go] = useLocation();
   const open = new URLSearchParams(useSearch()).get("repo");
-  const setOpen = (slug: string) => go(`/github?repo=${encodeURIComponent(slug)}`);
+  const [words, setWords] = useState("");
+  const shown = (repos.data ?? []).filter((r) => words.toLowerCase().split(/\s+/).every((w) => r.nameWithOwner.toLowerCase().includes(w)));
   const act = useMutation({
     mutationFn: (b: Record<string, unknown>) => api<{ cloned?: string; url?: string }>("/api/github", { body: b }),
     onSuccess: (r) => (toast(r.cloned ? t("gh.cloned", { name: r.cloned }) : t("gh.done")), void qc.invalidateQueries({ queryKey: ["git"] })),
@@ -43,7 +50,7 @@ export function GitHubView() {
   if (user.isError) return <p className="text-ivory-400">{t("gh.notConnected")}</p>;
   return (
     <>
-      <div className="mb-5 flex flex-wrap items-center gap-3">
+      <div className={`mb-6 flex flex-wrap items-center gap-3 ${open ? "max-lg:hidden" : ""}`}>
         {user.data && (
           <a href={user.data.html_url} target="_blank" rel="noopener" className="flex items-center gap-2 text-ivory-200 hover:text-ivory-50">
             <img src={user.data.avatar_url} alt="" className="size-8 rounded-full" />
@@ -74,117 +81,65 @@ export function GitHubView() {
         </div>
       </div>
       {act.isPending && <p className="mb-3 text-sm text-ivory-400">{t("gh.working")}</p>}
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
-        <ul className="divide-y divide-ink-800 overflow-hidden rounded-xl border border-ink-700 bg-ink-900/40">
-          {(repos.data ?? []).map((r) => (
-            <li key={r.nameWithOwner}>
-              <button
-                onClick={() => setOpen(r.nameWithOwner)}
-                className={`w-full px-4 py-3 text-left hover:bg-ink-800/60 ${open === r.nameWithOwner ? "bg-ink-800" : ""}`}
-              >
-                <span className="flex items-center gap-2">
-                  <span className="truncate text-ivory-50">{r.name}</span>
-                  {r.isPrivate && <span className="rounded border border-ink-600 px-1 text-[10px] text-ivory-400">{t("gh.private")}</span>}
-                  {r.isFork && <span className="rounded border border-ink-600 px-1 text-[10px] text-ivory-400">fork</span>}
-                  <span className="ml-auto shrink-0 text-xs text-ivory-500">{r.primaryLanguage?.name}</span>
-                </span>
-                {r.description && <span className="mt-0.5 block truncate text-xs text-ivory-500">{r.description}</span>}
-              </button>
-            </li>
-          ))}
-          {!repos.data && <li className="h-40 animate-pulse" />}
-        </ul>
-        {open ? <RepoPanel repo={open} /> : <p className="p-6 text-sm text-ivory-500">{t("gh.pick")}</p>}
+      {/* On a phone, one thing at a time: the list, then the repository. */}
+      <div className="grid gap-x-10 gap-y-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
+        <div className={open ? "max-lg:hidden" : ""}>
+          <input className="field mb-2" type="search" aria-label={t("forge.gh.find")} placeholder={t("forge.gh.find")} value={words} onChange={(e) => setWords(e.target.value)} />
+          {!repos.data && !repos.isError && <Skeleton className="h-64" />}
+          <ul className="lg:max-h-[75vh] lg:overflow-y-auto">
+            {shown.map((r) => (
+              <li key={r.nameWithOwner} className="row">
+                <Link href={hubLink(r.nameWithOwner)} aria-current={open === r.nameWithOwner ? "true" : undefined} className={`block py-2.5 hover:text-white ${open === r.nameWithOwner ? "text-crimson-400" : "text-ivory-100"}`}>
+                  <span className="flex items-baseline gap-3">
+                    <span className="min-w-0 flex-1 truncate text-[15px] font-medium">{r.name}</span>
+                    <span className="shrink-0 text-xs text-ivory-500">{fmtAgo(r.pushedAt)}</span>
+                  </span>
+                  <span className="mt-0.5 block truncate text-[13px] text-ivory-500">{[r.primaryLanguage?.name, r.isPrivate && t("gh.private"), r.isFork && "fork"].filter(Boolean).join(", ") || r.description}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+        {open ? <RepoPanel key={open} repo={open} /> : <p className="py-6 text-sm text-ivory-400 max-lg:hidden">{t("gh.pick")}</p>}
       </div>
     </>
   );
 }
 
+const TAB: Record<HubTab, MessageKey> = { graph: "gh.graph", actions: "forge.gh.tab.actions", pulls: "gh.pulls", issues: "forge.gh.tab.issues", releases: "forge.gh.tab.releases" };
+
+/** "/github?repo=owner/name&tab=actions&id=…": every part has its own address. */
 function RepoPanel({ repo }: { repo: string }) {
   const t = useT();
-  const [tab, setTab] = useState<"graph" | "pulls" | "issues" | "runs" | "releases">("graph");
-  const q = useQuery({
-    queryKey: ["gh", repo, tab],
-    queryFn: () => api<Record<string, unknown>[]>(`/api/github/${tab}?repo=${encodeURIComponent(repo)}${tab === "graph" ? "&n=400" : ""}`),
-    retry: false,
-  });
-  const tabs = [
-    ["graph", t("gh.graph")],
-    ["runs", "Actions"],
-    ["pulls", t("gh.pulls")],
-    ["issues", "Issues"],
-    ["releases", "Releases"],
-  ] as const;
+  const [, go] = useLocation();
+  const params = new URLSearchParams(useSearch());
+  const tab = HUB_TABS.find((x) => x === params.get("tab")) ?? "actions";
+  const id = Number(params.get("id")) || null;
   return (
-    <section className="min-w-0 rounded-xl border border-ink-700 bg-ink-900/40">
-      <header className="flex flex-wrap items-center gap-1 border-b border-ink-800 px-2 py-2">
-        <a href={`https://github.com/${repo}`} target="_blank" rel="noopener" className="mr-2 px-2 text-sm text-ivory-100 hover:underline">
-          {repo}
+    <section className="min-w-0" aria-label={repo}>
+      <header className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1">
+        <Link href="/github" className="pill-ghost size-10 px-0 lg:hidden" aria-label={t("git.all")}>
+          <Icon name="back" className="size-[18px]" />
+        </Link>
+        <h2 className="title min-w-0 flex-1 break-words text-2xl text-ivory-50">{repo.split("/")[1]}</h2>
+        <a href={`https://github.com/${repo}`} target="_blank" rel="noopener" className="link inline-flex min-h-10 items-center text-sm">
+          {t("forge.gh.openThere")}
         </a>
-        {tabs.map(([k, label]) => (
-          <button
-            key={k}
-            onClick={() => setTab(k)}
-            aria-pressed={tab === k}
-            className={`min-h-10 rounded-md px-2.5 text-sm lg:min-h-8 ${tab === k ? "bg-ivory-100 text-ink-950" : "text-ivory-300 hover:text-ivory-100"}`}
-          >
-            {label}
-          </button>
-        ))}
       </header>
-      {q.isError && <p className="p-4 text-sm text-crimson-300">{(q.error as Error).message}</p>}
-      {tab === "graph" ? (
-        q.data ? (
-          <div className="p-2">
-            <Graph commits={q.data as unknown as Commit[]} onOpen={(c) => window.open(`https://github.com/${repo}/commit/${c.hash}`, "_blank", "noopener")} />
-          </div>
-        ) : (
-          !q.isError && <p className="p-4 text-sm text-ivory-500">{t("gh.graphLoading")}</p>
-        )
-      ) : (
-        <ul className="max-h-[60vh] divide-y divide-ink-800 overflow-y-auto">
-          {(q.data ?? []).map((it, i) => {
-            const r = it as {
-              number?: number;
-              title?: string;
-              displayTitle?: string;
-              name?: string;
-              tagName?: string;
-              state?: string;
-              status?: string;
-              conclusion?: string;
-              url?: string;
-              updatedAt?: string;
-              createdAt?: string;
-              publishedAt?: string;
-              workflowName?: string;
-              headBranch?: string;
-            };
-            const state = r.conclusion || r.status || r.state || "";
-            const good = /success|merged|closed|completed/i.test(state);
-            const bad = /failure|cancel/i.test(state);
-            return (
-              <li key={i}>
-                <a
-                  href={r.url ?? `https://github.com/${repo}/releases`}
-                  target="_blank"
-                  rel="noopener"
-                  className="flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-ink-800/50"
-                >
-                  <span
-                    className={`size-2 shrink-0 rounded-full ${bad ? "bg-crimson-500" : good ? "bg-sage-500" : /progress|queued|open/i.test(state) ? "bg-ember-400" : "bg-ink-600"}`}
-                  />
-                  {r.number && <span className="num shrink-0 text-ivory-500">#{r.number}</span>}
-                  <span className="min-w-0 flex-1 truncate text-ivory-200">{r.title ?? r.displayTitle ?? r.name ?? r.tagName}</span>
-                  {r.workflowName && <span className="hidden shrink-0 text-xs text-ivory-500 sm:inline">{r.workflowName}</span>}
-                  <span className="shrink-0 text-xs text-ivory-500">{state.toLowerCase()}</span>
-                </a>
-              </li>
-            );
-          })}
-          {q.data && !q.data.length && <li className="p-4 text-sm text-ivory-500">{t("gh.empty")}</li>}
-        </ul>
-      )}
+      <Tabs label={repo} value={tab} onChange={(x) => go(hubLink(repo, x))} options={HUB_TABS.map((x) => [x, t(TAB[x])] as const)} />
+      {tab === "graph" && <Branches repo={repo} />}
+      {tab === "actions" && <Actions slug={repo} id={id} />}
+      {tab === "pulls" && <Threads slug={repo} kind="pulls" id={id} />}
+      {tab === "issues" && <Threads slug={repo} kind="issues" id={id} />}
+      {tab === "releases" && <Releases slug={repo} />}
     </section>
   );
+}
+
+function Branches({ repo }: { repo: string }) {
+  const t = useT();
+  const q = useQuery({ queryKey: ["gh", repo, "graph"], queryFn: () => api<Commit[]>(`/api/github/graph?repo=${encodeURIComponent(repo)}&n=400`), retry: false });
+  if (q.isError) return <p className="text-sm text-ivory-300">{q.error.message}</p>;
+  if (!q.data) return <p className="text-sm text-ivory-400">{t("gh.graphLoading")}</p>;
+  return <Graph commits={q.data} onOpen={(c) => window.open(`https://github.com/${repo}/commit/${c.hash}`, "_blank", "noopener")} />;
 }

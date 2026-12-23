@@ -9,6 +9,7 @@ import { bytes } from "../server/admin";
 import { SectionTitle, Skeleton } from "../ui";
 import { CiMark } from "./common";
 import { OnForgejo } from "./Forgejo";
+import { hubLink } from "./github/shared";
 
 /** What the repository holds: branches, languages, and the places it is pushed to. */
 export function Repository({ detail: d }: { detail: ForgeProjectDetail }) {
@@ -164,16 +165,16 @@ function GitHub({ slug }: { slug: string }) {
   const issues = useQuery(get<GhItem>("issues"));
   const runs = useQuery(get<GhRun>("runs"));
   const open = [
-    ...(pulls.data ?? []).filter((x) => x.state === "OPEN").map((x) => ({ ...x, kind: t("forge.github.pr") })),
-    ...(issues.data ?? []).filter((x) => x.state === "OPEN").map((x) => ({ ...x, kind: t("forge.github.issue") })),
+    ...(pulls.data ?? []).filter((x) => x.state === "OPEN").map((x) => ({ ...x, tab: "pulls" as const, kind: t("forge.github.pr") })),
+    ...(issues.data ?? []).filter((x) => x.state === "OPEN").map((x) => ({ ...x, tab: "issues" as const, kind: t("forge.github.issue") })),
   ];
   return (
     <section aria-labelledby="forge-github">
       <SectionTitle
         action={
-          <a className="link" href={`https://github.com/${slug}`} target="_blank" rel="noreferrer">
-            {slug}
-          </a>
+          <Link className="link" href={hubLink(slug)}>
+            {t("forge.gh.manage")}
+          </Link>
         }
       >
         <span id="forge-github">{t("forge.github")}</span>
@@ -188,12 +189,12 @@ function GitHub({ slug }: { slug: string }) {
             <ul>
               {open.slice(0, 8).map((x) => (
                 <li key={x.url} className="row">
-                  <a href={x.url} target="_blank" rel="noreferrer" className="flex min-h-11 items-baseline gap-3 py-2.5 text-[15px] text-ivory-200 hover:text-white">
+                  <Link href={hubLink(slug, x.tab, x.number)} className="flex min-h-11 items-baseline gap-3 py-2.5 text-[15px] text-ivory-200 hover:text-white">
                     <span className="num shrink-0 text-[13px] text-ivory-500">
                       {x.kind} {x.number}
                     </span>
                     <span className="min-w-0 flex-1 break-words">{x.title}</span>
-                  </a>
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -206,11 +207,11 @@ function GitHub({ slug }: { slug: string }) {
               <ul>
                 {runs.data!.slice(0, 5).map((r) => (
                   <li key={r.databaseId} className="row">
-                    <a href={r.url} target="_blank" rel="noreferrer" className="flex min-h-10 items-center gap-3 py-2 text-sm text-ivory-300 hover:text-white">
+                    <Link href={hubLink(slug, "actions", r.databaseId)} className="flex min-h-10 items-center gap-3 py-2 text-sm text-ivory-300 hover:text-white">
                       <CiMark run={r} label={false} />
                       <span className="min-w-0 flex-1 truncate">{r.displayTitle}</span>
                       <time className="shrink-0 text-[13px] text-ivory-500">{fmtAgo(r.createdAt)}</time>
-                    </a>
+                    </Link>
                   </li>
                 ))}
               </ul>

@@ -322,7 +322,8 @@ export function registerForgeRoutes(hub: Hub) {
       shots.set(req.params.id, shot);
     }
     try {
-      return reply.header("content-type", "image/png").header("cache-control", "private, max-age=60").send(await shot.png);
+      const png = await shot.png;
+      return reply.header("content-type", "image/png").header("cache-control", "private, max-age=60").send(png);
     } catch (e) {
       shots.delete(req.params.id);
       return fail(reply, e);

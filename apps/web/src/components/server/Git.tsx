@@ -4,11 +4,15 @@ import { Link, useLocation, useSearch } from "wouter";
 import { useT } from "../../i18n";
 import { api, ApiError } from "../../lib/api";
 import { fmtAgo } from "../../lib/date";
-import { askText, toast } from "../../lib/menu";
+import { toast } from "../../lib/menu";
 import { emitXp } from "../../lib/xp";
 import { MenuButton } from "../ContextMenu";
 import { Icon } from "../Icon";
-import { LoadError, Skeleton } from "../ui";
+import { useTab } from "../forge/common";
+import { NewPull } from "../forge/github/Threads";
+import { hubLink } from "../forge/github/shared";
+import { Aside, BranchList, CommitView, gitUrl, Halted, Hunks, useGitState } from "../forge/GitMore";
+import { LoadError, Skeleton, SwitchRow, Tabs } from "../ui";
 import { useAdmin } from "./admin";
 import { Confirm } from "./kit";
 
@@ -128,53 +132,85 @@ function Heatmap() {
   );
 }
 
+/** What the first Git routes do; the rest goes to the fuller ones. */
+const PLAIN = new Set(["stage", "unstage", "discard", "commit", "checkout", "fetch"]);
+type Shown = { kind: "file"; path: string; staged: boolean } | { kind: "text"; title: string; text: string } | { kind: "commit"; hash: string } | null;
+
 function RepoView({ repo, file, onBack }: { repo: Repo; file: string | null; onBack: () => void }) {
   const t = useT();
   const qc = useQueryClient();
   const admin = useAdmin();
-  const status = useQuery({ queryKey: ["git", repo.name, "status"], queryFn: () => api<Repo & { files: FileState[] }>(`/api/git/${repo.name}/status`) });
+  const [, go] = useLocation();
+  const [tab, setTab] = useTab(["work", "branches", "aside"] as const, "work");
+  const status = useQuery({ queryKey: ["git", repo.name, "status"], queryFn: () => api<Repo & { files: FileState[] }>(`/api/git/${repo.name}/status`), refetchInterval: 15_000 });
   const log = useQuery({ queryKey: ["git", repo.name, "log"], queryFn: () => api<Commit[]>(`/api/git/${repo.name}/log?n=150`) });
-  const branches = useQuery({
-    queryKey: ["git", repo.name, "branches"],
-    queryFn: () => api<{ name: string; current: boolean; upstream: string | null }[]>(`/api/git/${repo.name}/branches`),
-  });
-  const [diff, setDiff] = useState<{ title: string; text: string } | null>(null);
+  const state = useGitState(repo.name);
+  const [shown, setShown] = useState<Shown>(null);
   const [message, setMessage] = useState("");
-  const [discarding, setDiscarding] = useState<string | null>(null);
+  const [amend, setAmend] = useState(false);
+  const [asking, setAsking] = useState<{ title: string; lead: string; run: () => void } | null>(null);
+  const [pulling, setPulling] = useState<string | null>(null);
   const detail = useRef<HTMLDivElement>(null);
-  const [output, setOutput] = useState("");
-  const act = useMutation({
-    mutationFn: (b: { action: string; files?: string[]; message?: string; ref?: string; setUpstream?: boolean }) =>
-      api<{ output: string; rpg?: Parameters<typeof emitXp>[0] }>(`/api/git/${repo.name}`, { body: b }),
+  const [output, setOutput] = useState<{ text: string; bad: boolean } | null>(null);
+  const run = useMutation({
+    mutationFn: (b: { action: string } & Record<string, unknown>) =>
+      api<{ output: string; rpg?: Parameters<typeof emitXp>[0] }>(PLAIN.has(b.action) ? `/api/git/${repo.name}` : gitUrl(repo.name), { body: b }),
     onSuccess: (r, b) => {
-      setOutput(r.output.trim());
+      setOutput(r.output.trim() ? { text: r.output.trim(), bad: false } : null);
       if (r.rpg) emitXp(r.rpg);
-      if (b.action === "commit") setMessage("");
-      void qc.invalidateQueries({ queryKey: ["git"] });
+      if (b.action === "commit" || b.action === "amend") (setMessage(""), setAmend(false), setShown(null));
     },
-    onError: (e) => setOutput(e instanceof ApiError ? e.message : String(e)),
+    onError: (e) => setOutput({ text: e instanceof ApiError ? e.message : String(e), bad: true }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["git"] }),
   });
-  const showDiff = async (title: string, q: string) => {
-    try {
-      setDiff({ title, text: (await api<{ text: string }>(`/api/git/${repo.name}/diff?${q}`)).text });
-      // On a phone the diff is under the lists.
-      if (!matchMedia("(min-width: 1024px)").matches) setTimeout(() => detail.current?.scrollIntoView({ block: "start" }), 50);
-    } catch (e) {
-      toast(e instanceof ApiError ? e.message : String(e), { tone: "err" });
-    }
+  // One command at a time: Git locks the repository. A chain stops at its first failure.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const act = (...list: ({ action: string } & Record<string, unknown>)[]) => {
+    queue.current = queue.current.then(async () => {
+      for (const b of list) await run.mutateAsync(b);
+    }).catch(() => undefined);
   };
+  const show = async (s: Shown | { kind: "diff"; title: string; query: string }) => {
+    if (!admin.open && s && s.kind !== "commit") return void toast(t("git.readOnly"), { tone: "info" });
+    if (s?.kind === "diff") {
+      try {
+        setShown({ kind: "text", title: s.title, text: (await api<{ text: string }>(`/api/git/${repo.name}/diff?${s.query}`)).text });
+      } catch (e) {
+        return void toast(e instanceof ApiError ? e.message : String(e), { tone: "err" });
+      }
+    } else setShown(s);
+    // On a phone the detail is under the lists.
+    if (s && !matchMedia("(min-width: 1024px)").matches) setTimeout(() => detail.current?.scrollIntoView({ block: "start" }), 50);
+  };
+  const conflicts = new Set(state.data?.conflicts ?? []);
   const files = status.data?.files ?? [];
   const staged = files.filter((f) => f.staged);
-  const unstaged = files.filter((f) => f.unstaged);
+  const unstaged = files.filter((f) => f.unstaged && !conflicts.has(f.path));
   const can = admin.open;
+  const isNew = (f: FileState) => f.code === "??";
+  const open = (f: FileState, inIndex: boolean) => void show(isNew(f) || conflicts.has(f.path) ? { kind: "diff", title: f.path, query: `path=${encodeURIComponent(f.path)}` } : { kind: "file", path: f.path, staged: inIndex });
   const wanted = file && files.find((f) => f.path === file);
   const shownFor = useRef<string | null>(null);
   useEffect(() => {
     if (!wanted || !can || shownFor.current === wanted.path) return;
     shownFor.current = wanted.path;
-    void showDiff(wanted.path, `${wanted.unstaged ? "" : "staged=1&"}path=${encodeURIComponent(wanted.path)}`);
+    open(wanted, !wanted.unstaged);
   });
-  const local = (branches.data ?? []).filter((b) => !b.name.startsWith("origin/"));
+  const g = state.data;
+  const local = (g?.branches ?? []).filter((b) => !b.remote);
+  const last = g?.last;
+  const slug = /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(status.data?.remote ?? "")?.[1];
+  const ahead = status.data?.ahead ?? 0;
+  const behind = status.data?.behind ?? 0;
+  const here = local.find((b) => b.current);
+  const canPush = can && !run.isPending && Boolean(g?.remotes.length);
+  const discard = (f: string) =>
+    setAsking(
+      files.some((x) => x.path === f && isNew(x))
+        ? { title: t("forge.git.removeNew"), lead: t("forge.git.removeNewLead", { file: f }), run: () => act({ action: "remove", path: f }) }
+        : { title: t("git.discard"), lead: t("git.discardConfirm", { file: f }), run: () => act({ action: "discard", files: [f] }) },
+    );
+  const commit = (push: boolean) => act(amend ? { action: "amend", message } : { action: "commit", message }, ...(push ? [{ action: "push" }] : []));
 
   return (
     <>
@@ -183,123 +219,143 @@ function RepoView({ repo, file, onBack }: { repo: Repo; file: string | null; onB
           <Icon name="back" className="size-[18px]" />
         </button>
         <h2 className="title min-w-0 break-words text-2xl text-ivory-50">{repo.name}</h2>
-        <select
-          className="field h-10 w-auto min-w-0 max-w-full py-0 text-sm"
-          value={status.data?.branch ?? ""}
-          disabled={!can}
-          onChange={(e) => act.mutate({ action: "checkout", ref: e.target.value })}
-          aria-label={t("git.branch")}
-        >
+        <select className="field h-10 w-auto min-w-0 max-w-full py-0 text-sm" value={status.data?.branch ?? ""} disabled={!can || run.isPending} onChange={(e) => act({ action: "checkout", ref: e.target.value })} aria-label={t("git.branch")}>
+          {!here && <option value={status.data?.branch ?? ""}>{t("forge.detached")}</option>}
           {local.map((b) => (
             <option key={b.name} value={b.name}>
               {b.name}
             </option>
           ))}
         </select>
-        <div className="flex flex-wrap gap-1.5 lg:ml-auto">
-          {(
-            [
-              ["pull", `${t("git.pull")}${status.data?.behind ? ` (${status.data.behind})` : ""}`],
-              ["push", `${t("git.push")}${status.data?.ahead ? ` (${status.data.ahead})` : ""}`],
-            ] as const
-          ).map(([a, label]) => (
-            <button key={a} className="pill-line" disabled={!can || act.isPending} onClick={() => act.mutate({ action: a, setUpstream: a === "push" && !branches.data?.find((b) => b.current)?.upstream })}>
-              {label}
-            </button>
-          ))}
-          <Link className="pill-line" href={`/projects/${repo.name}`}>
+        <div className="flex flex-wrap items-center gap-1.5 lg:ml-auto">
+          <button className={behind ? "pill-red" : "pill-line"} disabled={!canPush || !here?.upstream} onClick={() => act({ action: "pull", how: "ff" })}>
+            {`${t("git.pull")}${behind ? ` (${behind})` : ""}`}
+          </button>
+          <button className={ahead && !behind ? "pill-red" : "pill-line"} disabled={!canPush || !here} onClick={() => act({ action: "push" })}>
+            {`${t("git.push")}${ahead ? ` (${ahead})` : ""}`}
+          </button>
+          <Link className="pill-line max-sm:hidden" href={`/projects/${repo.name}`}>
             {t("forge.git.project")}
           </Link>
-          <Link className="pill-line" href={`/code?repo=${repo.name}`}>
+          <Link className="pill-line max-sm:hidden" href={`/code?repo=${repo.name}`}>
             {t("forge.openFiles")}
           </Link>
           <MenuButton
             label={t("forge.taskMenu", { name: repo.name })}
             build={() => [
-              { label: t("git.fetch"), icon: "refresh", disabled: !can, run: () => act.mutate({ action: "fetch" }) },
-              { label: t("git.stash"), disabled: !can || !files.length, run: () => act.mutate({ action: "stash" }) },
-              { label: t("git.stashPop"), disabled: !can, run: () => act.mutate({ action: "stash-pop" }) },
+              ...(matchMedia("(min-width: 640px)").matches
+                ? []
+                : [
+                    { label: t("forge.git.project"), icon: "code" as const, run: () => go(`/projects/${repo.name}`) },
+                    { label: t("forge.openFiles"), icon: "file" as const, run: () => go(`/code?repo=${repo.name}`) },
+                    "sep" as const,
+                  ]),
+              { label: t("git.fetch"), icon: "refresh", disabled: !can, run: () => act({ action: "fetch" }) },
+              { label: t("forge.git.pullRebase"), disabled: !canPush, run: () => act({ action: "pull", how: "rebase" }) },
+              { label: t("forge.git.pullMerge"), disabled: !canPush, run: () => act({ action: "pull", how: "merge" }) },
+              { label: t("forge.git.force"), danger: true, disabled: !canPush, run: () => setAsking({ title: t("forge.git.force"), lead: t("forge.git.forceLead", { branch: here?.name ?? "" }), run: () => act({ action: "push", force: true }) }) },
               "sep",
-              {
-                label: t("git.newBranch"),
-                icon: "branch",
-                disabled: !can,
-                run: () => void askText({ title: t("git.newBranch"), value: "" }).then((ref) => ref?.trim() && act.mutate({ action: "branch", ref: ref.trim() })),
-              },
-              local.length > 1 && {
-                label: t("forge.git.merge", { branch: status.data?.branch ?? "" }),
-                disabled: !can,
-                children: local.filter((b) => b.name !== status.data?.branch).map((b) => ({ label: b.name, run: () => act.mutate({ action: "merge", ref: b.name }) })),
-              },
+              last && !last.pushed && { label: t("forge.git.undo"), disabled: !can, run: () => setAsking({ title: t("forge.git.undo"), lead: t("forge.git.undoLead", { name: last.message.split("\n")[0]! }), run: () => act({ action: "undo" }) }) },
+              slug && { label: t("forge.gh.newPull"), disabled: !can, run: () => setPulling(here?.name ?? "") },
+              slug && { label: t("forge.github"), icon: "external", run: () => go(hubLink(slug)) },
             ]}
           />
         </div>
       </div>
       {!can && <p className="mb-4 text-sm text-ivory-500">{t("git.readOnly")}</p>}
-      {output && (
-        <pre className="num mb-4 max-h-40 overflow-auto whitespace-pre-wrap rounded-lg border border-ink-700 bg-ink-950 p-3 text-xs text-ivory-300">
-          {output}
-        </pre>
+      {run.isPending && !output && <p className="mb-4 text-sm text-ivory-400">{t("forge.git.working")}</p>}
+      {output && !(output.bad && g?.conflicts.length) && (
+        <div className={`mb-5 flex items-start gap-3 border-l-2 pl-3 ${output.bad ? "border-crimson-500" : "border-ink-600"}`} role={output.bad ? "alert" : "status"}>
+          <div className="min-w-0 flex-1 text-sm">
+            {output.bad && <p className="text-[15px] text-ivory-100">{output.text.split("\n")[0]}</p>}
+            {(!output.bad || output.text.includes("\n")) && <pre className="num mt-1 max-h-40 overflow-y-auto whitespace-pre-wrap break-words text-xs text-ivory-400">{output.bad ? output.text.split("\n").slice(1).join("\n") : output.text}</pre>}
+          </div>
+          <button className="link min-h-10 shrink-0 text-sm" onClick={() => setOutput(null)}>
+            {t("common.close")}
+          </button>
+        </div>
       )}
+      {g && <Halted state={g} act={act} busy={run.isPending} onDiff={(p) => void show({ kind: "diff", title: p, query: `path=${encodeURIComponent(p)}` })} />}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-        <div className="space-y-4">
-          <FileList
-            title={t("git.staged", { n: staged.length })}
-            files={staged}
-            can={can}
-            actions={[["−", t("git.unstage"), (p) => act.mutate({ action: "unstage", files: [p] })]]}
-            onOpen={(f) => void showDiff(f.path, `staged=1&path=${encodeURIComponent(f.path)}`)}
-            all={staged.length ? [t("git.unstageAll"), () => act.mutate({ action: "unstage" })] : null}
-          />
-          <FileList
-            title={t("git.changes", { n: unstaged.length })}
-            files={unstaged}
-            can={can}
-            actions={[
-              ["+", t("git.stage"), (p) => act.mutate({ action: "stage", files: [p] })],
-              ["↺", t("git.discard"), setDiscarding],
-            ]}
-            onOpen={(f) => void showDiff(f.path, `path=${encodeURIComponent(f.path)}`)}
-            all={unstaged.length ? [t("git.stageAll"), () => act.mutate({ action: "stage" })] : null}
-          />
-          <form
-            className="rounded-xl border border-ink-700 bg-ink-900/50 p-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              act.mutate({ action: "commit", message });
-            }}
-          >
-            <label htmlFor="commit-msg" className="sr-only">
-              {t("git.message")}
-            </label>
-            <textarea
-              id="commit-msg"
-              className="field min-h-20 w-full resize-y text-sm"
-              placeholder={t("git.messageHint")}
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              disabled={!can}
+      <Tabs
+        label={repo.name}
+        value={tab}
+        onChange={setTab}
+        options={[
+          ["work", t("forge.git.tab.work")],
+          ["branches", `${t("forge.branches")}${local.length ? ` (${local.length})` : ""}`],
+          ["aside", `${t("forge.git.tab.aside")}${g?.stashes.length ? ` (${g.stashes.length})` : ""}`],
+        ]}
+      />
+      {tab !== "work" && !g && (state.isError ? <p className="text-sm text-ivory-300">{state.error.message}</p> : <Skeleton className="h-48" />)}
+      {tab === "branches" && g && <BranchList state={g} act={act} onPull={slug ? setPulling : null} />}
+      {tab === "aside" && g && <Aside repo={repo.name} state={g} act={act} dirty={files.length > 0} />}
+      {tab === "work" && (
+        <div className="grid gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+          <div className="min-w-0 space-y-6">
+            <FileList
+              title={t("git.changes", { n: unstaged.length })}
+              files={unstaged}
+              can={can}
+              actions={[
+                ["+", t("git.stage"), (p) => act({ action: "stage", files: [p] })],
+                ["↺", t("git.discard"), discard],
+              ]}
+              onOpen={(f) => open(f, false)}
+              all={unstaged.length ? [t("git.stageAll"), () => act({ action: "stage" })] : null}
+              empty={status.data && !files.length ? t("forge.clean") : null}
             />
-            <button className="pill-red mt-2" disabled={!can || !staged.length || !message.trim() || act.isPending}>
-              {t("git.commit", { n: staged.length })}
-            </button>
-          </form>
-        </div>
+            {staged.length > 0 && (
+              <FileList title={t("git.staged", { n: staged.length })} files={staged} can={can} actions={[["−", t("git.unstage"), (p) => act({ action: "unstage", files: [p] })]]} onOpen={(f) => open(f, true)} all={[t("git.unstageAll"), () => act({ action: "unstage" })]} />
+            )}
+            {(files.length > 0 || amend || (last && !last.pushed)) && (
+              <form onSubmit={(e) => (e.preventDefault(), commit(false))}>
+                <label htmlFor="commit-msg" className="sr-only">
+                  {t("git.message")}
+                </label>
+                <textarea
+                  id="commit-msg"
+                  className="field h-auto min-h-20 resize-y py-2.5"
+                  placeholder={t("git.messageHint")}
+                  value={message}
+                  onChange={(e) => setMessage(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && (e.ctrlKey || e.metaKey) && e.currentTarget.form?.requestSubmit()}
+                  disabled={!can}
+                />
+                {last && !last.pushed && !g?.operation && (
+                  <SwitchRow label={t("forge.git.amend")} hint={last.message.split("\n")[0]} checked={amend} disabled={!can} onChange={(v) => (setAmend(v), setMessage(v ? last.message : ""))} />
+                )}
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button className="pill-red" disabled={!can || !message.trim() || run.isPending || (!amend && !staged.length)}>
+                    {amend ? t("forge.git.amendDo") : t("git.commit", { n: staged.length })}
+                  </button>
+                  <button type="button" className="pill-line" disabled={!canPush || !message.trim() || !here || (!amend && !staged.length)} onClick={() => commit(true)}>
+                    {t("forge.git.andPush")}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
 
-        <div ref={detail} className="min-w-0 scroll-mt-20">
-          {diff ? (
-            <DiffView title={diff.title} text={diff.text} onClose={() => setDiff(null)} />
-          ) : (
-            <Graph commits={log.data ?? []} onOpen={(c) => (can ? void showDiff(c.subject, `commit=${c.hash}`) : toast(t("git.readOnly")))} />
-          )}
+          <div ref={detail} className="min-w-0 scroll-mt-20">
+            {shown?.kind === "commit" ? (
+              <CommitView key={shown.hash} repo={repo.name} hash={shown.hash} act={act} onClose={() => setShown(null)} />
+            ) : shown?.kind === "file" ? (
+              <Hunks key={`${shown.path}${shown.staged}`} repo={repo.name} path={shown.path} staged={shown.staged} act={act} busy={run.isPending} onClose={() => setShown(null)} />
+            ) : shown ? (
+              <DiffView title={shown.title} text={shown.text} onClose={() => setShown(null)} />
+            ) : (
+              <Graph commits={log.data ?? []} onOpen={(c) => void show({ kind: "commit", hash: c.hash })} />
+            )}
+          </div>
         </div>
-      </div>
-      {discarding && (
-        <Confirm title={t("git.discard")} action={t("git.discard")} onYes={() => act.mutate({ action: "discard", files: [discarding] })} onClose={() => setDiscarding(null)}>
-          <p className="break-words">{t("git.discardConfirm", { file: discarding })}</p>
+      )}
+      {asking && (
+        <Confirm title={asking.title} action={asking.title} onYes={asking.run} onClose={() => setAsking(null)}>
+          <p className="break-words">{asking.lead}</p>
         </Confirm>
       )}
+      {pulling !== null && slug && <NewPull slug={slug} head={pulling} onClose={() => setPulling(null)} />}
     </>
   );
 }
@@ -311,6 +367,7 @@ function FileList({
   actions,
   onOpen,
   all,
+  empty,
 }: {
   title: string;
   files: FileState[];
@@ -318,20 +375,22 @@ function FileList({
   actions: [string, string, (path: string) => void][];
   onOpen: (f: FileState) => void;
   all: [string, () => void] | null;
+  empty?: string | null;
 }) {
   return (
-    <section className="rounded-xl border border-ink-700 bg-ink-900/50">
-      <header className="flex items-center justify-between border-b border-ink-800 px-3 py-2 text-sm">
-        <span className="text-ivory-300">{title}</span>
+    <section>
+      <header className="flex items-center justify-between border-b border-ink-700/80 pb-2 text-sm">
+        <span className="font-semibold text-ivory-100">{title}</span>
         {all && can && (
           <button className="link -my-2 min-h-10" onClick={all[1]}>
             {all[0]}
           </button>
         )}
       </header>
-      <ul className="max-h-64 overflow-y-auto py-1">
+      {empty && <p className="py-3 text-sm text-ivory-400">{empty}</p>}
+      <ul className="max-h-72 overflow-y-auto">
         {files.map((f) => (
-          <li key={f.path} className="group flex items-center gap-1 pl-3 text-sm hover:bg-ink-800/50">
+          <li key={f.path} className="group flex items-center gap-1 text-sm hover:bg-ink-800/50">
             <span
               className={`num w-6 shrink-0 text-xs ${f.code.includes("?") ? "text-sage-400" : f.code.includes("D") ? "text-crimson-400" : "text-ember-400"}`}
             >
@@ -360,10 +419,11 @@ function FileList({
 }
 
 /** A unified diff, coloured line by line. */
-export function DiffView({ title, text, onClose }: { title: string; text: string; onClose?: () => void }) {
+export function DiffView({ title, text, onClose }: { title?: string; text: string; onClose?: () => void }) {
   const t = useT();
   return (
     <section className="overflow-hidden rounded-xl border border-ink-700 bg-ink-950">
+      {title && (
       <header className="flex items-center gap-2 border-b border-ink-800 px-3 py-2 text-sm">
         <span className="truncate text-ivory-200">{title}</span>
         {onClose && (
@@ -372,6 +432,7 @@ export function DiffView({ title, text, onClose }: { title: string; text: string
           </button>
         )}
       </header>
+      )}
       <pre className="num max-h-[65vh] overflow-auto text-[12.5px] leading-[1.55]">
         {text ? (
           text.split("\n").map((l, i) => (
@@ -431,7 +492,8 @@ export function Graph({ commits, onOpen }: { commits: Commit[]; onOpen: (c: Comm
     });
   }, [commits]);
   const W = 14;
-  const H = 30;
+  // A finger needs more room than a mouse.
+  const H = useMemo(() => (matchMedia("(pointer: coarse)").matches ? 42 : 30), []);
   const colors = ["#D7263D", "#7CCBA8", "#EE8A3A", "#B5B0A8", "#F0707F", "#4FA884"];
   const width = Math.max(1, ...rows.map((r) => Math.max(r.before.length, r.after.length, r.lane + 1))) * W + 8;
   return (
@@ -462,7 +524,7 @@ export function Graph({ commits, onOpen }: { commits: Commit[]; onOpen: (c: Comm
               )}
               <circle cx={8 + lane * W} cy={H / 2} r={c.parents.length > 1 ? 4.5 : 3.5} fill={colors[lane % 6]} stroke="#0E0E10" strokeWidth="1.5" />
             </svg>
-            <button className="flex h-[30px] min-w-0 flex-1 items-center gap-2 pr-3 text-left text-sm" onClick={() => onOpen(c)}>
+            <button style={{ height: H }} className="flex min-w-0 flex-1 items-center gap-2 pr-3 text-left text-sm" onClick={() => onOpen(c)}>
               {c.refs
                 .filter((r) => !r.startsWith("origin/HEAD"))
                 .map((r) => (

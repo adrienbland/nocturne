@@ -140,6 +140,15 @@ test("a conflict: named, settled file by file, continued or abandoned", async ()
 });
 
 test("branches and tags; a branch whose commits are nowhere else needs a clear yes", async () => {
+  await git("branch", { name: "suite" });
+  await git("branch", { name: "suite-deux" });
+  commit("s.txt", "s\n", "s");
+  await git("branch", { name: "suite-trois" });
+  assert.equal((await state()).branches.find((b: { name: string }) => b.name === "suite-deux").merged, false, "the start of the current branch, not merged");
+  sh("app", "switch", "-q", "main");
+  await git("branch-delete", { name: "suite" });
+  for (const name of ["suite-trois", "suite-deux"]) await git("branch-delete", { name, force: true });
+  await assert.rejects(git("branch-delete", { name: "main", force: true }), /principale/);
   await git("branch-rename", { name: "feat/x", to: "feat/y" });
   await git("branch-delete", { name: "feat/y" });
   await git("branch", { name: "essai/@types+1", stay: true });

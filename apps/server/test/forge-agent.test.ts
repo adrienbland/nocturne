@@ -344,7 +344,9 @@ test("workspace: one folder mounted, as the user, password only in the container
   await s.post("workspace-extend", { repo: "app", hours: 6 });
   mod.init(s.ctx);
   const left = Date.parse((await s.get("workspace", { repo: "app" })).expiresAt) - Date.now();
-  assert.ok(left > 5.9 * 3_600_000 && left <= 6 * 3_600_000);
+  assert.ok(left > 8.9 * 3_600_000 && left <= 9 * 3_600_000, "added to the 3 hours it had");
+  await s.post("workspace-extend", { repo: "app", hours: 12 });
+  assert.ok(Date.parse((await s.get("workspace", { repo: "app" })).expiresAt) - Date.now() <= 12 * 3_600_000, "never past the limit");
   await mod.reap(Date.now() + 4 * 3_600_000);
   assert.equal(s.boxes.length, 1);
 
@@ -359,7 +361,7 @@ test("workspace: one folder mounted, as the user, password only in the container
   await assert.rejects(mod.checkOwn("workspace", lookalike.name), /n'appartient pas/);
   await assert.rejects(mod.checkOwn("preview", box.id), /n'appartient pas/, "a workspace is not a preview");
   await assert.rejects(mod.checkOwn("preview", "production"), /bad container/);
-  await mod.reap(Date.now() + 7 * 3_600_000);
+  await mod.reap(Date.now() + 13 * 3_600_000);
   assert.deepEqual(s.boxes.map((b) => b.name), ["production", lookalike.name, other.name], "only ours stops, at its hour");
   assert.ok(!s.calls.some((c) => c[0] === "rm" && [foreign.id, lookalike.id, other.id].includes(c[c.length - 1]!)));
   assert.ok(!readFileSync(new URL("../../../agent/forge.mjs", import.meta.url), "utf8").includes("shell: true"));

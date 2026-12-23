@@ -74,6 +74,12 @@ function operation(dir) {
 }
 const lines = (s) => s.split("\n").filter(Boolean);
 
+/** The branch the others end up in: what the remote says, or main, or master. */
+async function mainOf(repo) {
+  const far = (await git(repo, ["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"])).stdout.trim().replace(/^origin\//, "");
+  for (const b of [far, "main", "master"]) if (b && (await git(repo, ["rev-parse", "-q", "--verify", `refs/heads/${b}`])).ok) return b;
+  return null;
+}
 /** Whether the last commit is already on a remote. */
 const pushed = async (repo) => Boolean((await git(repo, ["branch", "-r", "--contains", "HEAD"])).stdout.trim());
 
@@ -97,7 +103,9 @@ async function state(repo) {
     git(repo, ["log", "-1", `--format=%H${US}%B`]),
   ]);
   const [hash, message = ""] = last.stdout.trim().split(US);
-  const merged = new Set(lines((await git(repo, ["branch", "--merged", "HEAD", "--format=%(refname:short)"])).stdout));
+  const main = await mainOf(repo);
+  // Into the main branch: being the start of the current one is no reason to be tidied away.
+  const merged = new Set(lines((await git(repo, ["branch", "--merged", main ?? "HEAD", "--format=%(refname:short)"])).stdout));
   const branches = lines(refs.stdout)
     .map((l) => {
       const [ref, head, upstream, track, h, date, subject, symref] = l.split(US);
@@ -110,7 +118,7 @@ async function state(repo) {
         gone: track === "[gone]",
         ahead: Number(/ahead (\d+)/.exec(track)?.[1] ?? 0),
         behind: Number(/behind (\d+)/.exec(track)?.[1] ?? 0),
-        merged: !remote && head !== "*" && merged.has(ref.slice(11)),
+        merged: !remote && head !== "*" && ref.slice(11) !== main && merged.has(ref.slice(11)),
         hash: h,
         date,
         subject,
@@ -120,6 +128,7 @@ async function state(repo) {
     .filter((b) => !b.symref)
     .map(({ symref: _, ...b }) => b);
   return {
+    main,
     operation: operation(dir),
     conflicts: conflicts.stdout.split("\0").filter(Boolean),
     stashes: lines(stashes.stdout).map((l) => {
@@ -268,8 +277,13 @@ async function action(b) {
       return g(b.stay ? ["branch", "--no-track", ref(b.name), ...(b.from ? [ref(b.from)] : [])] : ["switch", "--no-track", "-c", ref(b.name), ...(b.from ? [ref(b.from)] : [])]);
     case "branch-rename":
       return g(["branch", "-m", ref(b.name), ref(b.to)]);
-    case "branch-delete":
-      return g(["branch", b.force ? "-D" : "-d", "--", ref(b.name)]);
+    case "branch-delete": {
+      // Git itself only compares with the current branch.
+      const main = await mainOf(repo);
+      clearly(ref(b.name) !== main, "C'est la branche principale.");
+      const safe = main && (await git(repo, ["merge-base", "--is-ancestor", `refs/heads/${b.name}`, `refs/heads/${main}`])).ok;
+      return g(["branch", b.force || safe ? "-D" : "-d", "--", b.name]);
+    }
     case "remote-delete":
       return g(["push", remote(), "--delete", `refs/heads/${ref(b.name)}`], NET);
     case "track": {
