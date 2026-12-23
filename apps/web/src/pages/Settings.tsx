@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { Link } from "wouter";
 import { useMailStatus } from "../components/MailBox";
 import { Icon } from "../components/Icon";
 import { MoodlePanel } from "../components/MoodlePanel";
@@ -299,6 +300,12 @@ function ConnectionsPanel() {
     <Group title={t("conn.title")} lead={t("conn.lead")}>
       <AdminBar />
       <h3 className="title mb-1 text-[15px] text-ivory-100">Discord</h3>
+      <p className="mb-2 max-w-[60ch] text-[13px] text-ivory-400">
+        {t("dc.settingsHint")}{" "}
+        <Link href="/server/automations?t=discord" className="link">
+          {t("dc.settingsLink")}
+        </Link>
+      </p>
       <ul>
         {channels.map(([ch, label]) => (
           <li key={ch} className="row flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2 text-sm">

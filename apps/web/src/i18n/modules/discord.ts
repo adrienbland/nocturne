@@ -1,5 +1,7 @@
 /** The user's own Discord server. */
 export const fr = {
+  "dc.settingsHint": "Le plus complet est le bot : il crée ses propres salons. Ici, un simple webhook par sujet, pour un serveur que tu as déjà.",
+  "dc.settingsLink": "Installer le bot",
   "dc.tab": "Discord",
   "dc.lead": "Ton serveur à toi : un salon par sujet, un tableau de bord vivant, et des commandes pour tout piloter.",
   "dc.s1": "Crée le serveur et le bot",
@@ -45,6 +47,8 @@ export const fr = {
 } as const;
 
 export const en: Record<keyof typeof fr, string> = {
+  "dc.settingsHint": "The bot does the most: it makes its own channels. Here, one webhook per topic, for a server you already have.",
+  "dc.settingsLink": "Set up the bot",
   "dc.tab": "Discord",
   "dc.lead": "Your own server: a channel for each subject, a live board, and commands to run everything.",
   "dc.s1": "Create the server and the bot",
