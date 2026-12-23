@@ -11,6 +11,7 @@ import { ageOf, LAIR } from "./beasts/ages";
 import { gargoyle, owl, salamander, wolf } from "./beasts/all";
 import type { Beast, Pose, Stage } from "./beasts/kit";
 import { burin, cl, type Shelf } from "./ink";
+import { breathe } from "./pulse";
 import { expose } from "./try";
 import "./creatures.css";
 
@@ -32,7 +33,7 @@ class Den {
   private k = 1;
   private shelf: Shelf = new Map();
   private shown = false;
-  private breathing = 0;
+  private breathing: (() => void) | null = null;
   private stirring = 0;
   private io: IntersectionObserver;
   private ro: ResizeObserver;
@@ -58,7 +59,7 @@ class Den {
     this.io.disconnect();
     this.ro.disconnect();
     cancelAnimationFrame(this.raf);
-    clearInterval(this.breathing);
+    this.breathing?.();
     clearTimeout(this.stirring);
     this.off.forEach((f) => f());
   }
@@ -76,25 +77,37 @@ class Den {
     if (!on) this.shelf.clear();
     this.rhythm();
   }
-  /** The slow life of a sleeper: a breath eight times a second, and now and then something small. */
+  /** The slow life of a sleeper: a breath, by a transform, and now and then something small. */
   private rhythm() {
-    clearInterval(this.breathing);
+    this.breathing?.();
+    this.breathing = null;
     clearTimeout(this.stirring);
-    this.breathing = this.stirring = 0;
+    this.stirring = 0;
     const on = this.shown && !document.hidden && life() === 2;
     this.front.style.transform = "";
     if (!on) return;
     const seed = this.beast.w + this.beast.light;
-    this.breathing = window.setInterval(() => {
+    this.breathing = breathe((s) => {
       if (this.kind) return;
-      const f = Math.sin(performance.now() / 780 + seed);
+      const f = Math.sin(s * 1.28 + seed);
       this.front.style.transform = `scale(${(1 + 0.0012 * f).toFixed(5)}, ${(1 + 0.0045 * (f + 1)).toFixed(5)})`;
-    }, 125);
+    });
+    // one at a time: the sleepers share one restlessness
     const wait = () => {
-      this.stirring = window.setTimeout(() => (typing() || this.kind || this.begin("stir"), wait()), 14_000 + Math.random() * 26_000);
+      this.stirring = window.setTimeout(
+        () => {
+          if (!typing() && !this.kind && performance.now() - Den.stirred > 45_000) {
+            Den.stirred = performance.now();
+            this.begin("stir");
+          }
+          wait();
+        },
+        16_000 + Math.random() * 40_000,
+      );
     };
     wait();
   }
+  private static stirred = 0;
   private fit(force = false) {
     const w = this.box.clientWidth;
     if (!w || !this.shown) return;
@@ -136,7 +149,7 @@ class Den {
     const t = (now - this.started) / 1000;
     const act = this.kind === "act";
     if (!this.kind || t > (act ? this.beast.lasts : 1.6)) return this.rest();
-    if (now - this.lastDraw > 26) {
+    if (now - this.lastDraw > (act ? 26 : 44)) {
       // where the machine is slow, fewer and wider cuts
       this.late = this.late * 0.7 + 0.3 * Math.min(200, now - this.lastDraw);
       if (this.late > 46) this.detail = 0.5;

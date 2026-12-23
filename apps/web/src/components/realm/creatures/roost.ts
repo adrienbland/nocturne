@@ -2,11 +2,12 @@ import { life, typing } from "../alive";
 import type { Spot } from "../moments";
 import { clamp, easeInOut, easeOut, mix, play } from "../stage";
 import { ASLEEP, AWAKE, drawBat, drawPerch, type BatLook, type BatPose } from "./bat";
+import { breathe } from "./pulse";
 
 /**
  * The life of the bat on its perch: every number of its pose is pulled by a spring towards what the
  * act of the moment asks. It draws only while something moves; asleep, its breath is a transform
- * four times a second.
+ * of the common clock (pulse.ts).
  */
 type Key = keyof BatPose;
 const KEYS = Object.keys(AWAKE) as Key[];
@@ -169,7 +170,11 @@ export function roost(canvas: HTMLCanvasElement) {
   let last = 0;
   let drawn = 0;
   let timer = 0;
-  let breath = 0;
+  let wait = 0;
+  /** What it does for nobody in particular asks for fewer frames than an answer. */
+  let calm = false;
+  let idle = false;
+  let breath: (() => void) | null = null;
   let active = performance.now();
   let pointer: Spot | null = null;
   let near = false;
@@ -268,26 +273,34 @@ export function roost(canvas: HTMLCanvasElement) {
     for (; dt > 0; dt -= 0.008) moving = step(Math.min(dt, 0.008));
     // thirty drawings a second are enough for a beast of thirty pixels
     if (!moving || now - drawn > 28) ((drawn = now), draw());
-    if (moving) raf = requestAnimationFrame(frame);
+    if (moving) raf = calm ? -1 : requestAnimationFrame(frame);
     else plan();
+    if (raf < 0) wait = window.setTimeout(() => (raf = requestAnimationFrame(frame)), 32);
+  };
+  const halt = () => {
+    cancelAnimationFrame(raf);
+    clearTimeout(wait);
+    raf = 0;
   };
   const go = () => {
     if (gone || raf || away) return;
     if (life() === 0) return settle();
     clearTimeout(timer);
-    clearInterval(breath);
-    breath = 0;
+    breath?.();
+    breath = null;
     canvas.style.transform = "";
     last = performance.now();
     raf = requestAnimationFrame(frame);
   };
   const perform = (name: ActName, x?: number, y?: number, then = false) => {
+    calm = idle;
     const a = (ACTS[name] as (x?: number, y?: number) => Act)(x, y);
     if (then && act) queue.push(a);
     else ((act = { ...a, t: 0 }), then || (queue = []));
     go();
   };
   const wake = () => {
+    calm = false;
     active = performance.now();
     if (mood.bed) return;
     if (asleep) asleep = false;
@@ -298,14 +311,22 @@ export function roost(canvas: HTMLCanvasElement) {
     clearTimeout(timer);
     if (gone || life() < 2) return;
     if (asleep) {
-      if (!breath)
-        breath = window.setInterval(() => {
-          if (!document.hidden) canvas.style.transform = `scale(${(1 - 0.012 * sin(performance.now() / 640)).toFixed(4)},${(1 + 0.02 * sin(performance.now() / 640)).toFixed(4)})`;
-        }, 250);
+      let was = 9;
+      breath ??= breathe((s) => {
+        // five heights of chest: between two of them there is nothing to show
+        const f = Math.round(2 * sin(s * 1.25)) / 2;
+        if (f !== was) canvas.style.transform = `scale(${1 - 0.012 * f},${1 + 0.022 * f})`;
+        was = f;
+      });
       return;
     }
-    const wait = mood.focus ? 9000 + 12000 * Math.random() : midnight() ? 2500 + 5000 * Math.random() : 5000 + 11000 * Math.random();
+    const pause = mood.focus ? 9000 + 12000 * Math.random() : midnight() ? 2500 + 5000 * Math.random() : 6000 + 13000 * Math.random();
     timer = window.setTimeout(() => {
+      idle = true;
+      byItself();
+      idle = false;
+    }, pause);
+    const byItself = () => {
       if (document.hidden || typing()) return plan();
       const quiet = performance.now() - active;
       const night = new Date().getHours() >= 22 || new Date().getHours() < 5;
@@ -323,7 +344,7 @@ export function roost(canvas: HTMLCanvasElement) {
       else if (r < 0.88) perform("blink");
       else if (r < 0.95) perform("stretch");
       else perform("yawn");
-    }, wait);
+    };
   };
   const glance = () => {
     const c = perch();
@@ -352,10 +373,9 @@ export function roost(canvas: HTMLCanvasElement) {
     asleep = false;
     act = null;
     queue = [];
-    cancelAnimationFrame(raf);
-    raf = 0;
-    clearInterval(breath);
-    breath = 0;
+    halt();
+    breath?.();
+    breath = null;
     canvas.style.transform = "";
     draw();
     let leg = 0;
@@ -441,8 +461,7 @@ export function roost(canvas: HTMLCanvasElement) {
     away = true;
     act = null;
     queue = [];
-    cancelAnimationFrame(raf);
-    raf = 0;
+    halt();
     draw();
     const stop = play((g, t, _dt, size) => {
       const y = home.y + 900 * t * t * 0.9;
@@ -510,9 +529,9 @@ export function roost(canvas: HTMLCanvasElement) {
     stop() {
       gone = true;
       stopFlight();
-      cancelAnimationFrame(raf);
+      halt();
       clearTimeout(timer);
-      clearInterval(breath);
+      breath?.();
       clearInterval(sands);
       resized.disconnect();
       document.removeEventListener("visibilitychange", seen);

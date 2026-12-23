@@ -49,6 +49,10 @@
   height: 100%;
   transform-origin: 50% 84%;
 }
+/* its breath moves a layer, and paints nothing */
+.beast-picture > canvas + canvas {
+  will-change: transform;
+}
 /* the paper's lines, only where the light of the pointer falls */
 .beast-light {
   position: absolute;
@@ -171,6 +175,7 @@
   margin-left: -52px;
   pointer-events: none;
   transform-origin: 50% 4px;
+  will-change: transform;
 }
 .familiar-says {
   position: absolute;
