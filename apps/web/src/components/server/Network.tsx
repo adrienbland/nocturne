@@ -163,6 +163,47 @@ function Doors() {
   );
 }
 
+/** Who came when: a line per address, a dot per visit, bigger when it insisted. */
+function Visits({ sessions }: { sessions: Honeypot["sessions"] }) {
+  const t = useT();
+  if (sessions.length < 2) return null;
+  const times = sessions.map((s) => Date.parse(s.at));
+  const [from, to] = [Math.min(...times), Math.max(...times)];
+  const span = Math.max(1, to - from);
+  const ips = [...new Set(sessions.map((s) => s.ip))].slice(0, 14);
+  return (
+    <section className="mb-10">
+      <SectionTitle>{t("watch.p.timeline")}</SectionTitle>
+      <div role="img" aria-label={t("watch.p.timelineLabel")}>
+        {ips.map((ip) => (
+          <div key={ip} className="flex h-8 items-center gap-4">
+            <span className="w-32 shrink-0 truncate font-mono text-xs text-ivory-400">{ip}</span>
+            <span className="relative h-px flex-1 bg-ivory-100/10">
+              {sessions
+                .filter((s) => s.ip === ip)
+                .map((s) => {
+                  const size = Math.min(20, 7 + Math.sqrt(s.tries + s.commands.length) * 2.5);
+                  return (
+                    <span
+                      key={s.id}
+                      title={`${dayClock(s.at)}, ${t(s.inside ? "watch.p.in" : "watch.p.out")}`}
+                      className={`absolute top-1/2 rounded-full ${s.inside ? "bg-ember-400" : "bg-ivory-300/55"}`}
+                      style={{ width: size, height: size, left: `calc(${((Date.parse(s.at) - from) / span) * 100}% - ${size / 2}px)`, marginTop: -size / 2 }}
+                    />
+                  );
+                })}
+            </span>
+          </div>
+        ))}
+      </div>
+      <p className="num ml-36 mt-1 flex justify-between text-xs text-ivory-500">
+        <span>{dayClock(new Date(from).toISOString())}</span>
+        <span>{dayClock(new Date(to).toISOString())}</span>
+      </p>
+    </section>
+  );
+}
+
 function Pot() {
   const t = useT();
   const q = useQuery({ queryKey: ["net-pot"], queryFn: () => api<{ honeypot: Honeypot | null }>("/api/server/network/honeypot"), refetchInterval: 30_000, retry: false });
@@ -184,6 +225,7 @@ function Pot() {
         <Stat value={h.ips.length >= 12 ? "12+" : h.ips.length} label={t("server.p.ips")} />
         <Stat value={h.sessions.filter((s) => s.inside).length} label={t("server.p.inside")} />
       </div>
+      <Visits sessions={h.sessions} />
       <SectionTitle>{t("server.p.last")}</SectionTitle>
       <ul className="mb-10">
         {h.sessions.slice(0, 20).map((s) => (

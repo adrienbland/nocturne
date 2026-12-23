@@ -18,11 +18,16 @@ const Games = view(() => import("../components/server/Ops"), "GamesView");
 const Apps = view(() => import("../components/server/Ops"), "AppsView");
 const Audit = view(() => import("../components/server/Ops"), "AuditView");
 const Containers = view(() => import("../components/server/Containers"), "ContainersView");
+const DockerUpdates = view(() => import("../components/server/docker/Updates"), "UpdatesView");
+const DockerStorage = view(() => import("../components/server/docker/Storage"), "DockerStorageView");
 const Stacks = view(() => import("../components/server/Stacks"), "StacksView");
 const Network = view(() => import("../components/server/Network"), "NetworkView");
 const Automations = view(() => import("../components/server/Automations"), "AutomationsView");
 const Keys = view(() => import("../components/server/Automations"), "KeysView");
 const Energy = view(() => import("../components/server/Energy"), "EnergyView");
+const History = view(() => import("../components/server/History"), "HistoryView");
+const Storage = view(() => import("../components/server/Storage"), "StorageView");
+const Backups = view(() => import("../components/server/Backups"), "BackupsView");
 const Share = view(() => import("../components/server/Share"), "ShareView");
 const Events = view(() => import("../components/server/Events"), "EventsView");
 
@@ -36,15 +41,23 @@ const PAGES: Record<string, Page> = {
     lead: "srv.lead",
     tabs: [
       ["pulse", "srv.tab.pulse", Pulse],
+      ["history", "watch.tab.history", History],
       ["energy", "server.tab.energy", Energy],
     ],
   },
-  "/server/containers": { lead: "server.containers.lead", tabs: [["containers", "nav.containers", Containers]] },
+  "/server/containers": { lead: "server.containers.lead", tabs: [
+      ["containers", "nav.containers", Containers],
+      ["updates", "dk.tab.updates", DockerUpdates],
+      ["images", "dk.tab.storage", DockerStorage],
+    ],
+  },
   "/server/services": {
     lead: "server.services.lead",
     tabs: [
       ["apps", "server.tab.portals", Apps],
       ["stacks", "server.tab.stacks", Stacks],
+      ["storage", "watch.tab.storage", Storage],
+      ["backups", "watch.tab.backups", Backups],
     ],
   },
   "/server/games": { lead: "server.games.lead", tabs: [["games", "srv.tab.games", Games]] },

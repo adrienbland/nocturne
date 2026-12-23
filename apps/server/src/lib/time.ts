@@ -3,11 +3,12 @@
  * (set `TZ`, e.g. `TZ=Europe/Paris`), never in UTC, so a habit logged
  * at 00:30 counts for the right day.
  */
-const dayFormatter = () => new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" });
+const two = (n: number) => String(n).padStart(2, "0");
 
 /** `YYYY-MM-DD` in the server's local timezone. */
 export function localDate(date: Date = new Date()): string {
-  return dayFormatter().format(date);
+  if (Number.isNaN(date.getTime())) throw new RangeError("Invalid time value");
+  return `${String(date.getFullYear()).padStart(4, "0")}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
 }
 
 /** Local date `days` days before `from` (DST-safe: steps by calendar day at noon). */

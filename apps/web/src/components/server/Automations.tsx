@@ -9,7 +9,7 @@ import { Dialog, Empty, Field, LoadError, SectionTitle, Skeleton, Switch } from 
 import { useAdmin } from "./admin";
 import { Confirm, useAgo, useSend } from "./kit";
 
-type ActionKind = "notify" | "container" | "stack" | "game" | "eco" | "webhook" | "capture";
+type ActionKind = "notify" | "container" | "stack" | "game" | "eco" | "webhook" | "capture" | "backup" | "chaos";
 interface Rule {
   id: string;
   name: string;
@@ -19,12 +19,17 @@ interface Rule {
   action: ActionKind;
   params: Record<string, string>;
   cooldownS: number;
+  at: string | null;
+  days: string | null;
   lastRunAt: string | null;
   lastResult: string | null;
 }
-type Draft = Omit<Rule, "id" | "lastRunAt" | "lastResult"> & { id?: string };
+type Draft = Omit<Rule, "id" | "lastRunAt" | "lastResult" | "at" | "days"> & { id?: string; at?: string | null; days?: string | null };
 
 const WHEN: [string, MessageKey][] = [
+  ["schedule", "watch.a.schedule"],
+  ["app.down", "watch.a.appDown"],
+  ["app.up", "watch.a.appUp"],
   ["container.stopped", "server.when.stopped"],
   ["container.unhealthy", "server.when.sick"],
   ["container.looping", "server.when.looping"],
@@ -40,6 +45,9 @@ const WHEN: [string, MessageKey][] = [
   ["budget.price_rise", "server.when.price"],
   ["lab.training_done", "server.when.training"],
   ["eco.sleep", "server.when.eco"],
+  ["backup.failed", "watch.a.backupFailed"],
+  ["backup.done", "watch.a.backupDone"],
+  ["chaos.down", "watch.a.chaosDown"],
 ];
 const THEN: [ActionKind, MessageKey][] = [
   ["notify", "server.then.notify"],
@@ -48,6 +56,8 @@ const THEN: [ActionKind, MessageKey][] = [
   ["game", "server.then.game"],
   ["eco", "server.then.eco"],
   ["capture", "server.then.capture"],
+  ["backup", "watch.a.backup"],
+  ["chaos", "watch.a.chaos"],
   ["webhook", "server.then.webhook"],
 ];
 const DO: Record<string, MessageKey> = {
@@ -61,14 +71,17 @@ const DO: Record<string, MessageKey> = {
   update: "server.do.update",
   sleep: "server.q.sleep",
   wake: "server.q.wake",
+  backup: "watch.a.copyWorld",
 };
-const DOS: Partial<Record<ActionKind, string[]>> = { container: ["restart", "start", "stop", "pause", "unpause"], stack: ["enable", "disable", "update"], game: ["start", "stop", "restart"], eco: ["sleep", "wake"] };
+const DOS: Partial<Record<ActionKind, string[]>> = { container: ["restart", "start", "stop", "pause", "unpause"], stack: ["enable", "disable", "update"], game: ["start", "stop", "restart", "backup"], eco: ["sleep", "wake"] };
 
 const useRules = () => useQuery({ queryKey: ["rules"], queryFn: () => api<Rule[]>("/api/server/rules"), refetchInterval: 20_000 });
 const useGames = (on: boolean) => useQuery({ queryKey: ["ptero"], queryFn: () => api<{ servers: { id: string; name: string }[] }>("/api/ptero/servers"), enabled: on, retry: false }).data?.servers ?? [];
 
 const EXAMPLES: [MessageKey, Omit<Draft, "name">][] = [
   ["server.ex.crash", { enabled: true, onType: "container.stopped", contains: null, action: "notify", params: { channel: "homelab", message: "{title}" }, cooldownS: 300 }],
+  ["watch.a.exDown", { enabled: true, onType: "app.down", contains: null, action: "notify", params: { channel: "homelab", message: "{title}" }, cooldownS: 300 }],
+  ["watch.a.exChaos", { enabled: true, onType: "schedule", contains: null, action: "chaos", params: {}, cooldownS: 0, at: "15:00", days: "6" }],
   ["server.ex.alert", { enabled: true, onType: "network.alert", contains: null, action: "notify", params: { channel: "homelab", message: "{title} ({data.from})" }, cooldownS: 600 }],
   ["server.ex.pause", { enabled: true, onType: "manual", contains: null, action: "eco", params: { do: "sleep" }, cooldownS: 0 }],
 ];
@@ -83,7 +96,8 @@ export function AutomationsView() {
   const run = useSend((r: Rule) => api<{ ok: boolean; result: string }>(`/api/server/rules/${r.id}/run`, { method: "POST" }), ["rules", "containers", "eco"], (x) => void toast(x.result, { tone: x.ok ? "ok" : "err" }));
   const save = useSend((r: Draft) => {
     const { name, enabled, onType, contains, action, params, cooldownS } = r;
-    const body = { name, enabled, onType, contains, action, params, cooldownS };
+    const timed = onType === "schedule" ? { at: r.at ?? "08:00", days: r.days ?? "1234567" } : {};
+    const body = { name, enabled, onType, contains, action, params, cooldownS, ...timed };
     return r.id ? api(`/api/server/rules/${r.id}`, { method: "PUT", body }) : api("/api/server/rules", { body });
   }, ["rules"], () => setEdit(null));
   const drop = useSend((id: string) => api(`/api/server/rules/${id}`, { method: "DELETE" }), ["rules"], () => setEdit(null));
@@ -96,6 +110,14 @@ export function AutomationsView() {
     const d = r.params.do && DO[r.params.do] ? t(DO[r.params.do]!) : "";
     const target = r.action === "game" ? (games.find((g) => g.id === r.params.id)?.name ?? "") : (r.params.name ?? "");
     return r.action === "container" || r.action === "stack" || r.action === "game" ? `${d} ${target}` : r.action === "eco" ? d : t(THEN.find(([k]) => k === r.action)![1]);
+  };
+  const hours = (r: Rule) => {
+    const days = r.days ?? "1234567";
+    const at = { t: r.at ?? "" };
+    if (days === "1234567") return t("watch.a.everyDay", at);
+    if (days === "12345") return t("watch.a.weekdays", at);
+    if (days === "67") return t("watch.a.weekend", at);
+    return t("watch.a.someDays", { ...at, d: [...days].map((d) => t(`watch.a.dayName${d as "1"}`)).join(", ") });
   };
   const when = (type: string) => {
     const k = WHEN.find(([id]) => id === type)?.[1];
@@ -148,7 +170,7 @@ export function AutomationsView() {
                 <button className="min-w-0 flex-1 text-left disabled:cursor-default" disabled={!admin.open} onClick={() => setEdit(r)}>
                   <span className={`block text-[15px] font-medium ${r.enabled ? "text-ivory-100" : "text-ivory-500"}`}>{r.name}</span>
                   <span className="mt-0.5 block text-sm text-ivory-400">
-                    {when(r.onType)}
+                    {r.onType === "schedule" ? hours(r) : when(r.onType)}
                     {r.contains && ` « ${r.contains} »`} : {what(r)}
                   </span>
                   {r.lastRunAt && (
@@ -187,14 +209,16 @@ function Editor({ draft, busy, onClose, onSave, onDrop }: { draft: Draft; busy: 
   const t = useT();
   const [d, setD] = useState(draft);
   const manual = d.onType === "manual";
-  const containers = useQuery({ queryKey: ["containers"], queryFn: () => api<Container[]>("/api/server/containers"), enabled: d.action === "container", retry: false }).data;
+  const timed = d.onType === "schedule";
+  const days = d.days ?? "1234567";
+  const containers = useQuery({ queryKey: ["containers"], queryFn: () => api<Container[]>("/api/server/containers"), enabled: d.action === "container" || d.action === "chaos", retry: false }).data;
   const stacks = useQuery({ queryKey: ["stacks"], queryFn: () => api<StacksState>("/api/server/stacks"), enabled: d.action === "stack", retry: false }).data;
   const games = useGames(d.action === "game");
   const p = (k: string, v: string) => setD({ ...d, params: { ...d.params, [k]: v } });
   const targets: [string, string][] =
     d.action === "container" ? (containers ?? []).filter((c) => c.owner !== "game").map((c) => [c.name, c.name]) : d.action === "stack" ? (stacks?.stacks ?? []).map((s) => [s.name, s.title]) : d.action === "game" ? games.map((g) => [g.id, g.name]) : [];
   const key = d.action === "game" ? "id" : "name";
-  const ready = d.name.trim() && (!["container", "stack", "game"].includes(d.action) || d.params[key]) && (d.action !== "webhook" || d.params.url) && (d.action !== "capture" || d.params.text);
+  const ready = d.name.trim() && (!timed || days) && (!["container", "stack", "game"].includes(d.action) || d.params[key]) && (d.action !== "webhook" || d.params.url) && (d.action !== "capture" || d.params.text);
   return (
     <Dialog
       title={t(manual ? "server.a.quickOne" : "server.a.rule")}
@@ -231,14 +255,43 @@ function Editor({ draft, busy, onClose, onSave, onDrop }: { draft: Draft; busy: 
                 <option value="?">{t("server.when.other")}</option>
               </select>
             </Field>
+            {timed && (
+              <div className="flex flex-wrap items-end gap-x-6 gap-y-4">
+                <Field label={t("watch.a.at")}>
+                  <input className="field w-32" type="time" required value={d.at ?? "08:00"} onChange={(e) => e.target.value && setD({ ...d, at: e.target.value })} />
+                </Field>
+                <fieldset>
+                  <legend className="mb-2 text-sm text-ivory-300">{t("watch.a.days")}</legend>
+                  <div className="flex gap-1.5">
+                    {(["1", "2", "3", "4", "5", "6", "7"] as const).map((n) => {
+                      const on = days.includes(n);
+                      return (
+                        <button
+                          key={n}
+                          type="button"
+                          aria-pressed={on}
+                          aria-label={t(`watch.a.dayName${n}`)}
+                          onClick={() => setD({ ...d, days: on ? days.replace(n, "") : [...days, n].sort().join("") })}
+                          className={`size-10 rounded-full text-sm ${on ? "bg-ivory-100 font-semibold text-ink-950" : "bg-ivory-100/[.06] text-ivory-300 hover:bg-ivory-100/[.12]"}`}
+                        >
+                          {t(`watch.a.day${n}`)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              </div>
+            )}
             {!WHEN.some(([id]) => id === d.onType) && (
               <Field label={t("server.a.type")} hint={t("server.a.typeHint")}>
                 <input className="field font-mono" value={d.onType} placeholder="deploy.*" autoCapitalize="none" onChange={(e) => setD({ ...d, onType: e.target.value.trim() })} />
               </Field>
             )}
-            <Field label={t("server.a.contains")} hint={t("server.optional")}>
-              <input className="field" value={d.contains ?? ""} onChange={(e) => setD({ ...d, contains: e.target.value || null })} />
-            </Field>
+            {!timed && (
+              <Field label={t("server.a.contains")} hint={t("server.optional")}>
+                <input className="field" value={d.contains ?? ""} onChange={(e) => setD({ ...d, contains: e.target.value || null })} />
+              </Field>
+            )}
           </>
         )}
         <Field label={t("server.a.then")}>
@@ -303,12 +356,24 @@ function Editor({ draft, busy, onClose, onSave, onDrop }: { draft: Draft; busy: 
             <textarea className="field h-24 py-2" value={d.params.text ?? ""} onChange={(e) => p("text", e.target.value)} />
           </Field>
         )}
+        {d.action === "chaos" && (
+          <Field label={t("watch.a.chaosWho")} hint={t("watch.a.chaosHint")}>
+            <select className="field" value={d.params.name ?? ""} onChange={(e) => setD({ ...d, params: e.target.value ? { name: e.target.value } : {} })}>
+              <option value="">{t("watch.a.chaosAny")}</option>
+              {(containers ?? [])
+                .filter((c) => c.chaos)
+                .map((c) => (
+                  <option key={c.name}>{c.name}</option>
+                ))}
+            </select>
+          </Field>
+        )}
         {d.action === "webhook" && (
           <Field label={t("server.a.url")}>
             <input className="field" type="url" placeholder="https://" value={d.params.url ?? ""} onChange={(e) => p("url", e.target.value)} />
           </Field>
         )}
-        {!manual && (
+        {!manual && !timed && (
           <Field label={t("server.a.rest")}>
             <select className="field" value={d.cooldownS} onChange={(e) => setD({ ...d, cooldownS: Number(e.target.value) })}>
               {[...new Set([0, 60, 300, 600, 3600, 86_400, d.cooldownS])]

@@ -58,7 +58,10 @@ export class Uptime {
   }
 
   view(now = new Date()): PortalUptime[] {
-    const rows = this.db.prepare("SELECT portal, at, ok, ms FROM portal_checks ORDER BY at").all() as { portal: string; at: number; ok: number; ms: number | null }[];
+    // Counted by the hour in the database: a month of checks is a quarter of a million lines.
+    const rows = this.db.prepare("SELECT portal, (at / 60) * 60 AS at, COUNT(*) AS n, SUM(ok) AS ok FROM portal_checks GROUP BY portal, at / 60 ORDER BY 2").all() as { portal: string; at: number; n: number; ok: number }[];
+    const recent = this.db.prepare("SELECT ms FROM portal_checks WHERE portal = ? AND at > ? AND ms IS NOT NULL ORDER BY ms");
+    const dayAgo = Math.floor(now.getTime() / 60_000) - 1440;
     const days = Array.from({ length: 30 }, (_, i) => localDateMinus(29 - i, now));
     const by = new Map<string, typeof rows>();
     for (const r of rows) (by.get(r.portal) ?? by.set(r.portal, []).get(r.portal)!).push(r);
@@ -68,14 +71,14 @@ export class Uptime {
       for (const r of mine) {
         const d = localDate(new Date(r.at * 60_000));
         const x = perDay.get(d) ?? { n: 0, ok: 0 };
-        x.n++;
+        x.n += r.n;
         x.ok += r.ok;
         perDay.set(d, x);
       }
-      const ms = mine.slice(-480).flatMap((r) => (r.ms === null ? [] : [r.ms])).sort((a, b) => a - b);
+      const ms = (recent.all(p.id, dayAgo) as { ms: number }[]).map((r) => r.ms);
       return {
         id: p.id,
-        share: mine.length ? mine.reduce((n, r) => n + r.ok, 0) / mine.length : null,
+        share: mine.length ? mine.reduce((n, r) => n + r.ok, 0) / mine.reduce((n, r) => n + r.n, 0) : null,
         median: ms.length ? ms[Math.floor(ms.length / 2)]! : null,
         days: days.map((date) => {
           const d = perDay.get(date);

@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
+import type { PortalUptime } from "@nocturne/shared";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 import { useT, type MessageKey } from "../../i18n";
 import { api } from "../../lib/api";
+import { toast } from "../../lib/menu";
 import { Icon } from "../Icon";
-import { Dialog, Empty, Field, LoadError, SectionTitle, Skeleton, Stat } from "../ui";
+import { Dialog, Empty, Field, LoadError, SectionTitle, Skeleton, Stat, SwitchRow } from "../ui";
 import { bytes, useAdmin } from "./admin";
 import { Confirm, dayClock, say, StateDot, useAgo, useSend } from "./kit";
 
@@ -22,7 +24,7 @@ interface GameServer {
   limits: { memory: number; disk: number; cpu: number };
 }
 interface Watch {
-  rules: Record<string, { autoStop: number }>;
+  rules: Record<string, { autoStop: number; backup?: boolean }>;
   seen: Record<string, { players: number | null; max: number | null; names: string[]; emptySince: string | null }>;
 }
 type Signal = "start" | "stop" | "restart" | "kill";
@@ -37,7 +39,8 @@ export function GamesView() {
   const [open, setOpen] = useState<GameServer | null>(null);
   const [kill, setKill] = useState<GameServer | null>(null);
   const power = useSend(({ id, signal }: { id: string; signal: Signal }) => api(`/api/ptero/${id}/power`, { body: { signal } }), ["ptero"], () => void setTimeout(() => void q.refetch(), 1500));
-  const rule = useSend(({ id, autoStop }: { id: string; autoStop: number }) => api(`/api/server/games/${id}`, { method: "PUT", body: { autoStop } }), ["games-watch"]);
+  const rule = useSend(({ id, ...body }: { id: string; autoStop: number; backup: boolean }) => api(`/api/server/games/${id}`, { method: "PUT", body }), ["games-watch"]);
+  const [copies, setCopies] = useState<GameServer | null>(null);
   if (q.isError)
     return (
       <Empty
@@ -102,9 +105,12 @@ export function GamesView() {
                 <button className="pill-ghost" disabled={!admin.open} onClick={() => setOpen(s)}>
                   {t("games.console")}
                 </button>
+                <button className="pill-ghost" onClick={() => setCopies(s)}>
+                  {t("watch.g.copies")}
+                </button>
                 <label className="ml-auto flex items-center gap-2 text-sm text-ivory-400">
                   {t("server.g.auto")}
-                  <select className="field w-auto pr-8" value={stop} disabled={!admin.open} onChange={(e) => rule.mutate({ id: s.id, autoStop: Number(e.target.value) })}>
+                  <select className="field w-auto pr-8" value={stop} disabled={!admin.open} onChange={(e) => rule.mutate({ id: s.id, autoStop: Number(e.target.value), backup: w?.rules[s.id]?.backup ?? false })}>
                     {[...new Set([0, 10, 20, 30, 60, stop])]
                       .sort((a, b) => a - b)
                       .map((n) => (
@@ -125,12 +131,59 @@ export function GamesView() {
           <GameConsole id={open.id} />
         </Dialog>
       )}
+      {copies && <Copies server={copies} rule={w?.rules[copies.id]} canEdit={admin.open} onRule={(r) => rule.mutate({ id: copies.id, ...r })} onClose={() => setCopies(null)} />}
       {kill && (
         <Confirm title={t("games.kill")} action={t("games.kill")} onYes={() => power.mutate({ id: kill.id, signal: "kill" })} onClose={() => setKill(null)}>
           <p>{t("games.killConfirm", { name: kill.name })}</p>
         </Confirm>
       )}
     </>
+  );
+}
+
+/** The copies of a game's world, kept by the panel. */
+function Copies({ server, rule, canEdit, onRule, onClose }: { server: GameServer; rule?: { autoStop: number; backup?: boolean }; canEdit: boolean; onRule: (r: { autoStop: number; backup: boolean }) => void; onClose: () => void }) {
+  const t = useT();
+  const q = useQuery({
+    queryKey: ["game-copies", server.id],
+    queryFn: () => api<{ limit: number; items: { id: string; name: string; bytes: number; locked: boolean; ok: boolean | null; at: string }[] }>(`/api/server/games/${server.id}/backups`),
+    refetchInterval: (x) => (x.state.data?.items.some((b) => b.ok === null) ? 3000 : false),
+    retry: false,
+  });
+  const now = useSend(() => api(`/api/server/games/${server.id}/backups`, { method: "POST" }), ["game-copies"], () => void toast(t("watch.g.copyStarted"), { tone: "ok" }));
+  return (
+    <Dialog
+      title={t("watch.g.copies")}
+      onClose={onClose}
+      footer={
+        <button className="pill-red ml-auto block" disabled={!canEdit || now.isPending || !q.data?.limit} onClick={() => now.mutate()}>
+          {t("watch.g.copyNow")}
+        </button>
+      }
+    >
+      {q.isError ? (
+        <LoadError onRetry={() => void q.refetch()} />
+      ) : !q.data ? (
+        <Skeleton className="h-32" />
+      ) : (
+        <>
+          <p className="mb-3 text-sm leading-relaxed text-ivory-400">{q.data.limit ? t("watch.g.limit", { n: q.data.limit }) : t("watch.g.noLimit")}</p>
+          {q.data.limit > 0 && <SwitchRow label={t("watch.g.onStop")} checked={!!rule?.backup} disabled={!canEdit} onChange={(backup) => onRule({ autoStop: rule?.autoStop ?? 0, backup })} />}
+          <ul className="mt-2">
+            {[...q.data.items]
+              .sort((a, b) => b.at.localeCompare(a.at))
+              .map((b) => (
+                <li key={b.id} className="row num flex min-h-11 items-center gap-4 text-sm">
+                  <span className="flex-1 text-ivory-100">{dayClock(b.at)}</span>
+                  <span className={b.ok === false ? "text-crimson-400" : "text-ivory-400"}>{b.ok === null ? t("watch.g.making") : b.ok ? bytes(b.bytes) : t("watch.g.failed")}</span>
+                  {b.locked && <span className="text-ivory-500">{t("watch.g.locked")}</span>}
+                </li>
+              ))}
+          </ul>
+          {!q.data.items.length && q.data.limit > 0 && <p className="py-3 text-sm text-ivory-400">{t("watch.g.noCopy")}</p>}
+        </>
+      )}
+    </Dialog>
   );
 }
 
@@ -200,9 +253,28 @@ const FIELDS: [keyof Portal, MessageKey, string][] = [
   ["description", "apps.desc", ""],
 ];
 
+/** Thirty days in thirty strokes: whole when it always answered, crimson where it did not. */
+function UptimeStrip({ u }: { u?: PortalUptime }) {
+  const t = useT();
+  if (!u || u.share === null) return null;
+  const pc = (v: number) => (v === 1 ? "100" : (Math.floor(v * 1000) / 10).toLocaleString());
+  return (
+    <span className="mt-2.5 flex h-4 items-end gap-[2px]" role="img" aria-label={t("watch.uptime", { n: pc(u.share) })} title={t("watch.uptime", { n: pc(u.share) })}>
+      {u.days.map((d) => (
+        <span
+          key={d.date}
+          title={d.ok === null ? t("watch.uptimeNone") : t("watch.uptimeDay", { d: new Date(`${d.date}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" }), n: pc(d.ok) })}
+          className={`h-full flex-1 rounded-[1px] ${d.ok === null ? "bg-ivory-100/[.08]" : d.ok >= 0.995 ? "bg-ivory-300/80" : d.ok >= 0.95 ? "bg-ember-400" : "bg-crimson-500"}`}
+        />
+      ))}
+    </span>
+  );
+}
+
 export function AppsView() {
   const t = useT();
   const q = useQuery({ queryKey: ["portals"], queryFn: () => api<Portal[]>("/api/portals"), refetchInterval: 60_000 });
+  const uptime = useQuery({ queryKey: ["uptime"], queryFn: () => api<PortalUptime[]>("/api/server/uptime"), refetchInterval: 180_000 }).data;
   const [form, setForm] = useState<Partial<Portal> | null>(null);
   const [frame, setFrame] = useState<Portal | null>(null);
   const save = useSend(
@@ -259,7 +331,7 @@ export function AppsView() {
           >
             {cat}
           </SectionTitle>
-          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {list.map((p) => (
               <li key={p.id} className={`relative ${p.online === false ? "panel-quiet" : "panel"} transition-transform hover:-translate-y-0.5`}>
                 <a
@@ -275,6 +347,7 @@ export function AppsView() {
                   <span className="title block truncate text-[17px] text-ivory-50">{p.name}</span>
                   <span className="mt-1 block truncate text-[13px] text-ivory-400">{p.description || p.url.replace(/^\w+:\/\//, "")}</span>
                   <span className={`num mt-3 block text-[13px] ${p.online === false ? "text-crimson-400" : "text-ivory-500"}`}>{p.online === false ? t("apps.offline") : p.ms !== null ? `${p.ms} ms` : "\u00a0"}</span>
+                  <UptimeStrip u={uptime?.find((u) => u.id === p.id)} />
                 </a>
                 <button className="absolute right-1 top-1 grid size-10 place-items-center text-ivory-500 hover:text-ivory-100" onClick={() => setForm(p)} aria-label={t("apps.editName", { name: p.name })}>
                   <Icon name="more" className="size-5" />
