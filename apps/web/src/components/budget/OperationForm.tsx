@@ -1,13 +1,16 @@
 import type { BudgetOperation, BudgetSplit } from "@nocturne/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link } from "wouter";
 import { useT } from "../../i18n";
 import { api } from "../../lib/api";
 import { todayLocal } from "../../lib/date";
 import { toast } from "../../lib/menu";
 import { Icon } from "../Icon";
 import { Dialog, Field, Segmented, Switch } from "../ui";
-import { centsInput, euro, fmtDayFull, send, typedCents, useAccounts, useBudgetAction, useDelete } from "./data";
+import { centsInput, errorText, euro, fmtDayFull, linkClass, send, typedCents, useAccounts, useBudgetAction, useDelete } from "./data";
+import { Receipts, sendReceipt } from "./Receipts";
+import { TagsField } from "./Sorting";
 import { Amount, CategoryField, MoneyInput, useCategoryName } from "./parts";
 
 type Way = "out" | "in" | "move";
@@ -19,7 +22,7 @@ interface Part {
 }
 
 /** Entry and edition of one operation: the amount first, what is needed after, the rest folded. */
-export function OperationDialog({ op, onClose }: { op?: BudgetOperation; onClose: () => void }) {
+export function OperationDialog({ op, onClose, onShare }: { op?: BudgetOperation; onClose: () => void; onShare?: (op: BudgetOperation) => void }) {
   const t = useT();
   const accounts = (useAccounts().data ?? []).filter((a) => !a.archived || a.id === op?.accountId);
   const { name } = useCategoryName();
@@ -33,6 +36,8 @@ export function OperationDialog({ op, onClose }: { op?: BudgetOperation; onClose
   const [category, setCategory] = useState(op?.categoryId ?? op?.proposal?.categoryId ?? null);
   const [touched, setTouched] = useState(false);
   const [note, setNote] = useState(op?.note ?? "");
+  const [tags, setTags] = useState(op?.tags ?? []);
+  const [files, setFiles] = useState<File[]>([]);
   const [parts, setParts] = useState<Part[]>(op?.splits.map((s) => ({ categoryId: s.categoryId, amount: centsInput(Math.abs(s.cents) * (Math.sign(s.cents) === Math.sign(op.cents) ? 1 : -1)), note: s.note })) ?? []);
   const [rule, setRule] = useState(false);
   const [contains, setContains] = useState(op?.label ?? "");
@@ -50,15 +55,21 @@ export function OperationDialog({ op, onClose }: { op?: BudgetOperation; onClose
     (r) => toast(r.changed ? t(r.changed > 1 ? "budget.ruleSavedN" : "budget.ruleSaved1", { n: r.changed }) : t("budget.ruleSaved")),
   );
   const save = useBudgetAction(
-    () => {
+    async () => {
       if (move) return send("POST", "/transfers", { from: account, to: other!.id, cents, date, label: label.trim() });
       const splits: BudgetSplit[] = parts.map((p) => ({ categoryId: p.categoryId, cents: sign * typedCents(p.amount)!, note: p.note }));
-      if (!op) return send("POST", "/operations", { accountId: account, date, cents: sign * cents, label: label.trim(), note, categoryId: split ? null : category, splits });
+      if (!op) {
+        const made = await send<BudgetOperation>("POST", "/operations", { accountId: account, date, cents: sign * cents, label: label.trim(), note, tags, categoryId: split ? null : category, splits });
+        // The operation exists: a refused receipt is told, without asking to type everything again.
+        for (const f of files) await sendReceipt(made.id, f).catch((e) => toast(errorText(e), { tone: "err" }));
+        return made;
+      }
       const wasSplit = op.splits.length > 0;
       return send("PATCH", `/operations/${op.id}`, {
         date,
         label: label.trim(),
         note,
+        ...(tags.join() !== op.tags.join() ? { tags } : {}),
         ...(op.manual && account !== op.accountId ? { accountId: account } : {}),
         ...(sign * cents !== op.cents ? { cents: sign * cents } : {}),
         ...(op.transfer ? {} : split ? { splits } : wasSplit || touched || category !== op.categoryId || op.source === "guess" ? { categoryId: category } : {}),
@@ -208,6 +219,21 @@ export function OperationDialog({ op, onClose }: { op?: BudgetOperation; onClose
           <Field label={t("budget.note")} hint={t("common.optional")}>
             <input className="field" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
           </Field>
+        )}
+        {!move && <TagsField label={t("budget.tags")} value={tags} onChange={setTags} />}
+        {!move && <Receipts op={op?.id} pending={files} onPending={setFiles} />}
+        {op?.sharedId && (
+          <p className="text-sm text-ivory-400">
+            {t("budget.opShared")}{" "}
+            <Link href="/budget/shared" className="link">
+              {t("budget.sharing")}
+            </Link>
+          </p>
+        )}
+        {op && onShare && op.cents < 0 && !op.sharedId && !op.transfer && !op.splits.length && (
+          <button type="button" className={linkClass} onClick={() => onShare(op)}>
+            {t("budget.shareOp")}
+          </button>
         )}
         {op && !op.transfer && !op.adjustment && accounts.length > 1 && <Candidates op={op} onDone={onClose} />}
       </form>

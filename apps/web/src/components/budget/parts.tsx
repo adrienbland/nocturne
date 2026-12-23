@@ -126,10 +126,11 @@ export function CategoryDialog({ title, value, onPick, onClose, kinds, allowNone
   );
 }
 /** A field that opens the list. */
-export function CategoryField({ value, onChange, kinds, label }: { value: string | null; onChange: (id: string | null) => void; kinds?: BudgetFlow[]; label?: string }) {
+export function CategoryField({ value, onChange, kinds, label, empty }: { /** Shown when nothing is chosen. */ empty?: string; value: string | null; onChange: (id: string | null) => void; kinds?: BudgetFlow[]; label?: string }) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const { name } = useCategoryName();
+  const names = useCategoryName();
+  const name = (id: string | null) => (id === null && empty ? empty : names.name(id));
   return (
     <>
       <button type="button" className="field flex items-center justify-between gap-2 text-left [@media(pointer:coarse)]:h-11" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label={`${label ?? t("budget.category")} : ${name(value)}`}>

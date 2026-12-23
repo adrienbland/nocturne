@@ -1,4 +1,4 @@
-import type { BudgetForecastDay, BudgetOverview } from "@nocturne/shared";
+import type { BudgetForecastDay, BudgetOverview, BudgetReport } from "@nocturne/shared";
 import { useId, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Link } from "wouter";
 import { useT } from "../../i18n";
@@ -72,8 +72,8 @@ const TipLine = ({ label, children, strong = false }: { label: ReactNode; childr
   </p>
 );
 
-/** The 60 days to come: the certain balance as a stair, the usual spending hatched under it. */
-export function ForecastChart({ days, payday }: { days: BudgetForecastDay[]; payday: string }) {
+/** The days to come: the certain balance as a stair, the usual spending hatched under it. */
+export function ForecastChart({ days, payday, without }: { days: BudgetForecastDay[]; payday: string; /** The same days without the changes being tried. */ without?: BudgetForecastDay[] }) {
   const t = useT();
   const id = useId();
   const [ref, width] = useWidth<HTMLDivElement>();
@@ -81,8 +81,11 @@ export function ForecastChart({ days, payday }: { days: BudgetForecastDay[]; pay
   const pad = { t: 22, b: 30 };
   const n = days.length;
   const x = (i: number) => (i / (n - 1)) * (width - 2) + 1;
-  const lo = Math.min(0, ...days.map((d) => Math.min(d.likely, d.certain)));
-  const hi = Math.max(10_000, ...days.map((d) => Math.max(d.likely, d.certain)));
+  const all = without ? [...days, ...without] : days;
+  const lo = Math.min(0, ...all.map((d) => Math.min(d.likely, d.certain)));
+  const hi = Math.max(10_000, ...all.map((d) => Math.max(d.likely, d.certain)));
+  // Six months do not leave room for "1er janv." under each one.
+  const long = n > 95;
   const y = (v: number) => pad.t + (1 - (v - lo) / (hi - lo)) * (h - pad.t - pad.b);
   const cur = useCursor(n, (px) => Math.round((px / width) * (n - 1)));
   const d = cur.i === null ? null : days[cur.i]!;
@@ -94,6 +97,7 @@ export function ForecastChart({ days, payday }: { days: BudgetForecastDay[]; pay
   });
   const likely = `M${points.join("L")}`;
   const back = `L${[...points].reverse().join("L")}`;
+  const before = without ? `M${without.map((p, i) => `${x(i).toFixed(1)} ${y(p.likely).toFixed(1)}`).join("L")}` : null;
   const pay = days.findIndex((p) => p.date === payday);
   const say = (p: BudgetForecastDay) => `${fmtDayFull(p.date)} : ${euro(p.likely, { round: true })}${p.events.map((e) => `, ${e.label} ${euro(e.cents, { sign: true })}`).join("")}`;
   return (
@@ -107,9 +111,6 @@ export function ForecastChart({ days, payday }: { days: BudgetForecastDay[]; pay
             {ticks(lo, hi, 4).map((v) => (
               <g key={v}>
                 <line x1="0" x2={width} y1={y(v)} y2={y(v)} stroke={v === 0 ? C.axis : C.grid} />
-                <text x="0" y={y(v) - 5} className="num" fontSize="12" fill={C.soft}>
-                  {euro(v, { round: true })}
-                </text>
               </g>
             ))}
             <path d={`${certain}${back}Z`} fill={`url(#${id})`} />
@@ -121,6 +122,7 @@ export function ForecastChart({ days, payday }: { days: BudgetForecastDay[]; pay
                 </text>
               </g>
             )}
+            {before && <path d={before} fill="none" stroke={C.ember} strokeWidth="1.5" strokeDasharray="5 4" strokeLinejoin="round" />}
             <path d={likely} fill="none" stroke={C.soft} strokeWidth="1.5" strokeLinejoin="round" />
             <path d={certain} fill="none" stroke={C.ivory} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
             {/* Below zero: what the bank would refuse. */}
@@ -132,6 +134,12 @@ export function ForecastChart({ days, payday }: { days: BudgetForecastDay[]; pay
                 <path d={certain} fill="none" stroke="#EF4640" strokeWidth="2.5" clipPath={`url(#${id}neg)`} />
               </g>
             )}
+            {/* Over the curves, edged with the page's colour: a pay day close to the left would cross them. */}
+            {ticks(lo, hi, 4).map((v) => (
+              <text key={v} x="0" y={y(v) - 5} className="num" fontSize="12" fill={C.soft} stroke={C.ink} strokeWidth="4" paintOrder="stroke">
+                {euro(v, { round: true })}
+              </text>
+            ))}
             {days.map((p, i) => {
               const sum = p.events.reduce((s, e) => s + e.cents, 0);
               return sum ? <line key={p.date} x1={x(i)} x2={x(i)} y1={h - pad.b} y2={h - pad.b + (sum > 0 ? 8 : 5)} stroke={sum > 0 ? C.sage : C.ivory} strokeWidth="2" /> : null;
@@ -139,7 +147,7 @@ export function ForecastChart({ days, payday }: { days: BudgetForecastDay[]; pay
             {days.map((p, i) =>
               p.date.endsWith("-01") || i === 0 ? (
                 <text key={p.date} x={x(i)} y={h - 4} textAnchor={i === 0 ? "start" : i > n - 5 ? "end" : "middle"} fontSize="12" fill={C.soft} opacity={i > 0 && x(i) < 96 ? 0 : 1}>
-                  {i === 0 ? t("home.today") : fmtDayShort(p.date)}
+                  {i === 0 ? t("home.today") : long ? fmtDay(p.date, { month: "short" }).replace(".", "") : fmtDayShort(p.date)}
                 </text>
               ) : null,
             )}
@@ -158,6 +166,7 @@ export function ForecastChart({ days, payday }: { days: BudgetForecastDay[]; pay
             <TipLine label={t("budget.likely")} strong>
               {euro(d.likely, { round: true })}
             </TipLine>
+            {without?.[cur.i] && <TipLine label={t("budget.whatIfWithout")}>{euro(without[cur.i]!.likely, { round: true })}</TipLine>}
             <TipLine label={t("budget.certain")}>{euro(d.certain, { round: true })}</TipLine>
             {d.events.slice(0, 5).map((e, k) => (
               <TipLine key={k} label={e.label}>
@@ -174,13 +183,18 @@ export function ForecastChart({ days, payday }: { days: BudgetForecastDay[]; pay
         <li className="flex items-center gap-2">
           <span className="hatch h-3 w-5 border-b-2 border-ivory-500 text-ivory-600" /> {t("budget.likelyLong")}
         </li>
+        {without && (
+          <li className="flex items-center gap-2">
+            <span className="w-5 border-t-2 border-dashed border-ember-500" /> {t("budget.whatIfWithoutLong")}
+          </li>
+        )}
       </ul>
     </div>
   );
 }
 
 /** Twelve months: solid is spent, hatched is what stayed, ember what went beyond the income. */
-export function MonthsChart({ months }: { months: BudgetOverview["months"] }) {
+export function MonthsChart({ months, onPick }: { months: BudgetOverview["months"]; onPick?: (month: string) => void }) {
   const t = useT();
   const id = useId();
   const [ref, width] = useWidth<HTMLDivElement>();
@@ -205,6 +219,7 @@ export function MonthsChart({ months }: { months: BudgetOverview["months"] }) {
         ref={ref}
         className="relative touch-pan-y select-none"
         {...cur.props}
+        onClick={onPick && (() => m && matchMedia("(pointer: fine)").matches && onPick(m.month))}
         aria-label={t("budget.months")}
         aria-valuetext={((p) => `${fmtMonth(p.month)} : ${t("budget.income")} ${euro(p.income, { round: true })}, ${t("budget.spent")} ${euro(p.spent, { round: true })}`)(m ?? months[0]!)}
       >
@@ -235,7 +250,7 @@ export function MonthsChart({ months }: { months: BudgetOverview["months"] }) {
                   {p.spent > 0 && <path d={col(x, 0, inside)} fill={C.ivory} />}
                   {over && <rect x={x} y={y(inside) - 1} width={bar} height="2" fill={C.ink} />}
                   <text x={x + bar / 2} y={h - 6} textAnchor="middle" fontSize="12" fill={p.month === thisMonth() ? C.ivory : C.soft}>
-                    {fmtDay(p.month, { month: slot < 38 ? "narrow" : "short" }).replace(".", "")}
+                    {slot >= 13 ? fmtDay(p.month, { month: slot < 38 ? "narrow" : "short" }).replace(".", "") : p.month.endsWith("-01") ? p.month.slice(0, 4) : ""}
                   </text>
                 </g>
               );
@@ -306,5 +321,114 @@ export function CategoryBars({ rows, limit }: { rows: BudgetOverview["categories
         );
       })}
     </ul>
+  );
+}
+
+/** One small bar per month, on the scale of the row: the shape of a category through the year. */
+export function MonthBars({ values }: { values: number[] }) {
+  const max = Math.max(1, ...values);
+  const [ref, width] = useWidth<HTMLSpanElement>();
+  const slot = width / values.length;
+  const bar = Math.max(1, Math.min(14, slot - 2));
+  return (
+    <span ref={ref} className="block h-7 w-full" aria-hidden="true">
+      {width > 0 && (
+        <svg width={width} height="28" className="block">
+          <line x1="0" x2={width} y1="27.5" y2="27.5" stroke={C.grid} />
+          {values.map((v, i) => {
+            const h = v > 0 ? Math.max(1.5, (v / max) * 26) : 0;
+            return h ? <rect key={i} x={i * slot + (slot - bar) / 2} y={27 - h} width={bar} height={h} rx={Math.min(1.5, bar / 3)} className="fill-ivory-300 transition-colors group-hover:fill-ivory-50" /> : null;
+          })}
+        </svg>
+      )}
+    </span>
+  );
+}
+
+/** Everything owned at the end of each month; the savings alone under it. */
+export function WorthChart({ points }: { points: BudgetReport["worth"] }) {
+  const t = useT();
+  const [ref, width] = useWidth<HTMLDivElement>();
+  const h = 230;
+  const pad = { t: 18, b: 26, r: width < 560 ? 6 : 92 };
+  const n = points.length;
+  const x = (i: number) => 2 + (n < 2 ? 0 : (i / (n - 1)) * (width - pad.r - 4));
+  const some = points.some((p) => p.savings !== 0);
+  const lo = Math.min(0, ...points.map((p) => Math.min(p.cents, p.savings)));
+  const hi = Math.max(10_000, ...points.map((p) => Math.max(p.cents, p.savings)));
+  const y = (v: number) => pad.t + (1 - (v - lo) / (hi - lo)) * (h - pad.t - pad.b);
+  const cur = useCursor(n, (px) => Math.round(((px - 2) / Math.max(1, width - pad.r - 4)) * (n - 1)));
+  const p = cur.i === null ? null : points[cur.i]!;
+  const line = (k: "cents" | "savings") => `M${points.map((q, i) => `${x(i).toFixed(1)} ${y(q[k]).toFixed(1)}`).join("L")}`;
+  const last = points[n - 1]!;
+  const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(width / 64))));
+  // The two names at the end of the lines, kept apart.
+  const [ya, yb] = [y(last.cents), y(last.savings)];
+  const close = Math.abs(ya - yb) < 16;
+  return (
+    <div>
+      <div ref={ref} className="relative touch-pan-y select-none" {...cur.props} aria-label={t("budget.worth")} aria-valuetext={((q) => `${fmtMonth(q.month)} : ${euro(q.cents, { round: true })}${some ? `, ${t("budget.worthSavings")} ${euro(q.savings, { round: true })}` : ""}`)(p ?? last)}>
+        {width > 0 && (
+          <svg width={width} height={h} className="block overflow-visible" aria-hidden="true">
+            {ticks(lo, hi, 3).map((v) => (
+              <g key={v}>
+                <line x1="0" x2={width - pad.r} y1={y(v)} y2={y(v)} stroke={v === 0 ? C.axis : C.grid} />
+                <text x="0" y={y(v) - 5} className="num" fontSize="12" fill={C.soft}>
+                  {euro(v, { round: true })}
+                </text>
+              </g>
+            ))}
+            {some && <path d={line("savings")} fill="none" stroke={C.soft} strokeWidth="1.5" strokeDasharray="1 4" strokeLinecap="round" />}
+            <path d={line("cents")} fill="none" stroke={C.ivory} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+            <circle cx={x(n - 1)} cy={ya} r="4" fill={C.ivory} stroke={C.ink} strokeWidth="2" />
+            {width >= 560 && (
+              <>
+                <text x={x(n - 1) + 10} y={ya + (close ? -4 : 4)} fontSize="12" fill={C.ivory}>
+                  {t("budget.worthAll")}
+                </text>
+                {some && (
+                  <text x={x(n - 1) + 10} y={yb + (close ? 12 : 4)} fontSize="12" fill={C.soft}>
+                    {t("budget.worthSavings")}
+                  </text>
+                )}
+              </>
+            )}
+            {points.map((q, i) =>
+              (n - 1 - i) % every === 0 ? (
+                <text key={q.month} x={x(i)} y={h - 5} textAnchor={i === 0 ? "start" : i === n - 1 && width < 560 ? "end" : "middle"} fontSize="12" fill={C.soft}>
+                  {fmtDay(q.month, { month: "short" }).replace(".", "")}
+                  {q.month.endsWith("-01") || n > 18 ? ` ${q.month.slice(2, 4)}` : ""}
+                </text>
+              ) : null,
+            )}
+            {p && cur.i !== null && (
+              <g>
+                <line x1={x(cur.i)} x2={x(cur.i)} y1={pad.t} y2={h - pad.b} stroke={C.ivory} strokeOpacity=".5" />
+                <circle cx={x(cur.i)} cy={y(p.cents)} r="4.5" fill={C.ivory} stroke={C.ink} strokeWidth="2" />
+              </g>
+            )}
+          </svg>
+        )}
+        {p && cur.i !== null && (
+          <Tip x={x(cur.i)} width={width}>
+            <p className="mb-1 text-ivory-100 first-letter:uppercase">{fmtMonth(p.month)}</p>
+            <TipLine label={t("budget.worthAll")} strong>
+              {euro(p.cents, { round: true })}
+            </TipLine>
+            {some && <TipLine label={t("budget.worthSavings")}>{euro(p.savings, { round: true })}</TipLine>}
+          </Tip>
+        )}
+      </div>
+      {some && width > 0 && width < 560 && (
+        <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-1.5 text-[13px] text-ivory-400">
+          <li className="flex items-center gap-2">
+            <span className="h-0.5 w-5 bg-ivory-100" /> {t("budget.worthAll")}
+          </li>
+          <li className="flex items-center gap-2">
+            <span className="w-5 border-t-2 border-dotted border-ivory-500" /> {t("budget.worthSavings")}
+          </li>
+        </ul>
+      )}
+    </div>
   );
 }

@@ -1,12 +1,11 @@
-import type { BudgetAccount, BudgetAccountKind, BudgetImportResult, BudgetMapping, BudgetPreview } from "@nocturne/shared";
+import type { BudgetAccountKind, BudgetImportResult, BudgetMapping, BudgetPreview } from "@nocturne/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useRef, useState, type DragEvent, type ReactNode } from "react";
 import { useT } from "../../i18n";
 import { todayLocal } from "../../lib/date";
 import { toast } from "../../lib/menu";
-import { Dialog, Empty, Field, Segmented, Skeleton } from "../ui";
-import { errorText, euro, fmtDay, fmtDayShort, fmtSpan, send, typedCents, useAccounts, useBudgetAction } from "./data";
-import { OperationDialog } from "./OperationForm";
+import { Dialog, Field, Segmented, Skeleton } from "../ui";
+import { centsInput, errorText, fmtDay, fmtDayShort, fmtSpan, send, typedCents, useAccounts, useBudgetAction } from "./data";
 import { Amount, MoneyInput, useCategoryName } from "./parts";
 
 const ACCEPT = ".csv,.txt,.tsv,.ofx,.qfx,.qif";
@@ -38,45 +37,6 @@ export function DropZone({ onFile, children, className = "" }: { onFile: (f: Fil
   );
 }
 
-/** Nothing yet: name the account, drop the statement. Everything else follows from it. */
-export function FirstImport() {
-  const t = useT();
-  const accounts = useAccounts().data ?? [];
-  const known = accounts.find((a) => !a.archived);
-  const [name, setName] = useState("");
-  const [kind, setKind] = useState<BudgetAccountKind>("current");
-  const [job, setJob] = useState<{ file: File; account: string } | null>(null);
-  const [typing, setTyping] = useState(false);
-  const create = useBudgetAction((v: { file: File | null }) => send<BudgetAccount>("POST", "/accounts", { name: name.trim() || t("budget.kind.current"), kind }).then((a) => ({ a, file: v.file })), ({ a, file }) => {
-    if (file) setJob({ file, account: a.id });
-    else setTyping(true);
-  });
-  const start = (file: File) => (known ? setJob({ file, account: known.id }) : create.mutate({ file }));
-  return (
-    <>
-      <Empty title={t("budget.firstTitle")}>{t("budget.firstLead")}</Empty>
-      <div className="mx-auto max-w-md space-y-6">
-        {!known && (
-          <>
-            <Field label={t("budget.accountName")}>
-              <input className="field" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder={t("budget.kind.current")} />
-            </Field>
-            <KindPicker value={kind} onChange={setKind} />
-          </>
-        )}
-        <DropZone onFile={start} className="panel-quiet px-6 py-8 text-center">
-          <p className="mb-5 text-sm leading-relaxed text-ivory-300">{t("budget.dropHere")}</p>
-        </DropZone>
-        <p className="text-[13px] leading-relaxed text-ivory-400">{t("budget.whereFile")}</p>
-        <button className="link relative before:absolute before:-inset-x-1 before:-inset-y-2.5" onClick={() => (known ? setTyping(true) : create.mutate({ file: null }))} disabled={create.isPending}>
-          {t(known ? "budget.addOperation" : "budget.noFile")}
-        </button>
-      </div>
-      {typing && <OperationDialog onClose={() => setTyping(false)} />}
-      {job && <ImportDialog file={job.file} account={job.account} onClose={() => setJob(null)} />}
-    </>
-  );
-}
 export function KindPicker({ value, onChange }: { value: BudgetAccountKind; onChange: (k: BudgetAccountKind) => void }) {
   const t = useT();
   return (
@@ -90,7 +50,7 @@ export function KindPicker({ value, onChange }: { value: BudgetAccountKind; onCh
   );
 }
 
-async function base64(f: File): Promise<string> {
+export async function base64(f: File): Promise<string> {
   const url = await new Promise<string>((ok, no) => {
     const r = new FileReader();
     r.onload = () => ok(r.result as string);
@@ -122,7 +82,10 @@ export function ImportDialog({ file, account: initial, onClose }: { file: File; 
     gcTime: 0,
   });
   const p = preview.data;
-  const typed = balance === null ? (p?.balance?.cents ?? null) : typedCents(balance);
+  // Given when the account was created: no need to ask again.
+  const given = accounts.find((a) => a.id === account);
+  const known = p && !p.balance && given && !given.operations && given.openingCents ? given.openingCents : null;
+  const typed = balance === null ? (p?.balance?.cents ?? known) : typedCents(balance);
   const run = useBudgetAction(
     () =>
       send<BudgetImportResult>("POST", "/import", {
@@ -193,7 +156,7 @@ export function ImportDialog({ file, account: initial, onClose }: { file: File; 
           {p.first && p.rows.length > 0 && (
             <div className="panel-quiet p-4">
               <Field label={p.balance && balance === null ? t("budget.balanceOn", { date: fmtDay(p.balance.date) }) : t("budget.balanceNow")}>
-                <MoneyInput value={balance ?? (p.balance ? euro(p.balance.cents).replace(/[€\s\u202f\u00a0]/g, "") : "")} onChange={setBalance} />
+                <MoneyInput value={balance ?? (p.balance ? centsInput(p.balance.cents) : known !== null ? centsInput(known) : "")} onChange={setBalance} />
               </Field>
               <p className="mt-2 text-[13px] leading-relaxed text-ivory-400">{t("budget.balanceWhy")}</p>
             </div>

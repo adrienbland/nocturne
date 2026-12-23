@@ -1,12 +1,11 @@
 import type { BudgetOverview, BudgetRemaining } from "@nocturne/shared";
 import { useState, type ReactNode } from "react";
-import { Link } from "wouter";
+import { Link, Redirect } from "wouter";
 import { useT } from "../../i18n";
 import { Icon } from "../Icon";
-import { Dialog, LoadError, SectionTitle, Segmented, Skeleton } from "../ui";
+import { Dialog, Field, LoadError, SectionTitle, Segmented, Skeleton, SwitchRow } from "../ui";
 import { CategoryBars, ForecastChart, MonthsChart } from "./charts";
-import { centsInput, errorText, euro, fmtDay, fmtDayShort, send, typedCents, useAccounts, useBudgetAction, useOverview, useSettings } from "./data";
-import { FirstImport } from "./Import";
+import { centsInput, errorText, euro, fmtDay, fmtDayShort, linkClass, send, typedCents, useAccounts, useBudgetAction, useOverview, useRecurring, useSettings, useShared } from "./data";
 import { OperationDialog } from "./OperationForm";
 import { BigMoney, MoneyInput, useCategoryName } from "./parts";
 
@@ -14,10 +13,11 @@ export function Overview() {
   const t = useT();
   const q = useOverview();
   const accounts = useAccounts();
+  const recurring = useRecurring();
   const [adding, setAdding] = useState(false);
   const [settings, setSettings] = useState(false);
   if (q.isError) return <LoadError onRetry={() => void q.refetch()} />;
-  if (q.isPending || accounts.isPending)
+  if (q.isPending || accounts.isPending || recurring.isPending)
     return (
       <div className="space-y-10">
         <Skeleton className="h-56" />
@@ -25,7 +25,7 @@ export function Overview() {
       </div>
     );
   const o = q.data;
-  if (!o || !accounts.data?.some((a) => a.operations)) return <FirstImport />;
+  if (!o || (!accounts.data?.some((a) => a.operations) && !recurring.data?.length)) return <Redirect to="/budget/start" replace />;
   return (
     <div className="space-y-14 md:space-y-20">
       <Hero
@@ -46,21 +46,75 @@ export function Overview() {
       />
       {o.summary.attention.length > 0 && <Attention items={o.summary.attention} />}
       <section>
-        <SectionTitle>{t("budget.forecast")}</SectionTitle>
+        <SectionTitle
+          action={
+            <Link href="/budget/forecast" className={linkClass}>
+              {t("budget.whatIf")}
+            </Link>
+          }
+        >
+          {t("budget.forecast")}
+        </SectionTitle>
         <LowestPoint o={o} />
         <ForecastChart days={o.forecast} payday={o.summary.nextPayday} />
       </section>
+      {!accounts.data?.some((a) => a.operations) ? (
+        <section>
+          <SectionTitle>{t("budget.byCategory")}</SectionTitle>
+          <p className="mb-4 max-w-[56ch] text-[15px] leading-relaxed text-ivory-300">{t("budget.noOpsYet")}</p>
+          <Link href="/budget/start?step=operations" className="pill-line">
+            {t("budget.importTitle")}
+          </Link>
+        </section>
+      ) : (
       <div className="grid gap-x-16 gap-y-14 lg:grid-cols-2">
         <Spending o={o} />
         <section>
-          <SectionTitle>{t("budget.months")}</SectionTitle>
+          <SectionTitle
+            action={
+              <Link href="/budget/reports" className={linkClass}>
+                {t("budget.reports")}
+              </Link>
+            }
+          >
+            {t("budget.months")}
+          </SectionTitle>
           <MonthsLine o={o} />
           <MonthsChart months={o.months} />
         </section>
       </div>
+      )}
+      <Further />
       {adding && <OperationDialog onClose={() => setAdding(false)} />}
       {settings && <SettingsDialog onClose={() => setSettings(false)} />}
     </div>
+  );
+}
+
+/** The pages behind the figures, each with what it says right now or what it is for. */
+function Further() {
+  const t = useT();
+  const s = useShared().data;
+  const net = s ? s.owedToMe - s.owedByMe : 0;
+  const rows = [
+    ["/budget/reports", "budget.reports", t("budget.furtherReports")],
+    ["/budget/forecast", "budget.whatIf", t("budget.furtherWhatIf")],
+    ["/budget/shared", "budget.sharing", net > 0 ? t("budget.furtherOwed", { amount: euro(net) }) : net < 0 ? t("budget.furtherOwing", { amount: euro(-net) }) : t("budget.furtherShared")],
+  ] as const;
+  return (
+    <section>
+      <SectionTitle>{t("budget.further")}</SectionTitle>
+      <ul>
+        {rows.map(([href, key, text]) => (
+          <li key={href} className="row">
+            <Link href={href} className="group grid min-h-14 items-center gap-x-8 py-3 sm:grid-cols-[12rem_minmax(0,1fr)]">
+              <span className="text-[17px] text-ivory-100 group-hover:text-ivory-50">{t(key)}</span>
+              <span className="text-sm text-ivory-400">{text}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -89,6 +143,9 @@ function Hero({ o, actions }: { o: BudgetOverview; actions: ReactNode }) {
             ? t(s.daysLeft === 1 ? "budget.until1" : "budget.until", { date: fmtDay(s.nextPayday), n: s.daysLeft, amount: euro(s.perDay, { round: s.perDay >= 1000 }) })
             : t("budget.untilShort", { date: fmtDay(s.nextPayday), n: s.daysLeft })}
       </p>
+      {!today && s.remaining > 0 && s.daysLeft > 1 && (
+        <p className="mt-3 text-[17px] text-ivory-100">{s.today >= 100 ? t("budget.todayLeft", { amount: euro(s.today, { round: s.today >= 1000 }) }) : s.today >= 0 ? t("budget.todayDone") : t("budget.todayOver", { amount: euro(-s.today, { round: s.today <= -1000 }) })}</p>
+      )}
       <button type="button" className="group mt-8 block w-full text-left" aria-expanded={open} aria-controls="budget-sum" onClick={() => setOpen(!open)}>
         <span className="relative block h-5 w-full overflow-hidden rounded-[2px] md:h-6" aria-hidden="true">
           <span className="hatch absolute inset-0 text-ivory-600" />
@@ -227,7 +284,19 @@ function SettingsForm({ initial, onClose }: { initial: NonNullable<ReturnType<ty
   const [day, setDay] = useState(String(initial.payday ?? initial.detectedPayday ?? 31));
   const [weekend, setWeekend] = useState(initial.weekend);
   const [low, setLow] = useState(initial.lowBalance === null ? "" : centsInput(initial.lowBalance));
+  const [alerts, setAlerts] = useState({ alertEnvelope: initial.alertEnvelope, envelopeWarn: initial.envelopeWarn, alertRise: initial.alertRise, alertUnusual: initial.alertUnusual, renewalDays: initial.renewalDays, staleDays: initial.staleDays });
   const save = useBudgetAction((b: object) => send("PUT", "/settings", b), onClose);
+  /** A number to choose, the one already saved always among them. */
+  const pick = (k: "envelopeWarn" | "renewalDays" | "staleDays", choices: number[], say: (n: number) => string) => (
+    <select className="field" value={alerts[k] ?? ""} onChange={(e) => setAlerts({ ...alerts, [k]: e.target.value ? Number(e.target.value) : null })}>
+      <option value="">{t("budget.lowNever")}</option>
+      {[...new Set([...choices, ...(alerts[k] ? [alerts[k]!] : [])])].sort((a, b) => a - b).map((n) => (
+        <option key={n} value={n}>
+          {say(n)}
+        </option>
+      ))}
+    </select>
+  );
   const n = Number(day);
   const ok = (auto || (Number.isInteger(n) && n >= 1 && n <= 31)) && (!low.trim() || typedCents(low) !== null);
   return (
@@ -235,7 +304,7 @@ function SettingsForm({ initial, onClose }: { initial: NonNullable<ReturnType<ty
       title={t("budget.settings")}
       onClose={onClose}
       footer={
-        <button className="pill-red" disabled={!ok || save.isPending} onClick={() => save.mutate({ payday: auto ? null : n, weekend, lowBalance: low.trim() ? typedCents(low) : null })}>
+        <button className="pill-red" disabled={!ok || save.isPending} onClick={() => save.mutate({ payday: auto ? null : n, weekend, lowBalance: low.trim() ? typedCents(low) : null, ...alerts })}>
           {t("common.save")}
         </button>
       }
@@ -270,11 +339,26 @@ function SettingsForm({ initial, onClose }: { initial: NonNullable<ReturnType<ty
             <option value="none">{t("budget.weekendNone")}</option>
           </select>
         </label>
+        <h3 className="title border-t border-ivory-100/[.09] pt-6 text-[17px] text-ivory-50">{t("budget.alerts")}</h3>
         <label className="block">
           <span className="mb-2 block text-sm font-medium text-ivory-200">{t("budget.lowBalance")}</span>
           <MoneyInput value={low} onChange={setLow} placeholder={t("budget.lowNever")} />
           <span className="mt-2 block text-[13px] text-ivory-400">{t("budget.lowHint")}</span>
         </label>
+        <div>
+          <SwitchRow label={t("budget.alertEnvelope")} checked={alerts.alertEnvelope} onChange={(alertEnvelope) => setAlerts({ ...alerts, alertEnvelope })} />
+          <SwitchRow label={t("budget.alertUnusual")} hint={t("budget.alertUnusualHint")} checked={alerts.alertUnusual} onChange={(alertUnusual) => setAlerts({ ...alerts, alertUnusual })} />
+          <SwitchRow label={t("budget.alertRise")} checked={alerts.alertRise} onChange={(alertRise) => setAlerts({ ...alerts, alertRise })} />
+        </div>
+        <Field label={t("budget.envelopeWarn")}>{pick("envelopeWarn", [70, 80, 90], (n) => t("budget.warnAt", { n }))}</Field>
+        <Field label={t("budget.renewalDays")}>{pick("renewalDays", [3, 7, 14, 30], (n) => t("budget.remindN", { n }))}</Field>
+        <Field label={t("budget.staleDays")}>{pick("staleDays", [7, 14, 21, 30, 60], (n) => t("budget.afterDays", { n }))}</Field>
+        <p className="text-[13px] leading-relaxed text-ivory-400">
+          {t("budget.alertsWhere")}{" "}
+          <Link href="/server/automations" className="link">
+            {t("budget.alertsLink")}
+          </Link>
+        </p>
       </div>
     </Dialog>
   );

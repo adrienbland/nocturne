@@ -1,0 +1,95 @@
+import type { BudgetCalendarItem } from "@nocturne/shared";
+import { useState } from "react";
+import { useT } from "../../i18n";
+import { todayLocal } from "../../lib/date";
+import { Icon } from "../Icon";
+import { Skeleton } from "../ui";
+import { addMonth, euro, fmtDay, fmtDayFull, fmtMonth, monthEnd, thisMonth, useCalendar } from "./data";
+
+/** The month's payments, each on its day: solid once paid, hatched while it is still to come. */
+export function PaymentCalendar({ onOpen }: { onOpen: (id: string) => void }) {
+  const t = useT();
+  const [month, setMonth] = useState(thisMonth());
+  const q = useCalendar(month);
+  const today = todayLocal();
+  const [chosen, setChosen] = useState<string | null>(null);
+  const days = Array.from({ length: Number(monthEnd(month).slice(8)) }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`);
+  const lead = (new Date(`${month}-01T00:00:00Z`).getUTCDay() + 6) % 7;
+  const of = new Map<string, BudgetCalendarItem[]>();
+  for (const i of q.data ?? []) of.set(i.date, [...(of.get(i.date) ?? []), i]);
+  const day = chosen?.startsWith(month) ? chosen : null;
+  const out = (q.data ?? []).filter((i) => i.cents < 0);
+  const sum = (paid: boolean) => -out.filter((i) => i.paid === paid).reduce((n, i) => n + i.cents, 0);
+  const listed = day ? (of.get(day) ?? []) : (q.data ?? []);
+  return (
+    <div className="grid gap-x-16 gap-y-8 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+      <div>
+        <div className="mb-3 flex items-center gap-1">
+          <button className="pill-ghost size-10 px-0" onClick={() => setMonth(addMonth(month, -1))} aria-label={t("budget.monthBefore")}>
+            <Icon name="back" className="size-[18px]" />
+          </button>
+          <h3 className="title min-w-[8.5rem] text-center text-[17px] first-letter:uppercase" aria-live="polite">
+            {fmtMonth(month)}
+          </h3>
+          <button className="pill-ghost size-10 px-0" onClick={() => setMonth(addMonth(month, 1))} aria-label={t("budget.monthAfter")}>
+            <Icon name="back" className="size-[18px] rotate-180" />
+          </button>
+        </div>
+        {!q.data ? (
+          <Skeleton className="h-72" />
+        ) : (
+          <div className={`grid grid-cols-7 ${q.isPlaceholderData ? "opacity-60" : ""}`}>
+            {Array.from({ length: 7 }, (_, i) => (
+              <span key={i} className="pb-1.5 text-center text-xs text-ivory-500" aria-hidden="true">
+                {fmtDay(`2024-01-0${i + 1}`, { weekday: "short" }).replace(".", "")}
+              </span>
+            ))}
+            {days.map((d, i) => {
+              const items = of.get(d) ?? [];
+              const cents = items.reduce((n, x) => n + x.cents, 0);
+              const paid = items.length > 0 && items.every((x) => x.paid);
+              const body = (
+                <>
+                  <span className={`num text-[13px] ${d === today ? "font-semibold text-crimson-300" : items.length ? "text-ivory-200" : "text-ivory-500"}`}>{i + 1}</span>
+                  {items.length > 0 && (
+                    <>
+                      <span className={`block h-1.5 w-full rounded-[1px] ${paid ? "bg-ivory-200" : "hatch text-ivory-400"}`} />
+                      <span className={`num block truncate text-[11px] leading-4 sm:text-xs ${cents > 0 ? "text-sage-400" : "text-ivory-200"}`}>{euro(Math.abs(cents), { round: true }).replace(/\s?€|€/, "")}</span>
+                    </>
+                  )}
+                </>
+              );
+              const cls = "flex h-[3.6rem] flex-col gap-1 border-t border-ivory-100/[.075] px-1 pt-1 text-left sm:h-16 sm:px-1.5";
+              return items.length ? (
+                <button key={d} type="button" style={i ? undefined : { gridColumnStart: lead + 1 }} className={`${cls} transition-colors ${day === d ? "bg-ivory-100/[.12]" : "hover:bg-ivory-100/[.05]"}`} aria-pressed={day === d} aria-label={`${fmtDayFull(d)} : ${items.map((x) => `${x.label} ${euro(Math.abs(x.cents))}`).join(", ")}`} onClick={() => setChosen(day === d ? null : d)}>
+                  {body}
+                </button>
+              ) : (
+                <span key={d} style={i ? undefined : { gridColumnStart: lead + 1 }} className={cls}>
+                  {body}
+                </span>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      <div>
+        <p className="mb-3 text-[15px] leading-relaxed text-ivory-300 lg:pt-2" aria-live="polite">
+          {day ? <span className="inline-block first-letter:uppercase">{fmtDayFull(day)}</span> : !out.length ? t("budget.calendarNone") : sum(false) ? t("budget.calendarLine", { paid: euro(sum(true), { round: true }), due: euro(sum(false), { round: true }) }) : t("budget.calendarPaid", { paid: euro(sum(true), { round: true }) })}
+        </p>
+        <ul className="scrollbar-thin lg:max-h-[24rem] lg:overflow-y-auto lg:pr-2">
+          {listed.map((x, i) => (
+            <li key={`${x.id}${x.date}${i}`} className="row">
+              <button className="group flex min-h-11 w-full items-center gap-3 py-1.5 text-left text-[15px]" onClick={() => onOpen(x.id)}>
+                <span className="num w-6 shrink-0 text-right text-[13px] text-ivory-500">{Number(x.date.slice(8))}</span>
+                <span className={`min-w-0 flex-1 truncate ${x.paid ? "text-ivory-400" : "text-ivory-100"} group-hover:text-ivory-50`}>{x.label}</span>
+                <span className="text-[13px] text-ivory-500">{x.paid ? t(x.cents > 0 ? "budget.received" : "budget.paid") : ""}</span>
+                <span className={`num ${x.cents > 0 ? "text-sage-400" : x.paid ? "text-ivory-400" : "text-ivory-50"}`}>{euro(Math.abs(x.cents))}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}

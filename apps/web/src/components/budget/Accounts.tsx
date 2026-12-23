@@ -1,5 +1,6 @@
 import type { BudgetAccount, BudgetAccountKind } from "@nocturne/shared";
 import { useState } from "react";
+import { Link } from "wouter";
 import { useT } from "../../i18n";
 import { fmtAgo, todayLocal } from "../../lib/date";
 import { toast } from "../../lib/menu";
@@ -35,7 +36,16 @@ export function Accounts() {
         {q.isPending ? (
           <Skeleton className="h-64" />
         ) : !open.length ? (
-          <Empty title={t("budget.noAccount")}>{t("budget.noAccountLead")}</Empty>
+          <Empty
+            title={t("budget.noAccount")}
+            action={
+              <Link className="pill-ivory" href="/budget/start">
+                {t("budget.startGuide")}
+              </Link>
+            }
+          >
+            {t("budget.noAccountLead")}
+          </Empty>
         ) : (
           <section>
             <BigMoney cents={open.reduce((n, a) => n + a.balance, 0)} className="text-[clamp(3.6rem,9vw,6.5rem)] text-ivory-50" />
@@ -68,7 +78,9 @@ export function Accounts() {
               <DropZone onFile={(f) => setFile({ file: f })} className="panel-quiet px-6 py-8 text-center">
                 <p className="mb-5 text-sm leading-relaxed text-ivory-300">{t("budget.dropHere")}</p>
               </DropZone>
-              <p className="mt-3 text-[13px] leading-relaxed text-ivory-400">{t("budget.importSafe")}</p>
+              <p className="mt-3 text-[13px] leading-relaxed text-ivory-400">
+                {t("budget.whereFile")} {t("budget.importSafe")}
+              </p>
             </section>
             <Imports accounts={all} />
           </div>

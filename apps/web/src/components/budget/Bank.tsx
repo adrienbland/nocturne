@@ -48,6 +48,18 @@ export function Bank({ accounts }: { accounts: BudgetAccount[] }) {
         </div>
       )}
       {!b.configured && (
+        <dl className="mt-5 grid max-w-3xl gap-x-12 gap-y-4 text-sm leading-relaxed text-ivory-400 sm:grid-cols-2">
+          <div>
+            <dt className="mb-1 text-ivory-200">{t("budget.bankFile")}</dt>
+            <dd>{t("budget.bankFileLead")}</dd>
+          </div>
+          <div>
+            <dt className="mb-1 text-ivory-200">{t("budget.bankAuto")}</dt>
+            <dd>{t("budget.bankAutoLead")}</dd>
+          </div>
+        </dl>
+      )}
+      {!b.configured && (
         <button className="pill-line mt-4" onClick={() => setSetup(true)}>
           {t("budget.bankSetup")}
         </button>

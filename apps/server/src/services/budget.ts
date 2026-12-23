@@ -1219,6 +1219,7 @@ export class Budget {
         return this.rec({ id: r.id, label: r.label, match: r.match, cents, anyAmount: !!r.any_amount, categoryId: r.category_id, status: r.status, manual: !!r.manual, endedOn: r.ended_on, remind: r.remind_days }, schedule, mine, r.manual ? r.anchor : "");
       });
       for (const d of detect(all, today)) {
+        if (d.categoryId === "cash") continue; // Taking out 60 € four times a year is a habit, not a subscription.
         if (d.payments.filter((p) => claimed.has(p.id)).length * 2 >= d.payments.length) continue;
         const id = `auto:${sha(`${d.cents < 0 ? "-" : "+"}${d.key}|${d.anyAmount ? "" : Math.round(Math.log(Math.abs(d.cents)) / Math.log(1.2))}`).slice(0, 16)}`;
         out.push(this.rec({ id, label: d.label, match: d.key, cents: d.cents, anyAmount: d.anyAmount, categoryId: d.categoryId, status: "detected", manual: false, endedOn: null, remind: null }, { period: d.period, anchor: d.anchor, day: d.day }, d.payments, ""));

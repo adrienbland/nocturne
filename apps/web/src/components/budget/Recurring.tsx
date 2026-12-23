@@ -2,8 +2,10 @@ import type { BudgetPeriod, BudgetRecurring } from "@nocturne/shared";
 import { useState } from "react";
 import { useT } from "../../i18n";
 import { todayLocal } from "../../lib/date";
+import { toast } from "../../lib/menu";
 import { Dialog, Empty, Field, LoadError, PageHeader, SectionTitle, Segmented, Skeleton } from "../ui";
-import { centsInput, euro, fmtDay, fmtDayFull, send, typedCents, useBudgetAction, useRecurring } from "./data";
+import { centsInput, euro, fmtDay, fmtDayFull, send, typedCents, useBudgetAction, useRecurring, useSettings } from "./data";
+import { PaymentCalendar } from "./Calendar";
 import { BigMoney, CategoryField, MoneyInput, useCategoryName } from "./parts";
 
 const DAY = 86_400_000;
@@ -16,9 +18,12 @@ export function Recurring() {
   const [ignored, setIgnored] = useState(false);
   if (q.isError) return <LoadError onRetry={() => void q.refetch()} />;
   const all = q.data ?? [];
-  const mine = all.filter((r) => r.status === "confirmed" && r.cents < 0);
+  const mine = all.filter((r) => r.status === "confirmed" && r.cents < 0 && !r.endedOn);
+  const ended = all.filter((r) => r.status === "confirmed" && r.endedOn);
+  const saved = -ended.reduce((n, r) => n + Math.min(0, r.yearCents), 0);
+  const charged = ended.filter((r) => r.chargedAfter);
   const found = all.filter((r) => r.status === "detected" && r.cents < 0);
-  const incomes = all.filter((r) => r.status !== "ignored" && r.cents > 0);
+  const incomes = all.filter((r) => r.status !== "ignored" && r.cents > 0 && !r.endedOn);
   const off = all.filter((r) => r.status === "ignored");
   const year = -mine.reduce((n, r) => n + r.yearCents, 0);
   return (
@@ -44,6 +49,21 @@ export function Recurring() {
               <Strip items={mine} />
             </section>
           )}
+          {charged.length > 0 && (
+            <section>
+              <SectionTitle>{t("budget.chargedTitle")}</SectionTitle>
+              <ul>
+                {charged.map((r) => (
+                  <li key={r.id} className="row">
+                    <button className="flex min-h-12 w-full items-center gap-4 py-2.5 text-left text-[15px]" onClick={() => setEdit(r)}>
+                      <span className="h-5 w-1 shrink-0 rounded-[2px] bg-crimson-500" aria-hidden="true" />
+                      <span className="min-w-0 flex-1 text-ivory-200">{t("budget.chargedAfter", { name: r.label, end: fmtDay(r.endedOn!), date: fmtDay(r.chargedAfter!) })}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {found.length > 0 && (
             <section>
               <SectionTitle>{t("budget.found")}</SectionTitle>
@@ -53,6 +73,12 @@ export function Recurring() {
                   <Row key={r.id} r={r} onEdit={() => setEdit(r)} />
                 ))}
               </ul>
+            </section>
+          )}
+          {mine.length > 0 && (
+            <section>
+              <SectionTitle>{t("budget.calendar")}</SectionTitle>
+              <PaymentCalendar onOpen={(id) => setEdit(all.find((r) => r.id === id) ?? null)} />
             </section>
           )}
           {mine.length > 0 && (
@@ -70,6 +96,17 @@ export function Recurring() {
               <SectionTitle>{t("budget.regularIncome")}</SectionTitle>
               <ul>
                 {incomes.map((r) => (
+                  <Row key={r.id} r={r} onEdit={() => setEdit(r)} />
+                ))}
+              </ul>
+            </section>
+          )}
+          {ended.length > 0 && (
+            <section>
+              <SectionTitle>{t("budget.ended")}</SectionTitle>
+              {saved > 0 && <p className="voice -mt-1 mb-4 text-[17px] text-ivory-300">{t("budget.endedSaves", { amount: euro(saved, { round: true }) })}</p>}
+              <ul>
+                {ended.map((r) => (
                   <Row key={r.id} r={r} onEdit={() => setEdit(r)} />
                 ))}
               </ul>
@@ -155,11 +192,11 @@ function History({ r }: { r: BudgetRecurring }) {
   );
 }
 
-function Row({ r, onEdit }: { r: BudgetRecurring; onEdit: () => void }) {
+export function Row({ r, onEdit }: { r: BudgetRecurring; onEdit: () => void }) {
   const t = useT();
   const { name } = useCategoryName();
   const set = useBudgetAction((status: "confirmed" | "ignored") => send("PATCH", `/recurring/${r.id}`, { status }));
-  const detail = [t(`budget.per.${r.period}`), r.nextDate && (r.late ? t("budget.expectedOn", { date: fmtDay(r.nextDate) }) : t("budget.nextOn", { date: fmtDay(r.nextDate) })), r.categoryId && name(r.categoryId)].filter(Boolean).join(", ");
+  const detail = [t(`budget.per.${r.period}`), r.endedOn && t("budget.endedOn", { date: fmtDay(r.endedOn) }), r.nextDate && (r.late ? t("budget.expectedOn", { date: fmtDay(r.nextDate) }) : t("budget.nextOn", { date: fmtDay(r.nextDate) })), r.categoryId && name(r.categoryId)].filter(Boolean).join(", ");
   return (
     <li className="row flex flex-wrap items-center gap-x-5 gap-y-1 py-2.5">
       <button className="min-w-0 flex-1 basis-52 py-1 text-left" onClick={onEdit}>
@@ -199,15 +236,18 @@ function RecurringDialog({ r, onClose }: { r: BudgetRecurring | null; onClose: (
   const [period, setPeriod] = useState<BudgetPeriod>(r?.period ?? "month");
   const [date, setDate] = useState(r?.nextDate ?? todayLocal());
   const [category, setCategory] = useState(r?.categoryId ?? null);
+  const [remind, setRemind] = useState(r?.remind === null || !r ? "" : String(r.remind));
+  const settings = useSettings().data;
   const cents = typedCents(amount);
   const signed = (way === "in" ? 1 : -1) * Math.abs(cents ?? 0);
   const save = useBudgetAction(
     () =>
       r
-        ? send("PATCH", `/recurring/${r.id}`, { label: label.trim(), categoryId: category, status: "confirmed", ...(signed !== r.cents ? { cents: signed } : {}), ...(period !== r.period ? { period } : {}), ...(date !== r.nextDate ? { date } : {}) })
-        : send("POST", "/recurring", { label: label.trim(), cents: signed, period, date, categoryId: category }),
+        ? send("PATCH", `/recurring/${r.id}`, { label: label.trim(), categoryId: category, status: "confirmed", ...(signed !== r.cents ? { cents: signed } : {}), ...(period !== r.period ? { period } : {}), ...(date !== r.nextDate && !r.endedOn ? { date } : {}), ...(remind !== (r.remind === null ? "" : String(r.remind)) ? { remind: remind === "" ? null : Number(remind) } : {}) })
+        : send("POST", "/recurring", { label: label.trim(), cents: signed, period, date, categoryId: category, ...(remind === "" ? {} : { remind: Number(remind) }) }),
     onClose,
   );
+  const end = useBudgetAction((endedOn: string | null) => send("PATCH", `/recurring/${r!.id}`, { endedOn }), (_, v) => (toast(t(v ? "budget.endedDone" : "budget.resumed", { name: r!.label })), onClose()));
   const drop = useBudgetAction(() => (r!.manual ? send("DELETE", `/recurring/${r!.id}`) : send("PATCH", `/recurring/${r!.id}`, { status: "ignored" })), onClose);
   return (
     <Dialog
@@ -244,13 +284,36 @@ function RecurringDialog({ r, onClose }: { r: BudgetRecurring | null; onClose: (
           <input className="field" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={80} />
         </Field>
         <Segmented label={t("budget.every")} value={period} options={PER.map((p) => [p, t(`budget.period.${p}`)] as const)} onChange={setPeriod} className="flex w-full" />
-        <Field label={t("budget.nextDate")}>
-          <input type="date" className="field num" value={date} onChange={(e) => setDate(e.target.value)} required />
-        </Field>
+        {!r?.endedOn && (
+          <Field label={t("budget.nextDate")}>
+            <input type="date" className="field num" value={date} onChange={(e) => setDate(e.target.value)} required />
+          </Field>
+        )}
         <div>
           <p className="mb-2 text-sm font-medium text-ivory-200">{t("budget.category")}</p>
           <CategoryField value={category} onChange={setCategory} />
         </div>
+        {signed <= 0 && !r?.endedOn && (
+          <Field label={t("budget.remind")}>
+            <select className="field" value={remind} onChange={(e) => setRemind(e.target.value)}>
+              <option value="">{(period === "year" || period === "quarter") && settings?.renewalDays ? t("budget.remindDefault", { n: settings.renewalDays }) : t("budget.remindNone")}</option>
+              {(period === "year" || period === "quarter") && <option value="0">{t("budget.remindNever")}</option>}
+              {[...new Set([1, 3, 7, 14, 30, ...(remind && remind !== "0" ? [Number(remind)] : [])])].sort((a, b) => a - b).map((n) => (
+                <option key={n} value={n}>
+                  {t(n === 1 ? "budget.remind1" : "budget.remindN", { n })}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        {r?.status === "confirmed" && r.cents < 0 && (
+          <div className="panel-quiet flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+            <p className="min-w-0 flex-1 basis-56 text-[13px] leading-relaxed text-ivory-400">{r.endedOn ? t("budget.endedLead", { date: fmtDay(r.endedOn) }) : t("budget.endLead")}</p>
+            <button type="button" className="pill-line" onClick={() => end.mutate(r.endedOn ? null : todayLocal())} disabled={end.isPending}>
+              {t(r.endedOn ? "budget.resume" : "budget.end")}
+            </button>
+          </div>
+        )}
         {r && r.history.length > 0 && (
           <section>
             <p className="mb-1 text-sm font-medium text-ivory-200">{t("budget.lastPayments")}</p>

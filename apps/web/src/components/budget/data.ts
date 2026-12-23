@@ -1,15 +1,24 @@
 import type {
   BudgetAccount,
   BudgetBankState,
+  BudgetCalendarItem,
   BudgetCategory,
+  BudgetDuplicate,
   BudgetEnvelopes,
   BudgetImport,
   BudgetLearning,
+  BudgetMerchant,
   BudgetOperationPage,
   BudgetOverview,
+  BudgetReceipt,
   BudgetRecurring,
+  BudgetReport,
   BudgetRule,
   BudgetSettings,
+  BudgetSharing,
+  BudgetSimulation,
+  BudgetTag,
+  BudgetWhatIf,
 } from "@nocturne/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { translate } from "../../i18n";
@@ -30,6 +39,16 @@ export const useRecurring = () => useQuery(get<BudgetRecurring[]>("/recurring"))
 export const useBank = () => useQuery(get<BudgetBankState>("/bank"));
 export const useEnvelopes = (month: string) => useQuery({ ...get<BudgetEnvelopes>(`/envelopes?month=${month}`), placeholderData: keepPreviousData });
 export const useOperations = (query: string) => useQuery({ ...get<BudgetOperationPage>(`/operations?${query}`), placeholderData: keepPreviousData });
+
+export const useTags = () => useQuery(get<BudgetTag[]>("/tags"));
+export const useMerchants = () => useQuery(get<BudgetMerchant[]>("/merchants"));
+export const useDuplicates = () => useQuery(get<BudgetDuplicate[]>("/duplicates"));
+export const useReceipts = (id: string | undefined) => useQuery({ ...get<BudgetReceipt[]>(`/operations/${id}/receipts`), enabled: !!id });
+export const useShared = () => useQuery(get<BudgetSharing>("/shared"));
+export const useCalendar = (month: string) => useQuery({ ...get<BudgetCalendarItem[]>(`/calendar?month=${month}`), placeholderData: keepPreviousData });
+export const useReport = (query: string) => useQuery({ ...get<BudgetReport>(`/reports?${query}`), placeholderData: keepPreviousData });
+export const useSimulation = (months: number, changes: BudgetWhatIf[]) =>
+  useQuery({ queryKey: ["budget", "simulate", months, changes], queryFn: () => api<BudgetSimulation>("/api/budget/simulate", { method: "POST", body: { months, changes } }), placeholderData: keepPreviousData, staleTime: 15_000 });
 
 /** The server says what went wrong in plain French; anything else gets the general sentence. */
 export const errorText = (e: unknown) => (e instanceof ApiError && e.status < 500 && e.message ? e.message : e instanceof ApiError && e.status === 502 ? e.message : translate("common.error"));
@@ -99,3 +118,9 @@ export function addMonth(m: string, n: number) {
   const i = Number(m.slice(0, 4)) * 12 + Number(m.slice(5, 7)) - 1 + n;
   return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`;
 }
+/** The last day of a month. */
+export const monthEnd = (m: string) => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0)).toISOString().slice(0, 10);
+export const fmtPercent = (share: number) => new Intl.NumberFormat(locale(), { style: "percent", maximumFractionDigits: 0 }).format(share);
+/** The operations behind a figure. */
+export const operationsLink = (f: Record<string, string | null | undefined>) => `/budget/operations?${new URLSearchParams(Object.entries(f).filter((e): e is [string, string] => !!e[1]))}`;
+export const linkClass = "link relative before:absolute before:-inset-x-1 before:-inset-y-2.5";

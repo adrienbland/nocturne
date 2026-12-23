@@ -2,22 +2,29 @@ import type { BudgetOperation } from "@nocturne/shared";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "wouter";
 import { useT } from "../../i18n";
+import { api } from "../../lib/api";
 import { toast } from "../../lib/menu";
 import { useMenu } from "../ContextMenu";
 import { Icon } from "../Icon";
-import { Empty, LoadError, PageHeader, Skeleton } from "../ui";
+import { Empty, Field, LoadError, PageHeader, Skeleton } from "../ui";
 import { CategoriesDialog } from "./Categories";
-import { addMonth, euro, fmtDay, fmtDayFull, fmtMonth, send, thisMonth, useAccounts, useBudgetAction, useCategories, useDelete, useLearning, useOperations } from "./data";
+import { addMonth, centsInput, euro, fmtDay, fmtDayFull, fmtMonth, linkClass, send, thisMonth, typedCents, useAccounts, useBudgetAction, useCategories, useDelete, useDuplicates, useLearning, useOperations, useTags } from "./data";
 import { OperationDialog } from "./OperationForm";
-import { Amount, CategoryDialog, useCategoryName } from "./parts";
+import { Amount, CategoryDialog, MoneyInput, useCategoryName } from "./parts";
+import { ExpenseDialog } from "./Shared";
+import { BulkDialog, DuplicatesDialog, MerchantDialog } from "./Sorting";
 
-const FILTERS = ["q", "account", "category", "month", "status", "page"] as const;
+const FILTERS = ["q", "account", "category", "month", "from", "to", "min", "max", "way", "tag", "status", "sort", "page"] as const;
+type Filters = Record<(typeof FILTERS)[number], string>;
+/** Those behind "More filters". */
+const MORE = ["from", "to", "min", "max", "way", "tag", "status", "sort"] as const;
+const NONE = Object.fromEntries(FILTERS.map((k) => [k, ""])) as Filters;
 
 export function Operations() {
   const t = useT();
   const [params, setParams] = useSearchParams();
-  const f = Object.fromEntries(FILTERS.map((k) => [k, params.get(k) ?? ""])) as Record<(typeof FILTERS)[number], string>;
-  const set = (patch: Partial<typeof f>) =>
+  const f = Object.fromEntries(FILTERS.map((k) => [k, params.get(k) ?? ""])) as Filters;
+  const set = (patch: Partial<Filters>) =>
     setParams(
       (old) => {
         const next = new URLSearchParams(old);
@@ -39,6 +46,19 @@ export function Operations() {
   const [open, setOpen] = useState<BudgetOperation | "new" | null>(null);
   const [picking, setPicking] = useState<string[] | null>(null);
   const [manage, setManage] = useState(false);
+  const [bulk, setBulk] = useState(false);
+  const [shops, setShops] = useState(params.get("review") === "shops");
+  const [sharing, setSharing] = useState<BudgetOperation | null>(null);
+  const duplicates = useDuplicates().data ?? [];
+  const reviewing = params.get("review") === "duplicates";
+  const review = (v: string | null) =>
+    setParams((old) => {
+      const next = new URLSearchParams(old);
+      v ? next.set("review", v) : next.delete("review");
+      return next;
+    }, { replace: true });
+  const extra = MORE.filter((k) => f[k]).length;
+  const [more, setMore] = useState(extra > 0);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   useEffect(() => setPicked(new Set()), [query]);
 
@@ -68,7 +88,9 @@ export function Operations() {
     (r) => toast(r.filled || r.transfers ? t("budget.sorted", { n: r.filled, m: r.transfers }) : t("budget.sortedNone")),
   );
   const del = useDelete(clear);
-  const filtered = Object.entries(f).some(([k, v]) => v && k !== "page");
+  const filtered = Object.entries(f).some(([k, v]) => v && k !== "page" && k !== "sort");
+  const exportQuery = new URLSearchParams(Object.entries(f).filter(([k, v]) => v && k !== "page")).toString();
+  const everything = useBudgetAction(() => api<{ ids: string[] }>(`/api/budget/operations/ids?${exportQuery}`), (r) => setPicked(new Set(r.ids.slice(0, 5000))));
   const toggle = (id: string) =>
     setPicked((old) => {
       const next = new Set(old);
@@ -125,6 +147,7 @@ export function Operations() {
           ))}
         </select>
       </div>
+      {more && <MoreFilters f={f} set={set} />}
       <div className="mt-4 flex min-h-10 flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-ivory-400">
         {q.data && (
           <p aria-live="polite">
@@ -136,14 +159,16 @@ export function Operations() {
             )}
           </p>
         )}
-        <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 sm:ml-auto">
           {!!learning?.uncategorised && f.category !== "none" && (
-            <button className="link relative before:absolute before:-inset-x-1 before:-inset-y-2.5" onClick={() => (setText(""), set({ q: "", account: "", month: "", status: "", category: "none" }))}>
-              {t("budget.toSort", { n: learning.uncategorised })}
-            </button>
+            <>
+              <button className={linkClass} onClick={() => (setText(""), set({ ...NONE, category: "none" }))}>
+                {t("budget.toSort", { n: learning.uncategorised })}
+              </button>
+            </>
           )}
           {!!learning?.toConfirm && f.status !== "guess" && (
-            <button className="link relative before:absolute before:-inset-x-1 before:-inset-y-2.5" onClick={() => (setText(""), set({ q: "", account: "", month: "", category: "", status: "guess" }))}>
+            <button className="link relative before:absolute before:-inset-x-1 before:-inset-y-2.5" onClick={() => (setText(""), set({ ...NONE, status: "guess" }))}>
               {t("budget.toConfirm", { n: learning.toConfirm })}
             </button>
           )}
@@ -152,13 +177,31 @@ export function Operations() {
               {t("budget.confirmAll")}
             </button>
           )}
-          {!!learning?.uncategorised && (
+          {duplicates.length > 0 && (
+            <button className={linkClass} onClick={() => review("duplicates")}>
+              {t(duplicates.length > 1 ? "budget.duplicatesN" : "budget.duplicates1", { n: duplicates.length })}
+            </button>
+          )}
+          {!!learning?.uncategorised && f.category === "none" && (
+            <button className="pill-line" onClick={() => setShops(true)}>
+              {t("budget.byMerchant")}
+            </button>
+          )}
+          {!!learning?.uncategorised && f.category === "none" && (
             <button className="pill-ghost max-sm:-ml-4" onClick={() => relearn.mutate(undefined)} disabled={relearn.isPending}>
               {t("budget.sortAuto")}
             </button>
           )}
+          <button className={linkClass} aria-expanded={more} onClick={() => setMore(!more)}>
+            {extra ? t("budget.moreFiltersN", { n: extra }) : t("budget.moreFilters")}
+          </button>
+          {!!q.data?.total && (
+            <a className={linkClass} href={`/api/budget/export.csv?${exportQuery}`} download>
+              {t("budget.export")}
+            </a>
+          )}
           {filtered && (
-            <button className="link relative before:absolute before:-inset-x-1 before:-inset-y-2.5" onClick={() => (setText(""), set({ q: "", account: "", month: "", category: "", status: "" }))}>
+            <button className="link relative before:absolute before:-inset-x-1 before:-inset-y-2.5" onClick={() => (setText(""), set(NONE))}>
               {t("budget.clearFilters")}
             </button>
           )}
@@ -173,8 +216,8 @@ export function Operations() {
         <Empty title={t(filtered ? "budget.nothingFound" : "budget.noOperations")}>{t(filtered ? "budget.nothingFoundLead" : "budget.noOperationsLead")}</Empty>
       ) : (
         <div className={`transition-opacity ${q.isPlaceholderData ? "opacity-60" : ""} ${picked.size ? "pb-24" : ""}`}>
-          {days.map((d) => (
-            <section key={d.date} className="mt-6 border-ivory-100/[.075] first:mt-2 lg:mt-0 lg:grid lg:grid-cols-[7.5rem_minmax(0,1fr)] lg:gap-4 lg:border-t lg:py-1 lg:first:mt-2 lg:first:border-t-0">
+          {days.map((d, i) => (
+            <section key={`${d.date}${i}`} className="mt-6 border-ivory-100/[.075] first:mt-2 lg:mt-0 lg:grid lg:grid-cols-[7.5rem_minmax(0,1fr)] lg:gap-4 lg:border-t lg:py-1 lg:first:mt-2 lg:first:border-t-0">
               <h2 className="mb-1 text-[13px] text-ivory-500 first-letter:uppercase lg:pt-[1.15rem] lg:leading-5">
                 <span className="lg:hidden">{fmtDayFull(d.date)}</span>
                 <span className="hidden first-letter:uppercase lg:block" title={fmtDayFull(d.date)}>
@@ -223,10 +266,19 @@ export function Operations() {
             <button className="pill-ivory" onClick={() => setPicking([...picked])}>
               {t("budget.categorise")}
             </button>
-            {picked.size < items.length && (
+            <button className="pill-ghost" onClick={() => setBulk(true)}>
+              {t("common.edit")}
+            </button>
+            {picked.size < items.length ? (
               <button className="pill-ghost" onClick={() => setPicked(new Set(items.map((o) => o.id)))}>
                 {t("budget.wholePage")}
               </button>
+            ) : (
+              picked.size < (q.data?.total ?? 0) && (
+                <button className="pill-ghost" onClick={() => everything.mutate(undefined)} disabled={everything.isPending}>
+                  {t("budget.pickAll", { n: q.data!.total.toLocaleString() })}
+                </button>
+              )
             )}
             <button className="pill-ghost text-crimson-300" onClick={() => del.mutate([...picked])}>
               {t("common.delete")}
@@ -237,7 +289,11 @@ export function Operations() {
           </div>
         </div>
       )}
-      {open && <OperationDialog op={open === "new" ? undefined : open} onClose={() => setOpen(null)} />}
+      {open && <OperationDialog op={open === "new" ? undefined : open} onShare={(op) => (setOpen(null), setSharing(op))} onClose={() => setOpen(null)} />}
+      {sharing && <ExpenseDialog op={sharing} onClose={() => setSharing(null)} />}
+      {bulk && <BulkDialog ids={[...picked]} tags={[...new Set(items.filter((o) => picked.has(o.id)).flatMap((o) => o.tags))]} onClose={() => setBulk(false)} onDone={() => (setBulk(false), clear())} />}
+      {shops && <MerchantDialog onClose={() => (setShops(false), review(null))} />}
+      {reviewing && <DuplicatesDialog onClose={() => review(null)} />}
       {picking && (
         <CategoryDialog
           value={picking.length === 1 ? (items.find((o) => o.id === picking[0])?.categoryId ?? null) : undefined}
@@ -248,6 +304,51 @@ export function Operations() {
       )}
       {manage && <CategoriesDialog onClose={() => setManage(false)} />}
     </>
+  );
+}
+
+function MoreFilters({ f, set }: { f: Filters; set: (p: Partial<Filters>) => void }) {
+  const t = useT();
+  const tags = useTags().data ?? [];
+  const [min, setMin] = useState(f.min ? centsInput(Number(f.min)) : "");
+  const [max, setMax] = useState(f.max ? centsInput(Number(f.max)) : "");
+  useEffect(() => (f.min || setMin(""), f.max || setMax(""), undefined), [f.min, f.max]);
+  /** Once the field is left or Enter is hit: the list does not jump at each digit. */
+  const amount = (k: "min" | "max", v: string) => {
+    const c = typedCents(v);
+    set({ [k]: c === null ? "" : String(Math.abs(c)) });
+  };
+  const money = (k: "min" | "max", v: string, change: (v: string) => void) => (
+    <Field label={t(k === "min" ? "budget.minAmount" : "budget.maxAmount")}>
+      <MoneyInput value={v} onChange={change} onBlur={() => amount(k, v)} onKeyDown={(e) => e.key === "Enter" && amount(k, v)} />
+    </Field>
+  );
+  const choice = (k: "way" | "status" | "tag" | "sort", label: string, options: (readonly [string, string])[]) => (
+    <Field label={label}>
+      <select className="field" value={f[k]} onChange={(e) => set({ [k]: e.target.value })}>
+        {options.map(([v, text]) => (
+          <option key={v} value={v}>
+            {text}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+  return (
+    <div className="panel-quiet mt-3 grid animate-sheet-in grid-cols-2 gap-4 p-4 lg:grid-cols-4">
+      <Field label={t("budget.fromDate")}>
+        <input type="date" className="field num" value={f.from} max={f.to || undefined} onChange={(e) => set({ from: e.target.value })} />
+      </Field>
+      <Field label={t("budget.toDateLong")}>
+        <input type="date" className="field num" value={f.to} min={f.from || undefined} onChange={(e) => set({ to: e.target.value })} />
+      </Field>
+      {money("min", min, setMin)}
+      {money("max", max, setMax)}
+      {choice("way", t("budget.way"), [["", t("budget.wayBoth")], ["out", t("budget.waysOut")], ["in", t("budget.waysIn")]])}
+      {choice("status", t("budget.only2"), [["", t("budget.statusAll")], ["guess", t("budget.statusGuess")], ["transfer", t("budget.statusTransfer")], ["receipt", t("budget.statusReceipt")], ["note", t("budget.statusNote")], ["shared", t("budget.statusShared")]])}
+      {choice("tag", t("budget.tag"), [["", t("budget.allTags")], ...[...new Set([...(f.tag ? [f.tag] : []), ...tags.map((x) => x.tag)])].map((x) => [x, x] as const)])}
+      {choice("sort", t("budget.sortBy"), [["", t("budget.sortDate")], ["amount", t("budget.sortAmount")]])}
+    </div>
   );
 }
 
@@ -300,7 +401,22 @@ function Row({
       </label>
       <button type="button" className="min-w-0 py-1 text-left" onClick={onOpen}>
         <span className={`block truncate text-[15px] ${o.transfer ? "text-ivory-400" : "text-ivory-100"}`}>{o.label}</span>
-        {(account || o.note) && <span className="block truncate text-[13px] text-ivory-500">{[account, o.note].filter(Boolean).join(", ")}</span>}
+        {(account || o.note || o.tags.length > 0 || o.receipts > 0) && (
+          <span className="block truncate text-[13px] text-ivory-500">
+            {[account, o.note].filter(Boolean).join(", ")}
+            {o.tags.map((x) => (
+              <span key={x} className="ml-2 text-ivory-300 first:ml-0">
+                #{x}
+              </span>
+            ))}
+            {o.receipts > 0 && (
+              <span className="ml-2" title={t("budget.hasReceipt")}>
+                <Icon name="file" className="inline size-3.5 align-[-2px]" />
+                <span className="sr-only">{t("budget.hasReceipt")}</span>
+              </span>
+            )}
+          </span>
+        )}
       </button>
       <div className="col-start-2 row-start-2 flex min-w-0 items-center gap-1 md:col-start-auto md:row-start-auto">
         {fixed !== null ? (
