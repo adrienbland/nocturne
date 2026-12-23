@@ -168,19 +168,25 @@ export class WalkerDrawer implements Drawer {
     });
     g.globalAlpha = 1;
     // The others: silhouettes in the colour of their family.
+    // One stroke per family: a crowd of sixty costs no more than a few.
+    const crowd = new Map<string, Path2D>();
     for (let c = 0; c < count; c++) {
       if (c === s) continue;
       const x = X(f.cx[c]!);
       if (x < -S * 2 || x > w + S * 2) continue;
-      g.globalAlpha = f.alive[c] ? 0.36 : 0.12;
-      g.strokeStyle = lineageColor(f.lineage[c]!);
-      g.lineWidth = Math.max(2, S * 0.035);
-      g.beginPath();
-      for (const [p, q] of body.bones) (g.moveTo(nx(c, p), ny(c, p)), g.lineTo(nx(c, q), ny(c, q)));
-      g.stroke();
-      g.beginPath();
-      g.arc(nx(c, body.head), ny(c, body.head), S * 0.1, 0, 7);
-      g.stroke();
+      const key = `${f.alive[c] ? 1 : 0}${lineageColor(f.lineage[c]!)}${c % 3}`;
+      let path = crowd.get(key);
+      if (!path) crowd.set(key, (path = new Path2D()));
+      for (const [p, q] of body.bones) (path.moveTo(nx(c, p), ny(c, p)), path.lineTo(nx(c, q), ny(c, q)));
+      const [hx, hy] = [nx(c, body.head), ny(c, body.head)];
+      path.moveTo(hx + S * 0.1, hy);
+      path.arc(hx, hy, S * 0.1, 0, 7);
+    }
+    g.lineWidth = Math.max(2, S * 0.035);
+    for (const [key, path] of crowd) {
+      g.globalAlpha = key[0] === "1" ? 0.36 : 0.12;
+      g.strokeStyle = key.slice(1, 8);
+      g.stroke(path);
     }
     g.globalAlpha = 1;
 

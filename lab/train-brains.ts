@@ -21,7 +21,7 @@ const JOBS: Record<string, { world: WorldId; until: number; o: EngineOptions }> 
   double: { world: "equilibre", until: 450, o: { seed: 2, params: { poles: 2, shoves: 0.1 } } },
   cachecache: { world: "cachecache", until: 220, o: { seed: 1 } },
   village: { world: "village", until: 300, o: { seed: 1 } },
-  football: { world: "football", until: 320, o: { seed: 2 } },
+  football: { world: "football", until: 240, o: { seed: 6 } },
   ecosysteme: { world: "ecosysteme", until: 12, o: { seed: 2 } },
 };
 const names = process.argv.slice(2);

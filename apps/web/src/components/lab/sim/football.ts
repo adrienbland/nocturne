@@ -347,7 +347,7 @@ export class Football implements Engine {
     }
     if (this.round) {
       // The real opponent teaches to defend; one that dozes, or does not move at all, teaches to go and score.
-      const pace = this.round === 1 ? PACE : this.gen % 2 ? 0 : SLOW;
+      const pace = this.round === 1 ? PACE : this.gen % 4 ? 0 : SLOW;
       this.matches = [0, 1].flatMap(() => this.pop.map((g, a) => ({ m: this.match(g, null, pace), a, b: -1 })));
       return;
     }

@@ -104,6 +104,29 @@ export class View {
   }
 }
 
+/** What does not move, painted once in the units of the world and then stamped: a phone draws the rest at ease. */
+export class Layer {
+  private c: HTMLCanvasElement | null = null;
+  private key = "";
+  draw(g: CanvasRenderingContext2D, key: string, x: number, y: number, w: number, h: number, scale: number, paint: (g: CanvasRenderingContext2D) => void) {
+    // A few fixed sizes, so that a slow zoom does not repaint at every picture; never more than nine million points.
+    const wanted = 1.3 ** Math.ceil(Math.log(scale * Math.min(2, window.devicePixelRatio || 1)) / Math.log(1.3) - 0.05);
+    const s = Math.min(wanted, Math.sqrt(9e6 / (w * h)));
+    const k = `${key}|${s.toFixed(3)}|${x}|${y}|${w}|${h}`;
+    if (k !== this.key || !this.c) {
+      this.key = k;
+      this.c ??= document.createElement("canvas");
+      this.c.width = Math.ceil(w * s);
+      this.c.height = Math.ceil(h * s);
+      const q = this.c.getContext("2d")!;
+      q.scale(s, s);
+      q.translate(-x, -y);
+      paint(q);
+    }
+    g.drawImage(this.c, x, y, w, h);
+  }
+}
+
 export const DISPLAY = "850 100px Archivo, 'Arial Black', sans-serif";
 export const font = (px: number, weight = 800) => `${weight} ${px}px Archivo, "Arial Black", sans-serif`;
 export const mono = (px: number) => `500 ${px}px "JetBrains Mono Variable", ui-monospace, monospace`;

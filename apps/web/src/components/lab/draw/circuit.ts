@@ -1,7 +1,7 @@
 import type { CircuitFrame } from "../sim/circuit";
 import { CONE_R, RAYS, type Cone } from "../sim/circuit";
 import { TRACK_H, TRACK_W, type Track } from "../sim/track";
-import { at, C, lerp, lerpAngle, lineageColor, ramp, View, type Drawer, type DrawOptions } from "./base";
+import { at, C, Layer, lerp, lerpAngle, lineageColor, ramp, View, type Drawer, type DrawOptions } from "./base";
 
 const PACE = ramp(["#D7263D", "#EE8A3A", "#E8C47A", "#F7F3EC"]);
 const NEAR = ramp(["#7CCBA8", "#E8C47A", "#EE8A3A", "#F0707F"]);
@@ -9,6 +9,8 @@ const NEAR = ramp(["#7CCBA8", "#E8C47A", "#EE8A3A", "#F0707F"]);
 /** A road drawn like a map: contour lines around it, kerbs in the bends, tyre marks that stay. */
 export class CircuitDrawer implements Drawer {
   private view = new View();
+  private layer = new Layer();
+  private rev = 0;
   private track: (Track & { cones?: Cone[] }) | null = null;
   private road = new Path2D();
   private kerbs: [Path2D, Path2D] = [new Path2D(), new Path2D()];
@@ -20,6 +22,7 @@ export class CircuitDrawer implements Drawer {
   scene(s: unknown) {
     const t = s as Track;
     this.track = t;
+    this.rev++;
     this.marks = [];
     this.trail = [];
     this.road = new Path2D();
@@ -62,60 +65,9 @@ export class CircuitDrawer implements Drawer {
     g.lineJoin = "round";
     g.lineCap = "round";
 
-    // Contour lines, from the outside in.
-    const width = t.half * 2;
-    const bands = ["#101012", "#121214", "#141417", "#17171A", "#1A1A1E"];
-    bands.forEach((c, i) => {
-      const r = width + (bands.length - i) * 48 - 14;
-      g.lineWidth = r + 1.6;
-      g.strokeStyle = "#232327";
-      g.stroke(this.road);
-      g.lineWidth = r;
-      g.strokeStyle = c;
-      g.stroke(this.road);
-    });
-    g.lineWidth = width + 7;
-    g.strokeStyle = "#8E8A84";
-    g.stroke(this.road);
-    g.lineWidth = width + 2;
-    g.strokeStyle = "#2A2A2F";
-    g.stroke(this.road);
+    const M = 150; // the contour lines go past the edge
+    this.layer.draw(g, `${this.rev}${o.mini}`, -M, -M, TRACK_W + M * 2, TRACK_H + M * 2, this.view.s, (q) => this.ground(q, t, o.mini));
     g.lineCap = "butt";
-    g.lineWidth = 7;
-    g.strokeStyle = C.crimson;
-    g.stroke(this.kerbs[0]);
-    g.strokeStyle = C.ivory;
-    g.stroke(this.kerbs[1]);
-    if (!o.mini) {
-      g.setLineDash([12, 20]);
-      g.lineWidth = 1.4;
-      g.strokeStyle = "rgba(242,237,227,.16)";
-      g.stroke(this.road);
-      g.setLineDash([]);
-    }
-    // Start line, chequered.
-    g.save();
-    g.translate(t.x[0]!, t.y[0]!);
-    g.rotate(t.a[0]!);
-    const q = (width - 4) / 10;
-    for (let i = 0; i < 10; i++) for (let j = 0; j < 2; j++) ((g.fillStyle = (i + j) % 2 ? "#0E0E10" : "#E6DFD1"), g.fillRect(j * 6 + 8, -width / 2 + 2 + i * q, 6, q));
-    g.restore();
-
-    for (const [x, y] of t.cones ?? []) {
-      g.fillStyle = "rgba(0,0,0,.4)";
-      g.beginPath();
-      g.ellipse(x + 2, y + 3, CONE_R * 1.15, CONE_R * 0.8, 0, 0, 7);
-      g.fill();
-      g.fillStyle = C.ember;
-      g.beginPath();
-      g.moveTo(x - CONE_R, y + 2);
-      g.lineTo(x, y - CONE_R * 2);
-      g.lineTo(x + CONE_R, y + 2);
-      g.quadraticCurveTo(x, y + 7, x - CONE_R, y + 2);
-      g.fill();
-      g.fillStyle = C.ivory;
-      g.fillRect(x - CONE_R * 0.52, y - CONE_R * 0.9, CONE_R * 1.04, 3.4);
-    }
 
     // Tyre marks.
     if (!o.mini) {
@@ -136,16 +88,21 @@ export class CircuitDrawer implements Drawer {
       this.trail.push(px(s), py(s), lerp(a.v[s]!, f.v[s]!, k));
       const max = o.mini ? 260 : 900;
       if (this.trail.length > max * 3) this.trail.splice(0, this.trail.length - max * 3);
-      g.lineCap = "round";
+      g.lineCap = "butt";
       g.lineWidth = o.mini ? 5 : 3.2;
       const n = this.trail.length / 3;
-      for (let i = 1; i < n; i++) {
-        if (Math.hypot(this.trail[i * 3]! - this.trail[i * 3 - 3]!, this.trail[i * 3 + 1]! - this.trail[i * 3 - 2]!) > 90) continue;
+      // By short pieces of one colour: a stroke per picture would cost hundreds.
+      const piece = 8;
+      for (let i = 1; i < n; i += piece) {
         g.globalAlpha = 0.75 * (i / n) ** 0.8;
         g.strokeStyle = at(PACE, (this.trail[i * 3 + 2]! - 80) / 240);
         g.beginPath();
         g.moveTo(this.trail[i * 3 - 3]!, this.trail[i * 3 - 2]!);
-        g.lineTo(this.trail[i * 3]!, this.trail[i * 3 + 1]!);
+        for (let q = i; q < Math.min(n, i + piece); q++) {
+          const far = Math.hypot(this.trail[q * 3]! - this.trail[q * 3 - 3]!, this.trail[q * 3 + 1]! - this.trail[q * 3 - 2]!) > 90;
+          if (far) g.moveTo(this.trail[q * 3]!, this.trail[q * 3 + 1]!);
+          else g.lineTo(this.trail[q * 3]!, this.trail[q * 3 + 1]!);
+        }
         g.stroke();
       }
       g.globalAlpha = 1;
@@ -189,6 +146,65 @@ export class CircuitDrawer implements Drawer {
       this.car(g, px(s), py(s), lerpAngle(a.a[s]!, f.a[s]!, k), lineageColor(f.lineage[s]!), 1, small * 1.12, false, true);
     }
     g.restore();
+  }
+
+  private ground(g: CanvasRenderingContext2D, t: Track & { cones?: Cone[] }, mini: boolean) {
+    g.lineJoin = "round";
+    g.lineCap = "round";
+    // Contour lines, from the outside in.
+    const width = t.half * 2;
+    const bands = ["#101012", "#121214", "#141417", "#17171A", "#1A1A1E"];
+    bands.forEach((c, i) => {
+      const r = width + (bands.length - i) * 48 - 14;
+      g.lineWidth = r + 1.6;
+      g.strokeStyle = "#232327";
+      g.stroke(this.road);
+      g.lineWidth = r;
+      g.strokeStyle = c;
+      g.stroke(this.road);
+    });
+    g.lineWidth = width + 7;
+    g.strokeStyle = "#8E8A84";
+    g.stroke(this.road);
+    g.lineWidth = width + 2;
+    g.strokeStyle = "#2A2A2F";
+    g.stroke(this.road);
+    g.lineCap = "butt";
+    g.lineWidth = 7;
+    g.strokeStyle = C.crimson;
+    g.stroke(this.kerbs[0]);
+    g.strokeStyle = C.ivory;
+    g.stroke(this.kerbs[1]);
+    if (!mini) {
+      g.setLineDash([12, 20]);
+      g.lineWidth = 1.4;
+      g.strokeStyle = "rgba(242,237,227,.16)";
+      g.stroke(this.road);
+      g.setLineDash([]);
+    }
+    // Start line, chequered.
+    g.save();
+    g.translate(t.x[0]!, t.y[0]!);
+    g.rotate(t.a[0]!);
+    const q = (width - 4) / 10;
+    for (let i = 0; i < 10; i++) for (let j = 0; j < 2; j++) ((g.fillStyle = (i + j) % 2 ? "#0E0E10" : "#E6DFD1"), g.fillRect(j * 6 + 8, -width / 2 + 2 + i * q, 6, q));
+    g.restore();
+
+    for (const [x, y] of t.cones ?? []) {
+      g.fillStyle = "rgba(0,0,0,.4)";
+      g.beginPath();
+      g.ellipse(x + 2, y + 3, CONE_R * 1.15, CONE_R * 0.8, 0, 0, 7);
+      g.fill();
+      g.fillStyle = C.ember;
+      g.beginPath();
+      g.moveTo(x - CONE_R, y + 2);
+      g.lineTo(x, y - CONE_R * 2);
+      g.lineTo(x + CONE_R, y + 2);
+      g.quadraticCurveTo(x, y + 7, x - CONE_R, y + 2);
+      g.fill();
+      g.fillStyle = C.ivory;
+      g.fillRect(x - CONE_R * 0.52, y - CONE_R * 0.9, CONE_R * 1.04, 3.4);
+    }
   }
 
   private car(g: CanvasRenderingContext2D, x: number, y: number, a: number, color: string, alpha: number, z: number, hollow = false, lead = false) {

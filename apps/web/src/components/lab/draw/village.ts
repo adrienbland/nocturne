@@ -1,6 +1,6 @@
 import { drawPerson, type Held, type PersonLook, type Pose } from "../people/draw";
 import { LAND, NOTE, OPEN, POSE, TILE, V_H, V_W, VILLAGE_H, VILLAGE_W, type VillageFrame, type VillageScene } from "../sim/village";
-import { C, lerp, View, type Drawer, type DrawOptions } from "./base";
+import { C, Layer, lerp, View, type Drawer, type DrawOptions } from "./base";
 
 const LOOK: Pose[] = ["idle", "walk", "teach", "seek", "sit", "think", "sleep", "slump"];
 /** Cloaks of the two trades: earth for the pickers, water for the fishers. */
@@ -31,6 +31,7 @@ class Stamps {
 export class VillageDrawer implements Drawer {
   private view = new View();
   private stamps = new Stamps();
+  private layer = new Layer();
   private sc: VillageScene | null = null;
   private dark = 0;
   scene(s: unknown) {
@@ -63,39 +64,16 @@ export class VillageDrawer implements Drawer {
     g.save();
     v.apply(g);
     // The meadow goes on past the village, as far as the window shows.
-    const [ex, ey] = [v.ox / v.s + 40, v.oy / v.s + 40];
-    const meadow = () => g.fillRect(-ex, -ey, VILLAGE_W + ex * 2, VILLAGE_H + ey * 2 + 40);
+    const meadow = () => g.fillRect(-v.ox / v.s, -v.oy / v.s, w / v.s, h / v.s);
     g.fillStyle = "#3A3B2B";
     meadow();
 
-    // Paths worn between the houses and the market, tufts elsewhere.
     const at = (i: number): [number, number] => [((i % V_W) + 0.5) * TILE, (((i / V_W) | 0) + 0.5) * TILE];
     const [mx, my] = at(sc.market);
-    g.strokeStyle = "#4E4632";
-    g.lineWidth = 20;
-    g.lineCap = "round";
-    g.beginPath();
-    for (const i of sc.houses) {
-      const [x, y] = at(i);
-      g.moveTo(x, y + 20);
-      g.quadraticCurveTo((x + mx) / 2 + (y - my) * 0.12, (y + my) / 2 + (mx - x) * 0.06, mx, my + 10);
-    }
-    g.stroke();
-    g.strokeStyle = "#54553C";
-    g.lineWidth = 1.5;
-    g.beginPath();
-    for (let q = 0, r = 11; q < 330; q++) {
-      r = (r * 48271) % 2147483647;
-      const x = (r % (VILLAGE_W * 2)) - VILLAGE_W / 2;
-      r = (r * 48271) % 2147483647;
-      const y = r % VILLAGE_H;
-      g.moveTo(x, y);
-      g.lineTo(x - 2, y - 6);
-      g.moveTo(x + 3, y);
-      g.lineTo(x + 6, y - 5);
-    }
-    g.stroke();
-
+    // The ground only changes when somebody draws in it.
+    let key = 7;
+    for (const c of f.cells) key = (Math.imul(key, 31) + (c === LAND.water ? 1 : 0)) | 0;
+    this.layer.draw(g, String(key), -VILLAGE_W / 2, 0, VILLAGE_W * 2, VILLAGE_H, v.s, (q) => this.ground(q, sc, f));
     this.water(g, f, t);
 
     // From the back to the front: trees, bushes, houses, people.
@@ -181,8 +159,35 @@ export class VillageDrawer implements Drawer {
     g.restore();
   }
 
-  private water(g: CanvasRenderingContext2D, f: VillageFrame, t: number) {
-    const wet = (x: number, y: number) => x >= 0 && y >= 0 && x < V_W && y < V_H && f.cells[y * V_W + x] === LAND.water;
+  private ground(g: CanvasRenderingContext2D, sc: VillageScene, f: VillageFrame) {
+    // Paths worn between the houses and the market, tufts elsewhere.
+    const at = (i: number): [number, number] => [((i % V_W) + 0.5) * TILE, (((i / V_W) | 0) + 0.5) * TILE];
+    const [mx, my] = at(sc.market);
+    g.strokeStyle = "#4E4632";
+    g.lineWidth = 20;
+    g.lineCap = "round";
+    g.beginPath();
+    for (const i of sc.houses) {
+      const [x, y] = at(i);
+      g.moveTo(x, y + 20);
+      g.quadraticCurveTo((x + mx) / 2 + (y - my) * 0.12, (y + my) / 2 + (mx - x) * 0.06, mx, my + 10);
+    }
+    g.stroke();
+    g.strokeStyle = "#54553C";
+    g.lineWidth = 1.5;
+    g.beginPath();
+    for (let q = 0, r = 11; q < 330; q++) {
+      r = (r * 48271) % 2147483647;
+      const x = (r % (VILLAGE_W * 2)) - VILLAGE_W / 2;
+      r = (r * 48271) % 2147483647;
+      const y = r % VILLAGE_H;
+      g.moveTo(x, y);
+      g.lineTo(x - 2, y - 6);
+      g.moveTo(x + 3, y);
+      g.lineTo(x + 6, y - 5);
+    }
+    g.stroke();
+    const wet = (x: number, y: number) => f.cells[y * V_W + x] === LAND.water;
     const pass = (grow: number, color: string) => {
       g.fillStyle = color;
       g.beginPath();
@@ -191,6 +196,9 @@ export class VillageDrawer implements Drawer {
     };
     pass(9, "#5A5138");
     pass(4, "#27425F");
+  }
+  private water(g: CanvasRenderingContext2D, f: VillageFrame, t: number) {
+    const wet = (x: number, y: number) => f.cells[y * V_W + x] === LAND.water;
     // Waves; fewer fish, quieter water.
     g.strokeStyle = `rgba(143,168,232,${0.16 + f.lake * 0.3})`;
     g.lineWidth = 1.8;
