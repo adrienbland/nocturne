@@ -34,6 +34,7 @@ export const fr = {
   "focus.gutter": "Dernière minute.",
   "focus.over": "Sablier écoulé",
   "focus.overBody": "La bougie est éteinte. Respire un peu.",
+  "focus.again": "Nouveau sablier",
   "focus.glass": "Sablier et bougie : {p} % du temps écoulé.",
   "focus.ready": "Un sablier plein et une bougie de {n} minutes.",
 } as const;
@@ -72,6 +73,7 @@ export const en: Record<keyof typeof fr, string> = {
   "focus.gutter": "Last minute.",
   "focus.over": "Time is up",
   "focus.overBody": "The candle is out. Breathe a little.",
+  "focus.again": "New hourglass",
   "focus.glass": "Hourglass and candle: {p}% of the time gone.",
   "focus.ready": "A full hourglass and a candle of {n} minutes.",
 };

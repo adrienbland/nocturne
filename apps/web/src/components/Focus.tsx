@@ -1,15 +1,20 @@
 import type { DailyContract, FocusSession, RpgStat } from "@nocturne/shared";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useT } from "../i18n";
 import { clock } from "../lib/date";
 import { usePrefs } from "../lib/prefs";
 import { actions, useAction, useActiveFocus, useContracts } from "../lib/queries";
-import { sfx } from "../lib/sound";
+import { sfx, sound } from "../lib/sound";
 import { setUi, useUi } from "../lib/ui";
 import { Sheet } from "./Overlay";
+import { life } from "./realm/alive";
+import { tell } from "./realm/moments";
+import type { VigilState } from "./realm/spells/vigil/Vigil";
 import { StatGlyph } from "./StatGlyph";
 import { Meter, Segmented, StatPicker } from "./ui";
 import { notify } from "../lib/notify";
+
+const Vigil = lazy(() => import("./realm/spells/vigil/Vigil").then((m) => ({ default: m.Vigil })));
 
 /** Remaining ms of the running session, ticking every second; auto-claims when it reaches zero. */
 let notifiedFocus: string | null = null;
@@ -33,11 +38,13 @@ export function useFocusClock() {
   useEffect(() => {
     if (session && remaining <= 0 && claimed.current !== session.id && !complete.isPending) {
       claimed.current = session.id;
-      sfx.anvil();
       complete.mutate(session.id);
       // Several components run this clock: one notification per session.
       if (notifiedFocus !== session.id) {
         notifiedFocus = session.id;
+        sfx.anvil();
+        setTimeout(() => sound.play("snuff"), 260);
+        tell({ kind: "focus", state: "done", stat: session.stat });
         notify(t("notify.focusDone"), t("notify.focusDoneBody"));
       }
     }
@@ -62,51 +69,104 @@ export function Hourglass({ progress, className = "size-5" }: { progress: number
   );
 }
 
-/** The focus panel: start form when idle, countdown when running. Used on the home screen and in the sheet. */
-export function FocusPanel({ compact = false, presetContractId }: { compact?: boolean; presetContractId?: string }) {
-  const t = useT();
-  const { session, remaining, progress } = useFocusClock();
-  return session ? (
-    <RunningFocus session={session} remaining={remaining} progress={progress} compact={compact} />
-  ) : (
-    <StartFocus presetContractId={presetContractId} />
-  );
+const Scene = ({ state, className }: { state: VigilState; className?: string }) => (
+  <Suspense fallback={<div className={className} style={{ aspectRatio: "440 / 300" }} />}>
+    <Vigil state={state} className={className} />
+  </Suspense>
+);
 
-  function RunningFocus({ session, remaining, progress, compact }: { session: FocusSession; remaining: number; progress: number; compact: boolean }) {
-    const cancel = useAction(actions.cancelFocus);
-    const { data: contracts } = useContracts();
-    const contract = contracts?.find((c) => c.id === session.contractId);
-    return (
-      <div className={compact ? "py-2" : ""}>
-        <div className="flex items-center gap-5">
-          <Hourglass progress={progress} className="h-20 w-16 shrink-0 text-ivory-400" />
-          <div className="min-w-0 flex-1">
-            <p className="figure text-[clamp(3.6rem,9vw,4.75rem)] text-ivory-50" aria-live="off">
-              {clock(remaining)}
-            </p>
-            <p className="mt-2.5 flex items-center gap-1.5 text-sm text-ivory-300">
-              <StatGlyph stat={session.stat} className="size-3.5 shrink-0" />
-              <span className="truncate">{contract ? contract.title : t(`stat.${session.stat}`)}</span>
-            </p>
-          </div>
+/** The focus panel: start form when idle, countdown when running. Used on the home screen and in the sheet (`compact`). */
+export function FocusPanel({ compact = false, presetContractId }: { compact?: boolean; presetContractId?: string }) {
+  const { session, remaining, progress } = useFocusClock();
+  /** The one that has just run out here: its smoke is still in the air. */
+  const [over, setOver] = useState<FocusSession | null>(null);
+  const before = useRef<FocusSession | null>(null);
+  const { focusMinutes } = usePrefs();
+  const [minutes, setMinutes] = useState(focusMinutes);
+  useEffect(() => {
+    const was = before.current;
+    before.current = session;
+    if (session) setOver(null);
+    else if (was && Date.parse(was.endsAt) <= Date.now() + 1000) setOver(was);
+  }, [session]);
+
+  // One drawing through the three states, so that it is the same glass that is turned, runs and ends.
+  const ended = over ?? (session && remaining <= 0 ? session : null);
+  const state: VigilState = ended
+    ? { kind: "over", id: ended.id, minutes: ended.minutes }
+    : session
+      ? { kind: "running", id: session.id, minutes: session.minutes, endsAt: session.endsAt }
+      : { kind: "ready", minutes };
+  const shown = compact || state.kind !== "ready";
+  return (
+    <div className={compact ? "pb-2" : ""}>
+      {shown && <Scene state={state} className="vigil mx-auto max-w-[440px]" />}
+      {ended ? (
+        <Over session={ended} onAgain={() => setOver(null)} />
+      ) : session ? (
+        <RunningFocus session={session} remaining={remaining} progress={progress} />
+      ) : (
+        <div className={shown ? "mt-5" : ""}>
+          <StartFocus presetContractId={presetContractId} minutes={minutes} setMinutes={setMinutes} />
         </div>
-        <Meter className="mt-5 h-2" value={progress} label={t("focus.running")} />
-        <button className="pill-ghost -ml-3 mt-3 text-ivory-400" onClick={() => cancel.mutate(session.id)} disabled={cancel.isPending}>
+      )}
+    </div>
+  );
+}
+
+function Over({ session, onAgain }: { session: FocusSession; onAgain: () => void }) {
+  const t = useT();
+  return (
+    <div className="mt-4 text-center" role="status">
+      <p className="title text-2xl text-ivory-50">{t("focus.over")}</p>
+      <p className="voice mt-1 text-[15px] text-ivory-300">{t("focus.overBody")}</p>
+      <p className="mt-2 flex items-center justify-center gap-1.5 text-sm text-ivory-300">
+        <StatGlyph stat={session.stat} className="size-3.5" />
+        <span className="num">{session.minutes} min</span>
+      </p>
+      <button className="pill-line mt-4 h-10 px-5" onClick={onAgain}>
+        {t("focus.again")}
+      </button>
+    </div>
+  );
+}
+
+function RunningFocus({ session, remaining, progress }: { session: FocusSession; remaining: number; progress: number }) {
+  const t = useT();
+  const cancel = useAction(actions.cancelFocus);
+  const { data: contracts } = useContracts();
+  const contract = contracts?.find((c) => c.id === session.contractId);
+  return (
+    <div className="mt-4">
+      <div className="flex items-end justify-between gap-4">
+        <p className="figure text-[clamp(3.4rem,9vw,4.5rem)] text-ivory-50" aria-live="off">
+          {clock(remaining)}
+        </p>
+        <button
+          className="pill-ghost -mr-3 text-ivory-400"
+          onClick={() => cancel.mutate(session.id, { onSuccess: () => tell({ kind: "focus", state: "cancel", stat: session.stat }) })}
+          disabled={cancel.isPending}
+        >
           {t("focus.cancel")}
         </button>
       </div>
-    );
-  }
+      <p className="mt-2.5 flex items-center gap-1.5 text-sm text-ivory-300">
+        <StatGlyph stat={session.stat} className="size-3.5 shrink-0" />
+        <span className="truncate">{contract ? contract.title : t(`stat.${session.stat}`)}</span>
+        {remaining < 60_000 && <span className="voice shrink-0 text-crimson-400">{t("focus.gutter")}</span>}
+      </p>
+      <Meter className="mt-4 h-2" value={progress} label={t("focus.running")} />
+    </div>
+  );
 }
 
-function StartFocus({ presetContractId }: { presetContractId?: string }) {
+function StartFocus({ presetContractId, minutes, setMinutes }: { presetContractId?: string; minutes: number; setMinutes: (m: number) => void }) {
   const t = useT();
   const { focusMinutes } = usePrefs();
   const { data: contracts } = useContracts();
   const open = (contracts ?? []).filter((c) => !c.completed);
   const [contractId, setContractId] = useState<string>(presetContractId ?? "");
   const [stat, setStat] = useState<RpgStat>("arcana");
-  const [minutes, setMinutes] = useState(focusMinutes);
   const start = useAction(actions.startFocus);
   const chosen = open.find((c) => c.id === contractId);
 
@@ -117,7 +177,14 @@ function StartFocus({ presetContractId }: { presetContractId?: string }) {
       className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
-        start.mutate(chosen ? { minutes, contractId: chosen.id } : { minutes, stat }, { onSuccess: () => setUi({ focus: false }) });
+        start.mutate(chosen ? { minutes, contractId: chosen.id } : { minutes, stat }, {
+          onSuccess: () => {
+            sound.play("hourglass");
+            tell({ kind: "focus", state: "start", stat: chosen?.stat ?? stat });
+            // The time to see the glass turned over and the candle lit, then the sheet goes by itself.
+            setTimeout(() => setUi({ focus: false }), life() > 0 ? 2200 : 0);
+          },
+        });
       }}
     >
       <label className="block">
