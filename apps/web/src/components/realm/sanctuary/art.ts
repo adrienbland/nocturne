@@ -1,6 +1,7 @@
 import type { Citadel } from "./state";
 import type { Sky } from "./season";
 import type { G } from "./pen";
+import type { RoomId } from "./world";
 
 /** What the rooms are given, and what they give back. */
 export interface Light {
@@ -27,6 +28,8 @@ export interface Frame {
   hero: { x: number; y: number; vx: number };
   /** What has been found, and what is open. */
   open: { cell: boolean; ledger: boolean };
+  /** What the one who works here is doing, once in place. */
+  at(r: RoomId): string | null;
   /** Seconds since the bell was struck. */
   rung: number;
 }

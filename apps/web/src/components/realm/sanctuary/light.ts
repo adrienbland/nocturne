@@ -84,6 +84,17 @@ export class LightMap {
   }
 }
 
+/** What the air itself takes from a flame: a breath of its colour over the stones it lights. */
+export function bloom(g: G, lights: Light[], t: number, k = 0.13) {
+  for (const l of lights) {
+    if (l.flame === undefined) continue;
+    const r = l.r * 0.86;
+    g.globalAlpha = clamp(l.a * k * flicker(t, l.flame));
+    g.drawImage(spot(l.c), l.x - r, l.y - r, r * 2, r * 2);
+  }
+  g.globalAlpha = 1;
+}
+
 /* ── What shines by itself ── */
 
 /** The halo an engraver puts around a flame: short strokes that leave it. Kept, one per colour. */

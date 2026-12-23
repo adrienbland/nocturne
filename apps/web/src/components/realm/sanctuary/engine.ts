@@ -1,6 +1,6 @@
 import type { Life } from "../alive";
 import type { Dark } from "./light";
-import { beam, flame, halo, LightMap } from "./light";
+import { beam, bloom, flame, halo, LightMap } from "./light";
 import type { Frame, Light, Named, RoomArt } from "./art";
 import { PALE, WARM } from "./art";
 import { drawBat, drawCat, drawGhost, drawRat, ghostAt, newBats, newCat, stepBats, stepCat } from "./beasts";
@@ -433,6 +433,11 @@ export class Engine {
     if (hard) this.cam = this.aim();
   }
 
+  private at = (r: RoomId) => {
+    const o = this.souls.find((q) => q.trade.room === r);
+    return o && !o.w.plan && o.in > 0.8 && o.heed <= 0 ? o.act : null;
+  };
+
   /* ── The picture ── */
   private paint(ms: number) {
     const { g, w, h, dpr, s, sky, t } = this;
@@ -466,7 +471,7 @@ export class Engine {
     if (this.open.cell && inView(cellSheet.box)) this.sheets.draw(g, cellSheet, px, settled);
     mark("still");
 
-    const f: Frame = { t, dt: 0, sky, hero: { x: this.hero.x, y: this.hero.y, vx: this.hero.vx }, open: this.open, rung: this.rung };
+    const f: Frame = { t, dt: 0, sky, hero: { x: this.hero.x, y: this.hero.y, vx: this.hero.vx }, open: this.open, rung: this.rung, at: this.at };
     // Doors stand behind those who pass.
     for (const d of DOORS) if (inView({ x0: d.x0, x1: d.x1, y0: d.y - d.h, y1: d.y })) drawDoor(g, d, smooth(0, 1, this.doors.get(d.id)!));
     const bellSeen = inView({ x0: 1460, x1: 1660, y0: -900, y1: -800 });
@@ -487,7 +492,8 @@ export class Engine {
     mark("life");
 
     // The dark, and the lamps.
-    this.light.paint(w, h, cam, this.darks(rooms, f, inView), t);
+    const darks = this.darks(rooms, f, inView);
+    this.light.paint(w, h, cam, darks, t);
     screen();
     g.globalCompositeOperation = "multiply";
     g.imageSmoothingEnabled = true;
@@ -497,7 +503,18 @@ export class Engine {
 
     world();
     g.globalCompositeOperation = "lighter";
-    for (const r of rooms) if (s[r.id].state !== "sealed" || r.id === "roof") ART[r.id].glow?.(g, s, f);
+    for (const r of rooms) {
+      const lit = s[r.id].state !== "sealed" && s[r.id].state !== "mute";
+      if (r.id === "roof") ART.roof.glow?.(g, s, f);
+      if (r.id === "roof" || !lit) continue;
+      g.save();
+      g.beginPath();
+      g.rect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+      g.clip();
+      bloom(g, darks.find((d) => d.box === r)!.lights, t);
+      ART[r.id].glow?.(g, s, f);
+      g.restore();
+    }
     for (const d of DOORS) if (d.x1 - d.x0 > 60 && inView({ x0: d.x0, x1: d.x1, y0: d.y - d.h, y1: d.y })) flame(g, (d.x0 + d.x1) / 2, d.y - 72, 5.4, t, d.x0);
     if (inView({ x0: -400, x1: 100, y0: -200, y1: 0 }) || inView({ x0: 2500, x1: 2800, y0: -200, y1: 0 }) || inView({ x0: 180, x1: 390, y0: -1240, y1: -1170 }) || sky.feast === "hallows") outsideGlow(g, f);
     if (this.open.cell && inView(cellSheet.box)) flame(g, 1240, -509, 4.4, t, 3);

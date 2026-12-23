@@ -74,8 +74,8 @@ export const TRADES: Trade[] = [
       { x: 268, floor: "ground", act: "hammer", dir: 1, stay: 16, w: (s) => (s.forge.busy ? 7 : s.forge.blades.some((b) => b.dirty) ? 2 : 0) },
       { x: 208, floor: "ground", act: "bellows", dir: -1, stay: 8, w: (s) => (s.forge.busy ? 2 : s.forge.commits ? 1 : 0.2) * open("forge")(s) },
       { x: 384, floor: "ground", act: "look", dir: 1, w: open("forge") },
-      { x: 346, floor: "ground", act: "stand", dir: -1 },
-      { x: 236, floor: "ground", act: "wash", dir: 1, w: (s) => (s.forge.busy ? 0 : 0.8) },
+      { x: 246, floor: "ground", act: "stand", dir: 1 },
+      { x: 358, floor: "ground", act: "wash", dir: -1, w: (s) => (s.forge.busy ? 0 : 0.8) },
     ],
   },
   {
