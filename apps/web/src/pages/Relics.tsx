@@ -1,6 +1,5 @@
-import { useT } from "../i18n";
+import { Reliquary } from "../components/realm/secrets/Reliquary";
 
 export function RelicsPage() {
-  const t = useT();
-  return <h1 className="display">{t("nav.relics")}</h1>;
+  return <Reliquary />;
 }

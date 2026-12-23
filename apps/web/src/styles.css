@@ -695,7 +695,7 @@ select optgroup {
    Every colour of the app, as "R G B" (src/lib/palette.js has the charter). A theme gives them again.
    `.night` keeps its dark plate on the ivory paper: a scene, a terminal, an engraving. */
 :root,
-:root[data-theme="ivory"] :is(.night, .cm-editor, .xterm, [class*="bg-[#09080c]"], .bg-ink-950:has(> canvas), .bg-ink-950:has(> * > canvas)) {
+:root[data-theme="ivory"] :is(.night, .cm-editor, .xterm, [class*="bg-[#09080c]"], .rl, .bg-ink-950:has(> canvas), .bg-ink-950:has(> * > canvas)) {
   --shade: 1;
   --ink-950: 14 14 16;
   --ink-900: 23 23 26;
@@ -928,7 +928,7 @@ select optgroup {
   --moon-light: rgb(255 252 240 / 0.95) !important;
   --sky-tint: rgb(196 150 62 / 0.16) !important;
 }
-:root[data-theme="ivory"] :is(.night, .cm-editor, .xterm, [class*="bg-[#09080c]"], .bg-ink-950:has(> canvas), .bg-ink-950:has(> * > canvas)) {
+:root[data-theme="ivory"] :is(.night, .cm-editor, .xterm, [class*="bg-[#09080c]"], .rl, .bg-ink-950:has(> canvas), .bg-ink-950:has(> * > canvas)) {
   color-scheme: dark;
   color: rgb(var(--ivory-100));
 }
@@ -1333,4 +1333,360 @@ select optgroup {
     clip-path: inset(-20%);
   }
 }
+
+/* A boss: the beast stands on its bar, its name under it; on a wide page the name stands before it. */
+.fight {
+  display: grid;
+  grid-template: "beast" "bar" "head" "steps" / minmax(0, 1fr);
+}
+.fight-head {
+  grid-area: head;
+}
+.fight-beast {
+  grid-area: beast;
+  position: relative;
+}
+.fight-bar {
+  grid-area: bar;
+  margin-bottom: 1.35rem;
+}
+.fight-steps {
+  grid-area: steps;
+}
+@media (min-width: 768px) {
+  .fight-lead {
+    grid-template: "head beast" auto "bar bar" "steps steps" / minmax(0, 5fr) minmax(0, 7fr);
+    column-gap: 1rem;
+  }
+  .fight-lead .fight-beast {
+    margin-top: -0.9rem;
+  }
+  .fight-lead .fight-head {
+    position: relative;
+    z-index: 1;
+    margin-right: -4rem;
+  }
+  .fight-lead .fight-bar {
+    margin-bottom: 0;
+  }
+}
+.beast canvas {
+  display: block;
+  width: 100%;
+  transform-origin: 50% 92%;
+}
+/* Two breaths that never meet: the chest, and the weight going from one foot to the other. */
+.beast-breathes {
+  transform-origin: 50% 92%;
+  animation: beast-sway 11.3s ease-in-out infinite;
+}
+.beast-breathes canvas {
+  animation: beast-breath 5.1s ease-in-out infinite;
+}
+.beast-rages.beast-breathes canvas {
+  animation-duration: 2.7s;
+}
+@keyframes beast-breath {
+  45% {
+    transform: scale(1.004, 1.016);
+  }
+}
+@keyframes beast-sway {
+  50% {
+    transform: skewX(-0.45deg);
+  }
+}
 /* end Realm: spells */
+
+/* ── Relics: how their plates are cut (components/realm/secrets/art) ──
+   Their colours are their own: written a shade beside the charter, no theme changes them. */
+.rl {
+  overflow: visible;
+  --rl-ink: #0a0a0c;
+  --rl-ivory: #f7f3ed;
+}
+.rl-void { fill: #0a0a0c; }
+.rl-coal { fill: #222228; }
+.rl-stone { fill: #34343a; }
+.rl-iron { fill: #43444c; }
+.rl-steel { fill: #6d6f7a; }
+.rl-bone { fill: #d6cdbb; }
+.rl-parchment { fill: #b9aa8c; }
+.rl-wood { fill: #553d2f; }
+.rl-brass { fill: #75592f; }
+.rl-gold { fill: #a9843f; }
+.rl-leather { fill: #4a2a26; }
+.rl-blood { fill: #7c1424; }
+.rl-glass { fill: rgb(185 198 236 / 0.12); }
+.rl-accent { fill: #d7263c; }
+.rl-ember { fill: #ee8a3b; }
+.rl-moon { fill: #a9b4d2; }
+.rl-sage { fill: #3f7560; }
+.rl-s-void { stroke: #0a0a0c; }
+.rl-s-coal { stroke: #222228; }
+.rl-s-stone { stroke: #34343a; }
+.rl-s-iron { stroke: #43444c; }
+.rl-s-steel { stroke: #6d6f7a; }
+.rl-s-bone { stroke: #d6cdbb; }
+.rl-s-parchment { stroke: #b9aa8c; }
+.rl-s-wood { stroke: #553d2f; }
+.rl-s-brass { stroke: #75592f; }
+.rl-s-gold { stroke: #a9843f; }
+.rl-s-leather { stroke: #4a2a26; }
+.rl-s-blood { stroke: #7c1424; }
+.rl-s-accent { stroke: #d7263c; }
+.rl-s-ember { stroke: #ee8a3b; }
+.rl-s-moon { stroke: #a9b4d2; }
+.rl-s-sage { stroke: #3f7560; }
+.rl-bar { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.rl-hd { stroke: #08080a; stroke-width: 1.05; fill: none; }
+.rl-hl { stroke: var(--rl-ivory); stroke-width: 0.5; stroke-opacity: 0.5; fill: none; }
+.rl-rim { fill: none; stroke: var(--rl-ivory); stroke-width: 1.2; stroke-linejoin: round; }
+.rl-out { fill: none; stroke: var(--rl-ink); stroke-width: 1.1; stroke-linejoin: round; }
+.rl-out-in { stroke: var(--rl-ink); stroke-width: 0.8; }
+.rl-edge { stroke: var(--rl-ink); }
+.rl-glint { stroke: var(--rl-ivory); stroke-opacity: 0.75; }
+.rl-cut { stroke: var(--rl-ivory); stroke-opacity: 0.62; }
+.rl-spark { fill: var(--rl-ivory); fill-opacity: 0.85; }
+.rl-ghost { fill: #0c0c0f; stroke: #7d7871; stroke-width: 0.9; stroke-linejoin: round; }
+.rl-ghost-line { stroke: #7d7871; }
+.rl-ghost-in { stroke: #0c0c0f; }
+
+/* ── The reliquary ── */
+.cabinet {
+  position: relative;
+  padding: 3.5rem 1.75rem 2rem;
+  margin-top: 4rem;
+  background: #0b0b0e;
+  box-shadow:
+    inset 0 0 0 1px #4a4640,
+    inset 0 0 0 7px #131317,
+    inset 0 0 0 8px #2b2a2c;
+  border-radius: 3px;
+}
+.pediment {
+  position: absolute;
+  inset: -3.6rem 0 auto;
+  display: grid;
+  grid-template-columns: 1fr min(20rem, 100%) 1fr;
+  align-items: end;
+}
+.pediment > span {
+  height: 16px;
+  background: #131317;
+  box-shadow: inset 0 1px 0 #cfc9bd, inset 0 6px 0 #131317, inset 0 7px 0 #55524c;
+}
+.pd-body { fill: #131317; }
+.pd-line { fill: none; stroke: #cfc9bd; stroke-width: 1; }
+.pd-fine { fill: none; stroke: #55524c; stroke-width: 1; }
+.pd-moon { fill: #060608; stroke: #cfc9bd; stroke-width: 0.8; }
+.pd-lit { fill: #d7263c; }
+.cabinet-shelf {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.6rem 0 0.7rem;
+  margin-bottom: 1.1rem;
+  font-size: 19px;
+  border-bottom: 1px solid #2f2e31;
+}
+.cabinet-shelf .num { font-size: 14px; }
+.cabinet-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.4rem, 1fr));
+  gap: 1.6rem 1.1rem;
+}
+.niche {
+  position: relative;
+  display: block;
+  width: 100%;
+  text-align: center;
+  border-radius: 3px;
+}
+.niche-stone { display: block; width: 100%; overflow: visible; }
+.st-arch { fill: #17171b; }
+.st-hole { fill: #070709; }
+.st-shade, .st-far { fill: #111115; }
+.st-far { fill: #1b1b20; }
+.st-line { fill: none; stroke: #57534d; stroke-width: 0.9; }
+.st-ledge { fill: #1f1f24; }
+.st-edge { fill: none; stroke: #8e897f; stroke-width: 1; }
+.st-under { fill: none; stroke: #38373a; stroke-width: 1; }
+.st-pool { fill: none; stroke: #6a5636; stroke-width: 0.8; }
+.st-web { fill: none; stroke: #57544f; stroke-width: 0.55; }
+.st-ring { fill: none; stroke: #4c4945; stroke-width: 0.8; stroke-dasharray: 3 2; }
+.niche[data-state="found"] .st-line { stroke: #9a7f4c; }
+.niche[data-rarity="silver"] .st-line { stroke: #a4abc0; }
+.niche[data-rarity="vermeil"] .st-line { stroke: #d2a24c; stroke-width: 1.2; }
+.niche[data-rarity="pewter"] .st-line { stroke: #8f8b84; }
+.niche[data-rarity="blood"] .st-line { stroke: #d7263c; stroke-width: 1.4; }
+.niche-art {
+  position: absolute;
+  left: 15%;
+  width: 70%;
+  top: 0;
+  aspect-ratio: 1;
+  /* its foot on the ledge */
+  margin-top: 53.5%;
+  transition: transform 0.24s var(--ease);
+}
+.niche[data-state="missing"] .niche-art { opacity: 0.72; }
+.niche:hover .niche-art, .niche:focus-visible .niche-art { transform: translateY(-4%) scale(1.05); }
+.niche[data-state="missing"]:hover .niche-art { opacity: 1; }
+/* A second, brighter pull of the plate, seen only where the pointer is. */
+.niche-light {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  -webkit-mask: radial-gradient(3.4rem at var(--mx) var(--my), #000 18%, transparent);
+  mask: radial-gradient(3.4rem at var(--mx) var(--my), #000 18%, transparent);
+  filter: brightness(1.75) saturate(1.1);
+}
+.niche-no { display: block; margin-top: 0.45rem; font-size: 12px; line-height: 1; color: #8a857c; }
+.niche-name { display: block; margin-top: 0.3rem; font-size: 14px; line-height: 1.25; color: rgb(var(--ivory-100)); }
+.niche[data-state="missing"] .niche-name { color: rgb(var(--ivory-500)); }
+.niche-hole { display: inline-block; width: 2.6rem; height: 1px; background: #3f3d3e; vertical-align: middle; }
+.niche-rule { display: block; width: 3.6rem; height: 3px; margin: 0.45rem auto 0; background: #2a292c; }
+.niche-rule > i { display: block; height: 100%; background: #a29c92; }
+.niche-worn {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translate(-50%, -30%);
+  padding: 0.1rem 0.5rem;
+  font-size: 12px;
+  font-weight: 600;
+  color: #0a0a0c;
+  background: #d2a24c;
+  border-radius: 2px;
+}
+.gem { fill: none; stroke: currentColor; stroke-width: 1.1; stroke-linejoin: round; }
+.gem-cut { stroke-width: 0.8; }
+.gem[data-rarity="silver"] { fill: rgb(169 180 210 / 0.35); }
+.gem[data-rarity="vermeil"] { fill: rgb(210 162 76 / 0.55); }
+.gem[data-rarity="blood"] { fill: #d7263c; }
+.worn-relic { transition: transform 0.2s var(--ease); }
+.worn-relic:hover { transform: translateY(-3px) rotate(-3deg); }
+@media (max-width: 767px) {
+  .cabinet { margin-inline: -0.75rem; padding: 3rem 1.1rem 1.6rem; }
+  .cabinet-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.3rem 0.6rem; }
+  .niche-name { font-size: 12.5px; }
+}
+
+/* One relic, in the hand. */
+.relic-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(1.5rem, 5vw, 5rem);
+  max-width: 72rem;
+  min-height: 100%;
+  margin: auto;
+  padding: 2rem clamp(1.25rem, 4vw, 3.5rem);
+  color: rgb(var(--ivory-100));
+}
+:root .veil.night.night { background: rgb(6 6 8 / 0.975); }
+.relic-hand {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: min(74dvh, 38rem);
+  perspective: 1100px;
+  touch-action: pan-y;
+  cursor: grab;
+  outline-offset: -8px;
+  user-select: none;
+}
+.relic-hand:active { cursor: grabbing; }
+.relic-turn { width: min(76%, 28rem); aspect-ratio: 1; transform-style: preserve-3d; animation: relic-rise 0.42s var(--ease) backwards; }
+.relic-body { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); }
+.relic-body > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+.relic-slab { fill: #26221d; color: #26221d; }
+.relic-slab.is-back { fill: #131114; color: #131114; }
+.relic-slab:nth-child(1) { transform: translateZ(-2px); fill: #5a5143; color: #5a5143; }
+.relic-slab:nth-child(2) { transform: translateZ(-4px); fill: #453e34; color: #453e34; }
+.relic-slab:nth-child(3) { transform: translateZ(-6px); }
+.relic-slab:nth-child(4) { transform: translateZ(-8px); }
+.relic-slab:nth-child(5) { transform: translateZ(-10px); }
+.relic-slab:nth-child(6) { transform: translateZ(-12px); }
+.relic-gleam {
+  transform: translateZ(0.5px);
+  filter: brightness(1.8) saturate(1.05);
+  -webkit-mask: radial-gradient(34% 34% at var(--gx, 38%) var(--gy, 30%), #000, transparent);
+  mask: radial-gradient(34% 34% at var(--gx, 38%) var(--gy, 30%), #000, transparent);
+}
+.relic-gleam > svg { width: 100%; height: 100%; }
+.relic-shadow {
+  position: absolute;
+  bottom: 9%;
+  width: 44%;
+  height: 5%;
+  border-radius: 50%;
+  background: repeating-linear-gradient(-52deg, #000 0 1.5px, transparent 1.5px 4px);
+  box-shadow: 0 0 0 1px rgb(247 243 237 / 0.06);
+}
+.relic-dust { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.relic-dust > i { position: absolute; width: 2px; height: 2px; border-radius: 50%; background: #f7f3ed; opacity: 0; animation: relic-mote 10s linear infinite; }
+.relic-void { width: 60%; fill: none; stroke: #55524c; stroke-width: 0.7; stroke-dasharray: 4 2.4; }
+.relic-words { animation: vt-in 0.3s 0.05s var(--ease) backwards; max-width: 32rem; }
+@keyframes relic-rise { from { opacity: 0; transform: translateY(26px) rotateY(-38deg); } }
+@keyframes relic-mote {
+  0% { opacity: 0; transform: translate(0, 0); }
+  30% { opacity: 0.55; }
+  70% { opacity: 0.35; }
+  100% { opacity: 0; transform: translate(26px, -70px); }
+}
+@media (max-width: 767px) {
+  .relic-view { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 0.5rem; padding-bottom: calc(2rem + env(safe-area-inset-bottom)); }
+  .relic-hand { height: 43dvh; }
+  .relic-turn { width: min(66%, 17rem); }
+}
+
+/* The scene of a relic found: under three seconds, ended by a click. */
+.relic-scene {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 1.5rem;
+  padding: 1.5rem;
+  cursor: pointer;
+  color: rgb(var(--ivory-100));
+  background: rgb(6 6 8 / 0.93);
+  animation: scene-veil 2.9s linear both;
+}
+.relic-stage { position: relative; width: min(46dvh, 78vw, 22rem); aspect-ratio: 1; perspective: 900px; }
+.relic-comes { position: absolute; inset: 0; animation: relic-comes 2.3s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.relic-comes > .rl { position: absolute; inset: 0; width: 100%; height: 100%; animation: veil-in 0.4s ease-out both; }
+.relic-lit {
+  position: absolute;
+  inset: 0;
+  /* the light crosses it from the upper left and stays */
+  -webkit-mask: linear-gradient(125deg, #000 42%, transparent 58%) 100% 100% / 260% 260% no-repeat;
+  mask: linear-gradient(125deg, #000 42%, transparent 58%) 100% 100% / 260% 260% no-repeat;
+  animation: relic-light 1.15s 0.35s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+.relic-lit > .rl { width: 100%; height: 100%; }
+[data-many] .at-0 { z-index: 2; }
+[data-many] .at-1 { translate: -58% 8%; scale: 0.7; rotate: -9deg; }
+[data-many] .at-2 { translate: 58% 8%; scale: 0.7; rotate: 9deg; }
+.relic-rays {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(118vmin, 60rem);
+  translate: -50% calc(-50% - 3.5rem);
+  stroke: #6a6052;
+  stroke-width: 0.5;
+  animation: relic-rays 2.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.relic-said { position: relative; text-align: center; }
+.relic-name { display: block; margin-top: 0.6rem; font-size: clamp(1.9rem, 6vw, 4.2rem); color: #f7f3ed; animation: relic-carve 0.75s 1.05s cubic-bezier(0.5, 0, 0.2, 1) both; padding-bottom: 0.1em; }
+@keyframes scene-veil { 0% { opacity: 0; } 8%, 88% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes relic-comes { 0% { transform: translateY(30px) rotateY(-74deg) scale(0.8); } 62% { transform: rotateY(12deg) scale(1.02); } 100% { transform: none; } }
+@keyframes relic-light { from { -webkit-mask-position: 100% 100%; mask-position: 100% 100%; } to { -webkit-mask-position: 0 0; mask-position: 0 0; } }
+@keyframes relic-rays { from { opacity: 0; transform: rotate(-9deg) scale(0.7); } 40% { opacity: 1; } to { opacity: 0.6; transform: rotate(3deg); } }
+@keyframes relic-carve { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 -2% 0 0); } }
