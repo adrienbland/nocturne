@@ -28,6 +28,7 @@ const page = <K extends string>(load: () => Promise<Record<K, ComponentType>>, n
     </Suspense>
   );
 };
+const Lost = page(() => import("./components/realm/secrets/LostPage"), "LostPage");
 const CodeWorkspace = lazy(() => import("./pages/Code").then((m) => ({ default: m.CodeWorkspace })));
 const SharedPage = lazy(() => import("./pages/Shared").then((m) => ({ default: m.SharedPage })));
 const UnitPage = lazy(() => import("./pages/Courses").then((m) => ({ default: m.UnitPage })));
@@ -105,7 +106,7 @@ function Gate() {
             )}
           </Route>
           <Route path="/settings">{() => <SettingsPage onLogout={() => queryClient.setQueryData(["me"], null)} />}</Route>
-          <Route>{() => <Home />}</Route>
+          <Route component={Lost} />
         </Switch>
       </Shell>
       <CommandPalette />

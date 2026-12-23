@@ -1,5 +1,5 @@
 import type { BossFight, DeadlineItem, RpgEvent, RpgStat } from "@nocturne/shared";
-import { useState, type CSSProperties } from "react";
+import { lazy, Suspense, useState, type CSSProperties } from "react";
 import { Link } from "wouter";
 import { BossCard } from "../components/Bosses";
 import { AddContract, ContractRow } from "../components/Contracts";
@@ -501,6 +501,8 @@ function Ranks({ level, rank }: { level: number; rank: string }) {
   );
 }
 
+const WornRelics = lazy(() => import("../components/realm/secrets/WornRelics").then((m) => ({ default: m.WornRelics })));
+
 export function GrimoirePage() {
   const t = useT();
   const rpg = useRpg();
@@ -525,6 +527,9 @@ export function GrimoirePage() {
               </p>
               <Meter className="mt-6 h-2.5 max-w-md" value={progress} label={t("home.toNext", { n: p.nextLevelEssence - p.essence, level: p.level + 1 })} />
               <p className="mt-3 text-[15px] text-ivory-300">{t("home.toNext", { n: p.nextLevelEssence - p.essence, level: p.level + 1 })}</p>
+              <Suspense fallback={null}>
+                <WornRelics className="mt-6" />
+              </Suspense>
               <dl className="mt-8 grid max-w-md grid-cols-2 gap-x-8 gap-y-5">
                 {STATS.map((s) => (
                   <div key={s} className="flex gap-3">

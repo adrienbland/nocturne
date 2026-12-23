@@ -40,7 +40,7 @@ export function Hero({ d, blocks }: { d: TodaySummary; blocks: DayBlock[] }) {
       <button type="button" onClick={openNight} className="hero-moon" aria-label={t("night.open", { phase: t(`moon.${moonPhaseName(moonPhase())}`) })}>
         <MoonRing progress={p.essence / p.nextLevelEssence} className="size-full" bloodmoon={bloodmoon} label="" lines={86} />
       </button>
-      <div className="relative min-w-0">
+      <div className="pointer-events-none relative min-w-0 [&>p]:pointer-events-auto">
         <h1 aria-label={`${fmtWeekday(now)} ${fmtDayMonth(now)}`}>
           <span className="hero-weekday voice capitalize-first block">{fmtWeekday(now)}</span>
           <span className="hero-day display-wide block" data-text={now.getDate()}>
