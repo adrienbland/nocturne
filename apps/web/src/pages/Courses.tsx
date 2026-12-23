@@ -8,6 +8,7 @@ import { AddFilesButton, DropOverlay, InboxSection, KindPicker, LinksPanel, size
 import { useOverlay } from "../components/Overlay";
 import { Empty, LoadError, PageHeader, Skeleton } from "../components/ui";
 import { FileView, ViewerActions, type ViewerTarget } from "../components/Viewer";
+import { LocalSky } from "../components/realm/constellation/LocalSky";
 import { useT, type MessageKey } from "../i18n";
 import { api } from "../lib/api";
 import { useLibrary, useLibrarySearch, useUnit } from "../lib/queries";
@@ -320,6 +321,21 @@ export function UnitPage({ id }: { id: string }) {
     navigate(`/courses/${u.id}?f=${encodeURIComponent(targetKey(x))}`, { replace: true });
   };
 
+  // Under a note, the ones it touches: opened here when they belong to the unit, in the sky otherwise.
+  const sky = (x: ViewerTarget) =>
+    x.root === "vault" && (
+      <LocalSky
+        path={x.path}
+        room={wide ? 520 : 300}
+        className="border-t border-ink-700/80 px-4 py-6 sm:px-6"
+        onPick={(p) => {
+          const here = targets.find((y) => y.root === "vault" && y.path === p);
+          if (here) pick(here);
+          else navigate(`/constellation?n=${encodeURIComponent(p)}`);
+        }}
+      />
+    );
+
   return (
     <>
       <Link href="/courses" className="mb-4 inline-flex min-h-10 items-center gap-2 text-sm text-ivory-400 hover:text-ivory-50">
@@ -400,6 +416,7 @@ export function UnitPage({ id }: { id: string }) {
                   <ViewerBar target={selected} vault={lib.data?.vaultName} onKind={() => void qc.invalidateQueries({ queryKey: ["library"] })} />
                   <div className="scrollbar-thin flex-1 overflow-y-auto">
                     <FileView target={selected} />
+                    {sky(selected)}
                   </div>
                 </>
               ) : (
@@ -416,7 +433,9 @@ export function UnitPage({ id }: { id: string }) {
                   setSelected(null);
                   navigate(`/courses/${u.id}`, { replace: true });
                 }}
-              />
+              >
+                {sky(selected)}
+              </MobileViewer>
             )
           )}
         </div>
@@ -464,7 +483,7 @@ function ViewerBar({ target, vault, onClose, onKind }: { target: ViewerTarget; v
   );
 }
 
-function MobileViewer({ target, vault, onClose, onKind }: { target: ViewerTarget; vault?: string | null; onClose: () => void; onKind?: () => void }) {
+function MobileViewer({ target, vault, onClose, onKind, children }: { target: ViewerTarget; vault?: string | null; onClose: () => void; onKind?: () => void; children?: React.ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useOverlay(box, onClose);
   return (
@@ -472,6 +491,7 @@ function MobileViewer({ target, vault, onClose, onKind }: { target: ViewerTarget
       <ViewerBar target={target} vault={vault} onClose={onClose} onKind={onKind} />
       <div className="flex-1 overflow-y-auto pb-safe">
         <FileView target={target} />
+        {children}
       </div>
     </div>
   );

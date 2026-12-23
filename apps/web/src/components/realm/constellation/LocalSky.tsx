@@ -5,7 +5,6 @@ import { colorOf, type Sign } from "./glyphs";
 import { useNote } from "./StarPanel";
 
 const IVORY = "#F2EDE3";
-const W = 300;
 /** Where the note stands, and the radius of the circle its neighbours are on. */
 const [CX, R] = [34, 92];
 
@@ -29,7 +28,7 @@ function Star({ x, y, r, color, ring }: { x: number; y: number; r: number; color
  *   <LocalSky path="Cours/Arbre binaire.md" />
  *   <LocalSky path={path} onPick={(p) => open(p)} />     to stay on the page
  */
-export function LocalSky({ path, onPick, limit = 8, className = "" }: { path: string; onPick?: (path: string) => void; limit?: number; className?: string }) {
+export function LocalSky({ path, onPick, limit = 8, room: W = 300, className = "" }: { path: string; onPick?: (path: string) => void; limit?: number; /** Width of the drawing: more of it, longer titles. */ room?: number; className?: string }) {
   const t = useT();
   const d = useNote(path).data;
   const all = useMemo(() => [...(d?.near.notes.slice(1) ?? [])].sort((a, b) => b.degree - a.degree || a.title.localeCompare(b.title)), [d]);
@@ -47,7 +46,7 @@ export function LocalSky({ path, onPick, limit = 8, className = "" }: { path: st
   const cut = (s: string, room: number) => (s.length * 6.3 > room ? `${s.slice(0, Math.floor(room / 6.3) - 1).trimEnd()}…` : s);
   return (
     <nav aria-label={t("sky.local.title", { title: d.title })} className={className}>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full max-w-[23rem]">
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ maxWidth: W * 1.23 }}>
         <g fill="none" stroke={IVORY} strokeWidth=".8" aria-hidden="true">
           <ellipse cx={CX} cy={cy} rx={R} ry={tall} strokeOpacity=".42" />
           <ellipse cx={CX} cy={cy} rx={R - 9} ry={tall - 9} strokeOpacity=".2" />
