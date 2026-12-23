@@ -8,7 +8,7 @@ import { Dialog, Field, SwitchRow } from "../../ui";
 import { KNOWN, langKey, LEVELS, said, WITH_DECK } from "./api";
 
 /** A language to add, or the settings of one. */
-export function Setup({ language, taken = [], onClose, onDone, onRemoved }: { language?: LearnLanguage; taken?: string[]; onClose: () => void; onDone: (l: LearnLanguage) => void; onRemoved?: () => void }) {
+export function Setup({ language, taken = [], onClose, onDone, onRemoved, onPlacement }: { language?: LearnLanguage; onPlacement?: () => void; taken?: string[]; onClose: () => void; onDone: (l: LearnLanguage) => void; onRemoved?: () => void }) {
   const t = useT();
   const qc = useQueryClient();
   const free = KNOWN.filter(([, n]) => !taken.includes(n));
@@ -68,11 +68,20 @@ export function Setup({ language, taken = [], onClose, onDone, onRemoved }: { la
         <div>
           <p className="mb-2 text-sm font-medium text-ivory-200">{t("lang.level")}</p>
           <Choice label={t("lang.level")} value={level} options={LEVELS.map((l) => [l, l] as const)} onChange={setLevel} className="w-full" />
-          <p className="mt-2 text-[13px] text-ivory-400">{t(`lang.level.${level}`)}</p>
+          <p className="mt-2 text-[13px] text-ivory-400">
+            {t(`lang.level.${level}`)}{" "}
+            {onPlacement ? (
+              <button type="button" className="link text-[13px]" onClick={onPlacement}>
+                {t("lg.placeGo")}
+              </button>
+            ) : (
+              WITH_DECK.has(code) && t("lg.placeLater")
+            )}
+          </p>
         </div>
         <div>
           <p className="mb-2 text-sm font-medium text-ivory-200">{t("lang.minutes")}</p>
-          <Choice label={t("lang.minutes")} value={minutes} options={[5, 10, 15].map((m) => [m, `${m} min`] as const)} onChange={setMinutes} />
+          <Choice label={t("lang.minutes")} value={minutes} options={[5, 10, 15, 20, 30].map((m) => [m, `${m} min`] as const)} onChange={setMinutes} />
         </div>
         <Field label={t("lang.newPerDay")} hint={t("lang.newPerDayHint")}>
           <input type="number" min={0} max={40} className="field w-28" value={newPerDay} onChange={(e) => setNew(Math.min(40, Math.max(0, Math.round(Number(e.target.value)))))} />

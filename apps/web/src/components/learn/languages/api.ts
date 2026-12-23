@@ -1,5 +1,5 @@
-import type { LearnLanguage, LearnProgress, LearnWord } from "@nocturne/shared";
-import { useQuery } from "@tanstack/react-query";
+import type { LangOverview, LearnLanguage, LearnProgress, LearnWord } from "@nocturne/shared";
+import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../../../lib/api";
 
 export const langKey = ["learn", "languages"] as const;
@@ -42,3 +42,16 @@ export const KNOWN: [code: string, name: string][] = [
 ];
 export const WITH_DECK = new Set(["en", "es", "de"]);
 export const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"] as const;
+
+/* ── Beyond the cards ── */
+
+/** Anything of one language: "overview", "texts", "lessons/<id>"… All of it is refreshed when an exercise ends. */
+export const useLang = <T,>(id: string, path: string, enabled = true) => useQuery({ queryKey: ["learn", "lang", id, path], queryFn: () => api<T>(`/api/lang/${id}/${path}`), enabled });
+export const useOverview = (id: string) => useLang<LangOverview>(id, "overview");
+export const refresh = (qc: QueryClient) => {
+  for (const key of [["learn"], ["rpg"], ["today"]]) void qc.invalidateQueries({ queryKey: key });
+};
+/** Does this device speak the language? */
+export const listens = (code: string) => typeof speechSynthesis !== "undefined" && speechSynthesis.getVoices().some((v) => v.lang.toLowerCase().startsWith(code));
+/** Eight right answers in ten: a lesson is learnt. */
+export const PASSED = 0.8;

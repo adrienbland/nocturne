@@ -20,13 +20,20 @@ export function useVoice(code: string | undefined): SpeechSynthesisVoice | null 
   return voice;
 }
 
-export function speak(text: string, voice: SpeechSynthesisVoice | null, rate = 0.95) {
+export const SLOW = 0.62;
+
+/** Says a sentence as it is; `onEnd` only when it was heard to the end. */
+export function say(text: string, voice: SpeechSynthesisVoice | null, { rate = 0.95, onEnd }: { rate?: number; onEnd?: () => void } = {}) {
   if (!voice) return;
   speechSynthesis.cancel();
-  // "el médico / la médica (…)": the first form only.
-  const u = new SpeechSynthesisUtterance(text.replace(/\s*\([^)]*\)/g, "").split(/\s*[/;]\s*/)[0]!);
+  const u = new SpeechSynthesisUtterance(text);
   u.voice = voice;
   u.lang = voice.lang;
   u.rate = rate;
+  if (onEnd) u.onend = onEnd;
   speechSynthesis.speak(u);
 }
+export const hush = () => typeof speechSynthesis !== "undefined" && speechSynthesis.cancel();
+
+/** A word of the deck. "el médico / la médica (…)": the first form only. */
+export const speak = (text: string, voice: SpeechSynthesisVoice | null, rate = 0.95) => say(text.replace(/\s*\([^)]*\)/g, "").split(/\s*[/;]\s*/)[0]!, voice, { rate });

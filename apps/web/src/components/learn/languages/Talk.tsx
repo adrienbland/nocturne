@@ -1,11 +1,13 @@
-import type { LearnLanguage, TalkCorrection, TalkReply } from "@nocturne/shared";
+import type { LangDialogueInfo, LearnLanguage, TalkCorrection, TalkReply, XpChange } from "@nocturne/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../../i18n";
 import { api } from "../../../lib/api";
 import { toast } from "../../../lib/menu";
+import { emitXp } from "../../../lib/xp";
 import { Empty } from "../../ui";
-import { said } from "./api";
+import { refresh, said, useLang } from "./api";
+import type { Wanted } from "./Exercise";
 import { SpeakButton } from "./Session";
 import { useVoice } from "./speech";
 
@@ -15,6 +17,9 @@ interface Line {
   corrections?: TalkCorrection[];
 }
 interface Saved {
+  /** Its name on the page. */
+  title?: string;
+  since?: number;
   situation: string;
   lines: Line[];
 }
@@ -26,12 +31,16 @@ const SITUATIONS = {
   client: "un appel avec un client mécontent d'un retard de livraison ; tu es le client, poli mais ferme",
   smalltalk: "la pause café avec un nouveau collègue étranger ; tu es ce collègue",
   restaurant: "au restaurant ; tu es le serveur ou la serveuse",
+  support: "l'assistance informatique d'une entreprise ; tu es un utilisateur dont l'ordinateur ne se connecte plus au réseau, et l'étudiant est le technicien qui t'aide pas à pas",
+  meeting: "une réunion d'équipe où l'étudiant présente l'avancement de son projet ; tu es le chef de projet, tu demandes des précisions sur les délais et les risques",
+  trip: "à la gare, un train vient d'être supprimé ; tu travailles au guichet et tu proposes d'autres solutions",
+  doctor: "une consultation chez le médecin ; tu es le médecin, tu interroges sur les symptômes puis tu donnes des conseils",
   hotel: "l'arrivée à l'hôtel, avec un petit problème de réservation ; tu es à la réception",
 } as const;
 type SituationId = keyof typeof SITUATIONS;
 
 /** Practice in a chosen situation. The other person never leaves the role: corrections stay beside. */
-export function Talk({ language, chat }: { language: LearnLanguage; chat: boolean }) {
+export function Talk({ language, chat, onStart, onDone }: { language: LearnLanguage; chat: boolean; onStart: (w: Wanted) => void; onDone: () => void }) {
   const t = useT();
   const qc = useQueryClient();
   const voice = useVoice(language.code);
@@ -57,9 +66,14 @@ export function Talk({ language, chat }: { language: LearnLanguage; chat: boolea
     }
   }, [state, key]);
 
+  // Leaving the wait does not stop the model: its answer is kept by the server and found again if the same thing is sent.
+  const leave = useRef<(() => void) | null>(null);
   const ask = useMutation({
     mutationFn: (s: Saved) =>
-      api<TalkReply>(`/api/learn/languages/${language.id}/talk`, { body: { situation: s.situation, messages: s.lines.slice(-20).map(({ role, content }) => ({ role, content })) } }),
+      Promise.race([
+        api<TalkReply>(`/api/learn/languages/${language.id}/talk`, { body: { situation: s.situation, messages: s.lines.slice(-20).map(({ role, content }) => ({ role, content })) } }),
+        new Promise<never>((_, no) => (leave.current = () => no(new Left()))),
+      ]),
     onSuccess: (r, s) => {
       const lines = s.lines.map((l, i) => (i === s.lines.length - 1 && l.role === "user" ? { ...l, corrections: r.corrections } : l));
       setState({ ...s, lines: [...lines, { role: "assistant", content: r.reply }] });
@@ -76,8 +90,32 @@ export function Talk({ language, chat }: { language: LearnLanguage; chat: boolea
     },
     onError: (e) => toast(said(e, t("common.error")), { tone: "err" }),
   });
-  const start = (situation: string) => {
-    const s = { situation, lines: [] };
+  const cancel = () => {
+    leave.current?.();
+    ask.reset();
+    if (!state) return;
+    // One's own sentence goes back in the field.
+    const last = state.lines[state.lines.length - 1];
+    if (last?.role === "user") (setDraft(last.content), setState({ ...state, lines: state.lines.slice(0, -1) }));
+    else if (!state.lines.length) setState(null);
+  };
+  const turns = state?.lines.filter((l) => l.role === "user" && l.corrections) ?? [];
+  const finish = useMutation({
+    mutationFn: () =>
+      api<{ rpg: XpChange | null }>(`/api/lang/${language.id}/talk-done`, {
+        body: { title: (state!.title ?? state!.situation).slice(0, 120), turns: turns.length, clean: turns.filter((l) => !l.corrections!.length).length, seconds: Math.min(7200, Math.round((Date.now() - (state!.since ?? Date.now())) / 1000)) },
+      }),
+    onSuccess: (r) => {
+      emitXp(r.rpg);
+      refresh(qc);
+      setState(null);
+      toast(t("lg.talkCounted"));
+      onDone();
+    },
+    onError: (e) => toast(said(e, t("common.error")), { tone: "err" }),
+  });
+  const start = (situation: string, title = situation) => {
+    const s = { situation, title, since: Date.now(), lines: [] };
     setState(s);
     ask.mutate(s);
   };
@@ -90,7 +128,8 @@ export function Talk({ language, chat }: { language: LearnLanguage; chat: boolea
     ask.mutate(s);
   };
 
-  if (!chat) return <Empty title={t("lang.talkOff")}>{t("lang.noChat")}</Empty>;
+  const written = <Dialogues language={language} alone={!chat} onStart={onStart} />;
+  if (!chat) return written;
   if (!state)
     return (
       <section className="max-w-3xl">
@@ -98,7 +137,7 @@ export function Talk({ language, chat }: { language: LearnLanguage; chat: boolea
         <ul className="mt-6">
           {(Object.keys(SITUATIONS) as SituationId[]).map((id) => (
             <li key={id} className="row">
-              <button className="flex min-h-16 w-full flex-col items-start justify-center py-2.5 text-left hover:bg-ivory-100/[.03]" onClick={() => start(SITUATIONS[id])}>
+              <button className="flex min-h-16 w-full flex-col items-start justify-center py-2.5 text-left hover:bg-ivory-100/[.03]" onClick={() => start(SITUATIONS[id], t(`lang.sit.${id}`))}>
                 <span className="font-semibold text-ivory-50">{t(`lang.sit.${id}`)}</span>
                 <span className="text-[13px] text-ivory-400">{t(`lang.sit.${id}.hint`)}</span>
               </button>
@@ -111,6 +150,7 @@ export function Talk({ language, chat }: { language: LearnLanguage; chat: boolea
             {t("lang.start")}
           </button>
         </form>
+        <div className="mt-14">{written}</div>
       </section>
     );
   return (
@@ -122,7 +162,7 @@ export function Talk({ language, chat }: { language: LearnLanguage; chat: boolea
               <p className="voice max-w-[52ch] flex-1 text-[19px] text-ivory-50" lang={language.code}>
                 {l.content}
               </p>
-              <SpeakButton text={l.content} voice={voice} />
+              <SpeakButton text={l.content} voice={voice} whole />
             </div>
           ) : (
             <div key={i} className="ml-auto max-w-[85%] sm:max-w-[70%]">
@@ -144,9 +184,9 @@ export function Talk({ language, chat }: { language: LearnLanguage; chat: boolea
             </div>
           ),
         )}
-        {ask.isPending && <p className="animate-breathe text-sm text-ivory-400">{t("lang.answering")}</p>}
+        {ask.isPending && <Waiting onCancel={cancel} />}
       </div>
-      {ask.isError && (
+      {ask.isError && !(ask.error instanceof Left) && (
         <p role="alert" className="mt-5 text-sm text-crimson-400">
           {said(ask.error, t("common.error"))}{" "}
           <button className="link" onClick={() => ask.mutate(state)}>
@@ -171,13 +211,74 @@ export function Talk({ language, chat }: { language: LearnLanguage; chat: boolea
           {t("lang.send")}
         </button>
       </form>
+      {turns.length >= 4 && (
+        <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <button className="pill-line" disabled={finish.isPending || ask.isPending} onClick={() => finish.mutate()}>
+            {t("lg.talkEnd")}
+          </button>
+          <span className="text-[13px] text-ivory-400">{t("lg.talkEndHint")}</span>
+        </div>
+      )}
       <p className="mt-3 flex flex-wrap items-center justify-between gap-3 text-[13px] text-ivory-500">
         {t("lang.talkNote")}
-        <button className="link text-[13px]" onClick={() => (ask.reset(), setState(null))}>
+        <button className="link text-[13px]" onClick={() => (leave.current?.(), ask.reset(), setState(null))}>
           {t("lang.otherSituation")}
         </button>
       </p>
       <div ref={end} />
+    </section>
+  );
+}
+
+/** The user stopped waiting. */
+class Left extends Error {}
+
+/** How long it has been, so that a slow model does not look like a dead page. */
+function Waiting({ onCancel }: { onCancel: () => void }) {
+  const t = useT();
+  const [s, setS] = useState(0);
+  useEffect(() => {
+    const w = setInterval(() => setS((n) => n + 1), 1000);
+    return () => clearInterval(w);
+  }, []);
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-ivory-400">
+      <p>{t(s < 12 ? "lang.answering" : "lg.slowModel")}</p>
+      {s >= 5 && (
+        <span className="num" aria-hidden="true">
+          {s} s
+        </span>
+      )}
+      <button type="button" className="pill-ghost" onClick={onCancel}>
+        {t("lg.cancel")}
+      </button>
+    </div>
+  );
+}
+
+/** Written role plays: they need no model. */
+function Dialogues({ language, alone, onStart }: { language: LearnLanguage; alone: boolean; onStart: (w: Wanted) => void }) {
+  const t = useT();
+  const q = useLang<LangDialogueInfo[]>(language.id, "dialogues");
+  if (!q.data) return null;
+  if (!q.data.length) return alone ? <Empty title={t("lang.talkOff")}>{t("lang.noChat")}</Empty> : null;
+  return (
+    <section className="max-w-3xl">
+      {alone ? <p className="voice text-[19px] text-ivory-100">{t("lg.dialoguesAlone")}</p> : <h2 className="title text-[19px] text-ivory-50">{t("lg.dialogues")}</h2>}
+      <p className="mt-1.5 max-w-[60ch] text-sm leading-relaxed text-ivory-400">{t("lg.dialoguesLead")}</p>
+      <ul className="mt-4">
+        {q.data.map((d) => (
+          <li key={d.id} className="row">
+            <button className="flex min-h-16 w-full items-center gap-4 py-2.5 text-left hover:bg-ivory-100/[.03]" onClick={() => onStart({ kind: "dialogue", ref: d.id })}>
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold text-ivory-50">{d.title}</span>
+                <span className="block text-[13px] text-ivory-400">{d.scene}</span>
+              </span>
+              <span className={`num shrink-0 text-[13px] ${d.best === null ? "text-ivory-500" : "text-sage-400"}`}>{d.best === null ? d.level : t("lg.played")}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

@@ -6,7 +6,8 @@ import { useT } from "../../../i18n";
 import { api } from "../../../lib/api";
 import { toast } from "../../../lib/menu";
 import { Dialog, Empty, Field, LoadError, Skeleton } from "../../ui";
-import { said, useWords, type WordFilter } from "./api";
+import { said, useOverview, useWords, type WordFilter } from "./api";
+import { Packs } from "./Packs";
 import { SpeakButton } from "./Session";
 import { useVoice } from "./speech";
 
@@ -20,6 +21,8 @@ export function Words({ language, chat, first }: { language: LearnLanguage; chat
   const [offset, setOffset] = useState(0);
   const [edit, setEdit] = useState<LearnWord | null>(null);
   const [adding, setAdding] = useState(false);
+  const [packs, setPacks] = useState(false);
+  const hasPacks = !!useOverview(language.id).data?.content.packs;
   const search = useDeferredValue(q);
   const list = useWords(language.id, search, filter, offset);
   return (
@@ -34,9 +37,16 @@ export function Words({ language, chat, first }: { language: LearnLanguage; chat
             onChange={(f) => (setFilter(f), setOffset(0))}
           />
         </div>
-        <button className="pill-red sm:ml-auto" onClick={() => setAdding(true)}>
-          {t("lang.addWords")}
-        </button>
+        <div className="flex flex-wrap gap-2 sm:ml-auto">
+          {hasPacks && (
+            <button className="pill-line" onClick={() => setPacks(true)}>
+              {t("lg.packs")}
+            </button>
+          )}
+          <button className="pill-red" onClick={() => setAdding(true)}>
+            {t("lang.addWords")}
+          </button>
+        </div>
       </div>
       {filter === "leech" && <p className="mb-4 max-w-[64ch] text-sm leading-relaxed text-ivory-300">{t("lang.leechLead")}</p>}
       {list.isError ? (
@@ -82,6 +92,7 @@ export function Words({ language, chat, first }: { language: LearnLanguage; chat
         </div>
       )}
       {edit && <EditWord word={edit} onClose={() => setEdit(null)} />}
+      {packs && <Packs language={language} onClose={() => setPacks(false)} />}
       {adding && <AddWords language={language} chat={chat} onClose={() => setAdding(false)} />}
     </>
   );

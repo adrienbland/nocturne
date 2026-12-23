@@ -8,12 +8,13 @@ import * as server from "./modules/server";
 import * as docker from "./modules/docker";
 import * as watch from "./modules/watch";
 import * as learn from "./modules/learn";
+import * as lang from "./modules/lang";
 import * as lab from "./modules/lab";
 
 /** Each area keeps its own words in modules/ (French first, English checked against it). */
-const fr = { ...baseFr, ...shell.fr, ...budget.fr, ...forge.fr, ...server.fr, ...docker.fr, ...learn.fr, ...watch.fr, ...lab.fr };
+const fr = { ...baseFr, ...shell.fr, ...budget.fr, ...forge.fr, ...server.fr, ...docker.fr, ...learn.fr, ...lang.fr, ...watch.fr, ...lab.fr };
 export type MessageKey = keyof typeof fr;
-const en: Record<MessageKey, string> = { ...baseEn, ...shell.en, ...budget.en, ...forge.en, ...server.en, ...docker.en, ...learn.en, ...watch.en, ...lab.en };
+const en: Record<MessageKey, string> = { ...baseEn, ...shell.en, ...budget.en, ...forge.en, ...server.en, ...docker.en, ...learn.en, ...lang.en, ...watch.en, ...lab.en };
 const dicts = { fr, en };
 
 function format(s: string, vars?: Record<string, string | number>): string {

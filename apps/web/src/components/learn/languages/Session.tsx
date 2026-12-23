@@ -7,14 +7,14 @@ import { emitXp } from "../../../lib/xp";
 import { Icon } from "../../Icon";
 import { Meter, Skeleton, Stat } from "../../ui";
 import { said } from "./api";
-import { speak, useVoice } from "./speech";
+import { say, SLOW, speak, useVoice } from "./speech";
 
-/** The daily session: one question at a time, left and found again where it was. */
-export function Session({ language, onLeave }: { language: LearnLanguage; onLeave: () => void }) {
+/** The cards: one question at a time, left and found again where it was. `given` and `onDone`: as a part of the guided session. */
+export function Session({ language, given, onLeave, onDone }: { language: LearnLanguage; given?: LearnSession; onLeave: () => void; onDone?: () => void }) {
   const t = useT();
   const qc = useQueryClient();
   const voice = useVoice(language.code);
-  const [session, setSession] = useState<LearnSession | null>(null);
+  const [session, setSession] = useState<LearnSession | null>(given ?? null);
   const [error, setError] = useState("");
   const begin = useMutation({
     mutationFn: (extra: number) =>
@@ -26,7 +26,7 @@ export function Session({ language, onLeave }: { language: LearnLanguage; onLeav
   });
   const started = useRef(false);
   useEffect(() => {
-    if (started.current) return;
+    if (started.current || given) return;
     started.current = true;
     // Voices load a moment after the page: without this wait, the first session never has listening.
     if (typeof speechSynthesis === "undefined" || speechSynthesis.getVoices().length) return begin.mutate(0);
@@ -39,7 +39,9 @@ export function Session({ language, onLeave }: { language: LearnLanguage; onLeav
       setError("");
       setSession(r.session);
       emitXp(r.rpg);
-      if (r.session.finished) for (const key of [["learn"], ["rpg"], ["today"]]) void qc.invalidateQueries({ queryKey: key });
+      if (!r.session.finished) return;
+      for (const key of [["learn"], ["rpg"], ["today"]]) void qc.invalidateQueries({ queryKey: key });
+      onDone?.();
     },
     onError: async (e) => {
       setError(said(e, t("common.error")));
@@ -64,7 +66,7 @@ export function Session({ language, onLeave }: { language: LearnLanguage; onLeav
     ) : (
       <Skeleton className="mx-auto h-96 max-w-2xl" />
     );
-  if (!session.step) return <Done session={session} language={language} onLeave={onLeave} onMore={() => (setSession(null), begin.mutate(5))} />;
+  if (!session.step) return onDone ? <Skeleton className="mx-auto h-96 max-w-2xl" /> : <Done session={session} language={language} onLeave={onLeave} onMore={() => (setSession(null), begin.mutate(5))} />;
   return (
     <div className="mx-auto max-w-2xl">
       <div className="mb-8 flex items-center gap-4">
@@ -123,16 +125,16 @@ function Step(p: StepProps) {
   );
 }
 
-export function SpeakButton({ text, voice }: { text: string; voice: SpeechSynthesisVoice | null }) {
+export function SpeakButton({ text, voice, whole }: { text: string; voice: SpeechSynthesisVoice | null; whole?: boolean }) {
   const t = useT();
   if (!voice) return null;
   return (
-    <button type="button" className="pill-ghost size-10 shrink-0 px-0" onClick={() => speak(text, voice)} aria-label={t("lang.listen")} title={t("lang.listen")}>
+    <button type="button" className="pill-ghost size-10 shrink-0 px-0" onClick={() => (whole ? say : speak)(text, voice)} aria-label={t("lang.listen")} title={t("lang.listen")}>
       <SoundIcon />
     </button>
   );
 }
-const SoundIcon = () => (
+export const SoundIcon = () => (
   <svg viewBox="0 0 20 20" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M3.500 7.800v4.400h2.800l3.700 3V4.800l-3.700 3ZM13 7.500a3.500 3.500 0 0 1 0 5M15.300 5.300a6.600 6.600 0 0 1 0 9.400" />
   </svg>
@@ -159,7 +161,7 @@ function Example({ step, code, voice }: { step: LearnStep; code: string; voice: 
         </p>
         {exampleTranslation && <p className="mt-1 text-sm text-ivory-400">{exampleTranslation}</p>}
       </div>
-      <SpeakButton text={example} voice={voice} />
+      <SpeakButton text={example} voice={voice} whole />
     </div>
   );
 }
@@ -335,7 +337,7 @@ function Written(p: StepProps) {
                 <SoundIcon />
                 {t("lang.listenAgain")}
               </button>
-              <button type="button" className="pill-line h-12" onClick={() => speak(word.term, voice, 0.6)}>
+              <button type="button" className="pill-line h-12" onClick={() => speak(word.term, voice, SLOW)}>
                 {t("lang.slower")}
               </button>
             </div>
