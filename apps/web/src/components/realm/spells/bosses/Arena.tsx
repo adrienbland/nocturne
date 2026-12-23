@@ -4,6 +4,7 @@ import { life, typing, useLife } from "../../alive";
 import type { Spot } from "../../moments";
 import { easeIn, easeInOut, easeOut } from "../../stage";
 import { breathe, burnEdge, dissolve, flock } from "./breath";
+import { trophy } from "./trophies";
 import { BEASTS, H, W, mix, type BeastId, type Marks, type Mood } from "./index";
 
 /** The plate has a little sky above and a little ground below what the beasts are drawn in. */
@@ -238,11 +239,31 @@ export const Arena = forwardRef<ArenaHandle, { kind: BeastId; hp: number; rage: 
             stop();
             done();
           };
-          const stop = dissolve(pic, () => (cut ? null : (c.isConnected ? c.getBoundingClientRect() : null)), { x: 1 - at[0] / W, y: (at[1] + SKY) / TALL }, 1.65, beast.breath, () => setTimeout(end, 260));
+          const stop = dissolve(pic, () => (cut ? null : (c.isConnected ? c.getBoundingClientRect() : null)), { x: 1 - at[0] / W, y: (at[1] + SKY) / TALL }, 1.5, beast.breath, () => undefined);
           c.getContext("2d")!.setTransform(1, 0, 0, 1, 0, 0);
           c.getContext("2d")!.clearRect(0, 0, c.width, c.height);
           scene.current = { stop: end };
-          setTimeout(end, 2600);
+          // What is left of it falls where it stood.
+          const g = c.getContext("2d")!;
+          const k = c.width / W;
+          const t0 = performance.now() + 1050;
+          const fall = (now: number) => {
+            if (cut || !c.isConnected) return end();
+            const f = (now - t0) / 1000;
+            if (f >= 0) {
+              const drop = f < 0.3 ? 1 - (f / 0.3) ** 2 : f < 0.46 ? Math.sin(((f - 0.3) / 0.16) * Math.PI) * 0.05 : 0;
+              g.setTransform(1, 0, 0, 1, 0, 0);
+              g.clearRect(0, 0, c.width, c.height);
+              g.globalAlpha = Math.min(1, f / 0.16);
+              g.setTransform(k * 1.7, 0, 0, k * 1.7, (W / 2 - 170) * k, (H + SKY - 370 - drop * 200) * k);
+              trophy(g, beast.trophy);
+              g.globalAlpha = 1;
+            }
+            if (f > 1.15) end();
+            else if (f > 0.5) setTimeout(() => fall(performance.now()), 120);
+            else requestAnimationFrame(fall);
+          };
+          requestAnimationFrame(fall);
         });
       },
     };

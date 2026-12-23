@@ -11,6 +11,7 @@ import { life } from "./realm/alive";
 import { center, tell } from "./realm/moments";
 import type { ArenaHandle } from "./realm/spells/bosses/Arena";
 import { beastOf, type BeastId } from "./realm/spells/bosses/kinds";
+import { hold } from "./realm/spells/hold";
 import { aimAt } from "./realm/spells/place";
 import { StatGlyph } from "./StatGlyph";
 import { PlusIcon } from "./ui";
@@ -70,7 +71,7 @@ function useFight(boss: BossFight) {
     const was = before.current;
     before.current = { id: boss.id, hp };
     if (was.id !== boss.id || hp >= was.hp) return;
-    tell({ kind: "blow", boss: boss.id, hp, at: bar.current ? center(bar.current) : undefined });
+    tell({ kind: "blow", boss: boss.title, hp, at: bar.current ? center(bar.current) : undefined });
     if (hp <= 0 || life() < 1) return;
     burn(hp, was.hp, 0);
     const flown = performance.now() - spell.current < 1500;
@@ -155,14 +156,17 @@ function Fight({ boss: real, compact, lead }: { boss: BossFight; compact: boolea
   const hit = useMutation({
     mutationFn: (step: string) => actions.toggleSubtask(boss.id, step) as Promise<{ rpg: XpChange | null; defeated?: boolean }>,
     onSuccess: async (r) => {
+      const staged = r.defeated && !compact && life() > 0;
+      const release = staged ? hold() : undefined;
       emitXp(r.rpg);
       if (r.defeated) {
-        tell({ kind: "blow", boss: boss.id, hp: 0 });
-        if (!compact && life() > 0) {
-          setDying(true);
-          await fight.slay();
-        }
-        tell({ kind: "slain", boss: boss.id });
+        tell({ kind: "blow", boss: boss.title, hp: 0 });
+        tell({ kind: "slain", boss: boss.title });
+      }
+      if (staged) {
+        setDying(true);
+        await fight.slay();
+        release?.();
       }
       await qc.invalidateQueries();
     },

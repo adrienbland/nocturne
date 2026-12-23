@@ -6,6 +6,7 @@ import { onXp } from "../lib/xp";
 import { Etching } from "./Etching";
 import { hear, type Spot } from "./realm/moments";
 import { MAGIC } from "./realm/palette";
+import { afterwards } from "./realm/spells/hold";
 import { lastPlace } from "./realm/spells/place";
 import { StatGlyph } from "./StatGlyph";
 
@@ -73,13 +74,12 @@ export function XpLayer() {
         const rank = c.newRank !== c.previousRank && !told.rank(c.newRank);
         const fresh = n > told.level();
         told.keep(n, c.newRank);
-        if (rank) {
-          setAscend(c);
-          sound.play("rank");
-        } else if (fresh) {
-          setLevel(n);
-          sound.play("level");
-        }
+        if (rank || fresh)
+          afterwards(() => {
+            if (rank) setAscend(c);
+            else setLevel(n);
+            sound.play(rank ? "rank" : "level");
+          });
       }),
     [t],
   );
