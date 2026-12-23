@@ -33,7 +33,7 @@ ___ the traffic, we arrived on time.|Despite; Although; However|Malgré la circu
 I wish I ___ so much yesterday.|hadn't eaten; didn't eat; wouldn't eat|Je regrette d'avoir autant mangé hier.`,
     C1: `
 Not only ___ late, but he also forgot the documents.|was he; he was; he had been|Non seulement il était en retard, mais il a aussi oublié les documents.
-It's high time we ___ a decision.|made; make; will make|Il est grand temps que nous prenions une décision.
+It's high time we ___ a decision.|made; are making; will make|Il est grand temps que nous prenions une décision.
 She insisted that he ___ present.|be; is being; will be|Elle a insisté pour qu'il soit présent.
 Had I ___ about the delay, I would have taken the train.|known; knew; to know|Si j'avais su pour le retard, j'aurais pris le train.
 The new rules came into ___ last month.|force; power; strength|Les nouvelles règles sont entrées en vigueur le mois dernier.`,
@@ -47,9 +47,9 @@ Nosotros ___ en Madrid.|vivimos; vivemos; viven|Nous habitons à Madrid.
 Me ___ los perros.|gustan; gusta; gusto|J'aime les chiens.`,
     A2: `
 Ayer ___ al cine.|fuimos; vamos; iremos|Hier, nous sommes allés au cinéma.
-Cuando era pequeño, ___ en un pueblo.|vivía; viví; vivo|Quand j'étais petit, j'habitais dans un village.
+Cuando era pequeño, ___ al fútbol todos los días.|jugaba; jugué; juego|Quand j'étais petit, je jouais au football tous les jours.
 ¿El libro? ___ tengo en casa.|Lo; Le; Se|Le livre ? Je l'ai à la maison.
-Este regalo es ___ ti.|para; por; de|Ce cadeau est pour toi.
+Este regalo es ___ ti.|para; por; a|Ce cadeau est pour toi.
 Estoy ___ la cena.|preparando; preparar; preparado|Je suis en train de préparer le dîner.`,
     B1: `
 Espero que ___ bien.|estés; estás; estar|J'espère que tu vas bien.
@@ -78,7 +78,7 @@ Ich habe ___ Bruder.|einen; ein; eine|J'ai un frère.
 Heute ___ nach Hause.|gehe ich; ich gehe; gehen ich|Aujourd'hui, je rentre à la maison.
 Ich habe ___ Zeit.|keine; nicht; kein|Je n'ai pas le temps.`,
     A2: `
-Gestern ___ ich ins Kino gegangen.|bin; habe; war|Hier, je suis allé au cinéma.
+Gestern ___ ich ins Kino gegangen.|bin; habe; hatte|Hier, je suis allé au cinéma.
 Ich fahre mit ___ Zug.|dem; den; der|Je prends le train.
 Wann ___ du morgens auf?|stehst; stehen; aufstehst|À quelle heure te lèves-tu le matin ?
 Mein Bruder ist ___ als ich.|älter; mehr alt; am ältesten|Mon frère est plus âgé que moi.

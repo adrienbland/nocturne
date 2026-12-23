@@ -169,7 +169,7 @@ export const DIALOGUES: Record<string, string> = {
 < Schön, dass Sie da sind. Erzählen Sie bitte etwas über sich.|Ravie que vous soyez là. Parlez-moi un peu de vous.
 > Dis que tu étudies l'informatique et que tu travailles en même temps dans une entreprise.|Ich studiere Informatik und arbeite gleichzeitig in einer Firma.
 < Warum interessieren Sie sich für unsere Firma?|Pourquoi notre entreprise vous intéresse-t-elle ?
-> Dis que tu t'intéresses à vos projets et que tu voudrais améliorer ton allemand.|Ich interessiere mich für Ihre Projekte und möchte mein Deutsch verbessern.
+> Dis que tu t'intéresses à leurs projets et que tu voudrais améliorer ton allemand.|Ich interessiere mich für Ihre Projekte und möchte mein Deutsch verbessern.
 < Was können Sie besonders gut?|Qu'est-ce que vous faites particulièrement bien ?
 > Dis que tu travailles bien en équipe et que tu apprends vite.|Ich arbeite gut im Team und lerne schnell.
 < Wann könnten Sie anfangen?|Quand pourriez-vous commencer ?

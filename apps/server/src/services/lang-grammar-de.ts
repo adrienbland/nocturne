@@ -155,7 +155,7 @@ _ Ich ___ heute lange arbeiten. (müssen)|muss; !müss|Ich muss, sans tréma au 
 _ ___ du mir helfen? (können)|Kannst|Du kannst.
 _ Er ___ nicht mitkommen. (wollen)|will; !willt|Er will, sans t.
 ? Ich ___ bitte einen Tee.|möchte; mag zu; muss|Une demande polie : ich möchte.
-~ Wir müssen morgen früh aufstehen.|Morgen müssen wir früh aufstehen.; Morgen früh müssen wir aufstehen.|Nous devons nous lever tôt demain.
+~ Wir müssen morgen früh aufstehen.|Morgen müssen wir früh aufstehen.|Nous devons nous lever tôt demain.
 
 # trennbar|A2|Les verbes séparables|Aufstehen, anrufen, mitkommen
 > La particule accentuée se détache et va à la fin : *aufstehen, ich stehe um sieben auf*.

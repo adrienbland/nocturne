@@ -218,7 +218,7 @@ _ ¿Quién ha ___ la ventana? (abrir)|abierto; !abrido|Participe irrégulier : a
 _ Ellos han ___ sus deberes. (hacer)|hecho; !hacido; !hechos|Hecho, et sans accord après haber.
 _ Nunca ___ probado el sushi. (yo)|he|Yo he.
 ? Ana ha ___ muy pronto.|llegado; llegada; llegando|Le participe ne s'accorde pas avec haber.
-~ Todavía no he leído ese libro.|No he leído todavía ese libro.; Todavía ese libro no he leído.|Je n'ai pas encore lu ce livre.
+~ Todavía no he leído ese libro.|No he leído todavía ese libro.|Je n'ai pas encore lu ce livre.
 
 # subjuntivo|B1|Le subjonctif présent|Souhaits, doutes, conseils
 > On part du *yo* du présent, on échange les voyelles : *-ar* prend des *e*, *-er* et *-ir* prennent des *a*. *Hablo, hable* ; *tengo, tenga* ; *digo, diga*.

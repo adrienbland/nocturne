@@ -57,7 +57,7 @@ to be on call|être d'astreinte|Who {is on call} this weekend?|Qui est d'astrein
 alert|alerte|The {alert} came in at 3 a.m.|L'alerte est arrivée à 3 heures du matin.
 to monitor|surveiller|We {monitor} response times all day.|Nous surveillons les temps de réponse toute la journée.
 threshold|seuil|An alert is sent above this {threshold}.|Une alerte est envoyée au-dessus de ce seuil.
-to restart|redémarrer|Have you tried to {restart} the service?|As-tu essayé de redémarrer le service ?
+to restart|redémarrer|Can you {restart} the service?|Peux-tu redémarrer le service ?
 to mitigate|atténuer|Adding a server {mitigated} the problem.|Ajouter un serveur a atténué le problème.
 latency|latence|{Latency} doubled after the update.|La latence a doublé après la mise à jour.
 throughput|débit|Batching the writes improves {throughput}.|Regrouper les écritures améliore le débit.
@@ -125,7 +125,7 @@ to move on|passer à la suite|Shall we {move on} to the next topic?|On passe au 
 to interrupt|interrompre|Sorry to {interrupt}, but we have five minutes left.|Désolé de vous interrompre, mais il nous reste cinq minutes.
 action item|action à mener|Each {action item} needs an owner.|Chaque action à mener a besoin d'un responsable.
 to take notes|prendre des notes|Who can {take notes} today?|Qui peut prendre des notes aujourd'hui ?
-to be blocked|être bloqué|I'm {blocked} by a missing access.|Je suis bloqué par un accès manquant.
+to be blocked|être bloqué|I'm {blocked}: I still don't have access.|Je suis bloqué : je n'ai toujours pas les accès.
 to make progress|avancer, progresser|We {made progress} on the search page.|Nous avons avancé sur la page de recherche.
 on track|dans les temps|The project is {on track}.|Le projet est dans les temps.
 off topic|hors sujet|That's a bit {off topic}, let's discuss it later.|C'est un peu hors sujet, parlons-en plus tard.

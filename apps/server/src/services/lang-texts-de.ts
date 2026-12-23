@@ -64,7 +64,7 @@ Der Chef ist nett und sagt: „Das Wasser ist heute warm. Viel Spaß!“|Le chef
 Gestern Abend bin ich spät nach Hause gekommen.|Hier soir, je suis rentrée tard à la maison.
 Ich war müde, es war dunkel und es hat geregnet.|J'étais fatiguée, il faisait nuit et il pleuvait.
 Vor der Tür habe ich meinen Schlüssel gesucht, aber ich habe ihn nicht gefunden.|Devant la porte, j'ai cherché ma clé, mais je ne l'ai pas trouvée.
-Zuerst habe ich meine Freundin angerufen, denn sie hat einen zweiten Schlüssel.|J'ai d'abord appelé mon amie, car elle a un deuxième jeu de clés.
+Zuerst habe ich meine Freundin angerufen, denn sie hat einen zweiten Schlüssel.|J'ai d'abord appelé mon amie, car elle a une deuxième clé.
 Leider war sie im Kino und ihr Handy war aus.|Malheureusement, elle était au cinéma et son téléphone était éteint.
 
 Dann hat mein Nachbar, Herr Yilmaz, das Fenster geöffnet.|Alors mon voisin, monsieur Yilmaz, a ouvert sa fenêtre.
