@@ -9,7 +9,7 @@ import { Heaven, type View } from "./heaven";
 import { Sheets, type Sheet } from "./layers";
 import { drawSoul, heed, newSouls, stepSouls, type Soul, type SoulId } from "./lives";
 import { clamp, disc, fill, lerp, smooth, stroke, type G } from "./pen";
-import { bell, cellSheet, drawDoor, massSheets, outsideGlow, outsideSheets, passageLights, passageSheet, sleeper } from "./shell";
+import { bell, cellSheet, drawDoor, HATCHES, massSheets, outsideGlow, outsideSheets, passageLights, passageSheet, sleeper } from "./shell";
 import { ART } from "./rooms";
 import { skyOf, type Sky } from "./season";
 import type { Citadel } from "./state";
@@ -28,16 +28,21 @@ export interface Host {
   named(n: Named | null): void;
   /** Someone starts to speak, or is asked to. */
   speak(who: SoulId, to: SoulId | "hero"): void;
-  near(who: SoulId | null): void;
+  /** Who may be spoken to, or stroked. */
+  near(who: SoulId | "cat" | null): void;
   use(t: Thing): void;
   cat(pets: number): void;
   /** Walked long enough in front of the painting. */
   stared(): void;
   arrived(): void;
+  /** It cannot draw any more: the page shows its list alone. */
+  broke(e: unknown): void;
 }
 export interface Anchors {
   thing: HTMLElement | null;
   named: HTMLElement | null;
+  /** What may be said to who is near. */
+  who: HTMLElement | null;
   /** Bubbles, by who speaks. */
   speech: Map<string, HTMLElement>;
   labels: Map<RoomId, HTMLElement>;
@@ -51,7 +56,7 @@ const DAY = [0.56, 0.55, 0.55] as const;
 export class Engine {
   readonly hero = newWalker({ floor: "ground", x: 706 }, 0);
   hands: Hands = { ...NO_HANDS };
-  readonly anchors: Anchors = { thing: null, named: null, speech: new Map(), labels: new Map() };
+  readonly anchors: Anchors = { thing: null, named: null, who: null, speech: new Map(), labels: new Map() };
   souls: Soul[];
   sky: Sky;
   dress: Dress = { cloak: "crimson", hold: "lantern" };
@@ -61,6 +66,8 @@ export class Engine {
   /** Development: a fixed hour, a fixed camera. */
   frozen: Date | null = null;
   shot: { x: number; y: number; z: number } | null = null;
+  /** What the words must leave free at the top, for the bar of the page. */
+  margin = 72;
   readonly cost = { ms: 0, max: 0, n: 0, parts: {} as Record<string, number> };
 
   private g: G;
@@ -86,6 +93,7 @@ export class Engine {
   private thing: Thing | null = null;
   private named: Named | null = null;
   private close: SoulId | null = null;
+  private by: SoulId | "cat" | null = null;
   private doors = new Map(DOORS.map((d) => [d.id, 0]));
   private dust: { x: number; y: number; vx: number; vy: number; life: number; all: number }[] = [];
   private swing = { a: 0, v: 0 };
@@ -171,7 +179,17 @@ export class Engine {
   /** Walks to a room; without movement, goes there at once. */
   go(id: RoomId, hurry = true) {
     const r = room(id);
+    this.goal = null;
     this.walkTo({ floor: r.floor, x: r.stand }, hurry);
+  }
+  /** Is there, without walking. */
+  jump(id: RoomId) {
+    const r = room(id);
+    this.goal = null;
+    this.put(r.floor, r.stand);
+    this.settle(true);
+    this.wake();
+    if (this.life === 0) this.still();
   }
   walkTo(p: { floor: string; x: number }, hurry = false) {
     this.pan = { x: 0, y: 0 };
@@ -179,9 +197,8 @@ export class Engine {
     if (this.life === 0) {
       this.put(p.floor, p.x);
       this.settle(true);
-      this.still();
-      this.host.arrived();
-      return;
+      this.arrive();
+      return this.still();
     }
     send(this.hero, this.map(), p, hurry);
     this.wake();
@@ -196,35 +213,47 @@ export class Engine {
     h.vx = h.vy = 0;
     this.sense();
   }
-  /** A press on the scene, in CSS pixels of the canvas: a person, the cat, a thing, or the ground. */
-  press(px: number, py: number, twice = false) {
+  /** What is under a point of the canvas, in CSS pixels. Fingers are larger than arrows: small things have room around them. */
+  private under(px: number, py: number) {
     const x = (px - this.w / 2) / this.cam.z + this.cam.x;
     const y = (py - this.h / 2) / this.cam.z + this.cam.y;
+    if (this.zoomed === "all") return { x, y };
     const reach = Math.max(0, 22 / this.cam.z - 14);
-    this.quiet = 0;
-    this.ripple = { x, y, t: 0 };
-    const soul = this.zoomed === "all" ? null : this.souls.find((o) => Math.abs(o.w.x - x) < 18 + reach && y < o.w.y + 6 && y > o.w.y - 70 - reach);
-    const hero = Math.abs(this.hero.x - x) < 20 && y < this.hero.y + 4 && y > this.hero.y - 80;
-    if (hero && this.life > 0 && this.zoomed !== "all") {
-      if (this.hero.floor) this.hands.jump = true;
-      setTimeout(() => (this.hands.jump = false), 220);
-      this.wake();
-      return;
-    }
-    if (soul) {
-      this.goal = { soul: soul.id };
-      this.walkTo({ floor: soul.w.floor ?? floorUnder(this.map(), soul.w.x, soul.w.y - 10).floor, x: soul.w.x + (this.hero.x > soul.w.x ? 46 : -46) });
-      return;
-    }
-    if (Math.abs(this.cat.w.x - x) < 20 + reach && Math.abs(this.cat.w.y - 12 - y) < 20 + reach && this.life > 0) {
-      this.goal = { cat: true };
-      this.walkTo({ floor: this.cat.w.floor ?? "ground", x: this.cat.w.x + (this.hero.x > this.cat.w.x ? 20 : -20) });
-      return;
-    }
+    if (Math.abs(this.hero.x - x) < 20 && y < this.hero.y + 4 && y > this.hero.y - 80) return { x, y, hero: true };
+    const soul = this.souls.find((o) => Math.abs(o.w.x - x) < 18 + reach && y < o.w.y + 6 && y > o.w.y - 70 - reach);
+    if (soul) return { x, y, soul };
+    if (Math.abs(this.cat.w.x - x) < 20 + reach && Math.abs(this.cat.w.y - 12 - y) < 20 + reach) return { x, y, cat: true };
     const at = floorUnder(this.map(), x, y);
-    const near = THINGS.filter((q) => q.floor === at.floor && Math.abs(q.x - x) < Math.min(q.r, 44) + reach && (q.id !== "sleeper" || this.open.cell)).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0];
-    this.goal = near && this.zoomed !== "all" ? { thing: near } : null;
-    this.walkTo({ floor: at.floor, x: near ? near.x : at.x }, twice || this.zoomed === "all");
+    const thing = THINGS.filter((q) => q.floor === at.floor && Math.abs(q.x - x) < Math.min(q.r, 44) + reach && this.floorY(q.floor) - y < q.h + 30 && (q.id !== "sleeper" || this.open.cell)).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0];
+    return { x, y, thing };
+  }
+  /** Something there answers a press (the pointer changes). Secrets say nothing. */
+  answers(px: number, py: number) {
+    const u = this.under(px, py);
+    return !!(u.soul || u.cat || (u.thing && !u.thing.quiet));
+  }
+  /** A press on the scene: a person, the cat, a thing, or the ground. */
+  press(px: number, py: number, twice = false) {
+    const u = this.under(px, py);
+    this.quiet = 0;
+    if (this.life > 0) this.ripple = { x: u.x, y: u.y, t: 0 };
+    const h = this.hero;
+    if (u.hero && this.life > 0) {
+      if (h.floor) this.hands.jump = true;
+      setTimeout(() => (this.hands.jump = false), 220);
+      return this.wake();
+    }
+    if (u.soul) {
+      this.goal = { soul: u.soul.id };
+      return this.walkTo({ floor: u.soul.w.floor ?? floorUnder(this.map(), u.soul.w.x, u.soul.w.y - 10).floor, x: u.soul.w.x + (h.x > u.soul.w.x ? 46 : -46) });
+    }
+    if (u.cat) {
+      this.goal = { cat: true };
+      return this.walkTo({ floor: this.cat.w.floor ?? "ground", x: this.cat.w.x + (h.x > this.cat.w.x ? 20 : -20) });
+    }
+    const at = floorUnder(this.map(), u.x, u.y);
+    this.goal = u.thing ? { thing: u.thing } : null;
+    this.walkTo({ floor: at.floor, x: u.thing ? u.thing.x : at.x }, twice || this.zoomed === "all");
   }
   /** The key that acts: what is near, else who is near, else the cat. */
   act() {
@@ -234,10 +263,34 @@ export class Engine {
     if (this.thing) return void this.host.use(this.thing);
     if (this.nearCat()) this.pet();
   }
+  /** Speaks to who is near, or strokes the cat. */
+  greet() {
+    this.quiet = 0;
+    if (this.close) this.talkTo(this.close);
+    else if (this.nearCat()) this.pet();
+  }
+  /** Without movement, the keys go step by step: along the floor, or to the other end of the stairs. */
+  nudge(dx: number, dy: number) {
+    const h = this.hero;
+    if (!h.floor) return;
+    if (dy) {
+      const w = WAYS.filter((v) => (dy < 0 ? v.low : v.high) === h.floor).sort((a, b) => Math.abs((dy < 0 ? a.x0 : a.x1) - h.x) - Math.abs((dy < 0 ? b.x0 : b.x1) - h.x))[0];
+      if (!w || Math.abs((dy < 0 ? w.x0 : w.x1) - h.x) > 70) return;
+      this.put(dy < 0 ? w.high : w.low, dy < 0 ? w.x1 : w.x0);
+    } else {
+      const f = floorsOf(this.open.cell).find((q) => q.id === h.floor)!;
+      h.dir = h.face = dx > 0 ? 1 : -1;
+      this.put(h.floor, clamp(h.x + dx * 56, f.x0, f.x1));
+    }
+    this.pan = { x: 0, y: 0 };
+    this.settle(true);
+    this.still();
+  }
   talkTo(id: SoulId) {
     const o = this.souls.find((q) => q.id === id)!;
     heed(o, this.hero.x);
     this.host.speak(id, "hero");
+    if (this.life === 0) this.still();
     this.wake();
   }
   private nearCat = () => Math.abs(this.cat.w.x - this.hero.x) < 34 && Math.abs(this.cat.w.y - this.hero.y) < 8;
@@ -284,13 +337,18 @@ export class Engine {
     if (calm) return; // life 1: it stops until the next action
     this.raf = requestAnimationFrame(this.tick);
     if (now - this.drawn < gap) return;
-    const dt = Math.min(0.05, (now - this.last) / 1000);
+    const dt = Math.min(0.05, Math.max(0, (now - this.last) / 1000)); // the frame may have begun before we woke
     this.last = now;
     this.drawn = now;
     this.quiet += dt;
     const c0 = performance.now();
-    this.step(dt);
-    this.paint(this.sheets.late ? 14 : 5);
+    try {
+      this.step(dt);
+      this.paint(this.sheets.late ? 14 : 5);
+    } catch (e) {
+      this.destroy();
+      return this.host.broke(e);
+    }
     const ms = performance.now() - c0;
     this.cost.ms = this.cost.n ? lerp(this.cost.ms, ms, 0.04) : ms;
     this.cost.max = Math.max(this.cost.max, ms);
@@ -396,7 +454,9 @@ export class Engine {
     const th = (flr && THINGS.filter((q) => q.floor === flr && Math.abs(q.x - h.x) < q.r && (q.id !== "sleeper" || this.open.cell) && (q.id !== "book" || !this.open.cell)).sort((a, b) => Math.abs(a.x - h.x) - Math.abs(b.x - h.x))[0]) || null;
     if (th !== this.thing) ((this.thing = th), this.host.thing(th));
     const soul = this.souls.filter((o) => Math.abs(o.w.x - h.x) < 58 && Math.abs(o.w.y - h.y) < 12).sort((a, b) => Math.abs(a.w.x - h.x) - Math.abs(b.w.x - h.x))[0]?.id ?? null;
-    if (soul !== this.close) ((this.close = soul), this.host.near(soul));
+    this.close = soul;
+    const by = soul ?? (this.nearCat() ? "cat" : null);
+    if (by !== this.by) ((this.by = by), this.host.near(by));
     const art = p && p !== "west" && p !== "east" && p !== "cell" ? ART[p] : null;
     const list = this.s && art?.named && this.s[p as RoomId].state === "open" ? art.named(this.s) : [];
     const n = list.filter((q) => Math.abs(q.x - h.x) < q.r && q.y > h.y - 190 && q.y <= h.y + 4).sort((a, b) => Math.hypot(a.x - h.x, (a.y - h.y + 60) * 0.6) - Math.hypot(b.x - h.x, (b.y - h.y + 60) * 0.6))[0] ?? null;
@@ -459,9 +519,13 @@ export class Engine {
     mark("sky");
 
     world();
+    // Earth and walls in plain ink first: until their engraving is ready, no sky shows through them.
+    for (const [x0, y0, x1, y1] of PLAIN) if (inView({ x0, x1, y0, y1 })) (g.fillStyle = "#121215"), g.fillRect(x0, y0, x1 - x0, y1 - y0);
     const ok = `${sky.frost}${sky.season}${sky.feast}`;
     if (ok !== this.outsideKey) ((this.outsideKey = ok), (this.outside = outsideSheets(sky)));
     for (const q of this.outside) if (inView(q.box)) this.sheets.draw(g, q, px, settled);
+    g.fillStyle = "#121215";
+    for (const q of HATCHES) if (inView(q)) g.fillRect(q.x0, q.y0, q.x1 - q.x0, q.y1 - q.y0); // the thick of a floor, behind its ladder
     for (const q of this.passages) if (inView(q.box)) this.sheets.draw(g, q, px, settled);
     const rooms = ROOMS.filter((r) => inView({ x0: r.x0, x1: r.x1, y0: r.y0, y1: r.y1 }));
     for (const r of rooms) {
@@ -471,7 +535,7 @@ export class Engine {
     if (this.open.cell && inView(cellSheet.box)) this.sheets.draw(g, cellSheet, px, settled);
     mark("still");
 
-    const f: Frame = { t, dt: 0, sky, hero: { x: this.hero.x, y: this.hero.y, vx: this.hero.vx }, open: this.open, rung: this.rung, at: this.at };
+    const f: Frame = { t, dt: 0, sky, hero: { x: this.hero.x, y: this.hero.y, vx: this.hero.vx }, open: this.open, rung: this.rung, at: this.at, sees: (x, r) => x + r > box.x0 && x - r < box.x1 };
     // Doors stand behind those who pass.
     for (const d of DOORS) if (inView({ x0: d.x0, x1: d.x1, y0: d.y - d.h, y1: d.y })) drawDoor(g, d, smooth(0, 1, this.doors.get(d.id)!));
     const bellSeen = inView({ x0: 1460, x1: 1660, y0: -900, y1: -800 });
@@ -525,6 +589,10 @@ export class Engine {
     mark("glow");
 
     for (const q of this.mass) if (inView(q.box)) this.sheets.draw(g, q, px, settled);
+    if (box.y1 > WORLD.y1 - 6) {
+      g.fillStyle = "#101013";
+      g.fillRect(box.x0, WORLD.y1 - 6, box.x1 - box.x0, box.y1 - WORLD.y1 + 7);
+    }
     for (const b of this.bats) if (inView({ x0: b.x - 20, x1: b.x + 20, y0: b.y - 20, y1: b.y + 20 })) drawBat(g, b, t);
     // Weather in front, only where there is no roof.
     if (sky.weather !== "clear" && this.life > 0) {
@@ -618,24 +686,33 @@ export class Engine {
 
   /** Words follow what they belong to: the page made them, the engine puts them in their place. */
   private pin(cam: { x: number; y: number; z: number }) {
+    const top = this.margin;
+    /** `keep`: pushed back inside when it would leave the picture; the others vanish with their owner. */
     const at = (el: HTMLElement | null | undefined, x: number, y: number, keep = true) => {
       if (!el) return;
       let sx = (x - cam.x) * cam.z + this.w / 2;
       const sy = (y - cam.y) * cam.z + this.h / 2;
-      const half = el.offsetWidth / 2 + 8;
+      const gone = keep && (sx < -30 || sx > this.w + 30 || sy < -20 || sy > this.h + 60);
+      el.style.visibility = gone ? "hidden" : "";
+      if (gone) return;
+      const half = el.offsetWidth / 2 + 10;
       if (keep) sx = clamp(sx, half, Math.max(half, this.w - half));
-      el.style.transform = `translate3d(${sx.toFixed(1)}px,${Math.max(keep ? el.offsetHeight + 8 : 0, sy).toFixed(1)}px,0) translate(-50%,-100%)`;
+      el.style.transform = `translate3d(${sx.toFixed(1)}px,${Math.max(keep ? el.offsetHeight + top : 0, sy).toFixed(1)}px,0) translate(-50%,-100%)`;
     };
     const th = this.thing;
     if (th) at(this.anchors.thing, th.x, this.floorY(th.floor) - th.h);
     if (this.named) at(this.anchors.named, this.named.x, this.named.y);
+    const head = (id: string): [number, number] | null => {
+      if (id === "cat") return [this.cat.w.x, this.cat.w.y - 34];
+      if (id === "hero") return [this.hero.x, this.hero.y - 88];
+      const o = this.souls.find((q) => q.id === id);
+      return o ? [o.w.x, o.w.y - o.trade.size - 9] : null;
+    };
+    const by = this.by && head(this.by);
+    if (by) at(this.anchors.who, by[0], by[1]);
     for (const [id, el] of this.anchors.speech) {
-      if (id === "cat") at(el, this.cat.w.x, this.cat.w.y - 34);
-      else if (id === "hero") at(el, this.hero.x, this.hero.y - 84);
-      else {
-        const o = this.souls.find((q) => q.id === id);
-        if (o) at(el, o.w.x, o.w.y - o.trade.size - 9);
-      }
+      const p = head(id);
+      if (p) at(el, p[0], p[1]);
     }
     if (this.zoomed === "all") for (const [id, el] of this.anchors.labels) {
       const r = room(id);
@@ -651,6 +728,7 @@ export class Engine {
 
 const inside = (p: { x: number; y: number }, b: Box) => p.x > b.x0 - 150 && p.x < b.x1 + 150 && p.y > b.y0 - 60 && p.y < b.y1 + 100;
 const GLASS = new Path2D("M1836 0 L1836 -249 L2168 -399 L2500 -249 L2500 0 Z");
+const PLAIN = [[-900, 2, 3160, 400], [-34, -638, 1834, 2], [66, -1124, 514, -638]] as const;
 const OUTDOORS: Box[] = [
   { x0: -820, x1: -36, y0: -1480, y1: 0 },
   { x0: -36, x1: 64, y0: -1480, y1: -640 },

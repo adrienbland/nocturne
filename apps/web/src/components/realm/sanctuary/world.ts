@@ -112,7 +112,7 @@ export const DOORS: Door[] = [
 ];
 
 /** What E, or a tap, does. `go` opens a page; `do` is for the scene itself. */
-export type Deed = { go: string } | { do: "focus" | "ledger" | "bell" | "book" | "painting" | "sleeper" | "grave" | "tree" | "well" };
+export type Deed = { go: string } | { do: "focus" | "ledger" | "bell" | "book" | "painting" | "sleeper" | "grave" | "well" };
 export interface Thing {
   id: string;
   room: RoomId | "west" | "east" | "cell";

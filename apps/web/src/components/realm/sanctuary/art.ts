@@ -30,6 +30,8 @@ export interface Frame {
   open: { cell: boolean; ledger: boolean };
   /** What the one who works here is doing, once in place. */
   at(r: RoomId): string | null;
+  /** Something at x, `r` wide on each side, is on screen. */
+  sees(x: number, r: number): boolean;
   /** Seconds since the bell was struck. */
   rung: number;
 }

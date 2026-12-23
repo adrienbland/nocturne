@@ -1,0 +1,63 @@
+/* Realm: sanctuary. The scene is always a night plate, whatever the theme of the page: its own colours. */
+.sanct-bleed {
+  --top: 3.5rem;
+  /* Under the bar of the page, from edge to edge of what the sidebar leaves. */
+  margin: calc(-1.75rem - var(--top) - 2.75rem) calc(50% - 50vw) 1.75rem;
+}
+.sanct { height: clamp(26rem, calc(100dvh - var(--bar-h) - 3.4rem), 60rem); }
+.sanct-top { height: 9rem; background: linear-gradient(rgb(9 9 12 / 0.9), rgb(9 9 12 / 0.62) 45%, transparent); }
+.sanct-title { top: 7rem; text-shadow: 0 0 10px #0b0b0e, 0 0 3px #0b0b0e, 0 1px 0 #0b0b0e; animation: sanct-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.sanct-fades { animation: sanct-out 0.8s 7s ease-in both; }
+@media (min-width: 768px) {
+  .sanct-bleed { --top: 4rem; margin: calc(-2rem - var(--top)) calc(50% - 50vw + var(--sidebar-w) / 2) 2.5rem; }
+  .sanct { height: clamp(30rem, calc(100dvh - 4.6rem), 64rem); }
+  .sanct-top { height: 7.5rem; background: linear-gradient(rgb(9 9 12 / 0.8), rgb(9 9 12 / 0.4) 50%, transparent); }
+  .sanct-title { top: 4.6rem; }
+}
+.sanct:focus-visible::after { content: ""; position: absolute; inset: 0; z-index: 5; pointer-events: none; box-shadow: inset 0 0 0 2px #f0707f; }
+
+/* Words hung on the drawing: the engine writes their transform. */
+.sanct-pin { position: absolute; left: 0; top: 0; width: max-content; max-width: min(16rem, 76vw); will-change: transform; }
+.sanct-says, .sanct-tale { padding: 0.5rem 0.8rem 0.55rem; font-size: 14px; line-height: 1.35; text-align: center; text-wrap: balance; }
+.sanct-says { color: #17171a; background: #ece5d8; border-radius: 3px; margin-top: -0.55rem; animation: sanct-say 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.sanct-says::after { content: ""; position: absolute; left: 50%; top: calc(100% - 0.5px); width: 12px; height: 8px; margin-left: -6px; background: inherit; clip-path: polygon(0 0, 100% 0, 36% 100%); }
+.sanct-tale { color: #f2ede3; font-style: italic; background: rgb(11 11 14 / 0.86); border-radius: 3px; animation: sanct-say 0.3s ease-out both; }
+.sanct-name { display: grid; justify-items: center; text-align: center; font-size: 12.5px; line-height: 1.3; color: #cfc8bb; text-shadow: 0 0 6px #0b0b0e, 0 0 3px #0b0b0e, 0 0 2px #0b0b0e; }
+.sanct-name b { font-size: 14px; font-weight: 650; color: #f7f3ed; }
+.sanct-do {
+  display: flex; align-items: center; gap: 0.5rem; height: 2.4rem; padding: 0 0.9rem 0 0.55rem; border-radius: 99px;
+  font-size: 14px; font-weight: 600; color: #f7f3ed; background: #131317; box-shadow: inset 0 0 0 1px rgb(242 237 227 / 0.55), 0 6px 18px rgb(0 0 0 / 0.5);
+}
+.sanct-do:hover { background: #f2ede3; color: #131317; }
+.sanct-do:hover .kbd { color: #4a463f; box-shadow: inset 0 0 0 1px rgb(19 19 23 / 0.35); background: none; }
+.sanct-do:active { background: #d9d1c2; color: #131317; }
+.sanct-do-quiet { height: 2.1rem; font-size: 13px; box-shadow: inset 0 0 0 1px rgb(242 237 227 / 0.28); }
+.sanct-sign {
+  display: flex; align-items: center; gap: 0.4rem; height: 2.25rem; padding: 0 0.75rem; border-radius: 3px; font-size: 13.5px; font-weight: 600;
+  background: rgb(14 14 17 / 0.9); box-shadow: inset 0 0 0 1px rgb(242 237 227 / 0.3);
+}
+.sanct-sign:hover { background: #f2ede3; color: #131317; }
+.sanct-sign i { width: 7px; height: 7px; border-radius: 9px; background: #d7263d; }
+.sanct-keys { text-shadow: 0 0 6px #0b0b0e, 0 0 3px #0b0b0e; }
+.sanct-keys .kbd { background: #131317; color: #dcd5c9; }
+.sanct-knob { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 99px; color: #f2ede3; background: rgb(14 14 17 / 0.82); transition: background-color 0.15s; }
+.sanct-knob:hover { background: #2c2c31; }
+.sanct-knob:active { transform: translateY(1px); }
+.sanct-knob:disabled { color: rgb(242 237 227 / 0.28); background: rgb(14 14 17 / 0.5); }
+.sanct-knob-on, .sanct-knob-on:hover { color: #0e0e10; background: #f2ede3; }
+
+.sanct-plate { color: #f2ede3; background: #131317; border-radius: 6px; box-shadow: inset 0 0 0 1px rgb(242 237 227 / 0.26), 0 18px 40px rgb(0 0 0 / 0.6); animation: sanct-say 0.18s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+/* A page of the ledger: ink on paper, ruled. */
+.sanct-page { color: #1c1814; background: linear-gradient(90deg, rgb(120 88 40 / 0.22), transparent 9%, transparent 94%, rgb(120 88 40 / 0.16)), #e6dcc6; border-radius: 3px; box-shadow: 0 0 0 1px #2a2119, 5px 5px 0 -1px #cdbf9f, 5px 5px 0 0 #2a2119, 0 22px 44px rgb(0 0 0 / 0.65); animation: sanct-say 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.sanct-rule { border-bottom: 1px solid rgb(120 70 40 / 0.35); }
+.sanct-ink { color: #f2ede3; background: #1c1814; }
+.sanct-ink:hover { background: #3a3128; }
+
+@keyframes sanct-in { from { opacity: 0; } }
+@keyframes sanct-out { to { opacity: 0; } }
+/* Only the opacity: the place is a transform of the engine. */
+@keyframes sanct-say { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .sanct-title, .sanct-says, .sanct-tale, .sanct-plate, .sanct-page { animation: none; }
+  .sanct-fades { animation-duration: 0s; }
+}

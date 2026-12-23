@@ -85,10 +85,12 @@ function massPaint(box: Box, cell: boolean) {
           const l = 30 + r() * 130;
           const c = r() < 0.2 ? "#3c3b42" : "#26262b";
           const y1 = y + Math.sin(x * 0.004) * 14;
+          // Its own dice: the same bed on both sides of a tile.
+          const q = rng(Math.floor(x * 7 + y * 131));
           if (near(x, x + l, y1 - 20, y1 + 20)) {
-            stroke(g, [x, y1, x + l * 0.4, y1 + (r() - 0.5) * 5, x + l, y1 + (r() - 0.5) * 7], c, 0.8 + r() * 0.8);
-            if (r() < 0.4) for (let k = 0; k < 7; k++) stroke(g, [x + k * 4, y1 + 2, x + k * 4 + 5, y1 + 8 + r() * 7], "#222227", 0.8);
-          } else (r(), r(), r());
+            stroke(g, [x, y1, x + l * 0.4, y1 + (q() - 0.5) * 5, x + l, y1 + (q() - 0.5) * 7], c, 0.8 + q() * 0.8);
+            if (q() < 0.4) for (let k = 0; k < 7; k++) stroke(g, [x + k * 4, y1 + 2, x + k * 4 + 5, y1 + 8 + q() * 7], "#222227", 0.8);
+          }
           x += l + r() * 50;
         }
       }

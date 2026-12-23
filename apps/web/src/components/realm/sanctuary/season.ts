@@ -23,7 +23,6 @@ export interface Sky {
   season: "winter" | "spring" | "summer" | "autumn";
   feast: Feast;
   weather: Weather;
-  /** 0 to 1. */
   /** White on roofs and ledges, 0 to 1. */
   frost: number;
   asleep: boolean;

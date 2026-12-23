@@ -150,27 +150,37 @@ function throne(g: G, x: number) {
 }
 
 /* ── Behind the bars ── */
-let shade0: HTMLCanvasElement | null = null;
-let shadeAt = -1;
-let shadeOf = "";
 const SW = 460;
 const SH = Math.round((SW * BEAST_H) / BEAST_W);
-/** The horror of the boss, seen against its own dark. Redrawn eight times a second, not sixty: it is long to engrave. */
-function shadow(foe: Foe, t: number): HTMLCanvasElement {
-  shade0 ??= Object.assign(document.createElement("canvas"), { width: SW, height: SH });
-  const tick = Math.floor(t * 9);
-  if (tick === shadeAt && shadeOf === foe.id) return shade0;
-  shadeAt = tick;
-  shadeOf = foe.id;
-  const g = shade0.getContext("2d")!;
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.globalCompositeOperation = "source-over";
-  g.clearRect(0, 0, SW, SH);
+/**
+ * The horror of the boss, seen against its own dark. It is long to engrave (tens of milliseconds): its
+ * poses are cut once, one now and then, and played forth and back.
+ */
+const POSES = 14;
+const BEAT = 0.13;
+let poses: HTMLCanvasElement[] = [];
+let posesOf = "";
+let cutAt = -9;
+function shadow(foe: Foe, t: number): HTMLCanvasElement | null {
+  const key = `${foe.id}|${foe.hp}|${foe.enraged}`;
+  if (key !== posesOf) ((posesOf = key), (poses = []), (cutAt = -9));
+  if (poses.length < POSES && Math.abs(t - cutAt) > 0.4) {
+    cutAt = t;
+    poses.push(cut(foe, 3 + poses.length * BEAT));
+  }
+  const n = poses.length;
+  if (n < 2) return poses[0] ?? null;
+  const k = Math.floor(t / BEAT) % (2 * n - 2);
+  return poses[k < n ? k : 2 * n - 2 - k]!;
+}
+function cut(foe: Foe, t: number) {
+  const c = Object.assign(document.createElement("canvas"), { width: SW, height: SH });
+  const g = c.getContext("2d")!;
   // It looks at whoever comes in: to the left.
   const k = SW / BEAST_W;
   g.setTransform(-k, 0, 0, k, SW, 0);
   try {
-    BEASTS[beastOf(foe.id, foe.stat)].draw(g, { t: tick / 9, hp: foe.hp, rage: foe.enraged ? 1 : 0, recoil: 0, strike: 0 });
+    BEASTS[beastOf(foe.id, foe.stat)].draw(g, { t, hp: foe.hp, rage: foe.enraged ? 1 : 0, recoil: 0, strike: 0 });
   } catch {
     // A beast that cannot be drawn is still there, in the dark.
   }
@@ -181,7 +191,7 @@ function shadow(foe: Foe, t: number): HTMLCanvasElement {
   dark.addColorStop(1, "rgba(12,9,13,.5)");
   g.fillStyle = dark;
   g.fillRect(0, 0, SW, SH);
-  return shade0;
+  return c;
 }
 function gateBack(g: G) {
   const { x, w, h } = GATE;
@@ -303,10 +313,11 @@ export const crypt: RoomArt = {
   },
   live(g, s, f) {
     const foe = s.crypt.foe;
-    if (!foe) return;
+    if (!foe || !f.sees(GATE.x, 100)) return;
     const { x, w, h } = GATE;
     within(g, arch(x - w / 2, Y, w, h, 0.62), () => {
       const c = shadow(foe, f.t);
+      if (!c) return;
       const bw = 268;
       const bh = (bw * SH) / SW;
       const breath = Math.sin(f.t * 1.1) * 2;

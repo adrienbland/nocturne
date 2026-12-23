@@ -1,6 +1,49 @@
+import { Component, useRef, useState, type ReactNode } from "react";
+import type { Engine } from "../components/realm/sanctuary/engine";
+import { Rooms } from "../components/realm/sanctuary/Rooms";
+import { Stage } from "../components/realm/sanctuary/Stage";
+import { useCitadel } from "../components/realm/sanctuary/useCitadel";
+import type { RoomId } from "../components/realm/sanctuary/world";
 import { useT } from "../i18n";
+
+/** The scene may fail (no canvas, a bad drawing): the rooms stay, in words. */
+class Edge extends Component<{ children: ReactNode; onBroken: () => void }, { broken: boolean }> {
+  state = { broken: false };
+  static getDerivedStateFromError() {
+    return { broken: true };
+  }
+  componentDidCatch(e: unknown) {
+    console.error(e);
+    this.props.onBroken();
+  }
+  render() {
+    return this.state.broken ? null : this.props.children;
+  }
+}
 
 export function SanctuaryPage() {
   const t = useT();
-  return <h1 className="display">{t("nav.sanctuary")}</h1>;
+  const citadel = useCitadel();
+  const engine = useRef<Engine | null>(null);
+  const walk = useRef<(id: RoomId) => void>(() => undefined);
+  const [broken, setBroken] = useState(false);
+  const go = (id: RoomId) => {
+    scrollTo({ top: 0, behavior: engine.current?.life === 0 ? "auto" : "smooth" });
+    walk.current(id);
+  };
+  return (
+    <>
+      <h1 className={broken ? "display text-[clamp(2.4rem,6vw,4.5rem)]" : "sr-only"}>{t("nav.sanctuary")}</h1>
+      {broken ? (
+        <p className="voice my-6 text-ivory-300">{t("sanctuary.broken")}</p>
+      ) : (
+        <Edge onBroken={() => setBroken(true)}>
+          <div className="sanct-bleed">
+            <Stage citadel={citadel} engine={engine} walk={walk} onBroken={() => setBroken(true)} />
+          </div>
+        </Edge>
+      )}
+      <Rooms citadel={citadel} engine={engine} onGo={broken ? null : go} />
+    </>
+  );
 }
