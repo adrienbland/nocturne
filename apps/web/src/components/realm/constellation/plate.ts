@@ -23,6 +23,8 @@ export interface PlateRegion {
   turn: number;
   name: string;
   whole: boolean;
+  /** 0 to 1: how much of it is out of the dark. */
+  shown?: number;
 }
 
 const year = () => new Date().getFullYear();
@@ -103,7 +105,7 @@ export const font = (g: CanvasRenderingContext2D, weight: number, px: number, wi
 };
 
 /** Words along a circle, read from the outside above the pole and from the inside below it. */
-export function onArc(g: CanvasRenderingContext2D, text: string, cx: number, cy: number, r: number, angle: number, gap: number) {
+export function onArc(g: CanvasRenderingContext2D, text: string, cx: number, cy: number, r: number, angle: number, gap: number, ground = false) {
   const low = Math.sin(angle) > 0.15;
   const w = [...text].map((c) => g.measureText(c).width + gap);
   const all = w.reduce((a, b) => a + b, 0) - gap;
@@ -116,7 +118,10 @@ export function onArc(g: CanvasRenderingContext2D, text: string, cx: number, cy:
     g.save();
     g.translate(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
     g.rotate(a + (low ? -Math.PI / 2 : Math.PI / 2));
-    if (c !== " ") g.fillText(c, 0, 0);
+    if (c !== " ") {
+      if (ground) g.strokeText(c, 0, 0);
+      g.fillText(c, 0, 0);
+    }
     g.restore();
     a += (low ? -1 : 1) * (half + gap / r);
   });
@@ -161,24 +166,25 @@ export function drawPlate(g: CanvasRenderingContext2D, cam: Cam, w: number, h: n
   g.strokeStyle = IVORY;
   g.fillStyle = IVORY;
   const stroke = (p: Path2D, a: number, width: number) => ((g.globalAlpha = a * base), (g.lineWidth = width * px), g.stroke(p));
-  g.globalAlpha = 0.24 * base * (1 - near * 0.7);
+  g.globalAlpha = 0.24 * base * Math.max(0, 1 - near * 2.2);
   g.fill(l.dots);
   stroke(l.fine, 0.085, 0.8);
   stroke(l.ecliptic, 0.17 * (1 - near * 0.4), 0.8);
 
   // Figures: laid under the stars, turned a little, never upside down.
   for (const r of s.regions) {
-    const size = r.r * 2.15;
+    const size = r.r * 2;
     const sx = (r.x - cam.x) * k + mid.x;
     const sy = (r.y - cam.y) * k + mid.y;
     const half = size * k * 0.6;
+    const close = size * k * dpr > 640;
     if (sx + half < 0 || sy + half < 0 || sx - half > w || sy - half > h) continue;
     g.save();
     g.translate(r.x, r.y);
     g.rotate(r.turn);
-    g.globalAlpha = base * (r.whole ? 0.62 : 0.44) * (1 - near * 0.8);
+    g.globalAlpha = base * (r.shown ?? 1) * (r.whole ? 0.62 : 0.44) * (1 - near * 0.8) * Math.min(1, Math.max(0.25, 1.9 - (size * k) / 1100));
     const z = (size * FIGURE_BOX) / 200;
-    g.drawImage(figure(r.figure), -z / 2, -z / 2, z, z);
+    g.drawImage(figure(r.figure, close), -z / 2, -z / 2, z, z);
     g.restore();
   }
 

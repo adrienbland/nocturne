@@ -104,6 +104,15 @@ export function drawSign(g: G, sign: Sign, kind: Star["kind"], r: number) {
     g.stroke();
     g.globalAlpha = 1;
   }
+  // Begun, not closed: half a ring.
+  if (sign === "progress" && r > 5) {
+    g.lineWidth = Math.max(0.7, r * 0.08);
+    g.globalAlpha = 0.7;
+    g.beginPath();
+    g.arc(0, 0, r * 1.3 + 0.6, -Math.PI / 2, Math.PI / 2);
+    g.stroke();
+    g.globalAlpha = 1;
+  }
   if (sign === "revise") {
     g.lineWidth = Math.max(0.8, r * 0.12);
     g.beginPath();

@@ -74,7 +74,7 @@ export function StarField({ model, value, onPick, label, autoFocus, className = 
         aria-expanded={shown}
         aria-controls={id}
         aria-activedescendant={shown && hits[at] !== undefined ? `${id}-${at}` : undefined}
-        placeholder={chosen?.title ?? label}
+        placeholder={chosen ? "" : label}
         autoFocus={autoFocus}
         autoComplete="off"
         value={q}
@@ -86,7 +86,7 @@ export function StarField({ model, value, onPick, label, autoFocus, className = 
           else if (e.key === "Escape" && q) (e.stopPropagation(), setQ(""));
         }}
       />
-      {chosen && !q && <span className="pointer-events-none absolute inset-y-0 left-9 right-4 flex items-center truncate text-sm text-ivory-50">{chosen.title}</span>}
+      {chosen && !q && <span className="pointer-events-none absolute inset-y-0 left-9 right-4 flex items-center truncate text-base text-ivory-50 md:text-sm">{chosen.title}</span>}
       {shown && (
         <ul id={id} role="listbox" aria-label={label} className="panel absolute inset-x-0 top-12 z-10 overflow-hidden bg-ink-950 py-1.5 shadow-lift">
           {hits.map((i, k) => {
@@ -123,7 +123,7 @@ export function Side({ title, onClose, children, head }: { title: string; onClos
     <section
       data-over
       aria-label={title}
-      className="panel absolute inset-x-0 bottom-0 z-20 flex max-h-[52%] animate-sheet-up flex-col rounded-b-none bg-ink-950 shadow-lift md:inset-x-auto md:bottom-4 md:right-4 md:top-[7.6rem] md:max-h-none md:w-[21.5rem] md:animate-sheet-in md:rounded-xl"
+      className="panel absolute inset-x-0 bottom-0 z-20 flex max-h-[48%] animate-sheet-up flex-col rounded-b-none bg-ink-950 shadow-lift md:inset-x-auto md:bottom-4 md:right-4 md:top-[7.6rem] md:max-h-none md:w-[21.5rem] md:animate-sheet-in md:rounded-xl"
       onKeyDown={(e) => e.key === "Escape" && !e.defaultPrevented && (e.stopPropagation(), onClose())}
     >
       <header className="flex shrink-0 items-start gap-2 px-5 pt-3.5">

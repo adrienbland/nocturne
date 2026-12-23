@@ -68,7 +68,7 @@ function regions(input: LayoutInput, unit: number, fixed: (number[] | null)[]) {
         const dx = x[b]! - x[a]!;
         const dy = y[b]! - y[a]!;
         const d = Math.hypot(dx, dy) || 1;
-        const want = (r[a]! + r[b]!) * 1.06 + 16;
+        const want = (r[a]! + r[b]!) * 1.1 + 20;
         if (d >= want) continue;
         const f = ((want - d) / d) * 0.5;
         move(a, -dx * f, -dy * f);
@@ -124,7 +124,7 @@ export function settle(input: LayoutInput): Places {
   }
 
   // Room asked by each star: uneven, so that the field is not a grid; more for the big ones.
-  const room = Float64Array.from({ length: n }, (_, i) => unit * (0.62 + 0.5 * ((seed[i]! * 7919) % 1) + 0.13 * Math.log2(1 + degree[i]!)));
+  const room = Float64Array.from({ length: n }, (_, i) => unit * (0.5 + 0.42 * ((seed[i]! * 7919) % 1) + 0.12 * Math.log2(1 + degree[i]!)));
   const cell = unit * 3;
   const side = Math.ceil((2.2 * PLATE) / cell) + 2;
   const col = (v: number) => Math.min(side - 1, Math.max(0, Math.floor((v + 1.1 * PLATE) / cell) + 1));

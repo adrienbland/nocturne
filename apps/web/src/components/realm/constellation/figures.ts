@@ -323,18 +323,22 @@ export function chooseFigures(regions: { path: string; folders: string[]; seed: 
 }
 
 const SIZE = 620;
-const pictures = new Map<FigureId, HTMLCanvasElement>();
+const pictures = new Map<string, HTMLCanvasElement>();
 /** The figure as a picture (a square of 230 units around its centre). */
-export function figure(id: FigureId): HTMLCanvasElement {
-  let c = pictures.get(id);
+export function figure(id: FigureId, close = false): HTMLCanvasElement {
+  // Seen from close, cut again on a larger plate: an engraving is never blurred.
+  const key = `${id}/${close}`;
+  let c = pictures.get(key);
   if (c) return c;
   c = document.createElement("canvas");
-  c.width = c.height = SIZE;
+  const size = close ? SIZE * 2 : SIZE;
+  c.width = c.height = size;
   const g = c.getContext("2d")!;
-  const k = SIZE / FIGURE_BOX;
-  g.setTransform(k, 0, 0, k, SIZE / 2, SIZE / 2);
+  const k = size / FIGURE_BOX;
+  g.setTransform(k, 0, 0, k, size / 2, size / 2);
   DRAW[id](burin(g, -2.3, k));
-  pictures.set(id, c);
+  if (close) for (const old of [...pictures.keys()].filter((n) => n.endsWith("/true")).slice(0, -3)) pictures.delete(old);
+  pictures.set(key, c);
   return c;
 }
 export const FIGURE_BOX = 236;

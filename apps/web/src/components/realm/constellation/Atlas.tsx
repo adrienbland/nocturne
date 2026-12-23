@@ -141,7 +141,8 @@ export function Atlas() {
     if (!root.current) return;
     const f = new Intl.DateTimeFormat(getPrefs().lang === "fr" ? "fr-FR" : "en-GB", { month: "long" });
     const s = new Sky(root.current, Array.from({ length: 12 }, (_, k) => f.format(new Date(2024, k, 5))), {
-      select: (i) => pick(i),
+      // On a phone the sheet hides half of the sky: the star comes up to where it can be seen.
+      select: (i) => pick(i, i !== null && !matchMedia("(min-width: 768px)").matches && live.current.at !== i),
       dive: (i) => enter(i, live.current.depth),
       local: (i) => setInside(i !== null),
       time: (r, on) => (setRank(r), setPlaying(on)),
@@ -206,7 +207,7 @@ export function Atlas() {
   const insets = useMemo((): Insets => {
     if (wide) return { top: full ? 20 : 68, right: side ? 360 : 0, bottom: 70, left: 0 };
     const h = root.current?.clientHeight ?? 700;
-    return { top: full ? 90 : 176, right: 0, bottom: side ? h * 0.52 + 8 : 74, left: 0 };
+    return { top: full ? 64 : 156, right: 0, bottom: side ? h * 0.48 + 8 : 74, left: 0 };
   }, [wide, side, full]);
   useEffect(() => {
     sky.current?.setInsets(insets);
@@ -336,10 +337,14 @@ export function Atlas() {
         className={`group/sky touch-none select-none overflow-hidden outline-none focus-visible:shadow-[inset_0_0_0_2px_#F0707F] ${full ? "fixed inset-0 z-30 bg-ink-950" : "fixed inset-x-0 bottom-[var(--bar-h)] top-0 md:bottom-0 md:left-[var(--sidebar-w)]"}`}
       >
         <div
-          className="pointer-events-none absolute inset-0 z-[1] bg-[linear-gradient(rgb(14_14_16/.94),rgb(14_14_16/.55)_4.5rem,transparent_11rem),linear-gradient(0deg,rgb(14_14_16/.96),rgb(14_14_16/.6)_4.5rem,transparent_8rem)] opacity-0 transition-opacity duration-300 group-data-[near=true]/sky:opacity-100"
+          className="pointer-events-none absolute inset-0 z-[1] bg-[linear-gradient(rgb(14_14_16/.97),rgb(14_14_16/.9)_8.4rem,transparent_11.5rem)] md:bg-[linear-gradient(rgb(14_14_16/.94),rgb(14_14_16/.55)_4.5rem,transparent_11rem),linear-gradient(0deg,rgb(14_14_16/.96),rgb(14_14_16/.6)_4.5rem,transparent_8rem)] opacity-0 transition-opacity duration-300 group-data-[near=true]/sky:opacity-100"
           aria-hidden="true"
         />
-        <Cartouche model={m} full={full} news={news} />
+        <div
+          className="pointer-events-none absolute inset-0 z-[1] hidden bg-[linear-gradient(90deg,rgb(14_14_16/.9),transparent_12rem),linear-gradient(270deg,rgb(14_14_16/.8),transparent_11rem)] opacity-0 transition-opacity duration-300 group-data-[near=true]/sky:opacity-100 md:block"
+          aria-hidden="true"
+        />
+        <Cartouche model={m} full={full} news={news} wide={wide} side={side} />
         {!ready && <p className="voice absolute inset-0 grid place-items-center text-[17px] text-ivory-400">{t("sky.drawing")}</p>}
 
         {m && (
@@ -374,7 +379,7 @@ export function Atlas() {
               )}
             </div>
 
-            {wide && (
+            {wide && !side && (
               <ul data-over aria-label={t("sky.legend")} className="absolute bottom-[5.6rem] left-4 z-[2] text-[13px]">
                 {MARKS.map((k) => {
                   const on = filters.states.includes(k);
@@ -489,13 +494,16 @@ export function Atlas() {
 }
 
 /** The name of the chart, under tonight's moon. */
-function Cartouche({ model, full, news }: { model: Model | null; full: boolean; news: string }) {
+function Cartouche({ model, full, news, wide, side }: { model: Model | null; full: boolean; news: string; wide: boolean; side: boolean }) {
   const t = useT();
+  // Close to the stars, the whole window is theirs.
+  const away = `transition-opacity duration-300 group-data-[near=true]/sky:opacity-0 ${wide && side ? "opacity-0" : ""}`;
   return (
     <div className={`pointer-events-none absolute left-4 z-[2] flex items-center gap-3 md:left-6 md:items-start md:gap-4 ${full ? "top-3 md:top-5" : "top-[6.7rem] md:top-[4.6rem]"}`}>
-      <Etching lines={26} className="size-10 shrink-0 md:hidden" />
-      <Etching lines={44} className="hidden size-[5.2rem] shrink-0 md:block" />
+      <Etching lines={26} className={`size-10 shrink-0 md:hidden ${away}`} />
+      <Etching lines={44} className={`hidden size-[5.2rem] shrink-0 md:block ${away}`} />
       <div className="min-w-0 md:pt-1.5">
+        <div className={away}>
         <h1 className="display sr-only text-[2.05rem] md:not-sr-only">Constellation</h1>
         <svg viewBox="0 0 230 9" className="mt-2.5 hidden h-[9px] w-[230px] text-ivory-300 md:block" fill="none" stroke="currentColor" aria-hidden="true">
           <path d="M0 3h103M0 6h97M230 3H127M230 6h-97" strokeWidth=".9" />
@@ -508,7 +516,8 @@ function Cartouche({ model, full, news }: { model: Model | null; full: boolean; 
             <span className="block text-ivory-500">{t("sky.on", { date: fmtDayMonth(new Date()) })}</span>
           </p>
         )}
-        <p role="status" className={`voice mt-3 max-w-[17rem] text-[15px] text-sage-400 ${news ? "" : "hidden"}`}>
+        </div>
+        <p data-over role="status" className={`voice rounded-xl py-1 text-[15px] max-md:absolute max-md:left-0 max-md:top-12 max-md:w-[calc(100vw-2rem)] max-md:text-center md:mt-3 md:max-w-[13rem] text-sage-400 group-data-[near=true]/sky:bg-ink-950 md:-ml-[6.2rem] ${news && !side ? "" : "hidden"}`}>
           {news}
         </p>
         {model && model.graph.skipped > 0 && <p className="mt-2 max-w-[15rem] text-[12.5px] text-ember-400">{t("sky.skipped", { n: model.graph.skipped })}</p>}

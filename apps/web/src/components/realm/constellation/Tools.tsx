@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { useT } from "../../../i18n";
 import { fmtAgo } from "../../../lib/date";
 import { Icon } from "../../Icon";
-import { Dialog, Segmented, Switch, Tabs } from "../../ui";
+import { Dialog, Segmented, Switch } from "../../ui";
 import { Line, Side, Sign, StarField, StarRow, useWhere } from "./kit";
 import { filtered, NO_FILTER, type Filters, type Mark, type Model } from "./model";
 
@@ -124,13 +124,13 @@ export function TodoPanel({ model, onPick, onOpen, onClose }: { model: Model; on
   const when = (i: number) => `${where(model.stars[i]!)}, ${fmtAgo(new Date(model.stars[i]!.modified * 1000).toISOString())}`;
   return (
     <Side title={t("sky.lists")} onClose={onClose}>
-      <div className="[&>div]:mb-3">
-        <Tabs
-          label={t("sky.lists")}
-          value={tab}
-          onChange={(v) => (setTab(v), setMost(40))}
-          options={(["revise", "orphans", "broken", "stale"] as const).map((k) => [k, <span key={k}>{t(`sky.t.${k}`)} <span className="num text-[13px] font-normal text-ivory-500">{count[k]}</span></span>] as const)}
-        />
+      <div role="group" aria-label={t("sky.lists")} className="mb-4 grid grid-cols-2 gap-2">
+        {(["revise", "orphans", "broken", "stale"] as const).map((k) => (
+          <button key={k} aria-pressed={tab === k} onClick={() => (setTab(k), setMost(40))} className={`${tab === k ? "pill-ivory" : "pill"} h-10 justify-between px-3.5`}>
+            <span className="truncate">{t(`sky.t.${k}`)}</span>
+            <span className={`num text-[13px] font-normal ${tab === k ? "" : "text-ivory-500"}`}>{count[k]}</span>
+          </button>
+        ))}
       </div>
       <p className="mb-1 text-[13.5px] text-ivory-400">{count[tab] ? t(`sky.t.${tab}Lead`) : t("sky.t.nothing")}</p>
       <ul>

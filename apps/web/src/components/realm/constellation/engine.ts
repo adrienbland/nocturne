@@ -77,6 +77,8 @@ export class Sky {
   private cross = new Uint8Array(0);
   private regions: PlateRegion[] = [];
   private figures: [number, number][][] = [];
+  /** What is written on the sky now, and where: the same name is not written twice. */
+  private spots = new Map<number, number[]>();
   private mask: Uint8Array | null = null;
   private today: number[] = [];
 
@@ -90,6 +92,7 @@ export class Sky {
   private playing = false;
   private around: (Local & { centre: number }) | null = null;
   private inside = 0;
+  private depth = 1;
   private insideTo = 0;
   private path: number[] | null = null;
   private walked = 0;
@@ -189,9 +192,11 @@ export class Sky {
     this.path = null;
     if (this.around) {
       const c = again(keep[2]);
+      const { inside } = this;
       this.around = null;
       this.inside = this.insideTo = 0;
       if (c < 0) this.on.local(null);
+      else (this.enter(c, this.depth), (this.inside = inside));
     }
     this.aim();
     this.vis.set(this.want);
@@ -268,16 +273,19 @@ export class Sky {
   }
   setInsets(i: Insets) {
     if (Object.keys(i).every((k) => i[k as keyof Insets] === this.inset[k as keyof Insets])) return;
-    const whole = !this.m || (Math.abs(this.cam.k / this.whole().k - 1) < 0.02 && Math.hypot(this.cam.x, this.cam.y) < 30);
+    // Where the camera is, or where it is already going.
+    const to = this.flight?.to ?? this.cam;
+    const whole = !this.m || (Math.abs(to.k / this.whole().k - 1) < 0.02 && Math.hypot(to.x, to.y) < 30);
     this.inset = i;
     this.cover();
-    if (whole && !this.around) this.fly(this.whole(), 420);
+    if (this.around && this.insideTo === 1) this.fly(this.near(), 700);
+    else if (whole) this.fly(this.whole(), 420);
     this.wake(0, 1, 2);
   }
   /** Looks again at what is laid over the sky (tools, legend, rule). */
   cover() {
     const b = this.root.getBoundingClientRect();
-    this.taken = [...this.root.querySelectorAll("[data-over]")].map((e) => e.getBoundingClientRect()).map((r) => [r.left - b.left, r.top - b.top, r.right - b.left, r.bottom - b.top]);
+    this.taken = [...this.root.querySelectorAll("[data-over]")].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => [r.left - b.left, r.top - b.top, r.right - b.left, r.bottom - b.top]);
     this.wake(1);
   }
   filter(mask: Uint8Array | null) {
@@ -296,8 +304,17 @@ export class Sky {
   private whole(): Cam {
     const { inset: s } = this;
     const wide = this.w - s.left - s.right;
-    const high = this.h - s.top - s.bottom;
+    // The sheet of a phone covers the plate, it does not make it smaller.
+    const high = this.h - s.top - Math.min(s.bottom, 90);
     return { x: 0, y: 0, k: Math.max(0.05, Math.min(wide / (2 * RING[1] + 40), high / (2 * RING[1] + 40)) * (wide < high * 0.8 ? 1.24 : 1)) };
+  }
+  /** The whole neighbourhood of a star in sight. */
+  private near(): Cam {
+    const { centre, at } = this.around!;
+    const r = Math.max(170, ...[...at.values()].map((p) => Math.hypot(p.x, p.y)));
+    const s = this.inset;
+    const small = this.w < 600;
+    return { x: this.hx[centre]!, y: this.hy[centre]!, k: clamp(Math.min((this.w - s.left - s.right) * (small ? 1.35 : 1), this.h - s.top - s.bottom) / (2 * r + (small ? 40 : 150)), 0.3, 1.9) };
   }
   private jump(to: Cam) {
     this.cam = { ...to };
@@ -368,9 +385,8 @@ export class Sky {
     this.cursor = null;
     this.path = null;
     this.aim();
-    const r = Math.max(210, ...[...this.around.at.values()].map((p) => Math.hypot(p.x, p.y)));
-    const s = this.inset;
-    this.fly({ x: this.hx[i]!, y: this.hy[i]!, k: clamp(Math.min(this.w - s.left - s.right, this.h - s.top - s.bottom) / (2 * r + 150), 0.3, 1.9) }, 1100);
+    this.depth = depth;
+    this.fly(this.near(), 1100);
     if (this.life === 0) this.inside = 1;
     this.on.local(i);
     this.wake(0, 1, 2);
@@ -386,6 +402,7 @@ export class Sky {
   }
   /** A line of light along these stars, and the sky moved so that all of it is seen. */
   show(path: number[] | null) {
+    if (!path && !this.path) return;
     this.leave();
     this.path = path;
     this.walked = this.life === 0 ? 1 : 0;
@@ -394,8 +411,9 @@ export class Sky {
       const xs = path.map((i) => this.hx[i]!);
       const ys = path.map((i) => this.hy[i]!);
       const s = this.inset;
-      const k = Math.min((this.w - s.left - s.right - 130) / (Math.max(...xs) - Math.min(...xs) + 1), (this.h - s.top - s.bottom - 130) / (Math.max(...ys) - Math.min(...ys) + 1));
-      this.fly({ x: (Math.max(...xs) + Math.min(...xs)) / 2, y: (Math.max(...ys) + Math.min(...ys)) / 2, k: clamp(k, this.whole().k, 1.6) });
+      const edge = this.w < 600 ? 84 : 130;
+      const k = Math.min((this.w - s.left - s.right - edge) / (Math.max(...xs) - Math.min(...xs) + 1), (this.h - s.top - s.bottom - edge) / (Math.max(...ys) - Math.min(...ys) + 1));
+      this.fly({ x: (Math.max(...xs) + Math.min(...xs)) / 2, y: (Math.max(...ys) + Math.min(...ys)) / 2, k: clamp(k, this.whole().k * 0.6, 1.6) });
     }
     this.wake(0, 1, 2);
   }
@@ -487,7 +505,7 @@ export class Sky {
     let star = -1;
     let hold = 0;
     let trail: { x: number; y: number; t: number }[] = [];
-    let before = { t: 0, i: -2 };
+    let before = { t: 0, i: -2, x: 0, y: 0 };
     const listen = <K extends keyof HTMLElementEventMap>(k: K, f: (e: HTMLElementEventMap[K]) => void, o?: AddEventListenerOptions) => {
       root.addEventListener(k, f, o);
       this.off.push(() => root.removeEventListener(k, f, o));
@@ -582,10 +600,13 @@ export class Sky {
       }
       if (down.size || e.type === "pointercancel") return;
       if (moved < 5) {
-        const double = e.timeStamp - before.t < 340 && before.i === star;
-        before = { t: double ? 0 : e.timeStamp, i: star };
-        if (double && star >= 0) return this.on.dive(star);
-        if (double) return this.zoomBy(2, at(e));
+        // The first of two taps may already have moved the sky: the place of the hand counts, not the star.
+        const p = at(e);
+        const double = e.timeStamp - before.t < 340 && Math.hypot(p.x - before.x, p.y - before.y) < 24;
+        const first = double ? before.i : star;
+        before = { t: double ? 0 : e.timeStamp, i: star, ...p };
+        if (double && first >= 0) return this.on.dive(first);
+        if (double) return this.zoomBy(2, p);
         // A click on the empty sky takes nothing away from a path being read.
         return this.on.select(star >= 0 ? star : null);
       }
@@ -672,7 +693,8 @@ export class Sky {
     this.cv[1]!.style.opacity = String(quiet);
     this.cv[0]!.style.opacity = String(quiet < 1 ? 0.55 + quiet * 0.3 : 1);
     // Close to the stars, what is written over them needs a darker ground.
-    this.root.dataset.near = String(this.cam.k > this.whole().k * 1.3 || this.inside > 0.5);
+    const near = String(this.cam.k > this.whole().k * 1.25 || this.inside > 0.5 || this.path !== null);
+    if (this.root.dataset.near !== near) (this.root.dataset.near = near), this.cover();
     if (this.dirty[0]) this.plate();
     if (this.dirty[1]) this.stars();
     else if (this.dirty[2]) this.project();
@@ -740,6 +762,12 @@ export class Sky {
       this.on.time(this.cursor === null ? null : Math.min(m.n, this.cursor), this.playing);
       go(1, 2);
     }
+    // While the vault is born again, each figure comes out of the dark with its stars.
+    this.regions.forEach((r, g) => {
+      const all = m.regions[g]!.members;
+      const now = this.cursor === null ? 1 : Math.round(10 * clamp((all.reduce((n, i) => n + Number(this.born[i]! < this.cursor!), 0) / all.length) * 1.6)) / 10;
+      if (r.shown !== now) (r.shown = now), (this.dirty[0] = true);
+    });
     if (this.inside !== this.insideTo) {
       this.inside = still ? this.insideTo : clamp(this.inside + (this.insideTo > this.inside ? dt : -dt) / 0.95);
       if (this.inside === 0) this.around = null;
@@ -849,7 +877,7 @@ export class Sky {
     g.strokeStyle = IVORY;
     a.rings.slice(1).forEach((ring, d) => {
       const r = ring * k * (0.7 + 0.3 * e);
-      g.globalAlpha = e * (0.34 - d * 0.07);
+      g.globalAlpha = e * (0.62 - d * 0.12);
       g.lineWidth = 1;
       g.beginPath();
       g.arc(0, 0, r, 0, 7);
@@ -988,6 +1016,7 @@ export class Sky {
     // Names: as many as the zoom gives room for.
     const most = Math.round(mix(0, this.w < 600 ? 34 : 90, clamp((deep - 0.1) * 1.9)) + inLocal * 60);
     const placed = moving ? new Map<number, number[]>() : this.place(g, this.rank, most, boxes, (i) => vis[i]! > 0.5 && (deep > 0.34 || inLocal > 0 || m.stars[i]!.hub || m.stars[i]!.degree > 7));
+    this.spots = placed;
     const rate = this.life === 0 ? 1 : 0.22;
     let fading = false;
     for (const i of this.rank) {
@@ -1051,7 +1080,11 @@ export class Sky {
       const big = r.r * k;
       const a = alpha * 0.92 * clamp((980 - big) / 420) * clamp((big - 26) / 14);
       if (a < 0.02) return;
-      font(g, 380, size, "expanded");
+      font(g, 420, size, "expanded");
+      // The engraver leaves the metal bare around a name.
+      g.strokeStyle = INK;
+      g.lineWidth = size * 0.55;
+      g.lineJoin = "round";
       g.fillStyle = this.m!.regions[n]!.whole ? colorOf.mastered : IVORY;
       g.globalAlpha = a;
       const gap = size * 0.2;
@@ -1063,6 +1096,7 @@ export class Sky {
         (g as { letterSpacing?: string }).letterSpacing = `${gap}px`;
         g.textAlign = "center";
         g.textBaseline = "middle";
+        g.strokeText(r.name, x + gap / 2, y);
         g.fillText(r.name, x + gap / 2, y);
         boxes.push([x - wide / 2, y - size * 0.7, x + wide / 2, y + size * 0.7]);
         return;
@@ -1073,7 +1107,7 @@ export class Sky {
       const x = cx + Math.cos(angle) * rr * k;
       const y = cy + Math.sin(angle) * rr * k;
       if (x < -wide || y < -wide || x > this.w + wide || y > this.h + wide) return;
-      onArc(g, r.name, cx, cy, rr * k, angle, gap);
+      onArc(g, r.name, cx, cy, rr * k, angle, gap, true);
       const parts = Math.max(2, Math.ceil(wide / 26));
       for (let i = 0; i <= parts; i++) {
         const t = angle + ((i / parts - 0.5) * wide) / (rr * k);
@@ -1174,7 +1208,18 @@ export class Sky {
     if (this.around && this.hover < 0) return;
     const by = [...near].sort((a, b) => m.stars[b]!.degree - m.stars[a]!.degree);
     const boxes = [...this.taken, [sx[i]! - 12, sy[i]! - 12, sx[i]! + 12, sy[i]! + 12], ...near.map((o) => [sx[o]! - 4, sy[o]! - 4, sx[o]! + 4, sy[o]! + 4])];
-    for (const [o, at] of this.place(g, [i, ...by], this.w < 600 ? 14 : 30, boxes, () => true)) this.name(g, o, at[0]!, at[1]!, o === i ? 1 : 0.92);
+    this.call(g, [i, ...by], this.w < 600 ? 14 : 30, boxes);
+  }
+
+  /** Names on the canvas of what lives. Those the sky already names keep their name where it is. */
+  private call(g: CanvasRenderingContext2D, list: number[], most: number, boxes: number[][]) {
+    const names = new Map<number, number[]>();
+    for (const o of list) {
+      const s = this.spots.get(o);
+      if (s) names.set(o, s), boxes.push([s[0]! - 4, s[1]! - 8, s[0]! + this.wide[o]! + 4, s[1]! + 8]);
+    }
+    for (const [o, s] of this.place(g, list, most, boxes, (o) => !names.has(o))) names.set(o, s);
+    for (const [o, s] of names) this.name(g, o, s[0]!, s[1]!, 1);
   }
 
   /** From one note to another: a line of light that walks from star to star. */
@@ -1215,7 +1260,7 @@ export class Sky {
       const y = mix(sy[path[k]!]!, sy[path[k + 1] ?? path[k]!]!, f);
       g.drawImage(halo(), x - 30, y - 30, 60, 60);
     }
-    for (const [i, at] of this.place(g, on, 40, [...this.taken, ...on.map((o) => [sx[o]! - 7, sy[o]! - 7, sx[o]! + 7, sy[o]! + 7])], () => true)) this.name(g, i, at[0]!, at[1]!, 1);
+    this.call(g, on, 40, [...this.taken, ...on.map((o) => [sx[o]! - 7, sy[o]! - 7, sx[o]! + 7, sy[o]! + 7])]);
   }
 
   /** A note was changed today: a shooting star falls on it. */
