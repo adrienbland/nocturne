@@ -1,6 +1,5 @@
-import { useT } from "../i18n";
+import { Atlas } from "../components/realm/constellation/Atlas";
 
 export function ConstellationPage() {
-  const t = useT();
-  return <h1 className="display">{t("nav.constellation")}</h1>;
+  return <Atlas />;
 }

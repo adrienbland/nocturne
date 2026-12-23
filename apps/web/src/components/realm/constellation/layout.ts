@@ -80,6 +80,13 @@ function regions(input: LayoutInput, unit: number, fixed: (number[] | null)[]) {
       if (d > most) move(g, x[g]! * (most / d - 1), y[g]! * (most / d - 1));
     }
   }
+  // The plate is filled to its edge, whatever the links drew together.
+  if (!fixed.some(Boolean)) {
+    const reach = Math.max(...x.map((_, g) => Math.hypot(x[g]!, y[g]!) + r[g]!));
+    const wide = Math.max(...x.map((_, g) => Math.hypot(x[g]!, y[g]!)));
+    const f = wide > 1 ? Math.min(1.5, (PLATE * 0.95 - (reach - wide)) / wide) : 1;
+    if (f > 1) for (let g = 0; g < groups; g++) (x[g]! *= f), (y[g]! *= f);
+  }
   return { x, y, r };
 }
 
