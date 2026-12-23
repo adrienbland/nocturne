@@ -3,12 +3,13 @@ import { sound } from "../../../../lib/sound";
 import { life, typing, useLife } from "../../alive";
 import type { Spot } from "../../moments";
 import { easeIn, easeInOut, easeOut } from "../../stage";
-import { breathe, burnEdge, dissolve } from "./breath";
+import { breathe, burnEdge, dissolve, flock } from "./breath";
 import { BEASTS, H, W, mix, type BeastId, type Marks, type Mood } from "./index";
 
 /** The plate has a little sky above and a little ground below what the beasts are drawn in. */
 const SKY = 12;
 const TALL = H + SKY + 8;
+const off = { x: -99, y: -99 };
 /** Seconds the spell takes from the seal to the beast. */
 const FLIGHT = 0.86;
 
@@ -16,7 +17,7 @@ export interface ArenaHandle {
   /** Where the next blow lands, in the window. */
   hurt(): Spot | null;
   /** The beast takes a blow and answers on its own bar. `edge(f)` is the end of the bar that burns, f from 0 to 1. */
-  blow(o: { from: number; to: number; spell: boolean; edge: (f: number) => { x: number; y: number; h: number } | null; burnt: (f: number) => void }): Promise<void>;
+  blow(o: { from: number; to: number; spell: boolean; edge: (f: number) => { x: number; y: number; h: number; left: number } | null; burnt: (f: number) => void }): Promise<void>;
   /** Its last one. */
   slay(o: { from: number; spell: boolean; burnt: (f: number) => void }): Promise<void>;
   /** Straight to the end of what is playing. */
@@ -186,10 +187,19 @@ export const Arena = forwardRef<ArenaHandle, { kind: BeastId; hp: number; rage: 
             lit = performance.now();
             sound.play("breath");
             const eaten = (f: number) => easeIn(Math.min(1, f * 1.04)) * 0.35 + 0.65 * Math.min(1, f * 1.04);
-            breathe(beast.breath, () => spot(marks.current.mouth) ?? { x: -99, y: -99 }, (f) => {
-              const e = edge(eaten(f));
-              return e ? { x: e.x, y: e.y + e.h * 0.4 } : { x: -99, y: -99 };
-            }, long, size());
+            const now = () => Math.min(1, (performance.now() - lit) / 1000 / long);
+            const mouth = () => spot(marks.current.mouth);
+            if (beast.breath === "bats") flock(() => mouth() ?? off, (f) => edge(eaten(f)) ?? off, long, size());
+            else
+              breathe(beast.breath, mouth, () => {
+                const m = mouth();
+                const [x1, x, x2] = [edge(0), edge(eaten(now())), edge(1)];
+                if (!m || !x1 || !x || !x2) return null;
+                // It falls in front of the snout, never back under the belly.
+                const down = Math.max(20, x.y - m.y);
+                const ahead = Math.min(1.1, Math.max(0.35, 1 / Math.tan(Math.max(0.3, Math.min(1.4, marks.current.aim)))));
+                return { x0: Math.max(x1.left + 14, m.x - down * ahead), x1: x1.x, x: x.x, x2: x2.x, y: x.y, h: x.h };
+              }, long, size());
             burnEdge(beast.breath, () => (scene.current && m.strike > 0.5 ? edge(eaten((performance.now() - lit) / 1000 / long)) : null));
           }
           if (blown) burnt(easeIn(Math.min(1, (t - fire) / long)) * 0.35 + 0.65 * Math.min(1, (t - fire) / long));

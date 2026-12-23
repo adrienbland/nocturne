@@ -26,83 +26,110 @@ interface Tongue {
   seed: number;
 }
 
-/** A tongue of flame: a drop whose tail is where it comes from, licking to one side. */
-function lick(p: Path2D, t: Tongue, k: number) {
-  const f = t.age / t.all;
-  const r = t.size * k * (f < 0.25 ? 0.35 + f * 2.6 : 1 - ((f - 0.25) / 0.75) ** 1.6);
-  if (r < 0.6) return;
-  const v = Math.hypot(t.vx, t.vy) || 1;
-  const cx = t.vx / v;
-  const cy = t.vy / v;
-  const L = r * (1.5 + Math.min(2.2, v / 260));
-  const s = Math.sin(t.seed * 9 + t.age * 15) * r * 0.75;
-  const X = (a: number, b: number) => t.x + cx * a - cy * b;
-  const Y = (a: number, b: number) => t.y + cy * a + cx * b;
-  p.moveTo(X(-L, 0), Y(-L, 0));
-  p.bezierCurveTo(X(-L * 0.3, -r * 0.5), Y(-L * 0.3, -r * 0.5), X(r * 0.1, -r * 1.05), Y(r * 0.1, -r * 1.05), X(r * 0.55, -r * 0.55), Y(r * 0.55, -r * 0.55));
-  p.quadraticCurveTo(X(r * 0.9, -r * 0.2), Y(r * 0.9, -r * 0.2), X(L * 0.95, s), Y(L * 0.95, s));
-  p.quadraticCurveTo(X(r * 0.7, r * 0.5), Y(r * 0.7, r * 0.5), X(r * 0.35, r * 0.8), Y(r * 0.35, r * 0.8));
-  p.bezierCurveTo(X(-r * 0.2, r * 1.1), Y(-r * 0.2, r * 1.1), X(-L * 0.4, r * 0.4), Y(-L * 0.4, r * 0.4), X(-L, 0), Y(-L, 0));
+/** Where the fire runs along the bar: it falls at `x0`, the end that burns goes back from `x1` to `x2` and is now at `x`. */
+export interface Run {
+  x0: number;
+  x1: number;
+  x2: number;
+  x: number;
+  y: number;
+  h: number;
+}
+
+/** The body of the jet, nested `k` times smaller: a ribbon that swells, its edges torn into tongues that ride with it. */
+function jet(a: Spot, b: Spot, k: number, t: number, head: number, tail: number, big: number, sag: number, torn: number) {
+  const p = new Path2D();
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const d = Math.hypot(dx, dy) || 1;
+  const nx = -dy / d;
+  const ny = dx / d;
+  const N = 34;
+  const side = (s: 1 | -1, j: number): [number, number] => {
+    const u = tail + ((head - tail) * j) / N;
+    const q = u * (2.6 + d / (big * 5)) - t * 7.5 + (s > 0 ? 0 : 0.47);
+    const tooth = q - Math.floor(q);
+    const which = rnd(Math.floor(q) * 3.7 + s);
+    const lick = tooth < 0.78 ? (tooth / 0.78) ** 1.7 : 1 - (tooth - 0.78) / 0.22;
+    const ends = Math.min(1, (u - tail) / 0.12 + (tail < 0.02 ? 0.35 : 0)) * Math.min(1, (head - u) / 0.1);
+    const w = big * (0.12 + 0.5 * u ** 0.7 + torn * (0.25 + 0.75 * which) * lick * (0.25 + u)) * ends * k;
+    // A tongue leans the way it goes.
+    const lean = lick * big * 0.75 * torn * k * u;
+    const wave = Math.sin(u * 6 - t * 16) * big * 0.1 * u;
+    const fall = sag * 4 * u * (1 - u);
+    return [a.x + dx * u + nx * (w * s + wave) + (dx / d) * lean, a.y + dy * u + ny * (w * s + wave) + (dy / d) * lean - fall];
+  };
+  for (let j = 0; j <= N; j++) p[j ? "lineTo" : "moveTo"](...side(1, j));
+  for (let j = N; j >= 0; j--) p.lineTo(...side(-1, j));
   p.closePath();
+  return p;
+}
+
+/** A row of tongues standing on the bar between two places, joined at the foot. */
+function row(p: Path2D, lo: number, hi: number, y: number, t: number, k: number, high: (x: number) => number, gap: number, lean: number) {
+  for (let i = Math.floor(lo / gap); i * gap <= hi; i++) {
+    const r = rnd(i * 1.7);
+    const x = i * gap + (r - 0.5) * gap * 0.6;
+    const beat = 0.62 + 0.38 * Math.sin(t * (13 + 7 * r) + i * 2.3);
+    const h = high(x) * (0.45 + 0.75 * rnd(i * 5.3)) * beat * k;
+    if (h < 1) continue;
+    const w = gap * 0.78 * (0.45 + 0.55 * k);
+    const tip = Math.sin(t * 9 + i) * h * 0.16 + lean * h;
+    p.moveTo(x - w, y);
+    p.bezierCurveTo(x - w * 1.15, y - h * 0.35, x - w * 0.1 + tip * 0.2, y - h * 0.5, x + tip, y - h);
+    p.bezierCurveTo(x + w * 0.35 + tip * 0.5, y - h * 0.62, x + w * 1.35, y - h * 0.4, x + w, y);
+    p.closePath();
+  }
 }
 
 /**
- * Breathes from `from()` onto `to(f)` for `dur` seconds, f going from 0 to 1; `scale` is the size
- * of the beast on the page (1 for 900 px). Returns a way to stop it.
+ * Breathes on the bar for `dur` seconds: the jet falls in front of the beast, the fire runs along
+ * the bar and eats it from its end. `scale` is the size of the beast on the page (1 for 900 px).
  */
-export function breathe(kind: Breath, from: () => Spot, to: (f: number) => Spot, dur: number, scale: number): () => void {
-  if (kind === "bats") return flock(from, to, dur, scale);
+export function breathe(kind: Exclude<Breath, "bats">, from: () => Spot | null, on: () => Run | null, dur: number, scale: number): () => void {
   const inks = INKS[kind];
-  const list: Tongue[] = [];
+  const heavy = kind === "slag" || kind === "tide";
   const sparks: Tongue[] = [];
+  const big = 46 * Math.max(0.46, scale);
   let due = 0;
   let n = 0;
-  const big = 30 * Math.max(0.42, scale);
   return play((g, t, dt) => {
-    const f = clamp(t / dur);
     const a = from();
-    const b = to(f);
-    if (t < dur) {
-      due += dt * 95;
-      while (due > 1) {
-        due--;
-        n++;
-        const d = Math.hypot(b.x - a.x, b.y - a.y);
-        const time = 0.2 + 0.1 * rnd(n);
-        const an = Math.atan2(b.y - a.y, b.x - a.x) + (rnd(n * 3) - 0.5) * 0.34;
-        const v = d / time;
-        const swell = Math.min(1, t / 0.12) * Math.min(1, (dur - t) / 0.1 + 0.3);
-        list.push({ x: a.x, y: a.y, vx: Math.cos(an) * v, vy: Math.sin(an) * v, age: 0, all: time + 0.26 + 0.2 * rnd(n * 7), size: big * (0.55 + 0.6 * rnd(n * 5)) * swell, seed: rnd(n * 11) });
-        if (n % 4 === 0) sparks.push({ x: b.x, y: b.y - 2, vx: (rnd(n) - 0.35) * 260, vy: -60 - 220 * rnd(n * 2), age: 0, all: 0.4 + 0.5 * rnd(n * 13), size: 1 + 1.6 * rnd(n * 4), seed: rnd(n) });
-      }
-    }
-    for (let i = list.length - 1; i >= 0; i--) {
-      const p = list[i]!;
-      p.age += dt;
-      if (p.age > p.all) {
-        list.splice(i, 1);
-        continue;
-      }
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.vy += Math.sin(p.age * 21 + p.seed * 20) * 900 * dt * scale;
-      // On the bar it breaks, runs both ways along it, then climbs.
-      if (p.y > b.y - 1 && p.vy > 0) {
-        p.y = b.y - 1;
-        p.vx = (p.seed - 0.62) * 420 * Math.max(0.5, scale) + p.vx * 0.12;
-        p.vy = kind === "slag" || kind === "tide" ? -90 * p.seed : -30 - 110 * p.seed;
-        p.age = Math.max(p.age, p.all * 0.45);
-      }
-      if (kind === "slag" || kind === "tide") p.vy += 420 * dt;
-    }
-    [1, 0.7, 0.44, 0.2].forEach((k, i) => {
-      const p = new Path2D();
-      for (const q of list) if (i < 3 || q.age / q.all < 0.5) lick(p, q, k);
+    const r = on();
+    if (!a || !r) return false;
+    const out = clamp((t - dur) / 0.3);
+    const b = { x: r.x0, y: r.y + 1 };
+    const head = Math.min(1, t / 0.13);
+    const tail = clamp((t - dur + 0.12) / 0.16);
+    // It runs from where it falls to the end of the bar, quicker than it burns.
+    const go = clamp((t - 0.1) / 0.24);
+    const lo = Math.min(r.x0, r.x2) - big * 0.7 * head;
+    const hi = r.x0 + (r.x1 - r.x0) * go;
+    const tall = r.h * 0.7 + 62 * Math.max(0.42, scale);
+    const high = (x: number) => {
+      const front = clamp((hi - x) / 16 + 0.3);
+      const near = Math.exp(-(((x - r.x) / (tall * 1.1)) ** 2));
+      const eaten = x > r.x2 && x < r.x ? 0.34 : 0;
+      const splash = Math.exp(-(((x - r.x0) / (big * 1.1)) ** 2)) * (1 - tail) * 0.95;
+      const past = x > r.x ? clamp(1 - (x - r.x) / (tall * 1.6)) : 1;
+      return tall * front * (1 - out) * past * Math.max(0.42 * (1 - tail * 0.7), eaten, go >= 1 ? near : 0, splash, Math.exp(-(((x - hi) / 26) ** 2)) * (go < 1 ? 0.8 : 0));
+    };
+    [1, 0.7, 0.42, 0.19].forEach((k, i) => {
       g.fillStyle = inks[i]!;
-      g.globalAlpha = i ? 1 : 0.8;
-      g.fill(p);
+      if (t > 0.09 && out < 1) {
+        const p = new Path2D();
+        row(p, lo, hi + 8, r.y + r.h * 0.55, t, k, high, Math.max(6, 13 * scale), go < 1 ? 0.55 : -0.1);
+        g.fill(p);
+      }
+      if (tail < head) g.fill(jet(a, b, k, t, head, tail, big, heavy ? -big * 0.7 : big * 0.12, heavy ? 0.3 : 0.95));
     });
-    g.globalAlpha = 1;
+    due += t < dur ? dt * (heavy ? 70 : 46) : 0;
+    while (due > 1) {
+      due--;
+      n++;
+      const at = n % 2 || go < 1 ? { x: b.x, y: b.y } : { x: r.x, y: r.y };
+      sparks.push({ x: at.x, y: at.y - 2, vx: (rnd(n) - 0.45) * 300 * Math.max(0.6, scale), vy: -50 - 210 * rnd(n * 2), age: 0, all: 0.4 + 0.5 * rnd(n * 13), size: (heavy ? 1.6 : 1) + 1.6 * rnd(n * 4), seed: rnd(n) });
+    }
     // Sparks are cut as short strokes, like everything else.
     g.strokeStyle = inks[2]!;
     g.lineCap = "round";
@@ -123,12 +150,12 @@ export function breathe(kind: Breath, from: () => Spot, to: (f: number) => Spot,
       g.lineTo(p.x - p.vx * 0.025, p.y - p.vy * 0.025);
       g.stroke();
     }
-    return t < dur || list.length > 0 || sparks.length > 0;
+    return out < 1 || sparks.length > 0;
   });
 }
 
 /** Bats, poured out of a sleeve, that eat what they pass over. */
-function flock(from: () => Spot, to: (f: number) => Spot, dur: number, scale: number) {
+export function flock(from: () => Spot, to: (f: number) => Spot, dur: number, scale: number) {
   const n = 30;
   const k = Math.max(0.5, scale);
   return play((g, t) => {
@@ -176,8 +203,8 @@ export function burnEdge(kind: Breath, at: () => { x: number; y: number; h: numb
       for (let j = 0; j < 3; j++) {
         const p = new Path2D();
         for (let i = 0; i < 7; i++) {
-          const h = (e.h * (1.5 + 1.1 * Math.sin(i * 2.7 + t * 11)) + 5) * [1, 0.66, 0.34][j]!;
-          const x = e.x + (i - 2) * 4.2;
+          const h = (e.h * (1.5 + 1.1 * Math.sin(i * 2.7 + t * 11)) + 5) * [1, 0.66, 0.34][j]! * (1 - Math.abs(i - 3) * 0.19);
+          const x = e.x + (i - 3) * 4.2;
           const w = 4.6 * [1, 0.72, 0.42][j]!;
           p.moveTo(x - w, e.y + e.h);
           p.quadraticCurveTo(x - w * 1.2, e.y + e.h - h * 0.45, x + Math.sin(t * 13 + i) * 3.4, e.y + e.h - h);
