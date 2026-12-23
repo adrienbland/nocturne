@@ -283,7 +283,8 @@ export class Sky {
     if (Object.keys(i).every((k) => i[k as keyof Insets] === this.inset[k as keyof Insets])) return;
     // Where the camera is, or where it is already going.
     const to = this.flight?.to ?? this.cam;
-    const whole = !this.m || (Math.abs(to.k / this.whole().k - 1) < 0.02 && Math.hypot(to.x, to.y) < 30);
+    const all = this.whole();
+    const whole = !this.m || (Math.abs(to.k / all.k - 1) < 0.02 && Math.hypot(to.x - all.x, to.y - all.y) < 30);
     this.inset = i;
     this.cover();
     if (this.around && this.insideTo === 1) this.fly(this.near(), 700);
@@ -314,7 +315,10 @@ export class Sky {
     const wide = this.w - s.left - s.right;
     // The sheet of a phone covers the plate, it does not make it smaller.
     const high = this.h - s.top - Math.min(s.bottom, 90);
-    return { x: 0, y: 0, k: Math.max(0.05, Math.min(wide / (2 * RING[1] + 40), high / (2 * RING[1] + 40)) * (wide < high * 0.8 ? 1.24 : 1)) };
+    const k = Math.max(0.05, Math.min(wide / (2 * RING[1] + 40), high / (2 * RING[1] + 40)) * (wide < high * 0.8 ? 1.24 : 1));
+    // Then its top is what is seen, under the tools.
+    const seen = this.h - s.top - s.bottom;
+    return { x: 0, y: 2 * RING[1] * k > seen + 60 ? (seen / 2 - 10) / k - RING[1] : 0, k };
   }
   /** The whole neighbourhood of a star in sight. */
   private near(): Cam {

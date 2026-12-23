@@ -350,7 +350,7 @@ export function Atlas() {
         {m && (
           <>
             <div data-over className={`absolute right-2 z-[2] flex gap-0.5 md:right-4 ${full ? "top-3 md:top-4" : "top-[6.6rem] md:top-[4.4rem]"} ${panel === "search" ? "left-2" : ""} ${side && wide ? "w-[21.5rem] items-center" : "items-center md:w-64 md:flex-col md:items-end"}`}>
-              {(wide || panel === "search") && <StarField model={m} onPick={(i) => pick(i, true)} label={t("sky.search")} autoFocus={!wide} className={`min-w-0 flex-1 ${side || !wide ? "mr-1.5" : "mb-1.5 w-full"}`} />}
+              {(wide || panel === "search") && <StarField model={m} onPick={(i) => (pick(i, true), root.current?.focus({ preventScroll: true }))} label={t("sky.search")} autoFocus={!wide} className={`min-w-0 flex-1 ${side || !wide ? "mr-1.5" : "mb-1.5 w-full"}`} />}
               {!wide && (
                 <button className="pill-ghost size-10 px-0" onClick={() => toggle("search")} aria-label={panel === "search" ? t("sky.s.close") : t("sky.search")}>
                   {panel === "search" ? (
@@ -517,7 +517,7 @@ function Cartouche({ model, full, news, wide, side }: { model: Model | null; ful
           </p>
         )}
         </div>
-        <p data-over role="status" className={`voice rounded-xl py-1 text-[15px] max-md:absolute max-md:left-0 max-md:top-12 max-md:w-[calc(100vw-2rem)] max-md:text-center md:mt-3 md:max-w-[13rem] text-sage-400 group-data-[near=true]/sky:bg-ink-950 md:-ml-[6.2rem] ${news && !side ? "" : "hidden"}`}>
+        <p data-over role="status" className={`voice rounded-xl py-1 text-[15px] max-md:absolute max-md:left-0 max-md:top-[2.9rem] max-md:text-[13.5px] max-md:leading-snug max-md:w-[calc(100vw-2rem)] max-md:text-center md:mt-3 md:max-w-[13rem] text-sage-400 group-data-[near=true]/sky:bg-ink-950 md:-ml-[6.2rem] ${news && !side ? "" : "hidden"}`}>
           {news}
         </p>
         {model && model.graph.skipped > 0 && <p className="mt-2 max-w-[15rem] text-[12.5px] text-ember-400">{t("sky.skipped", { n: model.graph.skipped })}</p>}
