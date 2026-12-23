@@ -64,3 +64,16 @@ test("habit log toggles without a body, rejects bad input", async () => {
   const badDate = await app.inject({ method: "POST", url: "/api/deadlines", headers: auth, payload: { title: "x", category: "academic", dueAt: "demain" } });
   assert.equal(badDate.statusCode, 400);
 });
+
+test("an address written another way does not go around the login", async () => {
+  const { app } = await setup();
+  for (const url of ["/api/contracts", "/%61pi/contracts", "/%61%70%69/contracts", "/ap%69/budget/export.json", "/%61pi/server/overview", "/%61pi/nothing", "//api/contracts", "/API/contracts"]) {
+    const r = await app.inject({ method: "GET", url });
+    assert.ok([401, 404].includes(r.statusCode), `${url} → ${r.statusCode}`);
+    assert.ok(!r.body.startsWith("["), url);
+  }
+  assert.equal((await app.inject({ method: "GET", url: "/%61pi/contracts" })).statusCode, 401);
+  assert.equal((await app.inject({ method: "GET", url: "/%E0%A4%A" })).statusCode, 400);
+  assert.equal((await app.inject({ method: "GET", url: "/api/health" })).statusCode, 200);
+  await app.close();
+});

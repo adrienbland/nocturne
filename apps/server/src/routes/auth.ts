@@ -48,6 +48,20 @@ const OWN_AUTH = ["/api/v1/", "/api/public/"];
 
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
+/**
+ * What the router will really answer: the route it matched, never the raw address, which may be
+ * written in another way ("/%61pi/…" is "/api/…"). Without a route, the decoded address.
+ */
+export function askedPath(req: FastifyRequest): string | null {
+  const route = req.routeOptions.url;
+  if (route?.startsWith("/api")) return route;
+  try {
+    return decodeURIComponent(req.url.split(/[?#;]/)[0]!).replace(/^\/+/, "/").toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
 export function readToken(req: FastifyRequest): string | undefined {
   const auth = req.headers.authorization;
   if (auth?.startsWith("Bearer ")) return auth.slice(7).trim();
@@ -77,8 +91,9 @@ export function registerAuth(app: FastifyInstance, config: AppConfig, db: Databa
   };
 
   app.addHook("onRequest", async (req, reply) => {
-    const path = req.url.split("?")[0];
-    if (!path.startsWith("/api/") || PUBLIC_ROUTES.has(path) || OWN_AUTH.some((p) => path.startsWith(p)) || config.authDisabled || isInner(req)) return;
+    const path = askedPath(req);
+    if (path === null) return reply.code(400).send({ error: "Bad address." });
+    if (!path.startsWith("/api") || PUBLIC_ROUTES.has(path) || OWN_AUTH.some((p) => path.startsWith(p)) || config.authDisabled || isInner(req)) return;
     if (!isValidSession(readToken(req))) return reply.code(401).send({ error: "Authentication required." });
   });
 
