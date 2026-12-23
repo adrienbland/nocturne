@@ -7,6 +7,7 @@ import { LEARN_SCHEMA } from "./modules/learn.js";
 import { WATCH_SCHEMA } from "./modules/watch.js";
 import { LAB_SCHEMA } from "./modules/lab.js";
 import { LANG_SCHEMA } from "./modules/lang.js";
+import { REALM_SCHEMA } from "./modules/realm.js";
 
 /**
  * Ordered schema migrations. `PRAGMA user_version` stores how many have run.
@@ -373,6 +374,8 @@ export const MIGRATIONS: readonly string[] = [
   WATCH_SCHEMA,
   // Then: what each container uses, newer images.
   DOCKER_SCHEMA,
+  // The realm: relics, secrets, counts kept for good.
+  REALM_SCHEMA,
 ];
 
 export function migrate(db: Database.Database): void {
