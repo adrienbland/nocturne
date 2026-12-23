@@ -6,6 +6,8 @@ export interface Said {
   text: string;
   /** Who said it first. */
   by?: string;
+  /** Something walks at the foot of the window: said at the top. */
+  high?: boolean;
 }
 let said: Said | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -13,9 +15,9 @@ let seq = 0;
 const listeners = new Set<() => void>();
 const set = (s: Said | null) => ((said = s), listeners.forEach((l) => l()));
 
-export function whisper(text: string, { by, ms }: { by?: string; ms?: number } = {}) {
+export function whisper(text: string, { by, ms, high }: { by?: string; ms?: number; high?: boolean } = {}) {
   clearTimeout(timer);
-  set({ id: ++seq, text, by });
+  set({ id: ++seq, text, by, high });
   // Long enough to be read twice.
   timer = setTimeout(() => set(null), ms ?? Math.max(4200, 1800 + (text.length + (by?.length ?? 0)) * 75));
 }

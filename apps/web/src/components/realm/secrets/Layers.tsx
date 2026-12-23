@@ -8,7 +8,7 @@ import { useWhisper } from "./whisper";
 export function Whisper() {
   const said = useWhisper();
   return (
-    <div className="whisper-place" role="status">
+    <div className="whisper-place" data-high={said?.high || undefined} role="status">
       {said && (
         <p key={said.id} className="whisper night">
           <span className="voice">{said.text}</span>

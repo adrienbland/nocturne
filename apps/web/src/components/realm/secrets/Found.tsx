@@ -30,7 +30,7 @@ export function Found() {
         void markSeen(ids).then(refreshReliquary, () => undefined);
         ids.forEach((id) => tell({ kind: "relic", id }));
         if (life() === 0) {
-          const text = list.length > 1 ? t("relics.givenMany", { n: list.length }) : `${t("relics.given")}: ${tale(ids[0]!, getPrefs().lang).name}`;
+          const text = list.length > 1 ? t("relics.givenMany", { n: list.length }) : t("relics.givenOne", { name: tale(ids[0]!, getPrefs().lang).name });
           toast(text, { action: { label: t("relics.see"), run: () => go(list.length > 1 ? "/relics" : `/relics#${ids[0]}`) }, ms: 9000 });
           return 0;
         }

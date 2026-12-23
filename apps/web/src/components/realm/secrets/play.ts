@@ -15,7 +15,7 @@ import type { Reliquary } from "@nocturne/shared";
 
 /** Tells the app; the server keeps the date of the first time (Secrets.tsx posts it). */
 export const found = (id: string) => tell({ kind: "secret", id });
-const say = (key: MessageKey, vars?: Record<string, string | number>) => whisper(translate(key, vars));
+const say = (key: MessageKey, vars?: Record<string, string | number>, high = false) => whisper(translate(key, vars), { high: high && life() > 0 });
 
 /** An effect alone on the stage, ended by the next one or by Escape. */
 function act(effect: fx.Effect, ms = 3000) {
@@ -58,11 +58,11 @@ const DO: Record<CommandId, () => void> = {
     if (shown()?.kind === "candle") return blow();
     clearStage();
     show({ kind: "candle" });
-    say("say.candle");
+    say("say.candle", undefined, innerWidth < 768);
   },
   "cmd.mirror": () => (mirror(), say("say.mirror")),
   "cmd.ash": () => (act(fx.ash), say("say.ash")),
-  "cmd.howl": () => (act(fx.howl), say("say.howl")),
+  "cmd.howl": () => (act(fx.howl), say("say.howl", undefined, true)),
   "cmd.eclipse"() {
     const open = queryClient.getQueryData<Reliquary>(["realm"])?.themes.find((t) => t.id === "eclipse")?.open;
     if (open) wearTheme(getPrefs().theme === "eclipse" ? "nocturne" : "eclipse");
@@ -88,7 +88,7 @@ export function speak(word: WordId) {
   if (word === "moon") show({ kind: "night" });
   else if (word === "nosferatu") (act(fx.nosferatu), say("say.nosferatu"));
   else if (word === "garlic") (act(fx.garlic), say("say.garlic"));
-  else if (word === "rose") (act(fx.rose), say("say.rose"));
+  else if (word === "rose") (act(fx.rose), say("say.rose", undefined, innerWidth < 768));
   else {
     if (life()) prop("vanitas");
     const n = 23 - new Date().getHours();
@@ -98,7 +98,7 @@ export function speak(word: WordId) {
 }
 export function konami() {
   act(fx.roll);
-  say("say.konami");
+  say("say.konami", undefined, true);
   found("konami");
 }
 
@@ -138,7 +138,7 @@ export function celebrate(day: DayId, now = new Date()) {
   ON_DAY[day]();
   const n = now.getFullYear() - BORN;
   if (day === "birthday") say(n === 1 ? "day.birthday1" : "day.birthday", { n });
-  else say(`day.${day}`);
+  else say(`day.${day}`, undefined, day === "friday13" || day === "fullmoon");
   found(`day.${day}`);
 }
 

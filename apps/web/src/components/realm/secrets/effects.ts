@@ -82,7 +82,8 @@ export const gambit: Effect = () => {
   const dust: Grain[] = [];
   let landed = 0;
   return play((g, t, dt) => {
-    const i = Math.min(path.length - 2, Math.floor(t / step));
+    // The first frame can be dated just before the start.
+    const i = Math.max(0, Math.min(path.length - 2, Math.floor(t / step)));
     const f = clamp((t - i * step) / (step * 0.78));
     const [a, b] = [path[i]!, path[i + 1]!];
     // The squares of the L, cut in the page, and the ones already taken, fading.
