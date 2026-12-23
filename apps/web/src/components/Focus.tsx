@@ -80,15 +80,13 @@ export function FocusPanel({ compact = false, presetContractId }: { compact?: bo
   const { session, remaining, progress } = useFocusClock();
   /** The one that has just run out here: its smoke is still in the air. */
   const [over, setOver] = useState<FocusSession | null>(null);
-  const before = useRef<FocusSession | null>(null);
   const { focusMinutes } = usePrefs();
   const [minutes, setMinutes] = useState(focusMinutes);
+  // Kept from the instant it runs out, before the server has taken it back: the drawing goes straight from one to the other.
+  const done = !!session && remaining <= 0;
   useEffect(() => {
-    const was = before.current;
-    before.current = session;
-    if (session) setOver(null);
-    else if (was && Date.parse(was.endsAt) <= Date.now() + 1000) setOver(was);
-  }, [session]);
+    if (session) setOver(done ? session : null);
+  }, [session, done]);
 
   // One drawing through the three states, so that it is the same glass that is turned, runs and ends.
   const ended = over ?? (session && remaining <= 0 ? session : null);
