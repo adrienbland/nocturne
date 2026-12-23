@@ -46,6 +46,37 @@ export interface BudgetOperation {
   /** The other half when it is a transfer between own accounts. */
   transfer: { operationId: string; accountId: string } | null;
   splits: BudgetSplit[];
+  tags: string[];
+  /** How many receipts are attached. */
+  receipts: number;
+  /** The shared expense or repayment it belongs to. */
+  sharedId: string | null;
+}
+export interface BudgetReceipt {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+}
+export interface BudgetTag {
+  tag: string;
+  count: number;
+}
+/** Operations of one shop still to sort, handled in one go. */
+export interface BudgetMerchant {
+  key: string;
+  label: string;
+  count: number;
+  total: number;
+  lastDate: string;
+  /** What Nocturne would choose. */
+  proposal: string | null;
+}
+export interface BudgetDuplicate {
+  /** again: brought twice, by two files or by hand. twice: the bank itself shows it twice the same day. */
+  kind: "again" | "twice";
+  a: BudgetOperation;
+  b: BudgetOperation;
 }
 export interface BudgetOperationPage {
   items: BudgetOperation[];
@@ -133,6 +164,8 @@ export interface BudgetEnvelope {
   amount: number;
   /** Left over (or overspent) from the months before, 0 without carry-over. */
   carried: number;
+  /** Received from other envelopes this month, or given to them. */
+  moved: number;
   spent: number;
   left: number;
   carry: boolean;
@@ -147,6 +180,15 @@ export interface BudgetGoal {
   saved: number;
   /** To put aside each month to be there in time; null without a date or once reached. */
   perMonth: number | null;
+  /** What the user means to put aside each month, and the month it gets there. */
+  monthly: number | null;
+  reach: string | null;
+}
+export interface BudgetMove {
+  id: string;
+  from: string;
+  to: string;
+  cents: number;
 }
 export interface BudgetEnvelopes {
   month: string;
@@ -155,6 +197,7 @@ export interface BudgetEnvelopes {
   outside: { categoryId: string | null; spent: number; average: number }[];
   income: number;
   goals: BudgetGoal[];
+  moves: BudgetMove[];
 }
 
 // ── Recurring ──
@@ -179,6 +222,19 @@ export interface BudgetRecurring {
   yearCents: number;
   history: { date: string; cents: number }[];
   rise: { from: number; to: number; date: string } | null;
+  /** Cancelled: nothing is expected from that day. */
+  endedOn: string | null;
+  /** A payment came although it was cancelled. */
+  chargedAfter: string | null;
+  /** Days of notice before the next payment: null follows the settings, 0 is never. */
+  remind: number | null;
+}
+export interface BudgetCalendarItem {
+  id: string;
+  label: string;
+  date: string;
+  cents: number;
+  paid: boolean;
 }
 
 // ── Overview ──
@@ -194,7 +250,13 @@ export type BudgetAttentionKind =
   | "mismatch"
   | "bank_expiring"
   | "bank_error"
-  | "stale";
+  | "stale"
+  | "envelope_low"
+  | "renewal"
+  | "unusual"
+  | "charged"
+  | "duplicates"
+  | "loan";
 export interface BudgetAttention {
   kind: BudgetAttentionKind;
   /** One French sentence, ready to show. */
@@ -212,6 +274,8 @@ export interface BudgetSummary {
   daysLeft: number;
   /** remaining / daysLeft, never negative. */
   perDay: number;
+  /** What today can still take without eating into the days after. May be negative. */
+  today: number;
   attention: BudgetAttention[];
 }
 export interface BudgetRemaining {
@@ -250,8 +314,97 @@ export interface BudgetSettings {
   weekend: "none" | "before" | "after";
   /** Warn under this balance; null: never. */
   lowBalance: number | null;
+  /** Say when an envelope goes over, and when it is nearly empty (percent spent; null: not before). */
+  alertEnvelope: boolean;
+  envelopeWarn: number | null;
+  alertRise: boolean;
+  alertUnusual: boolean;
+  /** Notice before a yearly or quarterly payment; null: never. */
+  renewalDays: number | null;
+  /** Remind when nothing came for that long; null: never. */
+  staleDays: number | null;
   /** The day found from the salary, when there is one. */
   detectedPayday: number | null;
+}
+
+// ── What if ──
+export type BudgetWhatIf =
+  | { kind: "once"; label: string; cents: number; date: string }
+  | { kind: "monthly"; label: string; cents: number; date: string; until?: string }
+  | { kind: "salary"; cents: number; date: string }
+  | { kind: "stop"; recurringId: string; date: string };
+export interface BudgetScenario {
+  days: BudgetForecastDay[];
+  /** The likely balance at the end of each month, the current one first. */
+  months: { month: string; cents: number }[];
+  low: { date: string; cents: number };
+  remaining: number;
+  perDay: number;
+}
+export interface BudgetSimulation {
+  nextPayday: string;
+  salary: number | null;
+  base: BudgetScenario;
+  changed: BudgetScenario | null;
+}
+
+// ── Reports ──
+export interface BudgetReportRow {
+  categoryId: string | null;
+  total: number;
+  previous: number;
+  /** One figure per month of the period. */
+  months: number[];
+}
+export interface BudgetReport {
+  from: string;
+  to: string;
+  /** The period it is compared with; `partial`: cut at the same day, since the current one is not over. */
+  previous: { from: string; to: string };
+  partial: boolean;
+  months: { month: string; income: number; spent: number }[];
+  income: number;
+  spent: number;
+  previousIncome: number;
+  previousSpent: number;
+  /** Share of the income that was not spent, null without income. */
+  savingsRate: number | null;
+  previousRate: number | null;
+  spending: BudgetReportRow[];
+  incomes: BudgetReportRow[];
+  merchants: { key: string; label: string; count: number; total: number; categoryId: string | null }[];
+  /** All accounts together at the end of each month, whatever the account filter. */
+  worth: { month: string; cents: number; savings: number }[];
+  /** First month there is something to show. */
+  first: string | null;
+}
+
+// ── Shared expenses ──
+export interface BudgetPerson {
+  id: string;
+  name: string;
+  archived: boolean;
+  /** Positive: owes me. */
+  balance: number;
+  entries: number;
+}
+export interface BudgetShared {
+  id: string;
+  kind: "expense" | "loan" | "settlement";
+  date: string;
+  label: string;
+  total: number;
+  /** "me" or a person's id. */
+  payer: string;
+  parts: { person: string; cents: number }[];
+  dueDate: string | null;
+  operationId: string | null;
+}
+export interface BudgetSharing {
+  people: BudgetPerson[];
+  entries: BudgetShared[];
+  owedToMe: number;
+  owedByMe: number;
 }
 
 // ── Bank ──

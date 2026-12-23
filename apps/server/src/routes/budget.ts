@@ -1,11 +1,13 @@
-import type { BudgetAccountKind, BudgetFlow, BudgetMapping, BudgetPeriod, BudgetPreview, BudgetSettings, BudgetSplit } from "@nocturne/shared";
+import type { BudgetAccountKind, BudgetFlow, BudgetMapping, BudgetPeriod, BudgetPreview, BudgetSettings, BudgetSplit, BudgetWhatIf } from "@nocturne/shared";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Hub } from "./module.js";
 import { dateSchema, idParams } from "./schemas.js";
 import { BankError, BankSync } from "../services/budget-bank.js";
 import { decode, fileKind, guessMapping, parseCsv, readCsv, readOfx, readQif, cleanLabel, type Statement } from "../services/budget-import.js";
 import { isDay } from "../services/budget-money.js";
-import { Budget, BudgetError, type OpFilter, type OpPatch } from "../services/budget.js";
+import { BudgetReports, monthsBetween, type ReportQuery } from "../services/budget-reports.js";
+import { SharedBook, type NewShared } from "../services/budget-shared.js";
+import { Budget, BudgetError, MAX_TAGS, RECEIPT_BYTES, type OpFilter, type OpPatch } from "../services/budget.js";
 
 const cents = { type: "integer", minimum: -1e11, maximum: 1e11 } as const;
 const orNull = <T extends { type: string }>(s: T) => ({ ...s, type: [s.type, "null"] }) as const;
@@ -24,6 +26,23 @@ const splits = {
   maxItems: 20,
   items: { type: "object", required: ["categoryId", "cents", "note"], additionalProperties: false, properties: { categoryId: orNull(id), cents, note } },
 } as const;
+const tags = { type: "array", maxItems: MAX_TAGS, items: { type: "string", minLength: 1, maxLength: 40, pattern: "[\\p{L}\\p{N}]" } } as const;
+const abs = { type: "integer", minimum: 0, maximum: 1e11 } as const;
+const filters = {
+  q: { type: "string", maxLength: 100 },
+  account: id,
+  category: id,
+  month,
+  from: dateSchema,
+  to: dateSchema,
+  min: abs,
+  max: abs,
+  way: { type: "string", enum: ["in", "out"] },
+  tag: { type: "string", minLength: 1, maxLength: 40 },
+  status: { type: "string", enum: ["guess", "transfer", "receipt", "note", "shared"] },
+  sort: { type: "string", enum: ["date", "amount"] },
+} as const;
+const query = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", additionalProperties: false, properties, required });
 const column = { type: "integer", minimum: 0, maximum: 200 } as const;
 const mapping = {
   type: "object",
@@ -53,6 +72,8 @@ interface FileBody {
 export function registerBudgetRoutes(hub: Hub) {
   const { app, db, bus } = hub;
   const budget = new Budget(db, bus);
+  const reports = new BudgetReports(db, budget);
+  const shared = new SharedBook(db, budget);
   const bank = new BankSync(db, budget, hub.dataDir);
   const url = (p: string) => `/api/budget${p}`;
 
@@ -89,8 +110,8 @@ export function registerBudgetRoutes(hub: Hub) {
   app.get(url("/settings"), read(() => budget.settings()));
   app.put(
     url("/settings"),
-    { schema: { body: object({ payday: orNull({ type: "integer", minimum: 1, maximum: 31 }), weekend: { type: "string", enum: ["none", "before", "after"] }, lowBalance: orNull(cents) }) } },
-    act((req: B<Partial<Pick<BudgetSettings, "payday" | "weekend" | "lowBalance">>>) => budget.saveSettings(req.body)),
+    { schema: { body: object({ payday: orNull({ type: "integer", minimum: 1, maximum: 31 }), weekend: { type: "string", enum: ["none", "before", "after"] }, lowBalance: orNull(cents), alertEnvelope: bool, envelopeWarn: orNull({ type: "integer", minimum: 50, maximum: 99 }), alertRise: bool, alertUnusual: bool, renewalDays: orNull({ type: "integer", minimum: 1, maximum: 60 }), staleDays: orNull({ type: "integer", minimum: 3, maximum: 120 }) }) } },
+    act((req: B<Partial<Omit<BudgetSettings, "detectedPayday">>>) => budget.saveSettings(req.body)),
   );
 
   // ── Accounts ──
@@ -125,40 +146,122 @@ export function registerBudgetRoutes(hub: Hub) {
     url("/operations"),
     {
       schema: {
-        querystring: {
-          type: "object",
-          additionalProperties: false,
-          properties: {
-            q: { type: "string", maxLength: 100 },
-            account: id,
-            category: id,
-            month,
-            status: { type: "string", enum: ["guess", "transfer"] },
-            page: { type: "integer", minimum: 1, maximum: 100_000 },
-            limit: { type: "integer", minimum: 1, maximum: 200 },
-          },
-        },
+        querystring: query({ ...filters, page: { type: "integer", minimum: 1, maximum: 100_000 }, limit: { type: "integer", minimum: 1, maximum: 200 } }),
       },
     },
     read((req: FastifyRequest<{ Querystring: OpFilter }>) => budget.operations(req.query)),
   );
   app.post(
     url("/operations"),
-    { schema: { body: object({ accountId: id, date: dateSchema, cents, label, note, categoryId: orNull(id), splits }, ["accountId", "date", "cents", "label"]) } },
-    act((req: B<{ accountId: string; date: string; cents: number; label: string; note?: string; categoryId?: string | null; splits?: BudgetSplit[] }>, reply) => {
+    { schema: { body: object({ accountId: id, date: dateSchema, cents, label, note, categoryId: orNull(id), splits, tags }, ["accountId", "date", "cents", "label"]) } },
+    act((req: B<{ accountId: string; date: string; cents: number; label: string; note?: string; categoryId?: string | null; splits?: BudgetSplit[]; tags?: string[] }>, reply) => {
       day(req.body.date);
       return reply.code(201).send(budget.createOperation(req.body));
     }),
   );
   app.patch(
     url("/operations/:id"),
-    { schema: { params: idParams, body: object({ accountId: id, date: dateSchema, cents, label, note, categoryId: orNull(id), splits }) } },
+    { schema: { params: idParams, body: object({ accountId: id, date: dateSchema, cents, label, note, categoryId: orNull(id), splits, tags }) } },
     act((req: PB<OpPatch>) => (day(req.body.date), budget.updateOperation(req.params.id, req.body))),
   );
   app.post(url("/operations/category"), { schema: { body: object({ ids, categoryId: orNull(id) }, ["ids", "categoryId"]) } }, act((req: B<{ ids: string[]; categoryId: string | null }>) => ({ changed: budget.bulkCategory(req.body.ids, req.body.categoryId) })));
   app.post(url("/operations/confirm"), { schema: { body: object({ ids, all: bool }) } }, act((req: B<{ ids?: string[]; all?: boolean }>) => ({ changed: budget.confirm(req.body.all ? "all" : (req.body.ids ?? [])) })));
   app.post(url("/operations/delete"), { schema: { body: object({ ids }, ["ids"]) } }, act((req: B<{ ids: string[] }>) => ({ ids: budget.deleteOperations(req.body.ids) })));
   app.post(url("/operations/restore"), { schema: { body: object({ ids }, ["ids"]) } }, act((req: B<{ ids: string[] }>) => ({ changed: budget.restoreOperations(req.body.ids) })));
+
+  app.get(url("/operations/ids"), { schema: { querystring: query(filters) } }, read((req: FastifyRequest<{ Querystring: OpFilter }>) => ({ ids: budget.operationIds(req.query) })));
+  app.post(
+    url("/operations/edit"),
+    { schema: { body: object({ ids, categoryId: orNull(id), addTags: tags, removeTags: tags, note }, ["ids"]) } },
+    act((req: B<{ ids: string[]; categoryId?: string | null; addTags?: string[]; removeTags?: string[]; note?: string }>) => ({ changed: budget.bulkEdit(req.body.ids, req.body) })),
+  );
+  app.get(url("/tags"), read(() => budget.tags()));
+  app.get(url("/duplicates"), read(() => budget.duplicates()));
+  app.post(url("/duplicates/keep"), { schema: { body: object({ a: id, b: id }, ["a", "b"]) } }, act((req: B<{ a: string; b: string }>) => (budget.notDuplicate(req.body.a, req.body.b), { kept: true })));
+  app.get(url("/merchants"), read(() => budget.merchants()));
+  app.post(url("/merchants/sort"), { schema: { body: object({ key: { type: "string", minLength: 2, maxLength: 200 }, categoryId: id }, ["key", "categoryId"]) } }, act((req: B<{ key: string; categoryId: string }>) => ({ changed: budget.sortMerchant(req.body.key, req.body.categoryId) })));
+
+  // ── Receipts ──
+  app.get(url("/operations/:id/receipts"), { schema: { params: idParams } }, read((req: P) => budget.receipts(req.params.id)));
+  app.post(
+    url("/operations/:id/receipts"),
+    { schema: { params: idParams, body: object({ name: { type: "string", maxLength: 200 }, content: { type: "string", minLength: 1 } }, ["name", "content"]) }, bodyLimit: Math.ceil(RECEIPT_BYTES * 1.4) },
+    act((req: PB<{ name: string; content: string }>, reply) => reply.code(201).send(budget.addReceipt(req.params.id, req.body.name, Buffer.from(req.body.content, "base64")))),
+  );
+  /** The type comes from the bytes, checked when it was added: an image or a PDF, never a page. */
+  app.get(
+    url("/receipts/:id"),
+    { schema: { params: idParams } },
+    read((req: P, reply) => {
+      const r = budget.receipt(req.params.id);
+      return reply
+        .header("content-type", r.mime)
+        .header("cache-control", "private, no-store")
+        .header("x-content-type-options", "nosniff")
+        .header("content-disposition", `inline; filename*=UTF-8''${encodeURIComponent(r.name)}`)
+        .send(r.data);
+    }),
+  );
+  app.delete(url("/receipts/:id"), { schema: { params: idParams } }, act((req: P) => (budget.deleteReceipt(req.params.id), { deleted: true })));
+
+  // ── Reports and what if ──
+  app.get(
+    url("/reports"),
+    { schema: { querystring: query({ from: month, to: month, compare: { type: "string", enum: ["before", "year"], default: "before" }, account: id }, ["from", "to"]) } },
+    read((req: FastifyRequest<{ Querystring: ReportQuery }>) => {
+      const n = monthsBetween(req.query.from, req.query.to);
+      if (n < 1 || n > 60) throw new BudgetError("Choisis une période d'un mois à cinq ans.");
+      return reports.report(req.query);
+    }),
+  );
+  const whatIf = {
+    type: "object",
+    required: ["kind", "date"],
+    additionalProperties: false,
+    properties: { kind: { type: "string", enum: ["once", "monthly", "salary", "stop"] }, label: { type: "string", maxLength: 80 }, cents, date: dateSchema, until: dateSchema, recurringId: id },
+  };
+  app.post(
+    url("/simulate"),
+    { schema: { body: object({ months: { type: "integer", minimum: 1, maximum: 12 }, changes: { type: "array", maxItems: 20, items: whatIf } }, ["months", "changes"]) } },
+    read((req: B<{ months: number; changes: BudgetWhatIf[] }>) => {
+      for (const c of req.body.changes) {
+        day(c.date);
+        if (c.kind === "stop" ? !c.recurringId : !Number.isInteger(c.cents)) throw new BudgetError("Une hypothèse est incomplète.");
+      }
+      return budget.simulate(req.body.months, req.body.changes);
+    }),
+  );
+
+  // ── Shared expenses ──
+  const person = { type: "string", minLength: 1, maxLength: 64 } as const;
+  app.get(url("/shared"), read(() => shared.state()));
+  app.post(url("/shared/people"), { schema: { body: object({ name }, ["name"]) } }, act((req: B<{ name: string }>, reply) => reply.code(201).send(shared.addPerson(req.body.name))));
+  app.patch(url("/shared/people/:id"), { schema: { params: idParams, body: object({ name, archived: bool }) } }, act((req: PB<{ name?: string; archived?: boolean }>) => (shared.updatePerson(req.params.id, req.body), shared.state())));
+  app.delete(url("/shared/people/:id"), { schema: { params: idParams } }, act((req: P) => (shared.deletePerson(req.params.id), { deleted: true })));
+  app.post(
+    url("/shared"),
+    {
+      schema: {
+        body: object(
+          {
+            kind: { type: "string", enum: ["expense", "loan", "settlement"] },
+            date: dateSchema,
+            label,
+            total: { ...cents, minimum: 1 },
+            payer: person,
+            parts: { type: "array", maxItems: 30, items: { type: "object", required: ["person", "cents"], additionalProperties: false, properties: { person, cents: abs } } },
+            between: { type: "array", maxItems: 30, items: person },
+            dueDate: orNull(dateSchema),
+            operationId: orNull(id),
+          },
+          ["kind", "date", "label", "total", "payer"],
+        ),
+      },
+    },
+    act((req: B<NewShared>, reply) => (day(req.body.date), day(req.body.dueDate), reply.code(201).send(shared.add(req.body)))),
+  );
+  app.delete(url("/shared/:id"), { schema: { params: idParams } }, act((req: P) => (shared.remove(req.params.id), { deleted: true })));
+  app.get(url("/shared/matches"), { schema: { querystring: query({ cents }, ["cents"]) } }, read((req: FastifyRequest<{ Querystring: { cents: number } }>) => budget.withAmount(req.query.cents)));
 
   // ── Transfers ──
   app.post(
@@ -219,11 +322,11 @@ export function registerBudgetRoutes(hub: Hub) {
   app.post(
     url("/import/preview"),
     file,
-    read((req: B<FileBody>): BudgetPreview => {
+    read(async (req: B<FileBody>): Promise<BudgetPreview> => {
       budget.account(req.body.accountId);
       const p = parse(req.body);
       const s = p.statement;
-      const r = budget.ingest(req.body.accountId, p.type, req.body.filename, s.rows, { dry: true });
+      const r = await budget.ingestSlowly(req.body.accountId, p.type, req.body.filename, s.rows, { dry: true });
       const dates = s.rows.map((x) => x.date).sort();
       const counts = { new: 0, known: 0, manual: 0 };
       for (const x of r.rows) counts[x.state]++;
@@ -250,12 +353,12 @@ export function registerBudgetRoutes(hub: Hub) {
   app.post(
     url("/import"),
     file,
-    act((req: B<FileBody>, reply) => {
+    act(async (req: B<FileBody>, reply) => {
       day(req.body.balance?.date);
       budget.account(req.body.accountId);
       const p = parse(req.body);
       if (!p.statement.rows.length) throw new BudgetError("Aucune opération lisible dans ce fichier : vérifie les colonnes.");
-      const { rows: _, ...r } = budget.ingest(req.body.accountId, p.type, req.body.filename, p.statement.rows, { balance: req.body.balance ?? p.statement.balance, setOpening: !!req.body.balance });
+      const { rows: _, ...r } = await budget.ingestSlowly(req.body.accountId, p.type, req.body.filename, p.statement.rows, { balance: req.body.balance ?? p.statement.balance, setOpening: !!req.body.balance });
       if (p.map) budget.rememberMapping(req.body.accountId, { header: p.table!.rows[p.map.headerRow] ?? [], mapping: p.map });
       if (r.import.added)
         bus.publish({
@@ -278,23 +381,32 @@ export function registerBudgetRoutes(hub: Hub) {
     act((req: PB<{ month: string; amount?: number | null; carry?: boolean; only?: boolean }>) => (budget.setEnvelope(req.params.id, req.body), budget.envelopes(req.body.month))),
   );
   app.post(url("/envelopes/copy"), { schema: { body: object({ month }, ["month"]) } }, act((req: B<{ month: string }>) => ({ changed: budget.copyMonth(req.body.month), envelopes: budget.envelopes(req.body.month) })));
-  const goal = { name, target: { ...cents, minimum: 1 }, date: orNull(dateSchema), accountId: orNull(id), saved: { ...cents, minimum: 0 } };
-  type Goal = { name?: string; target?: number; date?: string | null; accountId?: string | null; saved?: number };
+  app.put(
+    url("/envelopes"),
+    { schema: { body: object({ month, only: bool, amounts: { type: "array", minItems: 1, maxItems: 200, items: { type: "object", required: ["categoryId", "amount"], additionalProperties: false, properties: { categoryId: id, amount: orNull(abs) } } } }, ["month", "amounts"]) } },
+    act((req: B<{ month: string; only?: boolean; amounts: { categoryId: string; amount: number | null }[] }>) => (budget.planMonth(req.body.month, req.body.amounts, req.body.only), budget.envelopes(req.body.month))),
+  );
+  app.post(url("/envelopes/move"), { schema: { body: object({ month, from: id, to: id, cents }, ["month", "from", "to", "cents"]) } }, act((req: B<{ month: string; from: string; to: string; cents: number }>) => (budget.moveEnvelope(req.body.month, req.body.from, req.body.to, req.body.cents), budget.envelopes(req.body.month))));
+  app.delete(url("/envelopes/moves/:id"), { schema: { params: idParams } }, act((req: P) => (budget.undoMove(req.params.id), { deleted: true })));
+  const goal = { name, target: { ...cents, minimum: 1 }, date: orNull(dateSchema), accountId: orNull(id), saved: { ...cents, minimum: 0 }, monthly: orNull({ ...cents, minimum: 1 }) };
+  type Goal = { name?: string; target?: number; date?: string | null; accountId?: string | null; saved?: number; monthly?: number | null };
   app.post(url("/goals"), { schema: { body: object(goal, ["name", "target"]) } }, act((req: B<Goal>, reply) => (day(req.body.date), reply.code(201).send(budget.saveGoal(null, req.body)))));
   app.patch(url("/goals/:id"), { schema: { params: idParams, body: object(goal) } }, act((req: PB<Goal>) => (day(req.body.date), budget.saveGoal(req.params.id, req.body))));
   app.delete(url("/goals/:id"), { schema: { params: idParams } }, act((req: P) => (budget.deleteGoal(req.params.id), { deleted: true })));
 
   // ── Recurring ──
-  const recurring = { label: name, cents, period, date: dateSchema, categoryId: orNull(id), status: { type: "string", enum: ["confirmed", "ignored"] } };
-  type Recurring = { label?: string; cents?: number; period?: BudgetPeriod; date?: string; categoryId?: string | null; status?: "confirmed" | "ignored" };
+  const recurring = { label: name, cents, period, date: dateSchema, categoryId: orNull(id), status: { type: "string", enum: ["confirmed", "ignored"] }, endedOn: orNull(dateSchema), remind: orNull({ type: "integer", minimum: 0, maximum: 60 }) };
+  type Recurring = { label?: string; cents?: number; period?: BudgetPeriod; date?: string; categoryId?: string | null; status?: "confirmed" | "ignored"; endedOn?: string | null; remind?: number | null };
   app.get(url("/recurring"), read(() => budget.recurring()));
   app.post(url("/recurring"), { schema: { body: object(recurring, ["label", "cents", "period", "date"]) } }, act((req: B<Recurring>, reply) => (day(req.body.date), reply.code(201).send(budget.saveRecurring(null, req.body)))));
-  app.patch(url("/recurring/:id"), { schema: { params: idParams, body: object(recurring) } }, act((req: PB<Recurring>) => (day(req.body.date), budget.saveRecurring(req.params.id, req.body))));
+  app.patch(url("/recurring/:id"), { schema: { params: idParams, body: object(recurring) } }, act((req: PB<Recurring>) => (day(req.body.date), day(req.body.endedOn), budget.saveRecurring(req.params.id, req.body))));
+  app.get(url("/calendar"), { schema: { querystring: query({ month }, ["month"]) } }, read((req: FastifyRequest<{ Querystring: { month: string } }>) => budget.calendar(req.query.month)));
   app.delete(url("/recurring/:id"), { schema: { params: idParams } }, act((req: P) => (budget.deleteRecurring(req.params.id), { deleted: true })));
 
   // ── Export ──
   const attach = (reply: FastifyReply, type: string, ext: string) => reply.header("content-type", type).header("cache-control", "no-store").header("content-disposition", `attachment; filename="nocturne-budget-${budget.today()}.${ext}"`);
-  app.get(url("/export.csv"), read((_req, reply) => attach(reply, "text/csv; charset=utf-8", "csv").send(budget.exportCsv())));
+  /** With the filters of the operations page: what is on screen, whole. */
+  app.get(url("/export.csv"), { schema: { querystring: query(filters) } }, read((req: FastifyRequest<{ Querystring: OpFilter }>, reply) => attach(reply, "text/csv; charset=utf-8", "csv").send(budget.exportCsv(req.query))));
   app.get(url("/export.json"), read((_req, reply) => attach(reply, "application/json; charset=utf-8", "json").send(JSON.stringify(budget.exportJson(), null, 2))));
 
   // ── Bank ──

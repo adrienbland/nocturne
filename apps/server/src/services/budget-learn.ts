@@ -87,6 +87,8 @@ export class Categoriser {
   /** Five-fold check on the user's own labels: the share found again when hidden. */
   static accuracy(examples: Example[]): number | null {
     if (examples.length < 20) return null;
+    // The latest thousand say enough, and are checked in no time.
+    examples = examples.slice(0, 1000);
     let right = 0;
     for (let k = 0; k < 5; k++) {
       const model = new Categoriser(examples.filter((_, i) => i % 5 !== k));
@@ -141,6 +143,8 @@ const HINTS: [RegExp, string, "-" | "+" | ""][] = [
   [/\b(EDF|ENGIE|TOTALENERGIES|EKWATEUR|OCTOPUS ENERGY|VEOLIA|SUEZ|EAU DE)\b/, "energy", "-"],
   [/\b(CARREFOUR|AUCHAN|LECLERC|LIDL|ALDI|INTERMARCHE|MONOPRIX|FRANPRIX|CASINO|SUPER U|HYPER U|U EXPRESS|PICARD|BIOCOOP|BOULANGERIE)\b/, "groceries", "-"],
   [/\b(RESTAURANT|MCDONALD|MCDO|BURGER|KFC|UBER EATS|UBEREATS|DELIVEROO|JUST EAT|PIZZA|SUSHI|KEBAB|TACOS|BRASSERIE|CAFE|STARBUCKS)\b/, "restaurants", "-"],
+  [/\b(CANTINE|CROUS|SODEXO|COMPASS|ELIOR|API RESTAURATION|SWILE|EDENRED)\b/, "canteen", "-"],
+  [/\b(BISTROT|BISTRO|BAR|PUB|PIZZERIA|CREPERIE|BOULANGERIE CAFE)\b/, "restaurants", "-"],
   [/\b(RETRAIT|DAB)\b/, "cash", "-"],
   [/\b(SNCF|RATP|TCL|NAVIGO|TRAINLINE|BLABLACAR|FLIXBUS|OUIGO|UBER|BOLT|LIME)\b/, "transit", "-"],
   [/\b(TOTAL|ESSO|SHELL|STATION|PEAGE|VINCI AUTOROUTES|PARKING|INDIGO)\b/, "car", "-"],

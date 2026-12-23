@@ -160,3 +160,70 @@ export const BUDGET_SCHEMA = `
       FROM budget_splits s JOIN budget_ops o ON o.id = s.op_id LEFT JOIN budget_categories c ON c.id = s.category_id
      WHERE o.deleted_at IS NULL AND o.is_split = 1;
 `;
+
+/** Second step: tags, receipts, duplicates left alone, moves between envelopes, ended subscriptions, shared expenses. */
+export const BUDGET_MORE_SCHEMA = `
+  -- key: the tag without case nor accents, what is compared.
+  CREATE TABLE budget_op_tags (
+    op_id TEXT NOT NULL REFERENCES budget_ops(id) ON DELETE CASCADE,
+    key TEXT NOT NULL,
+    tag TEXT NOT NULL,
+    PRIMARY KEY (op_id, key)
+  );
+  CREATE INDEX budget_op_tags_key ON budget_op_tags(key);
+  -- Small files, kept in the database so the nightly backup holds them.
+  CREATE TABLE budget_receipts (
+    id TEXT PRIMARY KEY,
+    op_id TEXT NOT NULL REFERENCES budget_ops(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    mime TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    data BLOB NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX budget_receipts_op ON budget_receipts(op_id);
+  -- Two operations that look alike and are really two (a < b).
+  CREATE TABLE budget_not_duplicates (
+    a TEXT NOT NULL REFERENCES budget_ops(id) ON DELETE CASCADE,
+    b TEXT NOT NULL REFERENCES budget_ops(id) ON DELETE CASCADE,
+    PRIMARY KEY (a, b)
+  );
+  -- Money moved from one envelope to another within a month.
+  CREATE TABLE budget_envelope_moves (
+    id TEXT PRIMARY KEY,
+    month TEXT NOT NULL,
+    from_id TEXT NOT NULL REFERENCES budget_categories(id) ON DELETE CASCADE,
+    to_id TEXT NOT NULL REFERENCES budget_categories(id) ON DELETE CASCADE,
+    amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+    created_at TEXT NOT NULL
+  );
+  ALTER TABLE budget_goals ADD COLUMN monthly_cents INTEGER;
+  -- ended_on: cancelled, nothing is expected from that day. remind_days: NULL follows the settings, 0 is never.
+  ALTER TABLE budget_recurring ADD COLUMN ended_on TEXT;
+  ALTER TABLE budget_recurring ADD COLUMN remind_days INTEGER;
+  CREATE TABLE budget_people (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    archived INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  );
+  -- Who paid ('me' or a person) and for whom: an expense, a loan and a repayment all work the same way.
+  CREATE TABLE budget_shared (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('expense', 'loan', 'settlement')),
+    date TEXT NOT NULL,
+    label TEXT NOT NULL,
+    total_cents INTEGER NOT NULL CHECK (total_cents > 0),
+    payer TEXT NOT NULL,
+    due_date TEXT,
+    op_id TEXT REFERENCES budget_ops(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX budget_shared_op ON budget_shared(op_id);
+  CREATE TABLE budget_shared_parts (
+    shared_id TEXT NOT NULL REFERENCES budget_shared(id) ON DELETE CASCADE,
+    person TEXT NOT NULL,
+    cents INTEGER NOT NULL,
+    PRIMARY KEY (shared_id, person)
+  );
+`;

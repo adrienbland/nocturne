@@ -1,4 +1,4 @@
-import type { BudgetForecastDay, BudgetRemaining } from "@nocturne/shared";
+import type { BudgetForecastDay, BudgetRemaining, BudgetWhatIf } from "@nocturne/shared";
 import { daysBetween } from "../lib/time.js";
 import { addDays, addMonth, dayOf, daysInMonth, monthOf, share, weekday } from "./budget-money.js";
 
@@ -34,18 +34,21 @@ export interface Envelope {
  * What an envelope holds at the start of each month and what is left of it. `amount(m)` is null while
  * the envelope does not exist. Carry-over takes the balance as it is, overspending included.
  */
-export function carryOver(months: string[], amount: (m: string) => number | null, spent: (m: string) => number, carry: boolean) {
+export function carryOver(months: string[], amount: (m: string) => number | null, spent: (m: string) => number, carry: boolean, moved: (m: string) => number = () => 0) {
   let left = 0;
   return months.map((month) => {
     const a = amount(month);
     const carried = carry && a !== null ? left : 0;
     const s = spent(month);
-    left = a === null ? 0 : a + carried - s;
-    return { month, amount: a ?? 0, carried, spent: s, left };
+    const mv = a === null ? 0 : moved(month);
+    left = a === null ? 0 : a + carried + mv - s;
+    return { month, amount: a ?? 0, carried, moved: mv, spent: s, left };
   });
 }
 
 export interface Due {
+  /** The subscription it comes from. */
+  id?: string;
   label: string;
   date: string;
   /** Signed: negative to pay. */
@@ -163,4 +166,35 @@ export function forecast(i: ForecastInput): BudgetForecastDay[] {
     out.push({ date, certain, likely: certain - drift, events: events.map((e) => ({ label: e.label, cents: e.cents })) });
   }
   return out;
+}
+
+/**
+ * "What if": the payments to come once the changes are applied. A purchase or a new monthly amount is
+ * added at its dates; a new salary replaces the known one from its day on; a stopped subscription goes.
+ */
+export function withChanges(due: Due[], changes: BudgetWhatIf[], salaryId: string | null, to: string): Due[] {
+  let out = [...due];
+  for (const c of changes) {
+    if (c.kind === "salary") out = out.map((d) => (salaryId && d.id === salaryId && d.date >= c.date ? { ...d, cents: Math.abs(c.cents) } : d));
+    else if (c.kind === "stop") out = out.filter((d) => d.id !== c.recurringId || d.date < c.date);
+    else if (c.kind === "once") {
+      if (c.date <= to) out.push({ label: c.label, date: c.date, cents: c.cents, categoryId: null });
+    } else {
+      const day = Number(c.date.slice(8));
+      for (let m = monthOf(c.date); dayOf(m, day) <= to && (!c.until || dayOf(m, day) <= c.until); m = addMonth(m, 1)) out.push({ label: c.label, date: dayOf(m, day), cents: c.cents, categoryId: null });
+    }
+  }
+  return out;
+}
+
+/**
+ * What can still be spent today without eating into the days after: the share of the day, worked out on
+ * what there was this morning, less what today already took.
+ */
+export function leftToday(remaining: number, daysLeft: number, spentToday: number): number {
+  return Math.floor((remaining + spentToday) / Math.max(1, daysLeft)) - spentToday;
+}
+/** The month a goal is reached, putting `monthly` aside from this month on. */
+export function reachedIn(left: number, monthly: number, month: string): string | null {
+  return left <= 0 || monthly <= 0 ? null : addMonth(month, Math.ceil(left / monthly) - 1);
 }

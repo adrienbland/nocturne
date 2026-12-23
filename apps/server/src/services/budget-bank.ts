@@ -292,7 +292,7 @@ export class BankSync {
     const day = b?.reference_date && isDay(b.reference_date) && b.reference_date <= today ? b.reference_date : today;
     // The user may have unlinked or moved it during the calls.
     if ((this.db.prepare("SELECT account_id FROM budget_bank_accounts WHERE hash = ?").get(hash) as { account_id: string | null } | undefined)?.account_id !== a.account_id) return 0;
-    const r = this.budget.ingest(a.account_id, "bank", "", rows, { balance: typeof cents === "number" ? { cents, date: day } : null, setOpening: true });
+    const r = await this.budget.ingestSlowly(a.account_id, "bank", "", rows, { balance: typeof cents === "number" ? { cents, date: day } : null, setOpening: true });
     // Nothing new: no line in the list of imports.
     if (!r.import.added && !first) this.db.prepare("DELETE FROM budget_imports WHERE id = ?").run(r.import.id);
     this.db.prepare("UPDATE budget_bank_accounts SET synced_to = ? WHERE hash = ?").run(today, hash);

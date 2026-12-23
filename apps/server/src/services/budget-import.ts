@@ -307,8 +307,17 @@ export function cleanLabel(raw: string): string {
     .join(" ")
     .slice(0, 80);
 }
-/** What stays the same from one payment to the next: used to group and to learn. */
+const keys = new Map<string, string>();
+/** What stays the same from one payment to the next: used to group and to learn. Remembered: the same labels come back all the time. */
 export function labelKey(raw: string): string {
+  let k = keys.get(raw);
+  if (k === undefined) {
+    if (keys.size > 40_000) keys.clear();
+    keys.set(raw, (k = makeKey(raw)));
+  }
+  return k;
+}
+function makeKey(raw: string): string {
   const words = norm(cleanLabel(raw)).split(" ");
   const kept = words.filter((w) => !/\d/.test(w) && w.length > 1 && !MONTHS.test(w));
   return (kept.length ? kept : words).join(" ");

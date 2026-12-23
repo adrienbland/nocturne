@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { HUB_SCHEMA } from "./modules/hub.js";
-import { BUDGET_SCHEMA } from "./modules/budget.js";
+import { BUDGET_MORE_SCHEMA, BUDGET_SCHEMA } from "./modules/budget.js";
 import { FORGE_SCHEMA } from "./modules/forge.js";
 import { LEARN_SCHEMA } from "./modules/learn.js";
 import { LAB_SCHEMA } from "./modules/lab.js";
@@ -360,6 +360,8 @@ export const MIGRATIONS: readonly string[] = [
   FORGE_SCHEMA,
   LEARN_SCHEMA,
   LAB_SCHEMA,
+  // 21: budget, second step.
+  BUDGET_MORE_SCHEMA,
 ];
 
 export function migrate(db: Database.Database): void {

@@ -3,21 +3,29 @@ import type {
   BudgetAccountKind,
   BudgetAttention,
   BudgetCategory,
+  BudgetCalendarItem,
   BudgetCategorySource,
+  BudgetDuplicate,
   BudgetEnvelopes,
   BudgetFlow,
   BudgetGoal,
   BudgetImport,
   BudgetLearning,
+  BudgetMerchant,
   BudgetOperation,
   BudgetOperationPage,
   BudgetOverview,
   BudgetPeriod,
+  BudgetReceipt,
   BudgetRecurring,
   BudgetRule,
+  BudgetScenario,
   BudgetSettings,
+  BudgetSimulation,
   BudgetSplit,
   BudgetSummary,
+  BudgetTag,
+  BudgetWhatIf,
 } from "@nocturne/shared";
 import type Database from "better-sqlite3";
 import { createHash, randomUUID } from "node:crypto";
@@ -26,8 +34,9 @@ import { daysBetween, localDate } from "../lib/time.js";
 import type { EventBus } from "./events.js";
 import { cleanLabel, labelKey, type RawRow } from "./budget-import.js";
 import { Categoriser, DEFAULT_CATEGORIES, hint, LIKELY, SURE, type Example, type Guess } from "./budget-learn.js";
-import { addDays, addMonth, centsText, euros, monthOf, norm } from "./budget-money.js";
-import { carryOver, forecast, nextPayday, payday, remaining, type Due } from "./budget-plan.js";
+import { addDays, addMonth, centsText, dayOf, daysInMonth, euros, monthOf, norm } from "./budget-money.js";
+import { duplicates, sharedBalances, unusual } from "./budget-insights.js";
+import { carryOver, forecast, leftToday, nextPayday, payday, reachedIn, remaining, withChanges, type Due } from "./budget-plan.js";
 import { detect, expected, occurrence, perYear, priceRise, settle, slack, type Payment, type Schedule } from "./budget-recurring.js";
 
 /** The money area's data: every read and write goes through here. Amounts in cents, dates as local days. */
@@ -58,6 +67,8 @@ interface OpRow {
   is_split: number;
   other_id?: string | null;
   other_account?: string | null;
+  receipts?: number;
+  shared_id?: string | null;
 }
 interface RecRow {
   id: string;
@@ -72,6 +83,8 @@ interface RecRow {
   category_id: string | null;
   status: "confirmed" | "ignored";
   manual: number;
+  ended_on: string | null;
+  remind_days: number | null;
 }
 interface Rec {
   dto: BudgetRecurring;
@@ -79,6 +92,8 @@ interface Rec {
   payments: { id: string; date: string }[];
   /** No occurrence before this day (typed by hand). */
   from: string;
+  /** None from this day on (cancelled). */
+  until: string | null;
 }
 export interface OpFilter {
   q?: string;
@@ -86,7 +101,16 @@ export interface OpFilter {
   /** An id, or "none". */
   category?: string;
   month?: string;
-  status?: "guess" | "transfer";
+  /** Both days included. */
+  from?: string;
+  to?: string;
+  /** Whatever the sign. */
+  min?: number;
+  max?: number;
+  way?: "in" | "out";
+  tag?: string;
+  status?: "guess" | "transfer" | "receipt" | "note" | "shared";
+  sort?: "date" | "amount";
   page?: number;
   limit?: number;
 }
@@ -98,35 +122,40 @@ export interface OpPatch {
   note?: string;
   categoryId?: string | null;
   splits?: BudgetSplit[];
+  tags?: string[];
 }
-interface SavedSettings {
-  payday: number | null;
-  weekend: BudgetSettings["weekend"];
-  lowBalance: number | null;
+type SavedSettings = Omit<BudgetSettings, "detectedPayday">;
+type Changed = { state: "new" | "known" | "manual"; op: string | null; categoryId: string | null };
+export interface Ingested {
+  import: BudgetImport;
+  transfers: number;
+  categorised: number;
+  rows: Changed[];
+}
+export interface IngestOptions {
+  balance?: { cents: number; date: string } | null;
+  setOpening?: boolean;
+  dry?: boolean;
 }
 
 const SETTINGS_KEY = "budget.settings";
-const DEFAULTS: SavedSettings = { payday: null, weekend: "before", lowBalance: 10_000 };
+const DEFAULTS: SavedSettings = { payday: null, weekend: "before", lowBalance: 10_000, alertEnvelope: true, envelopeWarn: 85, alertRise: true, alertUnusual: true, renewalDays: 7, staleDays: 21 };
 const TRANSFER_WORDS = /\b(VIR|VIREMENT|VRT|TRANSFERT|EPARGNE|LIVRET|RETRAIT|DAB|VERSEMENT|ALIMENTATION|REMISE|RECHARGE|TOP UP)\b/;
 const sha = (s: string) => createHash("sha256").update(s).digest("base64url").slice(0, 32);
 const marks = (n: number) => Array(n).fill("?").join(",");
 const CHUNK = 500;
+/** Rows between two breaths of an import, and how long a slice may hold the server. */
+const STEP = 10;
+const SLICE_MS = 15;
 /** SQLite limits the number of parameters: long lists go in slices. */
 function chunks<T>(xs: T[]): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < xs.length; i += CHUNK) out.push(xs.slice(i, i + CHUNK));
   return out;
 }
-const keys = new Map<string, string>();
-/** labelKey, remembered: the same labels come back all the time. */
-function keyOf(raw: string) {
-  let k = keys.get(raw);
-  if (k === undefined) {
-    if (keys.size > 20_000) keys.clear();
-    keys.set(raw, (k = labelKey(raw)));
-  }
-  return k;
-}
+export const MAX_TAGS = 10;
+/** "#Vacances " and "vacances" are one tag. */
+const cleanTag = (t: string) => t.trim().replace(/^#+/, "").replace(/\s+/g, " ").slice(0, 30);
 
 export class Budget {
   private memo = new Map<string, unknown>();
@@ -158,7 +187,8 @@ export class Budget {
     if (!this.memo.has(k)) this.memo.set(k, make());
     return this.memo.get(k) as T;
   }
-  private touch() {
+  /** After a change made beside (shared expenses). */
+  touch() {
     this.memo.clear();
   }
   private write<T>(fn: () => T): T {
@@ -288,6 +318,9 @@ export class Budget {
     for (const ids of chunks(rows.filter((r) => r.is_split).map((r) => r.id)))
       for (const s of this.db.prepare(`SELECT * FROM budget_splits WHERE op_id IN (${marks(ids.length)}) ORDER BY pos`).all(...ids) as { op_id: string; category_id: string | null; amount_cents: number; note: string }[])
         splits.set(s.op_id, [...(splits.get(s.op_id) ?? []), { categoryId: s.category_id, cents: s.amount_cents, note: s.note }]);
+    const tags = new Map<string, string[]>();
+    for (const ids of chunks(rows.map((r) => r.id)))
+      for (const t of this.db.prepare(`SELECT op_id, tag FROM budget_op_tags WHERE op_id IN (${marks(ids.length)}) ORDER BY key`).all(...ids) as { op_id: string; tag: string }[]) tags.set(t.op_id, [...(tags.get(t.op_id) ?? []), t.tag]);
     return rows.map((r) => ({
       id: r.id,
       accountId: r.account_id,
@@ -304,30 +337,48 @@ export class Budget {
       manual: r.origin === "manual",
       transfer: r.other_id ? { operationId: r.other_id, accountId: r.other_account! } : null,
       splits: splits.get(r.id) ?? [],
+      tags: tags.get(r.id) ?? [],
+      receipts: r.receipts ?? 0,
+      sharedId: r.shared_id ?? null,
     }));
   }
-  private static SELECT_OP = `SELECT o.*, t.id AS other_id, t.account_id AS other_account FROM budget_ops o
+  private static SELECT_OP = `SELECT o.*, t.id AS other_id, t.account_id AS other_account, (SELECT COUNT(*) FROM budget_receipts r WHERE r.op_id = o.id) AS receipts,
+    (SELECT s.id FROM budget_shared s WHERE s.op_id = o.id) AS shared_id FROM budget_ops o
     LEFT JOIN budget_ops t ON o.transfer_id IS NOT NULL AND t.transfer_id = o.transfer_id AND t.id != o.id AND t.deleted_at IS NULL`;
   operation(id: string): BudgetOperation {
     const r = this.db.prepare(`${Budget.SELECT_OP} WHERE o.id = ? AND o.deleted_at IS NULL`).get(id) as OpRow | undefined;
     if (!r) throw new BudgetError("Cette opération n'existe pas.", 404);
     return this.toDto([r])[0]!;
   }
-  operations(f: OpFilter = {}): BudgetOperationPage {
+  /** The SQL of the filters, on `o`. */
+  private where(f: OpFilter): { sql: string; args: unknown[] } {
     const where = ["o.deleted_at IS NULL"];
     const args: unknown[] = [];
-    for (const w of norm(f.q ?? "").split(" ").filter(Boolean)) (where.push("instr(o.search, ?) > 0"), args.push(w));
-    // "12,50" also finds an amount.
-    const amount = /^-?\d+([.,]\d{2})$/.test((f.q ?? "").trim()) ? Math.round(Math.abs(Number(f.q!.trim().replace(",", "."))) * 100) : null;
-    if (amount !== null) (where.splice(1), args.splice(0), where.push("abs(o.amount_cents) = ?"), args.push(amount));
-    if (f.account) (where.push("o.account_id = ?"), args.push(f.account));
-    if (f.month) (where.push("o.date >= ? AND o.date < ?"), args.push(`${f.month}-01`, `${addMonth(f.month, 1)}-01`));
+    const and = (sql: string, ...a: unknown[]) => (where.push(sql), args.push(...a));
+    // "12,50" looks for an amount, anything else for words.
+    const q = (f.q ?? "").trim();
+    if (/^-?\d+[.,]\d{2}$/.test(q)) and("abs(o.amount_cents) = ?", Math.round(Math.abs(Number(q.replace(",", "."))) * 100));
+    else for (const w of norm(q).split(" ").filter(Boolean)) and("(instr(o.search, ?) > 0 OR EXISTS (SELECT 1 FROM budget_op_tags t WHERE t.op_id = o.id AND instr(t.key, ?) > 0))", w, w);
+    if (f.account) and("o.account_id = ?", f.account);
+    if (f.month) and("o.date >= ? AND o.date < ?", `${f.month}-01`, `${addMonth(f.month, 1)}-01`);
+    if (f.from) and("o.date >= ?", f.from);
+    if (f.to) and("o.date <= ?", f.to);
+    if (f.min !== undefined) and("abs(o.amount_cents) >= ?", f.min);
+    if (f.max !== undefined) and("abs(o.amount_cents) <= ?", f.max);
+    if (f.way) and(f.way === "in" ? "o.amount_cents > 0" : "o.amount_cents < 0");
+    if (f.tag) and("EXISTS (SELECT 1 FROM budget_op_tags t WHERE t.op_id = o.id AND t.key = ?)", norm(f.tag));
     if (f.category === "none")
-      where.push("((o.category_id IS NULL AND o.is_split = 0 AND o.transfer_id IS NULL AND o.kind = 'normal') OR (o.is_split = 1 AND EXISTS (SELECT 1 FROM budget_splits s WHERE s.op_id = o.id AND s.category_id IS NULL)))");
-    else if (f.category) (where.push("(o.category_id = ? OR EXISTS (SELECT 1 FROM budget_splits s WHERE s.op_id = o.id AND s.category_id = ?))"), args.push(f.category, f.category));
-    if (f.status === "guess") where.push("o.cat_source = 'guess' AND o.category_id IS NOT NULL");
-    if (f.status === "transfer") where.push("o.transfer_id IS NOT NULL");
-    const w = where.join(" AND ");
+      and("((o.category_id IS NULL AND o.is_split = 0 AND o.transfer_id IS NULL AND o.kind = 'normal') OR (o.is_split = 1 AND EXISTS (SELECT 1 FROM budget_splits s WHERE s.op_id = o.id AND s.category_id IS NULL)))");
+    else if (f.category) and("(o.category_id = ? OR EXISTS (SELECT 1 FROM budget_splits s WHERE s.op_id = o.id AND s.category_id = ?))", f.category, f.category);
+    if (f.status === "guess") and("o.cat_source = 'guess' AND o.category_id IS NOT NULL");
+    if (f.status === "transfer") and("o.transfer_id IS NOT NULL");
+    if (f.status === "note") and("o.note != ''");
+    if (f.status === "receipt") and("EXISTS (SELECT 1 FROM budget_receipts r WHERE r.op_id = o.id)");
+    if (f.status === "shared") and("EXISTS (SELECT 1 FROM budget_shared s WHERE s.op_id = o.id)");
+    return { sql: where.join(" AND "), args };
+  }
+  operations(f: OpFilter = {}): BudgetOperationPage {
+    const { sql: w, args } = this.where(f);
     const total = (this.db.prepare(`SELECT COUNT(*) AS n FROM budget_ops o WHERE ${w}`).get(...args) as { n: number }).n;
     const part = f.category === "none" ? "AND l.category_id IS NULL" : f.category ? "AND l.category_id = ?" : "";
     const sums = this.db
@@ -339,10 +390,16 @@ export class Budget {
     const limit = Math.min(200, Math.max(1, f.limit ?? 50));
     const pages = Math.max(1, Math.ceil(total / limit));
     const page = Math.min(pages, Math.max(1, f.page ?? 1));
-    const rows = this.db.prepare(`${Budget.SELECT_OP} WHERE ${w} ORDER BY o.date DESC, o.rowid DESC LIMIT ? OFFSET ?`).all(...args, limit, (page - 1) * limit) as OpRow[];
+    const order = f.sort === "amount" ? "abs(o.amount_cents) DESC, o.date DESC, o.rowid DESC" : "o.date DESC, o.rowid DESC";
+    const rows = this.db.prepare(`${Budget.SELECT_OP} WHERE ${w} ORDER BY ${order} LIMIT ? OFFSET ?`).all(...args, limit, (page - 1) * limit) as OpRow[];
     return { items: this.toDto(rows), total, page, pages, inCents: sums.i, outCents: sums.o };
   }
-  createOperation(b: { accountId: string; date: string; cents: number; label: string; note?: string; categoryId?: string | null; splits?: BudgetSplit[] }): BudgetOperation {
+  /** Every operation the filters match, to act on all of them at once. */
+  operationIds(f: OpFilter): string[] {
+    const { sql, args } = this.where(f);
+    return (this.db.prepare(`SELECT o.id FROM budget_ops o WHERE ${sql} ORDER BY o.date DESC LIMIT 5000`).all(...args) as { id: string }[]).map((r) => r.id);
+  }
+  createOperation(b: { accountId: string; date: string; cents: number; label: string; note?: string; categoryId?: string | null; splits?: BudgetSplit[]; tags?: string[] }): BudgetOperation {
     this.accountRow(b.accountId);
     this.checkCategory(b.categoryId);
     if (!b.cents) throw new BudgetError("Le montant ne peut pas être nul.");
@@ -350,9 +407,122 @@ export class Budget {
       const id = this.insertOp({ ...b, label: b.label.trim(), note: b.note?.trim() });
       if (b.splits?.length) this.setSplits(id, b.cents, b.splits);
       else if (!b.categoryId) this.categorise([id]);
+      if (b.tags?.length) this.setTags(id, b.tags);
       return id;
     });
     return this.operation(id);
+  }
+  // Tags, receipts and changes on several operations.
+  private setTags(id: string, tags: string[]) {
+    this.db.prepare("DELETE FROM budget_op_tags WHERE op_id = ?").run(id);
+    this.addTags([id], tags);
+  }
+  private addTags(ids: string[], tags: string[]) {
+    const ins = this.prepared("INSERT OR IGNORE INTO budget_op_tags (op_id, key, tag) SELECT ?, ?, ? WHERE (SELECT COUNT(*) FROM budget_op_tags WHERE op_id = ?) < ?");
+    const known = new Map(this.tags().map((t) => [norm(t.tag), t.tag]));
+    for (const t of tags.map(cleanTag)) {
+      const key = norm(t);
+      // Written as the first time, whatever the case typed now.
+      if (key) for (const id of ids) ins.run(id, key, known.get(key) ?? t, id, MAX_TAGS);
+    }
+  }
+  tags(): BudgetTag[] {
+    return this.db.prepare("SELECT MIN(t.tag) AS tag, COUNT(*) AS count FROM budget_op_tags t JOIN budget_ops o ON o.id = t.op_id WHERE o.deleted_at IS NULL GROUP BY t.key ORDER BY count DESC, t.key LIMIT 200").all() as BudgetTag[];
+  }
+  /** Category (what the user chose is replaced too), tags added or removed, note: on a selection. */
+  bulkEdit(ids: string[], b: { categoryId?: string | null; addTags?: string[]; removeTags?: string[]; note?: string }): number {
+    this.checkCategory(b.categoryId);
+    return this.write(() => {
+      const live = chunks(ids).flatMap((p) => this.db.prepare(`SELECT id, label, raw_label FROM budget_ops WHERE deleted_at IS NULL AND id IN (${marks(p.length)})`).all(...p) as { id: string; label: string; raw_label: string }[]);
+      const all = live.map((o) => o.id);
+      let n = all.length;
+      if (b.categoryId !== undefined) n = this.setCategory(all, b.categoryId, "user");
+      if (b.addTags?.length) this.addTags(all, b.addTags);
+      for (const t of b.removeTags ?? []) for (const p of chunks(all)) this.db.prepare(`DELETE FROM budget_op_tags WHERE key = ? AND op_id IN (${marks(p.length)})`).run(norm(t), ...p);
+      if (b.note !== undefined) {
+        const note = b.note.trim();
+        for (const o of live) this.prepared("UPDATE budget_ops SET note = ?, search = ? WHERE id = ?").run(note, norm(`${o.label} ${o.raw_label} ${note}`), o.id);
+      }
+      return n;
+    });
+  }
+  receipts(opId: string): BudgetReceipt[] {
+    this.opRow(opId);
+    return this.db.prepare("SELECT id, name, mime, size FROM budget_receipts WHERE op_id = ? ORDER BY created_at, rowid").all(opId) as BudgetReceipt[];
+  }
+  addReceipt(opId: string, name: string, data: Buffer): BudgetReceipt[] {
+    this.opRow(opId);
+    const mime = receiptType(data);
+    if (!mime) throw new BudgetError("Un justificatif est une image (JPEG, PNG, WebP) ou un PDF.");
+    if (data.length > RECEIPT_BYTES) throw new BudgetError("Ce justificatif est trop gros (4 Mo au plus).", 413);
+    if (this.receipts(opId).length >= 5) throw new BudgetError("Cinq justificatifs au plus par opération.");
+    this.write(() => this.db.prepare("INSERT INTO budget_receipts (id, op_id, name, mime, size, data, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(randomUUID(), opId, name.trim().slice(0, 120) || "Justificatif", mime, data.length, data, this.now().toISOString()));
+    return this.receipts(opId);
+  }
+  receipt(id: string): BudgetReceipt & { data: Buffer } {
+    const r = this.db.prepare("SELECT id, name, mime, size, data FROM budget_receipts WHERE id = ?").get(id) as (BudgetReceipt & { data: Buffer }) | undefined;
+    if (!r) throw new BudgetError("Ce justificatif n'existe pas.", 404);
+    return r;
+  }
+  deleteReceipt(id: string) {
+    if (!this.write(() => this.db.prepare("DELETE FROM budget_receipts WHERE id = ?").run(id).changes)) throw new BudgetError("Ce justificatif n'existe pas.", 404);
+  }
+  /** Pairs that look like the same payment, over the last year. */
+  duplicates(): BudgetDuplicate[] {
+    const rows = this.cached("duplicates", () => {
+      const from = addDays(this.today(), -365);
+      const pairs = this.db
+        .prepare(
+          `SELECT a.id AS a, b.id AS b, a.date AS da, b.date AS db, a.amount_cents AS cents, CASE a.raw_label WHEN '' THEN a.label ELSE a.raw_label END AS la, CASE b.raw_label WHEN '' THEN b.label ELSE b.raw_label END AS lb,
+                  EXISTS (SELECT 1 FROM budget_import_ops x JOIN budget_import_ops y ON y.import_id = x.import_id WHERE x.op_id = a.id AND y.op_id = b.id) AS together
+             FROM budget_ops a JOIN budget_ops b ON b.account_id = a.account_id AND b.amount_cents = a.amount_cents AND b.id != a.id AND (b.date > a.date OR (b.date = a.date AND b.rowid > a.rowid)) AND b.date <= date(a.date, '+3 days')
+            WHERE a.date >= ? AND a.deleted_at IS NULL AND b.deleted_at IS NULL AND a.kind = 'normal' AND b.kind = 'normal' AND a.transfer_id IS NULL AND b.transfer_id IS NULL
+              AND NOT EXISTS (SELECT 1 FROM budget_not_duplicates n WHERE n.a = min(a.id, b.id) AND n.b = max(a.id, b.id))
+            ORDER BY a.date DESC LIMIT 2000`,
+        )
+        .all(from) as Parameters<typeof duplicates>[0];
+      return duplicates(pairs, this.today());
+    });
+    return rows.slice(0, 50).map((d) => ({ kind: d.kind, a: this.operation(d.a), b: this.operation(d.b) }));
+  }
+  notDuplicate(a: string, b: string) {
+    this.opRow(a), this.opRow(b);
+    this.write(() => this.db.prepare("INSERT OR IGNORE INTO budget_not_duplicates (a, b) VALUES (?, ?)").run(...[a, b].sort()));
+  }
+  /** What is still to sort, shop by shop: the most frequent first. */
+  merchants(): BudgetMerchant[] {
+    return this.cached("merchants", () => {
+      const groups = new Map<string, BudgetMerchant & { raw: string; cents: number; votes: Map<string, number> }>();
+      for (const o of this.toSort()) {
+        const key = `${o.cents < 0 ? "-" : "+"}${labelKey(o.raw)}`;
+        const g = groups.get(key) ?? { key, label: o.label, count: 0, total: 0, lastDate: o.date, proposal: null, raw: o.raw, cents: o.cents, votes: new Map<string, number>() };
+        groups.set(key, g);
+        g.count++;
+        g.total += o.cents;
+        if (o.category_id) g.votes.set(o.category_id, (g.votes.get(o.category_id) ?? 0) + 1);
+      }
+      return [...groups.values()]
+        .sort((a, b) => b.count - a.count || Math.abs(b.total) - Math.abs(a.total))
+        .slice(0, 100)
+        .map(({ raw, cents, votes, ...g }) => ({ ...g, proposal: [...votes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? this.guess(raw, cents, LIKELY)?.categoryId ?? null }));
+    });
+  }
+  private toSort() {
+    return this.db
+      .prepare("SELECT id, date, amount_cents AS cents, label, search, CASE raw_label WHEN '' THEN label ELSE raw_label END AS raw, category_id FROM budget_ops WHERE deleted_at IS NULL AND transfer_id IS NULL AND is_split = 0 AND kind = 'normal' AND (category_id IS NULL OR cat_source = 'guess') ORDER BY date DESC, rowid DESC")
+      .all() as { id: string; date: string; cents: number; label: string; search: string; raw: string; category_id: string | null }[];
+  }
+  /** One answer for a shop: its operations are sorted, and a rule sorts the next ones when its name allows it. */
+  sortMerchant(key: string, categoryId: string): number {
+    this.checkCategory(categoryId);
+    return this.write(() => {
+      const mine = this.toSort().filter((o) => `${o.cents < 0 ? "-" : "+"}${labelKey(o.raw)}` === key);
+      const words = key.slice(1);
+      // A refund says little about the shop: rules follow the payments.
+      if (key.startsWith("-") && words.length >= 4 && mine.length && mine.every((o) => ` ${o.search} `.includes(` ${words} `)) && !this.rules().some((r) => r.contains === words))
+        this.db.prepare("INSERT INTO budget_rules (id, contains, category_id, created_at) VALUES (?, ?, ?, ?)").run(randomUUID(), words, categoryId, this.now().toISOString());
+      return this.setCategory(mine.map((o) => o.id), categoryId, "user");
+    });
   }
   private setSplits(id: string, cents: number, splits: BudgetSplit[]) {
     this.db.prepare("DELETE FROM budget_splits WHERE op_id = ?").run(id);
@@ -385,6 +555,8 @@ export class Budget {
         if (o.is_split) this.setSplits(id, cents, []);
         this.setCategory([id], b.categoryId, "user");
       }
+      if (b.cents !== undefined && b.cents !== o.amount_cents && this.db.prepare("SELECT 1 FROM budget_shared WHERE op_id = ?").get(id)) throw new BudgetError("Cette opération est partagée : change d'abord le partage.", 409);
+      if (b.tags) this.setTags(id, b.tags);
       if (o.transfer_id && b.cents) this.db.prepare("UPDATE budget_ops SET amount_cents = ? WHERE transfer_id = ? AND id != ? AND deleted_at IS NULL").run(-b.cents, o.transfer_id, id);
     });
     return this.operation(id);
@@ -392,7 +564,7 @@ export class Budget {
   private setCategory(ids: string[], categoryId: string | null, source: BudgetCategorySource, confidence: number | null = null) {
     let n = 0;
     for (const part of chunks(ids))
-      n += this.prepared(`UPDATE budget_ops SET category_id = ?, cat_source = ?, confidence = ? WHERE id IN (${marks(part.length)}) AND deleted_at IS NULL AND transfer_id IS NULL AND is_split = 0`)
+      n += this.prepared(`UPDATE budget_ops SET category_id = ?, cat_source = ?, confidence = ? WHERE id IN (${marks(part.length)}) AND deleted_at IS NULL AND +transfer_id IS NULL AND is_split = 0`)
         .run(categoryId, categoryId && source, confidence, ...part).changes;
     return n;
   }
@@ -470,6 +642,10 @@ export class Budget {
       .all(-o.amount_cents, o.account_id, addDays(o.date, -10), addDays(o.date, 10), o.date) as OpRow[];
     return this.toDto(rows);
   }
+  /** Operations of that exact amount in the last 90 days, to tie a repayment to. */
+  withAmount(cents: number): BudgetOperation[] {
+    return this.toDto(this.db.prepare(`${Budget.SELECT_OP} WHERE o.amount_cents = ? AND o.date >= ? AND o.deleted_at IS NULL AND o.transfer_id IS NULL AND o.kind = 'normal' AND NOT EXISTS (SELECT 1 FROM budget_shared s WHERE s.op_id = o.id) ORDER BY o.date DESC LIMIT 5`).all(cents, addDays(this.today(), -90)) as OpRow[]);
+  }
   /**
    * Opposite amounts in two own accounts, at most 4 days apart, where at least one label speaks of a
    * transfer. The closest pair first, each operation once; what the user has labelled is left alone.
@@ -537,6 +713,18 @@ export class Budget {
   rules(): BudgetRule[] {
     return (this.db.prepare("SELECT * FROM budget_rules ORDER BY contains").all() as { id: string; contains: string; category_id: string }[]).map((r) => ({ id: r.id, contains: r.contains, categoryId: r.category_id }));
   }
+  /** Rules and model as they are now, for a long run. */
+  private classifier() {
+    const rules = this.rules();
+    const model = this.model();
+    const kinds = new Map(this.categories().map((c) => [c.id, c.kind]));
+    return (search: string, raw: string, cents: number): { id: string; source: "rule" | "guess"; confidence: number | null } | null => {
+      const rule = this.ruleFor(search, rules);
+      if (rule) return { id: rule.categoryId, source: "rule", confidence: null };
+      const g = this.guess(raw, cents, SURE, model, kinds);
+      return g && { id: g.categoryId, source: "guess", confidence: g.confidence };
+    };
+  }
   private ruleFor(search: string, rules = this.rules()): BudgetRule | undefined {
     // The most precise one wins: "UBER EATS" before "UBER".
     return rules.filter((r) => ` ${search} `.includes(` ${r.contains} `) || (r.contains.length >= 4 && search.includes(r.contains))).sort((a, b) => b.contains.length - a.contains.length)[0];
@@ -574,26 +762,23 @@ export class Budget {
   private model() {
     return this.cached("model", () => new Categoriser(this.examples()));
   }
-  private guess(raw: string, cents: number, min: number): Guess | null {
-    const kinds = this.cached("kinds", () => new Map(this.categories().map((c) => [c.id, c.kind])));
+  private guess(raw: string, cents: number, min: number, model = this.model(), kinds = this.cached("kinds", () => new Map(this.categories().map((c) => [c.id, c.kind])))): Guess | null {
     // Money coming in may be a refund in any category; money going out is never income.
-    const g = this.model().guess(raw, cents, (id) => cents > 0 || kinds.get(id) !== "income");
+    const g = model.guess(raw, cents, (id) => cents > 0 || kinds.get(id) !== "income");
     if (g && g.confidence >= min) return g;
     const h = hint(raw, cents);
     return h && kinds.has(h.categoryId) && (!g || g.confidence < h.confidence) && (min < SURE || !g) ? h : null;
   }
   /** Rules first, then what was learned, then common names. Only what has no category yet. Returns how many were filled. */
-  private categorise(ids: string[]): number {
-    const rules = this.rules();
+  // The "+" keep SQLite on the ids: it would rather walk everything that has no category, at each call.
+  private categorise(ids: string[], classify = this.classifier()): number {
     let n = 0;
     for (const part of chunks(ids))
       for (const o of this.db
-        .prepare(`SELECT * FROM budget_ops WHERE id IN (${marks(part.length)}) AND category_id IS NULL AND transfer_id IS NULL AND is_split = 0 AND kind = 'normal' AND deleted_at IS NULL`)
+        .prepare(`SELECT * FROM budget_ops WHERE id IN (${marks(part.length)}) AND +category_id IS NULL AND +transfer_id IS NULL AND is_split = 0 AND kind = 'normal' AND deleted_at IS NULL`)
         .all(...part) as (OpRow & { search: string })[]) {
-        const rule = this.ruleFor(o.search, rules);
-        const g = rule ? null : this.guess(o.raw_label || o.label, o.amount_cents, SURE);
-        if (rule) n += this.setCategory([o.id], rule.categoryId, "rule");
-        else if (g) n += this.setCategory([o.id], g.categoryId, "guess", g.confidence);
+        const c = classify(o.search, o.raw_label || o.label, o.amount_cents);
+        if (c) n += this.setCategory([o.id], c.id, c.source, c.confidence);
       }
     return n;
   }
@@ -650,7 +835,7 @@ export class Budget {
    * day, amount and label, the nth of the file being the nth of the account (two identical coffees stay
    * two); else the same payment brought by another kind of file; else one typed by hand a few days around.
    */
-  private match(accountId: string, source: Source, rows: RawRow[]) {
+  private *match(accountId: string, source: Source, rows: RawRow[]) {
     const get = this.db.prepare("SELECT op_id FROM budget_op_keys WHERE account_id = ? AND key = ?");
     const at = (k: string) => (get.get(accountId, k) as { op_id: string } | undefined)?.op_id;
     const out = rows.map((r) => ({ row: r, op: null as string | null, state: "new" as "new" | "known" | "manual", keys: [] as string[] }));
@@ -667,7 +852,8 @@ export class Budget {
       if (op && !used.has(op)) take(o, op, "known");
     }
     const taken = new Map<string, number>();
-    for (const o of out) {
+    for (const [i, o] of out.entries()) {
+      if (i % STEP === 0) yield;
       if (o.op) continue;
       const h = `h:${sha(`${o.row.date}|${o.row.cents}|${norm(o.row.raw)}`)}`;
       let n = (taken.get(h) ?? 0) + 1;
@@ -689,16 +875,18 @@ export class Budget {
     type Near = { id: string; raw_label: string; origin: string; deleted_at: string | null; keys: number; same: number };
     const around = (r: RawRow, days: number) => (near.all(source, accountId, r.cents, addDays(r.date, -days), addDays(r.date, days), r.date) as Near[]).filter((o) => !used.has(o.id));
     const alike = (a: string, b: string) => {
-      const w = new Set(keyOf(a).split(" ").filter((x) => x.length > 2));
-      return keyOf(b).split(" ").some((x) => w.has(x));
+      const w = new Set(labelKey(a).split(" ").filter((x) => x.length > 2));
+      return labelKey(b).split(" ").some((x) => w.has(x));
     };
     // Same day first for every row, then two days around: banks don't all date a payment alike.
     for (const days of [0, 2])
-      for (const o of out) {
+      for (const [i, o] of out.entries()) {
+        if (i % STEP === 0) yield;
         const c = o.op ? undefined : around(o.row, days).find((c) => c.keys && !c.same && alike(o.row.raw, c.raw_label));
         if (c) take(o, c.id, "known");
       }
-    for (const o of out) {
+    for (const [i, o] of out.entries()) {
+      if (i % STEP === 0) yield;
       if (o.op) continue;
       const c = around(o.row, 3).find((c) => c.origin === "manual" && !c.keys && !c.deleted_at);
       if (c) take(o, c.id, "manual");
@@ -706,65 +894,106 @@ export class Budget {
     return out;
   }
 
-  /** Adds what is new. `dry`: same work, nothing kept (the preview). */
-  ingest(
-    accountId: string,
-    source: Source,
-    filename: string,
-    rows: RawRow[],
-    opts: { balance?: { cents: number; date: string } | null; setOpening?: boolean; dry?: boolean } = {},
-  ) {
+  /** Adds what is new, in one go. `dry`: nothing is written, only what would happen (the preview). */
+  ingest(accountId: string, source: Source, filename: string, rows: RawRow[], opts: IngestOptions = {}): Ingested {
+    return this.write(() => {
+      const steps = this.ingesting(accountId, source, filename, rows, opts, () => undefined);
+      for (;;) {
+        const r = steps.next();
+        if (r.done) return r.value;
+      }
+    });
+  }
+  private line: Promise<unknown> = Promise.resolve();
+  /**
+   * The same in slices of a few milliseconds, so the server keeps answering while thousands of lines come
+   * in. Each slice is its own transaction; when one fails, what the import brought is taken back. One at a time.
+   */
+  ingestSlowly(accountId: string, source: Source, filename: string, rows: RawRow[], opts: IngestOptions = {}): Promise<Ingested> {
+    const run = async () => {
+      let id: string | null = null;
+      const steps = this.ingesting(accountId, source, filename, rows, opts, (x) => (id = x));
+      try {
+        for (;;) {
+          const r = this.db.transaction(() => {
+            const end = performance.now() + SLICE_MS;
+            let r = steps.next();
+            while (!r.done && performance.now() < end) r = steps.next();
+            return r;
+          })();
+          if (r.done) return r.value;
+          await new Promise((ok) => setImmediate(ok));
+        }
+      } catch (e) {
+        if (id && this.db.prepare("SELECT 1 FROM budget_imports WHERE id = ?").get(id)) this.undoImport(id);
+        throw e;
+      } finally {
+        this.touch();
+      }
+    };
+    const mine = this.line.then(run);
+    this.line = mine.catch(() => undefined);
+    return mine;
+  }
+  private *ingesting(accountId: string, source: Source, filename: string, rows: RawRow[], opts: IngestOptions, started: (id: string) => void): Generator<undefined, Ingested, undefined> {
     const account = this.accountRow(accountId);
     const first = this.isFirstImport(accountId);
-    const undo = Symbol("dry run");
-    let result!: { import: BudgetImport; transfers: number; categorised: number; rows: { state: "new" | "known" | "manual"; op: string; categoryId: string | null }[] };
-    const run = () => {
-      const found = this.match(accountId, source, rows);
-      const id = randomUUID();
-      this.db.prepare("INSERT INTO budget_imports (id, account_id, at, source, filename) VALUES (?, ?, ?, ?, ?)").run(id, accountId, this.now().toISOString(), source, filename.slice(0, 200));
-      const key = this.db.prepare("INSERT OR IGNORE INTO budget_op_keys (account_id, key, op_id) VALUES (?, ?, ?)");
-      const member = this.db.prepare("INSERT OR IGNORE INTO budget_import_ops (import_id, op_id) VALUES (?, ?)");
-      const fresh: string[] = [];
-      // Oldest first, so the list keeps the order of the day whatever the file's.
-      const order = found.length > 1 && found[0]!.row.date > found[found.length - 1]!.row.date ? [...found].reverse() : found;
-      for (const f of order) {
-        if (f.state === "new") fresh.push((f.op = this.insertOp({ accountId, date: f.row.date, cents: f.row.cents, label: cleanLabel(f.row.raw), raw: f.row.raw, origin: "import" })));
-        else if (f.state === "manual")
-          this.db.prepare("UPDATE budget_ops SET raw_label = ?, search = search || ' ' || ? WHERE id = ?").run(f.row.raw, norm(f.row.raw), f.op);
-        for (const k of f.keys) key.run(accountId, k, f.op);
-        member.run(id, f.op);
+    const found = yield* this.match(accountId, source, rows);
+    const classify = this.classifier();
+    const id = randomUUID();
+    const cat = this.db.prepare("SELECT category_id FROM budget_ops WHERE id = ?");
+    const categoryOf = (op: string) => (cat.get(op) as { category_id: string | null } | undefined)?.category_id ?? null;
+    const known = found.filter((f) => f.state !== "new").length;
+    const result = (transfers: number, categorised: number, out: Changed[]): Ingested => ({
+      import: { id, accountId, at: this.now().toISOString(), source, filename, added: found.length - known, known },
+      transfers,
+      categorised,
+      rows: out,
+    });
+    if (opts.dry) {
+      const out: Changed[] = [];
+      for (const [i, f] of found.entries()) {
+        if (i % STEP === 0) yield;
+        const c = f.op ? null : classify(norm(`${cleanLabel(f.row.raw)} ${f.row.raw}`), f.row.raw, f.row.cents);
+        out.push({ state: f.state, op: f.op, categoryId: f.op ? categoryOf(f.op) : (c?.id ?? null) });
       }
-      const added = fresh.length;
-      const known = found.length - added;
-      this.db.prepare("UPDATE budget_imports SET added = ?, known = ? WHERE id = ?").run(added, known, id);
-      if (opts.balance) {
-        if (first && opts.setOpening) {
-          const r = this.db.prepare("SELECT MIN(date) AS d FROM budget_ops WHERE account_id = ? AND deleted_at IS NULL").get(accountId) as { d: string | null };
-          const from = r.d && r.d < opts.balance.date ? r.d : opts.balance.date;
-          this.db.prepare("UPDATE budget_imports SET prev_opening_cents = ?, prev_opening_date = ? WHERE id = ?").run(account.opening_cents, account.opening_date, id);
-          this.db.prepare("UPDATE budget_accounts SET opening_date = ?, opening_cents = 0 WHERE id = ?").run(from, accountId);
-          this.db.prepare("UPDATE budget_accounts SET opening_cents = ? WHERE id = ?").run(opts.balance.cents - this.balanceAt(accountId, opts.balance.date), accountId);
-        }
-        if (!account.bank_balance_date || opts.balance.date >= account.bank_balance_date)
-          this.db.prepare("UPDATE budget_accounts SET bank_balance_cents = ?, bank_balance_date = ? WHERE id = ?").run(opts.balance.cents, opts.balance.date, accountId);
-      }
-      const transfers = this.detectTransfers();
-      const categorised = this.categorise(fresh);
-      const cat = this.db.prepare("SELECT category_id FROM budget_ops WHERE id = ?");
-      result = {
-        import: { id, accountId, at: this.now().toISOString(), source, filename, added, known },
-        transfers,
-        categorised,
-        rows: found.map((f) => ({ state: f.state, op: f.op!, categoryId: (cat.get(f.op) as { category_id: string | null }).category_id })),
-      };
-      if (opts.dry) throw undo;
-    };
-    try {
-      this.write(run);
-    } catch (e) {
-      if (e !== undo) throw e;
+      return result(0, 0, out);
     }
-    return result;
+    this.db.prepare("INSERT INTO budget_imports (id, account_id, at, source, filename) VALUES (?, ?, ?, ?, ?)").run(id, accountId, this.now().toISOString(), source, filename.slice(0, 200));
+    started(id);
+    const key = this.db.prepare("INSERT OR IGNORE INTO budget_op_keys (account_id, key, op_id) VALUES (?, ?, ?)");
+    const member = this.db.prepare("INSERT OR IGNORE INTO budget_import_ops (import_id, op_id) VALUES (?, ?)");
+    const fresh: string[] = [];
+    // Oldest first, so the list keeps the order of the day whatever the file's.
+    const order = found.length > 1 && found[0]!.row.date > found[found.length - 1]!.row.date ? [...found].reverse() : found;
+    for (const [i, f] of order.entries()) {
+      if (i % STEP === 0) yield;
+      if (f.state === "new") fresh.push((f.op = this.insertOp({ accountId, date: f.row.date, cents: f.row.cents, label: cleanLabel(f.row.raw), raw: f.row.raw, origin: "import" })));
+      else if (f.state === "manual") this.db.prepare("UPDATE budget_ops SET raw_label = ?, search = search || ' ' || ? WHERE id = ?").run(f.row.raw, norm(f.row.raw), f.op);
+      for (const k of f.keys) key.run(accountId, k, f.op);
+      member.run(id, f.op);
+    }
+    this.db.prepare("UPDATE budget_imports SET added = ?, known = ? WHERE id = ?").run(fresh.length, known, id);
+    if (opts.balance) {
+      if (first && opts.setOpening) {
+        const r = this.db.prepare("SELECT MIN(date) AS d FROM budget_ops WHERE account_id = ? AND deleted_at IS NULL").get(accountId) as { d: string | null };
+        const from = r.d && r.d < opts.balance.date ? r.d : opts.balance.date;
+        this.db.prepare("UPDATE budget_imports SET prev_opening_cents = ?, prev_opening_date = ? WHERE id = ?").run(account.opening_cents, account.opening_date, id);
+        this.db.prepare("UPDATE budget_accounts SET opening_date = ?, opening_cents = 0 WHERE id = ?").run(from, accountId);
+        this.db.prepare("UPDATE budget_accounts SET opening_cents = ? WHERE id = ?").run(opts.balance.cents - this.balanceAt(accountId, opts.balance.date), accountId);
+      }
+      if (!account.bank_balance_date || opts.balance.date >= account.bank_balance_date)
+        this.db.prepare("UPDATE budget_accounts SET bank_balance_cents = ?, bank_balance_date = ? WHERE id = ?").run(opts.balance.cents, opts.balance.date, accountId);
+    }
+    yield;
+    const transfers = this.detectTransfers();
+    let categorised = 0;
+    for (let i = 0; i < fresh.length; i += STEP) {
+      yield;
+      categorised += this.categorise(fresh.slice(i, i + STEP), classify);
+    }
+    yield;
+    return result(transfers, categorised, found.map((f) => ({ state: f.state, op: f.op, categoryId: categoryOf(f.op!) })));
   }
   /** Removes what this import alone brought; what another one also held, or was typed by hand, stays. */
   undoImport(id: string): number {
@@ -821,6 +1050,32 @@ export class Budget {
   private amountIn(categoryId: string, month: string): number | null {
     return (this.amounts().get(categoryId) ?? []).filter((a) => a.month <= month).pop()?.cents ?? null;
   }
+  /** "category month" → received less given. */
+  private moved() {
+    return this.cached("moved", () => {
+      const out = new Map<string, number>();
+      for (const r of this.db.prepare("SELECT to_id AS c, month, amount_cents AS n FROM budget_envelope_moves UNION ALL SELECT from_id, month, -amount_cents FROM budget_envelope_moves").all() as { c: string; month: string; n: number }[])
+        out.set(`${r.c} ${r.month}`, (out.get(`${r.c} ${r.month}`) ?? 0) + r.n);
+      return out;
+    });
+  }
+  /** Takes from what one envelope still holds this month to feed another. */
+  moveEnvelope(month: string, from: string, to: string, cents: number) {
+    if (from === to) throw new BudgetError("Choisis deux enveloppes différentes.");
+    if (cents <= 0) throw new BudgetError("Le montant doit être positif.");
+    const items = this.envelopesOf(month);
+    const [a, b] = [from, to].map((id) => items.find((e) => e.categoryId === id));
+    if (!a || !b) throw new BudgetError("Cette enveloppe n'existe pas ce mois-ci.", 404);
+    if (cents > a.left) throw new BudgetError(`« ${this.categoryName(from)} » n'a plus que ${euros(Math.max(0, a.left))}.`);
+    this.write(() => this.db.prepare("INSERT INTO budget_envelope_moves (id, month, from_id, to_id, amount_cents, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(randomUUID(), month, from, to, cents, this.now().toISOString()));
+  }
+  undoMove(id: string) {
+    if (!this.write(() => this.db.prepare("DELETE FROM budget_envelope_moves WHERE id = ?").run(id).changes)) throw new BudgetError("Ce mouvement n'existe pas.", 404);
+  }
+  /** Several amounts in one go: the month planned at once. */
+  planMonth(month: string, amounts: { categoryId: string; amount: number | null }[], only = false) {
+    this.write(() => amounts.forEach((a) => this.setEnvelope(a.categoryId, { month, amount: a.amount, only })));
+  }
   private envelopesOf(month: string) {
     const carries = new Set((this.db.prepare("SELECT category_id AS c FROM budget_envelopes WHERE carry = 1").all() as { c: string }[]).map((r) => r.c));
     return this.categories().flatMap((c) => {
@@ -828,8 +1083,8 @@ export class Budget {
       const months: string[] = [];
       for (let m = this.amounts().get(c.id)![0]!.month; m <= month; m = addMonth(m, 1)) months.push(m);
       const carry = carries.has(c.id);
-      const now = carryOver(months, (m) => this.amountIn(c.id, m), (m) => this.spent().get(c.id)?.get(m) ?? 0, carry).pop()!;
-      return [{ categoryId: c.id, amount: now.amount, carried: now.carried, spent: now.spent, left: now.left, carry }];
+      const now = carryOver(months, (m) => this.amountIn(c.id, m), (m) => this.spent().get(c.id)?.get(m) ?? 0, carry, (m) => this.moved().get(`${c.id} ${m}`) ?? 0).pop()!;
+      return [{ categoryId: c.id, amount: now.amount, carried: now.carried, moved: now.moved, spent: now.spent, left: now.left, carry }];
     });
   }
   private firstMonth() {
@@ -849,7 +1104,7 @@ export class Budget {
       .map((id) => ({ categoryId: id, spent: this.spent().get(id)?.get(month) ?? 0, average: this.average(id, month) }))
       .filter((o) => o.spent || o.average)
       .sort((a, b) => Math.max(b.spent, b.average) - Math.max(a.spent, a.average));
-    return { month, items, outside, income: this.incomeOf(month), goals: this.goals() };
+    return { month, items, outside, income: this.incomeOf(month), goals: this.goals(), moves: this.db.prepare("SELECT id, from_id AS \"from\", to_id AS \"to\", amount_cents AS cents FROM budget_envelope_moves WHERE month = ? ORDER BY created_at DESC, rowid DESC").all(month) as BudgetEnvelopes["moves"] };
   }
   /** A month not over yet is still waiting for its pay: the last full month says what to expect. */
   private incomeOf(month: string): number {
@@ -890,23 +1145,31 @@ export class Budget {
     });
   }
   goals(): BudgetGoal[] {
-    const rows = this.db.prepare("SELECT * FROM budget_goals ORDER BY target_date IS NULL, target_date, created_at").all() as { id: string; name: string; target_cents: number; target_date: string | null; account_id: string | null; saved_cents: number }[];
+    const rows = this.db.prepare("SELECT * FROM budget_goals ORDER BY target_date IS NULL, target_date, created_at").all() as { id: string; name: string; target_cents: number; target_date: string | null; account_id: string | null; saved_cents: number; monthly_cents: number | null }[];
+    const pots = new Map<string, number>();
     const now = monthOf(this.today());
-    return rows.map((g) => {
-      const saved = g.account_id ? this.balanceAt(g.account_id, this.today()) : g.saved_cents;
+    return rows.map((g, i) => {
+      let saved = g.saved_cents;
+      if (g.account_id) {
+        // Several goals on one account: the most pressing is served first, the last one gets the rest.
+        const pot = pots.get(g.account_id) ?? this.balanceAt(g.account_id, this.today());
+        const last = !rows.slice(i + 1).some((x) => x.account_id === g.account_id);
+        saved = last ? pot : Math.max(0, Math.min(g.target_cents, pot));
+        pots.set(g.account_id, pot - saved);
+      }
       const left = g.target_cents - saved;
       const [y, m] = (g.target_date ?? "").split("-").map(Number);
       // This month still counts, and so does the month of the date.
       const months = g.target_date ? Math.max(1, y! * 12 + m! - (Number(now.slice(0, 4)) * 12 + Number(now.slice(5))) + 1) : 0;
-      return { id: g.id, name: g.name, target: g.target_cents, date: g.target_date, accountId: g.account_id, saved, perMonth: left > 0 && months ? Math.ceil(left / months) : null };
+      return { id: g.id, name: g.name, target: g.target_cents, date: g.target_date, accountId: g.account_id, saved, perMonth: left > 0 && months ? Math.ceil(left / months) : null, monthly: g.monthly_cents, reach: g.monthly_cents ? reachedIn(left, g.monthly_cents, now) : null };
     });
   }
-  saveGoal(id: string | null, b: { name?: string; target?: number; date?: string | null; accountId?: string | null; saved?: number }): BudgetGoal {
+  saveGoal(id: string | null, b: { name?: string; target?: number; date?: string | null; accountId?: string | null; saved?: number; monthly?: number | null }): BudgetGoal {
     if (b.accountId) this.accountRow(b.accountId);
     const goal = id ?? randomUUID();
     this.write(() => {
       if (!id) this.db.prepare("INSERT INTO budget_goals (id, name, target_cents, created_at) VALUES (?, ?, ?, ?)").run(goal, b.name!.trim(), b.target!, this.now().toISOString());
-      updateRow(this.db, "budget_goals", goal, { name: b.name?.trim(), target_cents: b.target, target_date: b.date, account_id: b.accountId, saved_cents: b.saved });
+      updateRow(this.db, "budget_goals", goal, { name: b.name?.trim(), target_cents: b.target, target_date: b.date, account_id: b.accountId, saved_cents: b.saved, monthly_cents: b.monthly });
     });
     const g = this.goals().find((g) => g.id === goal);
     if (!g) throw new BudgetError("Cet objectif n'existe pas.", 404);
@@ -927,7 +1190,7 @@ export class Budget {
               WHERE o.deleted_at IS NULL AND o.transfer_id IS NULL AND o.kind = 'normal' ORDER BY o.date, o.rowid`,
           )
           .all() as (Omit<Payment, "key"> & { raw: string })[]
-      ).map(({ raw, ...p }) => ({ ...p, key: keyOf(raw) })),
+      ).map(({ raw, ...p }) => ({ ...p, key: labelKey(raw) })),
     );
   }
   private recs(): Rec[] {
@@ -953,18 +1216,18 @@ export class Budget {
         const past = mine.filter((p) => p.date <= today);
         const cents = past.length && past[past.length - 1]!.date > r.set_on ? expected(past) : r.amount_cents;
         const schedule = { period: r.period, anchor: r.anchor, day: r.day };
-        return this.rec({ id: r.id, label: r.label, match: r.match, cents, anyAmount: !!r.any_amount, categoryId: r.category_id, status: r.status, manual: !!r.manual }, schedule, mine, r.manual ? r.anchor : "");
+        return this.rec({ id: r.id, label: r.label, match: r.match, cents, anyAmount: !!r.any_amount, categoryId: r.category_id, status: r.status, manual: !!r.manual, endedOn: r.ended_on, remind: r.remind_days }, schedule, mine, r.manual ? r.anchor : "");
       });
       for (const d of detect(all, today)) {
         if (d.payments.filter((p) => claimed.has(p.id)).length * 2 >= d.payments.length) continue;
         const id = `auto:${sha(`${d.cents < 0 ? "-" : "+"}${d.key}|${d.anyAmount ? "" : Math.round(Math.log(Math.abs(d.cents)) / Math.log(1.2))}`).slice(0, 16)}`;
-        out.push(this.rec({ id, label: d.label, match: d.key, cents: d.cents, anyAmount: d.anyAmount, categoryId: d.categoryId, status: "detected", manual: false }, { period: d.period, anchor: d.anchor, day: d.day }, d.payments, ""));
+        out.push(this.rec({ id, label: d.label, match: d.key, cents: d.cents, anyAmount: d.anyAmount, categoryId: d.categoryId, status: "detected", manual: false, endedOn: null, remind: null }, { period: d.period, anchor: d.anchor, day: d.day }, d.payments, ""));
       }
       return out;
     });
   }
-  private rec(b: Pick<BudgetRecurring, "id" | "label" | "match" | "cents" | "anyAmount" | "categoryId" | "status" | "manual">, schedule: Schedule, payments: Payment[], from: string): Rec {
-    const rec: Rec = { schedule, payments, from, dto: null as never };
+  private rec(b: Pick<BudgetRecurring, "id" | "label" | "match" | "cents" | "anyAmount" | "categoryId" | "status" | "manual" | "endedOn" | "remind">, schedule: Schedule, payments: Payment[], from: string): Rec {
+    const rec: Rec = { schedule, payments, from, until: b.endedOn, dto: null as never };
     const today = this.today();
     const next = this.dueDates(rec, occurrenceEnd(schedule, today))[0] ?? null;
     const past = payments.filter((p) => p.date <= today);
@@ -979,7 +1242,9 @@ export class Budget {
       lastDate: past[past.length - 1]?.date ?? null,
       yearCents: b.cents * perYear(schedule.period),
       history: past.slice(-12).map((p) => ({ date: p.date, cents: p.cents })),
-      rise: rise && daysBetween(rise.date, today) <= 90 ? { from: rise.from, to: rise.to, date: rise.date } : null,
+      rise: rise && !b.endedOn && daysBetween(rise.date, today) <= 90 ? { from: rise.from, to: rise.to, date: rise.date } : null,
+      // A payment under way when it was cancelled is no surprise: three days of grace.
+      chargedAfter: b.endedOn ? (past.filter((p) => p.date > addDays(b.endedOn!, 3)).pop()?.date ?? null) : null,
     };
     return rec;
   }
@@ -987,7 +1252,7 @@ export class Budget {
   private dueDates(r: Rec, to: string): string[] {
     const start = addDays(this.today(), -slack(r.schedule.period));
     return settle(r.schedule, r.payments, r.from > start ? r.from : start, to)
-      .filter((o) => !o.paid)
+      .filter((o) => !o.paid && (!r.until || o.date < r.until))
       .map((o) => o.date);
   }
   recurring(): BudgetRecurring[] {
@@ -998,14 +1263,29 @@ export class Budget {
   private salary(): Rec | null {
     return (
       this.recs()
-        .filter((r) => r.dto.cents > 0 && r.dto.period === "month" && r.dto.status !== "ignored")
+        .filter((r) => r.dto.cents > 0 && r.dto.period === "month" && r.dto.status !== "ignored" && !r.until)
         .sort((a, b) => b.dto.cents - a.dto.cents)[0] ?? null
     );
+  }
+  /** Regular payments and income of a month, paid or still to come. */
+  calendar(month: string): BudgetCalendarItem[] {
+    const [from, to] = [`${month}-01`, dayOf(month, 31)];
+    const amounts = new Map(this.payments().map((p) => [p.id, p.cents]));
+    return this.recs()
+      .filter((r) => r.dto.status === "confirmed")
+      .flatMap((r) =>
+        settle(r.schedule, r.payments, from, to)
+          // Before the first payment known, or after the end: it did not exist.
+          .filter((o) => o.paid || ((!r.until || o.date < r.until) && o.date >= (r.from || r.payments[0]?.date || "")))
+          .map((o) => ({ id: r.dto.id, label: r.dto.label, date: o.paid?.date ?? o.date, cents: o.paid ? amounts.get(o.paid.id)! : r.dto.cents, paid: !!o.paid })),
+      )
+      .filter((i) => monthOf(i.date) === month)
+      .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.cents - b.cents));
   }
   /** Keeps a detected one (confirmed or ignored), or adds one by hand. */
   saveRecurring(
     id: string | null,
-    b: { label?: string; cents?: number; period?: BudgetPeriod; date?: string; categoryId?: string | null; status?: "confirmed" | "ignored" },
+    b: { label?: string; cents?: number; period?: BudgetPeriod; date?: string; categoryId?: string | null; status?: "confirmed" | "ignored"; endedOn?: string | null; remind?: number | null },
   ): BudgetRecurring {
     this.checkCategory(b.categoryId);
     const today = this.today();
@@ -1024,6 +1304,8 @@ export class Budget {
           day: b.date ? Number(b.date.slice(8)) : undefined,
           category_id: b.categoryId,
           status: b.status,
+          ended_on: b.endedOn,
+          remind_days: b.remind,
         });
         return;
       }
@@ -1032,8 +1314,8 @@ export class Budget {
       const anchor = b.date ?? d!.anchor;
       const label = (b.label ?? d!.label).trim();
       this.db
-        .prepare("INSERT INTO budget_recurring (id, label, match, amount_cents, any_amount, set_on, period, anchor, day, category_id, status, manual, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-        .run(kept, label, d?.match ?? labelKey(label), b.cents ?? d!.cents, Number(d?.anyAmount ?? false), b.cents !== undefined || !d?.lastDate ? today : d.lastDate, b.period ?? d!.period, anchor, b.date ? Number(b.date.slice(8)) : d!.day, b.categoryId === undefined ? (d?.categoryId ?? null) : b.categoryId, b.status ?? "confirmed", Number(!d), this.now().toISOString());
+        .prepare("INSERT INTO budget_recurring (id, label, match, amount_cents, any_amount, set_on, period, anchor, day, category_id, status, manual, created_at, ended_on, remind_days) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(kept, label, d?.match ?? labelKey(label), b.cents ?? d!.cents, Number(d?.anyAmount ?? false), b.cents !== undefined || !d?.lastDate ? today : d.lastDate, b.period ?? d!.period, anchor, b.date ? Number(b.date.slice(8)) : d!.day, b.categoryId === undefined ? (d?.categoryId ?? null) : b.categoryId, b.status ?? "confirmed", Number(!d), this.now().toISOString(), b.endedOn ?? null, b.remind ?? null);
     });
     return this.recs().find((r) => r.dto.id === kept)!.dto;
   }
@@ -1073,31 +1355,52 @@ export class Budget {
       return { month, income: r?.i ?? 0, spent: r?.s ?? 0 };
     });
   }
+  /** What the days ahead are made of, `days` of them. */
+  private ahead(days: number) {
+    const today = this.today();
+    const horizon = addDays(today, days);
+    const current = this.accounts().filter((a) => !a.archived && a.kind === "current");
+    const planned = current.length
+      ? (this.db
+          .prepare(`SELECT date, amount_cents AS cents, label FROM budget_ops WHERE deleted_at IS NULL AND date > ? AND date <= ? AND account_id IN (${marks(current.length)}) ORDER BY date`)
+          .all(today, horizon, ...current.map((a) => a.id)) as { date: string; cents: number; label: string }[])
+      : [];
+    const salary = this.salary();
+    const dues = (r: Rec): Due[] => this.dueDates(r, horizon).map((date) => ({ id: r.dto.id, label: r.dto.label, date, cents: r.dto.cents, categoryId: r.dto.categoryId }));
+    const confirmed = this.recs().filter((r) => r.dto.status === "confirmed");
+    const due = [...new Set([...confirmed, ...(salary ? [salary] : [])])].flatMap(dues).sort((a, b) => (a.date < b.date ? -1 : 1));
+    return {
+      today,
+      horizon,
+      balance: current.reduce((n, a) => n + a.balance, 0),
+      planned,
+      due,
+      salary,
+      left: this.envelopesOf(monthOf(today)).map((e) => ({ categoryId: e.categoryId, cents: e.left })),
+      later: (m: string) => this.envelopesOf(m).map((e) => ({ categoryId: e.categoryId, amount: e.amount + e.moved, spent: e.spent })),
+      usual90: this.usual90(confirmed),
+    };
+  }
+  /** Spent today on what neither an envelope nor a subscription covers. */
+  private spentToday(): number {
+    const today = this.today();
+    const skip = new Set(this.recs().filter((r) => r.dto.status === "confirmed").flatMap((r) => r.payments.map((p) => p.id)));
+    const env = new Set(this.envelopesOf(monthOf(today)).map((e) => e.categoryId));
+    const rows = this.db
+      .prepare("SELECT l.op_id AS id, l.category_id AS c, l.amount_cents AS n FROM budget_lines l JOIN budget_accounts a ON a.id = l.account_id WHERE a.kind = 'current' AND l.neutral = 0 AND l.flow = 'expense' AND l.date = ?")
+      .all(today) as { id: string; c: string | null; n: number }[];
+    return Math.max(0, -rows.filter((r) => !skip.has(r.id) && !(r.c && env.has(r.c))).reduce((n, r) => n + r.n, 0));
+  }
   overview(): BudgetOverview | null {
     return this.cached("overview", () => {
       const accounts = this.accounts().filter((a) => !a.archived);
       if (!accounts.length) return null;
-      const today = this.today();
+      const a = this.ahead(62);
+      const { today, balance, salary } = a;
       const month = monthOf(today);
       const payday = this.payday();
-      const current = accounts.filter((a) => a.kind === "current");
-      const balance = current.reduce((n, a) => n + a.balance, 0);
-      const planned = current.length
-        ? (this.db
-            .prepare(`SELECT date, amount_cents AS cents, label FROM budget_ops WHERE deleted_at IS NULL AND date > ? AND date <= ? AND account_id IN (${marks(current.length)}) ORDER BY date`)
-            .all(today, addDays(today, 62), ...current.map((a) => a.id)) as { date: string; cents: number; label: string }[])
-        : [];
-      const salary = this.salary();
-      const horizon = addDays(today, 62);
-      const due = (r: Rec): Due[] => this.dueDates(r, horizon).map((date) => ({ label: r.dto.label, date, cents: r.dto.cents, categoryId: r.dto.categoryId }));
-      const confirmed = this.recs().filter((r) => r.dto.status === "confirmed");
-      const bills = confirmed.filter((r) => r.dto.cents < 0).flatMap(due).sort((a, b) => (a.date < b.date ? -1 : 1));
-      const incomes = [...new Set([...confirmed.filter((r) => r.dto.cents > 0), ...(salary ? [salary] : [])])].flatMap(due);
-      const left = this.envelopesOf(month).map((e) => ({ categoryId: e.categoryId, cents: e.left }));
-      const later = (m: string) => this.envelopesOf(m).map((e) => ({ categoryId: e.categoryId, amount: e.amount, spent: e.spent }));
-      const detail = remaining({ today, payday, balance, planned, due: bills, left, later });
+      const detail = remaining({ ...a, payday });
       const daysLeft = Math.max(0, daysBetween(today, payday));
-      const days = forecast({ today, days: 60, balance, planned, due: [...bills, ...incomes], left, later, usual90: this.usual90(confirmed) });
       const spentIds = [null, ...this.categories().filter((c) => c.kind === "expense").map((c) => c.id)];
       const summary: BudgetSummary = {
         remaining: detail.remaining,
@@ -1105,13 +1408,14 @@ export class Budget {
         nextPayday: payday,
         daysLeft,
         perDay: Math.max(0, Math.floor(detail.remaining / Math.max(1, daysLeft))),
+        today: leftToday(detail.remaining, daysLeft, this.spentToday()),
         attention: [],
       };
-      const pay = salary && this.dueDates(salary, addDays(horizon, 40))[0];
+      const pay = salary && this.dueDates(salary, addDays(a.horizon, 40))[0];
       const o: BudgetOverview = {
         summary,
         detail,
-        forecast: days,
+        forecast: forecast({ ...a, days: 60 }),
         categories: spentIds
           .map((id) => ({ categoryId: id, spent: this.spent().get(id)?.get(month) ?? 0, average: this.average(id, month) }))
           .filter((c) => c.spent || c.average)
@@ -1123,6 +1427,26 @@ export class Budget {
       summary.attention = this.attention(o, accounts);
       return o;
     });
+  }
+  /** The months ahead as they are, and with the changes one is thinking about. Nothing is kept. */
+  simulate(months: number, changes: BudgetWhatIf[]): BudgetSimulation {
+    const today = this.today();
+    const end = dayOf(addMonth(monthOf(today), months - 1), 31);
+    const a = this.ahead(Math.max(daysBetween(today, end), 62));
+    const payday = this.payday();
+    const scenario = (due: Due[]): BudgetScenario => {
+      const days = forecast({ ...a, due, days: daysBetween(today, end) });
+      const low = days.reduce((x, d) => (d.likely < x.likely ? d : x));
+      const left = remaining({ ...a, due, payday }).remaining;
+      return {
+        days,
+        months: days.filter((d) => d.date === dayOf(monthOf(d.date), 31)).map((d) => ({ month: monthOf(d.date), cents: d.likely })),
+        low: { date: low.date, cents: low.likely },
+        remaining: left,
+        perDay: Math.max(0, Math.floor(left / Math.max(1, daysBetween(today, payday)))),
+      };
+    };
+    return { nextPayday: payday, salary: a.salary?.dto.cents ?? null, base: scenario(a.due), changed: changes.length ? scenario(withChanges(a.due, changes, a.salary?.dto.id ?? null, a.horizon)) : null };
   }
   /** Spending of the last 90 days outside envelopes and confirmed subscriptions, brought to 90 days. */
   private usual90(confirmed: Rec[]): number {
@@ -1138,6 +1462,51 @@ export class Budget {
     const total = -rows.filter((r) => !skip.has(r.op_id) && !(r.category_id && env.has(r.category_id))).reduce((n, r) => n + r.amount_cents, 0);
     return Math.max(0, Math.round((total * 90) / days));
   }
+  /** Yearly and quarterly payments (and those the user asked about) close enough to be told. */
+  private renewals() {
+    const days = this.savedSettings().renewalDays;
+    const today = this.today();
+    return this.recurring().flatMap((r) => {
+      if (r.status !== "confirmed" || r.cents > 0 || r.endedOn || !r.nextDate || r.nextDate < today) return [];
+      const notice = r.remind ?? (r.period === "year" || r.period === "quarter" ? days : null);
+      const left = daysBetween(today, r.nextDate);
+      if (!notice || left > notice) return [];
+      return [{ ...r, left, title: `${r.label} se renouvelle ${left === 0 ? "aujourd'hui" : left === 1 ? "demain" : `dans ${left} jours`} : ${euros(-r.cents)}.` }];
+    });
+  }
+  /** Much more than usual in its category, in the last week. */
+  private unusual() {
+    return this.cached("unusual", () => {
+      const today = this.today();
+      const skip = new Set(this.recs().filter((r) => r.dto.status !== "ignored").flatMap((r) => r.payments.map((p) => p.id)));
+      const rows = this.db
+        .prepare("SELECT o.id, o.date, l.category_id AS categoryId, l.amount_cents AS cents, o.label FROM budget_lines l JOIN budget_ops o ON o.id = l.op_id WHERE l.neutral = 0 AND l.flow = 'expense' AND l.amount_cents < 0 AND o.date > ? AND o.date <= ?")
+        .all(addDays(today, -187), today) as Parameters<typeof unusual>[0];
+      return unusual(rows.filter((r) => !skip.has(r.id)), addDays(today, -7));
+    });
+  }
+  private loans() {
+    return this.db.prepare("SELECT s.id, s.label, s.due_date AS due, s.payer, p.person FROM budget_shared s JOIN budget_shared_parts p ON p.shared_id = s.id WHERE s.kind = 'loan' AND s.due_date IS NOT NULL AND s.due_date <= ?").all(this.today()) as { id: string; label: string; due: string; payer: string; person: string }[];
+  }
+  /** Loans past their date whose person still owes something (or is still owed). */
+  private lateLoans() {
+    const owed = sharedBalances(this.db);
+    const names = new Map((this.db.prepare("SELECT id, name FROM budget_people").all() as { id: string; name: string }[]).map((p) => [p.id, p.name]));
+    return this.loans().flatMap((l) => {
+      const mine = l.payer === "me";
+      const who = mine ? l.person : l.payer;
+      const n = owed.get(who) ?? 0;
+      if (mine ? n <= 0 : n >= 0) return [];
+      return [{ id: l.id, title: mine ? `${names.get(who)} devait te rembourser « ${l.label} ». Reste ${euros(n)}.` : `Tu devais rembourser « ${l.label} » à ${names.get(who)}. Reste ${euros(-n)}.` }];
+    });
+  }
+  /** Days since anything came in, by file, by bank or by hand. */
+  private age(): number {
+    const r = this.db
+      .prepare("SELECT MAX(at) AS at FROM (SELECT MAX(at) AS at FROM budget_imports UNION ALL SELECT MAX(created_at) FROM budget_ops WHERE origin = 'manual' AND deleted_at IS NULL UNION ALL SELECT MAX(last_sync_at) FROM budget_bank_sessions)")
+      .get() as { at: string | null };
+    return r.at ? daysBetween(localDate(new Date(r.at)), this.today()) : 0;
+  }
   private attention(o: BudgetOverview, accounts: BudgetAccount[]): BudgetAttention[] {
     const out: BudgetAttention[] = [];
     const add = (kind: BudgetAttention["kind"], level: BudgetAttention["level"], title: string, href: string) => out.push({ kind, level, title, href });
@@ -1150,12 +1519,17 @@ export class Budget {
     if (low && !(zero?.date === today)) add("low", "warn", `${low.name} est à ${euros(low.balance)}.`, "/budget/accounts");
     for (const b of this.bankWarnings()) add(b.expired ? "bank_error" : "bank_expiring", "warn", b.title, "/budget/accounts#bank");
     for (const e of this.envelopesOf(monthOf(today))) if (e.left < 0) add("envelope", "warn", `L'enveloppe « ${this.categoryName(e.categoryId)} » est dépassée de ${euros(-e.left)}.`, "/budget/envelopes");
+    for (const e of this.nearlyEmpty()) add("envelope_low", "info", e.title, "/budget/envelopes");
+    for (const u of this.unusual()) add("unusual", "warn", this.unusualTitle(u), `/budget/operations?category=${u.categoryId ?? "none"}&from=${u.date}&to=${u.date}`);
+    for (const l of this.lateLoans()) add("loan", "warn", l.title, "/budget/shared");
     const recs = this.recurring();
     for (const r of recs) {
       if (r.status !== "confirmed") continue;
+      if (r.chargedAfter && daysBetween(r.chargedAfter, today) <= 60) add("charged", "warn", `${r.label} est arrêté, mais a encore prélevé le ${day(r.chargedAfter)}.`, "/budget/recurring");
       if (r.rise) add("rise", "warn", `${r.label} est passé de ${euros(r.rise.from)} à ${euros(r.rise.to)}.`, "/budget/recurring");
       if (r.late && r.cents < 0) add("late", "info", `${r.label} était attendu le ${day(r.nextDate!)}.`, "/budget/recurring");
     }
+    for (const r of this.renewals()) add("renewal", "info", r.title, "/budget/recurring");
     for (const a of accounts)
       if (a.bankBalance && a.bankBalance.cents !== a.bankBalance.computed)
         add("mismatch", "warn", `${a.name} : ${euros(Math.abs(a.bankBalance.cents - a.bankBalance.computed))} d'écart avec la banque au ${day(a.bankBalance.date)}.`, "/budget/accounts");
@@ -1164,9 +1538,11 @@ export class Budget {
     if (l.toConfirm) add("guesses", "info", `${l.toConfirm} catégorie${s(l.toConfirm)} devinée${s(l.toConfirm)} à confirmer.`, "/budget/operations?status=guess");
     const found = recs.filter((r) => r.status === "detected" && r.cents < 0).length;
     if (found) add("suggested", "info", `${found} abonnement${s(found)} repéré${s(found)} à confirmer.`, "/budget/recurring");
-    const last = this.db.prepare("SELECT MAX(at) AS at FROM budget_imports").get() as { at: string | null };
-    const age = last.at ? daysBetween(localDate(new Date(last.at)), today) : 0;
-    if (age > 21) add("stale", "info", `Dernier import il y a ${age} jours.`, "/budget/accounts");
+    const twice = this.duplicates().length;
+    if (twice) add("duplicates", "info", twice > 1 ? `${twice} opérations semblent en double.` : "Une opération semble en double.", "/budget/operations?review=duplicates");
+    const age = this.age();
+    const { staleDays } = this.savedSettings();
+    if (staleDays && age >= staleDays) add("stale", "info", `Rien de nouveau depuis ${age} jours : les chiffres datent.`, "/budget/accounts");
     return out;
   }
   summary(): BudgetSummary | null {
@@ -1174,6 +1550,21 @@ export class Budget {
   }
 
   // ── Alerts ──
+  private nearlyEmpty() {
+    const warn = this.savedSettings().envelopeWarn;
+    const month = monthOf(this.today());
+    if (warn === null) return [];
+    // On the last two days an envelope is meant to be nearly empty.
+    if (Number(this.today().slice(8)) > daysInMonth(month) - 2) return [];
+    return this.envelopesOf(month).flatMap((e) => {
+      const total = e.amount + e.carried + e.moved;
+      const share = total > 0 ? Math.floor((e.spent * 100) / total) : 0;
+      // Spent in one payment, as planned (a rent): nothing to say.
+      if (e.left <= 0 || share < warn) return [];
+      return [{ ...e, share, title: `L'enveloppe « ${this.categoryName(e.categoryId)} » est presque vide : reste ${euros(e.left)}.` }];
+    });
+  }
+  private unusualTitle = (u: { label: string; cents: number; usual: number }) => `Dépense inhabituelle : ${euros(-u.cents)} chez ${u.label}, contre ${euros(u.usual)} d'ordinaire.`;
   private lowAccount() {
     const min = this.savedSettings().lowBalance;
     if (min === null) return null;
@@ -1200,18 +1591,29 @@ export class Budget {
     if (!this.bus) return;
     const today = this.today();
     const month = monthOf(today);
-    for (const e of this.envelopesOf(month))
-      if (e.left < 0 && this.once(`envelope:${e.categoryId}:${month}`)) {
+    const set = this.savedSettings();
+    const say = (key: string, type: string, title: string, data: Record<string, unknown>, level: "warn" | "info" = "warn") => this.once(key) && this.bus!.publish({ type: `budget.${type}`, level, title, data });
+    if (set.alertEnvelope) {
+      for (const e of this.envelopesOf(month)) {
         const name = this.categoryName(e.categoryId);
-        this.bus.publish({ type: "budget.envelope_exceeded", level: "warn", title: `L'enveloppe « ${name} » est dépassée de ${euros(-e.left)}.`, data: { category: name, month, amount: e.amount, spent: e.spent, left: e.left } });
+        if (e.left < 0) say(`envelope:${e.categoryId}:${month}`, "envelope_exceeded", `L'enveloppe « ${name} » est dépassée de ${euros(-e.left)}.`, { category: name, month, amount: e.amount, spent: e.spent, left: e.left });
       }
+      for (const e of this.nearlyEmpty()) say(`envelope-low:${e.categoryId}:${month}`, "envelope_low", e.title, { category: this.categoryName(e.categoryId), month, left: e.left, percent: e.share }, "info");
+    }
     const low = this.lowAccount();
-    if (low && this.once(`low:${today}`)) this.bus.publish({ type: "budget.low_balance", level: "warn", title: `${low.name} est à ${euros(low.balance)}.`, data: { account: low.name, balance: low.balance, threshold: this.savedSettings().lowBalance } });
-    for (const b of this.bankWarnings())
-      if (this.once(`bank:${b.id}:${b.expired ? "expired" : "soon"}`)) this.bus.publish({ type: "budget.bank_expiring", level: "warn", title: b.title, data: { bank: b.bank, daysLeft: Math.max(0, b.left) } });
-    for (const r of this.recurring())
-      if (r.status === "confirmed" && r.rise && this.once(`rise:${r.id}:${r.rise.date}`))
-        this.bus.publish({ type: "budget.price_rise", level: "warn", title: `${r.label} est passé de ${euros(r.rise.from)} à ${euros(r.rise.to)}.`, data: { label: r.label, ...r.rise } });
+    if (low) say(`low:${today}`, "low_balance", `${low.name} est à ${euros(low.balance)}.`, { account: low.name, balance: low.balance, threshold: set.lowBalance });
+    for (const b of this.bankWarnings()) say(`bank:${b.id}:${b.expired ? "expired" : "soon"}`, "bank_expiring", b.title, { bank: b.bank, daysLeft: Math.max(0, b.left) });
+    for (const r of this.recurring()) {
+      if (r.status !== "confirmed") continue;
+      if (set.alertRise && r.rise) say(`rise:${r.id}:${r.rise.date}`, "price_rise", `${r.label} est passé de ${euros(r.rise.from)} à ${euros(r.rise.to)}.`, { label: r.label, ...r.rise });
+      if (r.chargedAfter && daysBetween(r.chargedAfter, today) <= 60) say(`charged:${r.id}:${r.chargedAfter}`, "charged_after_end", `${r.label} est arrêté, mais a encore prélevé.`, { label: r.label, date: r.chargedAfter });
+    }
+    for (const r of this.renewals()) say(`renewal:${r.id}:${r.nextDate}`, "renewal", r.title, { label: r.label, date: r.nextDate, cents: -r.cents, daysLeft: r.left }, "info");
+    if (set.alertUnusual) for (const u of this.unusual()) say(`unusual:${u.id}`, "unusual_spending", this.unusualTitle(u), { label: u.label, cents: -u.cents, usual: u.usual, date: u.date });
+    for (const l of this.lateLoans()) say(`loan:${l.id}`, "loan_due", l.title, {});
+    const age = this.age();
+    // Again every week as long as nothing comes.
+    if (set.staleDays && age >= set.staleDays && this.accounts().some((a) => a.operations)) say(`stale:${addDays(today, -age)}:${Math.floor((age - set.staleDays) / 7)}`, "stale", `Budget : rien de nouveau depuis ${age} jours. Pense à importer un relevé.`, { days: age }, "info");
   }
   /** Operations typed by hand and deleted a month ago are gone for good; imported ones stay known. */
   purge() {
@@ -1220,22 +1622,24 @@ export class Budget {
   }
 
   // ── Export ──
-  exportRows() {
+  exportRows(f: OpFilter = {}) {
+    const { sql, args } = this.where(f);
     return this.db
       .prepare(
-        `SELECT o.id, o.date, a.name AS account, o.label, o.raw_label AS rawLabel, l.amount_cents AS cents, c.grp AS "group", c.name AS category, o.cat_source AS source, o.note, o.transfer_id IS NOT NULL AS transfer, o.kind = 'adjust' AS adjustment
+        `SELECT o.id, o.date, a.name AS account, o.label, o.raw_label AS rawLabel, l.amount_cents AS cents, c.grp AS "group", c.name AS category, o.cat_source AS source, o.note, o.transfer_id IS NOT NULL AS transfer, o.kind = 'adjust' AS adjustment,
+                (SELECT group_concat(tag, ', ') FROM budget_op_tags t WHERE t.op_id = o.id) AS tags
            FROM budget_lines l JOIN budget_ops o ON o.id = l.op_id JOIN budget_accounts a ON a.id = o.account_id LEFT JOIN budget_categories c ON c.id = l.category_id
-          ORDER BY o.date, o.rowid, l.pos`,
+          WHERE ${sql} ORDER BY o.date, o.rowid, l.pos`,
       )
-      .all() as { id: string; date: string; account: string; label: string; rawLabel: string; cents: number; group: string | null; category: string | null; source: string | null; note: string; transfer: number; adjustment: number }[];
+      .all(...args) as { id: string; date: string; account: string; label: string; rawLabel: string; cents: number; group: string | null; category: string | null; source: string | null; note: string; transfer: number; adjustment: number; tags: string | null }[];
   }
   /** One line per part of a split operation, so amounts add up to the balances. */
-  exportCsv(): string {
+  exportCsv(f: OpFilter = {}): string {
     // A cell starting like a formula would run in a spreadsheet: the quote keeps it text.
     const cell = (s: string) => `"${(/^[=+\-@\t]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
-    const head = "Date;Compte;Libellé;Libellé de la banque;Montant;Groupe;Catégorie;Note;Virement interne;Ajustement;Identifiant";
-    const lines = this.exportRows().map((r) =>
-      [r.date.split("-").reverse().join("/"), cell(r.account), cell(r.label), cell(r.rawLabel), centsText(r.cents), cell(r.group ?? ""), cell(r.category ?? ""), cell(r.note), r.transfer ? "oui" : "", r.adjustment ? "oui" : "", r.id].join(";"),
+    const head = "Date;Compte;Libellé;Libellé de la banque;Montant;Groupe;Catégorie;Note;Virement interne;Ajustement;Étiquettes;Identifiant";
+    const lines = this.exportRows(f).map((r) =>
+      [r.date.split("-").reverse().join("/"), cell(r.account), cell(r.label), cell(r.rawLabel), centsText(r.cents), cell(r.group ?? ""), cell(r.category ?? ""), cell(r.note), r.transfer ? "oui" : "", r.adjustment ? "oui" : "", cell(r.tags ?? ""), r.id].join(";"),
     );
     return `\ufeff${[head, ...lines].join("\r\n")}\r\n`;
   }
@@ -1248,11 +1652,24 @@ export class Budget {
       rules: this.rules(),
       operations: this.toDto(ops).map(({ proposal: _p, ...o }) => o),
       envelopes: this.db.prepare("SELECT category_id AS categoryId, month, amount_cents AS cents FROM budget_envelope_amounts ORDER BY month").all(),
+      envelopeMoves: this.db.prepare("SELECT month, from_id AS \"from\", to_id AS \"to\", amount_cents AS cents FROM budget_envelope_moves ORDER BY month").all(),
       goals: this.goals(),
+      people: this.db.prepare("SELECT id, name FROM budget_people").all(),
+      shared: this.db.prepare("SELECT s.id, s.kind, s.date, s.label, s.total_cents AS total, s.payer, s.due_date AS dueDate, s.op_id AS operationId, (SELECT json_group_object(person, cents) FROM budget_shared_parts p WHERE p.shared_id = s.id) AS parts FROM budget_shared s ORDER BY s.date").all(),
       recurring: this.recurring().filter((r) => r.status !== "detected"),
       settings: this.savedSettings(),
     };
   }
+}
+
+export const RECEIPT_BYTES = 4_000_000;
+/** What the bytes say, never the name: only these are ever shown in the page. */
+export function receiptType(b: Buffer): string | null {
+  if (b.subarray(0, 5).toString("latin1") === "%PDF-") return "application/pdf";
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png";
+  if (b.subarray(0, 4).toString("latin1") === "RIFF" && b.subarray(8, 12).toString("latin1") === "WEBP") return "image/webp";
+  return null;
 }
 
 /** Far enough to hold the next two dates. */
