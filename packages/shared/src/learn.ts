@@ -122,6 +122,12 @@ export interface LearnLanguage {
   openSession: string | null;
 }
 export type LearnDirection = "recognise" | "produce";
+/** Sentences to type: those of the language decks, and the revision cards. */
+export interface TypingPhrases {
+  fr: string[];
+  en: string[];
+  cards: string[];
+}
 export type LearnExercise = "flashcard" | "type" | "cloze" | "listening" | "order";
 export type LearnGrade = 1 | 2 | 3 | 4;
 export type WordSource = "starter" | "manual" | "import" | "text" | "mistake";

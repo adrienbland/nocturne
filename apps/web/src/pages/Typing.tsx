@@ -1,11 +1,11 @@
-import type { TypingOverview, TypingRunInput, TypingRunResult } from "@nocturne/shared";
+import type { TypingOverview, TypingPhrases, TypingRunInput, TypingRunResult } from "@nocturne/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Choice } from "../components/learn/Choice";
 import { byFinger } from "../components/learn/typing/advice";
 import { accuracy, curve, rightChars, wpm, type Run } from "../components/learn/typing/engine";
 import { Hands } from "../components/learn/typing/Hands";
-import { KEY, strokesFor, type Stroke } from "../components/learn/typing/keyboard";
+import { canType, KEY, strokesFor, type Stroke } from "../components/learn/typing/keyboard";
 import { activeFingers, Keyboard } from "../components/learn/typing/Keyboard";
 import { currentLesson, freeText, learnedAt, LESSONS, lessonText, random, weakText } from "../components/learn/typing/lessons";
 import { KeyboardSetup } from "../components/server/KeyboardSetup";
@@ -75,6 +75,7 @@ function Practice({ tab, data }: { tab: Exclude<Tab, "stats">; data: TypingOverv
   const t = useT();
   const qc = useQueryClient();
   const p = useTypingPrefs();
+  const phrases = useQuery({ queryKey: ["learn", "phrases"], queryFn: () => api<TypingPhrases>("/api/learn/typing/phrases"), staleTime: Infinity, enabled: tab === "text" }).data;
   const passed = useMemo(() => new Set(data.lessons.filter((l) => l.passed).map((l) => l.id)), [data.lessons]);
   const current = currentLesson(passed);
   const [open, setOpen] = useState(current);
@@ -96,9 +97,11 @@ function Practice({ tab, data }: { tab: Exclude<Tab, "stats">; data: TypingOverv
     if (tab === "code") return SNIPPETS[p.code][seed % SNIPPETS[p.code].length]!;
     const bank = p.textLang === "en" ? EN_WORDS : FR_WORDS;
     if (tab === "weak") return weakText(weakKeys.current.keys, weakKeys.current.pairs, bank, count, rnd);
-    const sentences = p.textLang === "en" ? EN_SENTENCES : FR_SENTENCES;
-    return freeText(bank, p.textKind === "sentences" ? sentences : null, count, rnd);
-  }, [tab, open, seed, p.goal, p.code, p.textLang, p.textKind]);
+    if (p.textKind === "words") return freeText(bank, null, count, rnd);
+    const mine = p.textKind === "cards" ? (phrases?.cards ?? []) : [...(p.textLang === "en" ? EN_SENTENCES : FR_SENTENCES), ...(phrases?.[p.textLang] ?? [])];
+    const usable = mine.filter(canType);
+    return freeText(bank, usable.length ? usable : FR_SENTENCES, count, rnd);
+  }, [tab, open, seed, p.goal, p.code, p.textLang, p.textKind, phrases]);
   const seconds = (tab === "text" || tab === "weak") && p.goal.endsWith("s") ? parseInt(p.goal) : null;
 
   const learned = useMemo(() => {
@@ -126,7 +129,7 @@ function Practice({ tab, data }: { tab: Exclude<Tab, "stats">; data: TypingOverv
     save.mutate({
       mode: tab,
       goal: tab === "course" ? "lesson" : tab === "code" ? "snippet" : p.goal,
-      ...(tab === "course" ? { lesson: LESSONS[open]!.id } : { lang: tab === "code" ? p.code : p.textLang }),
+      ...(tab === "course" ? { lesson: LESSONS[open]!.id } : { lang: tab === "code" ? p.code : tab === "text" && p.textKind === "cards" ? "fr" : p.textLang }),
       typed: run.strokes,
       correct: run.right,
       chars,
@@ -282,7 +285,7 @@ function Choices({ tab, weakReady }: { tab: "text" | "code" | "weak"; weakReady:
     );
   return (
     <div className="mb-5 flex flex-wrap items-center gap-3">
-      <Choice
+      {!(tab === "text" && p.textKind === "cards") && <Choice
         label={t("typing.language")}
         value={p.textLang}
         options={[
@@ -290,7 +293,7 @@ function Choices({ tab, weakReady }: { tab: "text" | "code" | "weak"; weakReady:
           ["en", t("typing.english")],
         ]}
         onChange={(textLang) => setTyping({ textLang })}
-      />
+      />}
       {tab === "text" && (
         <Choice
           label={t("typing.kind")}
@@ -298,6 +301,7 @@ function Choices({ tab, weakReady }: { tab: "text" | "code" | "weak"; weakReady:
           options={[
             ["words", t("typing.words")],
             ["sentences", t("typing.sentences")],
+            ["cards", t("typing.cards")],
           ]}
           onChange={(textKind) => setTyping({ textKind })}
         />

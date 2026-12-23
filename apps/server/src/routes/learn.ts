@@ -2,7 +2,7 @@ import type { FastifyReply } from "fastify";
 import type { ImportPreview, LearnExercise, LearnGrade, LearnLevel, LearnSummary, NewWord, TalkMessage, TypingRunInput, WordSource } from "@nocturne/shared";
 import { extractWords, talk } from "../services/learn-ai.js";
 import { parseList } from "../services/learn-import.js";
-import { Languages, LearnError, LEVELS } from "../services/learn-languages.js";
+import { Languages, LearnError, LEVELS, typingPhrases } from "../services/learn-languages.js";
 import { badRun, saveRun, setFingers, typingOverview, typingSummary } from "../services/learn-typing.js";
 import type { Hub } from "./module.js";
 import { idParams } from "./schemas.js";
@@ -44,6 +44,7 @@ export function registerLearnRoutes(hub: Hub) {
   /* ── Typing ── */
 
   app.get("/api/learn/typing", async () => typingOverview(db));
+  app.get("/api/learn/typing/phrases", async () => typingPhrases(db));
 
   app.post<{ Body: TypingRunInput }>(
     "/api/learn/typing/runs",

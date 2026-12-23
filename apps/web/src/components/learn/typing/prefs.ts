@@ -9,7 +9,7 @@ export interface TypingPrefs {
   hands: boolean;
   lights: LightMode;
   textLang: "fr" | "en";
-  textKind: "words" | "sentences";
+  textKind: "words" | "sentences" | "cards";
   goal: Goal;
   code: CodeLang;
 }
@@ -26,7 +26,7 @@ let state: TypingPrefs = {
   hands: true,
   lights: touchOnly() ? "off" : "fingers",
   textLang: "fr",
-  textKind: "words",
+  textKind: "sentences",
   goal: "60s",
   code: "js",
 };

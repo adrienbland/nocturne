@@ -11,6 +11,7 @@ import type {
   LearnSession,
   LearnWord,
   NewWord,
+  TypingPhrases,
   WordSource,
 } from "@nocturne/shared";
 import { countStreak, daysBetween, localDate, localDateMinus } from "../lib/time.js";
@@ -84,6 +85,30 @@ export function starterDeck(code: string): (NewWord & { gap: string; level: Lear
         return { term, translation, example: example.replace(/[{}]/g, ""), exampleTranslation, gap: /\{(.+?)\}/.exec(example)?.[1] ?? "", level: level as LearnLevel };
       }),
   );
+}
+
+/** On one line, with the signs a keyboard has. */
+const typed = (s: string) =>
+  s
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201c\u201d]|«\s*|\s*»/g, '"')
+    .replace(/\u2026/g, "...")
+    .replace(/[\u2013\u2014]/g, "-")
+    .replace(/[*_`#]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+const phrases = (l: string[], max: number) => [...new Set(l.map(typed))].filter((s) => s.length >= 15 && s.length <= max);
+
+/** What there is to type beyond the built-in sentences: the decks in both languages, the user's own words, the revision cards. */
+export function typingPhrases(db: Database.Database): TypingPhrases {
+  const own = db.prepare("SELECT l.code, w.example, w.example_translation AS translation FROM learn_words w JOIN learn_languages l ON l.id = w.language_id").all() as { code: string; example: string; translation: string }[];
+  const decks = Object.keys(DECKS).flatMap((c) => starterDeck(c));
+  const cards = db.prepare("SELECT front, back FROM flashcards").all() as { front: string; back: string }[];
+  return {
+    fr: phrases([...decks.map((w) => w.exampleTranslation ?? ""), ...own.map((w) => w.translation)], 200),
+    en: phrases([...starterDeck("en").map((w) => w.example ?? ""), ...own.filter((w) => w.code === "en").map((w) => w.example)], 200),
+    cards: phrases(cards.map((c) => (/[?:]\s*$/.test(c.front) ? `${c.front} ${c.back}` : `${c.front} : ${c.back}`)), 260),
+  };
 }
 
 export class LearnError extends Error {
