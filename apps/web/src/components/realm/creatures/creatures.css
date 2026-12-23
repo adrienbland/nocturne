@@ -228,3 +228,45 @@
     animation: none;
   }
 }
+
+/* The vine: the page's scrollbar, with a mouse. */
+html.vined {
+  scrollbar-width: none;
+}
+html.vined body {
+  padding-right: var(--vine-gutter, 0px);
+}
+html.vined::-webkit-scrollbar {
+  display: none;
+}
+.vine {
+  position: fixed;
+  z-index: 15;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 30px;
+  animation: vine-in 0.6s var(--ease) both;
+}
+.vine[data-near] {
+  cursor: grab;
+}
+.vine[data-held] {
+  cursor: grabbing;
+}
+.vine canvas {
+  display: block;
+  width: 30px;
+  height: 100%;
+}
+@keyframes vine-in {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+}
+@media print {
+  .vine {
+    display: none;
+  }
+}
