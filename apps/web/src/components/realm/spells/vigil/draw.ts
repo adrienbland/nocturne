@@ -3,11 +3,11 @@ import { bulb, CX, NECK, TALL, WIDE } from "./sand";
 
 /** The plate, and the table everything stands on. */
 export const W = 440;
-export const H = 300;
-export const TABLE = 274;
+export const H = 306;
+export const TABLE = 278;
 /** The candle: its middle, and where its wax begins. */
 export const CANDLE = 330;
-export const DISH = 246;
+export const DISH = 250;
 export const HALF = 15;
 const INK = "#0E0E10";
 const IVORY = "#F2EDE3";
@@ -28,14 +28,34 @@ export function glass(r = 0, half?: "up" | "down"): Path2D {
   return p;
 }
 
-const bar = (g: G, y: number, half: number, r: number, x = CX, light = 1) =>
-  cutLimb(g, limb([[x - half, y], [x - half + 5, y], [x + half - 5, y], [x + half, y]], [r * 0.72, r, r, r * 0.72], 4), { gap: 3, light, bow: 0.12, gapInk: 4 });
+/** How a turned piece of wood takes the light: from above, and more on the moon's side. */
+const bar = (g: G, y: number, half: number, r: number, x = CX, light = 1) => {
+  const p = new Path2D();
+  p.roundRect(x - half, y - r, half * 2, r * 2, r * 0.7);
+  // Its grain runs along it, and every so often a knife has slipped.
+  cutPlate(g, p, {
+    box: [x - half, y - r, x + half, y + r],
+    angle: 0.004,
+    gap: Math.max(1.7, r * 0.42),
+    rim: 1,
+    gapInk: 3.5,
+    tone: (px, py) => {
+      const u = (px - x) / half;
+      const v = (py - y) / r;
+      const knot = rnd(Math.floor(px / 13) + Math.floor(py) * 7.3) < 0.13 ? -0.5 : 0;
+      return (0.72 - v * 0.62 + u * 0.3 - Math.abs(u) ** 6 * 0.7 + knot) * light;
+    },
+  });
+};
+/** A small urn at each corner of the wood, and under it. */
+const finial = (g: G, x: number, y: number, up: 1 | -1, light = 1) =>
+  cutLimb(g, limb([[x, y], [x, y - up * 4], [x, y - up * 9], [x, y - up * (up > 0 ? 18 : 12)]], up > 0 ? [3, 2.2, 4.8, 0.6] : [4, 5.4, 6.2, 4], 2), { gap: 2.2, light, bow: 0.3, gapInk: 3 });
 
 function pillar(g: G, x: number, light: number) {
   const a = NECK - TALL;
   const b = NECK + TALL;
   const y = (f: number) => a + (b - a) * f;
-  cutLimb(g, limb([0, 0.05, 0.1, 0.2, 0.34, 0.45, 0.5, 0.55, 0.66, 0.8, 0.9, 0.95, 1].map((f) => [x, y(f)] as P), [6, 6.5, 2.8, 4.8, 6, 3.4, 5.6, 3.4, 6, 4.8, 2.8, 6.5, 6], 4), { gap: 3, light, bow: 0.3, gapInk: 4 });
+  cutLimb(g, limb([0, 0.05, 0.1, 0.2, 0.34, 0.45, 0.5, 0.55, 0.66, 0.8, 0.9, 0.95, 1].map((f) => [x, y(f)] as P), [7, 7.6, 3, 5.4, 7.4, 3.6, 6.6, 3.6, 7.4, 5.4, 3, 7.6, 7], 3), { gap: 2.5, light, bow: 0.3, gapInk: 4 });
 }
 
 /** The table, and the shadow of what stands on it: under everything, never turned. */
@@ -80,11 +100,12 @@ export function front(g: G) {
     }
   g.globalAlpha = 1;
   bar(g, NECK, 7, 3.2);
-  pillar(g, CX - WIDE - 15, 0.8);
-  pillar(g, CX + WIDE + 15, 1.1);
+  pillar(g, CX - WIDE - 16, 1.15);
+  pillar(g, CX + WIDE + 16, 1.35);
   for (const s of [-1, 1]) {
-    bar(g, NECK + s * (TALL + 4), 66, 5.4, CX, s < 0 ? 1.1 : 0.8);
-    bar(g, NECK + s * (TALL + 14), 76, 6.6, CX, s < 0 ? 1.15 : 0.85);
+    for (const x of [-64, 64]) finial(g, CX + x, NECK + s * (TALL + 18), -s as 1 | -1, x < 0 ? 0.9 : 1.2);
+    bar(g, NECK + s * (TALL + 4), 69, 4.6, CX, s < 0 ? 0.62 : 0.8);
+    bar(g, NECK + s * (TALL + 14), 79, 6.4, CX, s < 0 ? 1.1 : 0.9);
   }
 }
 
@@ -103,6 +124,41 @@ export function stick(g: G) {
   bar(g, DISH + 3, 36, 4.6, CANDLE);
 }
 
+/** The candle itself, cut in rings; they are counted from its foot, so they do not move when it goes down. */
+function body(g: G, y: number) {
+  const p = new Path2D();
+  p.moveTo(CANDLE - HALF, y);
+  p.lineTo(CANDLE - HALF, DISH - 3);
+  p.quadraticCurveTo(CANDLE, DISH + 4, CANDLE + HALF, DISH - 3);
+  p.lineTo(CANDLE + HALF, y);
+  p.closePath();
+  g.strokeStyle = INK;
+  g.lineWidth = 4;
+  g.stroke(p);
+  g.fillStyle = "#2A2320";
+  g.fill(p);
+  g.save();
+  g.clip(p);
+  const cut = new Path2D();
+  const gap = 3;
+  for (let j = 0; DISH - j * gap > y - 4; j++) {
+    const Y = DISH - 1 - j * gap;
+    const from = -0.72 + 0.34 * rnd(j * 1.9);
+    const pts: P[] = [];
+    for (let i = 0; i <= 12; i++) {
+      const u = from + ((0.99 - from) * i) / 12;
+      pts.push([u, Math.max(0, Math.min(0.44, (0.16 + 0.5 * u - Math.max(0, u - 0.82) * 1.6 + 0.12 * Math.max(0, 1 - (Y - y) / 26)) * (0.9 + 0.2 * rnd(j)))) * gap * Math.min(1, i / 3)]);
+    }
+    const at = (u: number) => [CANDLE + u * HALF, Y + 4.4 * Math.sqrt(1 - u * u)] as const;
+    pts.forEach(([u, w], i) => cut[i ? "lineTo" : "moveTo"](at(u)[0], at(u)[1] - w));
+    for (let i = pts.length - 1; i >= 0; i--) cut.lineTo(at(pts[i]![0])[0], at(pts[i]![0])[1] + pts[i]![1]);
+    cut.closePath();
+  }
+  g.fillStyle = "#F7EFE0";
+  g.fill(cut);
+  g.restore();
+}
+
 /**
  * The wax at `p` of its time: the candle goes down, its runs were made on the way and stay, what
  * they lose makes a pool in the dish. Returns the foot of the flame.
@@ -113,7 +169,7 @@ export function wax(g: G, tall: number, p: number, out: boolean): P {
   const pool = 3 + 15 * Math.min(1, p * 1.15);
   const cut = { line: "#F7EFE0", fill: "#2A2320", gap: 3, gapInk: 4 };
   if (p > 0.03) cutLimb(g, limb([[CANDLE - HALF - pool, DISH - 1], [CANDLE - HALF, DISH - 3], [CANDLE + HALF, DISH - 3], [CANDLE + HALF + pool * 0.8, DISH - 1]], [1.2, 2.5 + p * 4, 3 + p * 4, 1.2], 3), { ...cut, bow: 0.1 });
-  cutLimb(g, limb([[CANDLE, DISH], [CANDLE, DISH - h * 0.5], [CANDLE, y + 1]], [HALF, HALF - 0.6, HALF - 0.2], 3), { ...cut, bow: 0.34 });
+  body(g, y);
   // Runs: each began when the flame was at its height, and grew for a while.
   const total = tall - 9;
   for (let i = 0; i < 9; i++) {
@@ -191,9 +247,9 @@ export function smoke(g: G, [x, y]: P, t: number) {
     for (let s = foot; s < head; s += 4) {
       const f = s / 118;
       const X = (q: number) => x + Math.sin(q * 0.055 - t * 1.5 + i * 0.9) * (1.5 + q * 0.12) + (i - 1) * q * 0.085 + q * 0.05;
-      g.globalAlpha = Math.max(0, (1 - f) * 0.75 * Math.min(1, (all - t) / 2.2) * (1 - i * 0.2));
+      g.globalAlpha = Math.max(0, (1 - f * 0.85) * 0.85 * Math.min(1, (all - t) / 2.2) * (1 - i * 0.2));
       g.strokeStyle = "#CFC9BE";
-      g.lineWidth = 2.1 * (1 - f * 0.7) * (i === 1 ? 1 : 0.65);
+      g.lineWidth = 3.2 * (1 - f * 0.65) * (i === 1 ? 1 : 0.65);
       g.beginPath();
       g.moveTo(X(s), y - 5 - s);
       g.lineTo(X(s + 4.6), y - 9.6 - s);

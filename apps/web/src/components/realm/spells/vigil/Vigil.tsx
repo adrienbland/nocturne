@@ -93,7 +93,7 @@ export function Vigil({ state, className = "" }: { state: VigilState; className?
     };
     const build = () => {
       const w = Math.round(c.clientWidth * Math.min(2, devicePixelRatio || 1));
-      if (!w || w === c.width) return false;
+      if (!w || (k && w === c.width)) return false;
       c.width = w;
       c.height = Math.round((w * H) / W);
       k = w / W;
