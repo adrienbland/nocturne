@@ -4,7 +4,7 @@
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, open, readFile, readdir, rename, rm, statfs, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, readdir, realpath, rename, rm, statfs, writeFile } from "node:fs/promises";
 import { cpus, homedir, loadavg } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -554,8 +554,13 @@ async function commits(q) {
 async function notes(q) {
   const root = ctx.ROOTS.find((r) => r.label === q.root);
   if (!root) throw new ctx.Bad("Ce dossier n'est pas ouvert sur le serveur.", 404);
-  const from = resolve(root.path, q.folder ?? "");
-  if (from !== root.path && !from.startsWith(`${root.path}/`)) throw new ctx.Bad("Dossier invalide.");
+  // Judged by where it really is: a linked folder may lead out.
+  const inside = (p) => p === root.path || p.startsWith(`${root.path}/`);
+  const asked = resolve(root.path, q.folder ?? "");
+  if (!inside(asked)) throw new ctx.Bad("Dossier invalide.");
+  const from = await realpath(asked).catch(() => null);
+  if (!from) return { notes: [] };
+  if (!inside(from)) throw new ctx.Bad("Dossier invalide.");
   const out = [];
   const walk = async (dir, depth) => {
     if (depth > 7 || out.length >= 3000) return;

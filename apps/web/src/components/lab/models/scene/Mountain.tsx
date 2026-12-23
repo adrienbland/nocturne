@@ -1,7 +1,7 @@
 import type { LabRun } from "@nocturne/shared";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../../../i18n";
-import { calm } from "../../api";
+import { useStill } from "../../api";
 import { C, font, num } from "../../draw/base";
 import { drawPerson, type Pose } from "../../people/draw";
 
@@ -46,11 +46,11 @@ export function Mountain({ run }: { run: LabRun }) {
   marked.current = at;
   const redraw = useRef(() => {});
   useEffect(() => redraw.current());
+  const quiet = useStill();
 
   useEffect(() => {
     const c = ref.current!;
     const g = c.getContext("2d", { alpha: false })!;
-    const quiet = calm();
     let raf = 0;
     let seen = false;
     let last = 0;
@@ -228,7 +228,7 @@ export function Mountain({ run }: { run: LabRun }) {
     ro.observe(c);
     document.addEventListener("visibilitychange", wake);
     return () => (cancelAnimationFrame(raf), io.disconnect(), ro.disconnect(), document.removeEventListener("visibilitychange", wake));
-  }, []);
+  }, [quiet]);
 
   const point = (e: { clientX: number }) => {
     const r = ref.current!.getBoundingClientRect();

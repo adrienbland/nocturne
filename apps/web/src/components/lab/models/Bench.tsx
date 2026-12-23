@@ -1,5 +1,5 @@
 import type { LabPlayPart, LabPlayStats, LabWord } from "@nocturne/shared";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useT } from "../../../i18n";
 import { LoadError, SectionTitle, Skeleton } from "../../ui";
 import { Person } from "../people";
@@ -25,6 +25,8 @@ export function Bench() {
   const [sides, setSides] = useState<[Side, Side]>([NONE, NONE]);
   const [look, setLook] = useState<[number, number] | null>(null);
   const stop = useRef<AbortController | null>(null);
+  // Leaving the page stops the answer: the card would work for nobody.
+  useEffect(() => () => stop.current?.abort(), []);
   if (!models.data) return models.isError ? <LoadError onRetry={() => void models.refetch()} /> : <Skeleton className="h-80" />;
   const list = models.data.filter((m) => !/embed/.test(m.name));
   if (!list.length) return <p className="text-[15px] text-ivory-300">{t("lab.b.none")}</p>;
@@ -58,6 +60,7 @@ export function Bench() {
     put(i, (s) => ({ ...s, busy: false }));
   };
   const go = async () => {
+    stop.current?.abort();
     const c = (stop.current = new AbortController());
     setLook(null);
     setSides([NONE, NONE]);
@@ -115,7 +118,9 @@ export function Bench() {
                     <span
                       key={k}
                       role="button"
-                      tabIndex={-1}
+                      // Those worth a look are reached by keyboard; all of them would be an endless walk.
+                      tabIndex={x.p < 0.9 && x.t.trim() ? 0 : -1}
+                      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), e.currentTarget.click())}
                       onClick={() => setLook(look?.[0] === i && look[1] === k ? null : [i, k])}
                       className={`cursor-pointer rounded-sm ${look?.[0] === i && look[1] === k ? "bg-ivory-100 text-ink-950" : "hover:bg-ivory-100/10"}`}
                       // The less sure it was, the redder and thicker the line under the word.

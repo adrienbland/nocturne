@@ -56,7 +56,7 @@ export function renderMarkdown(src: string): string {
   const body = src.replace(/^---\n[\s\S]*?\n---\n?/, "");
   const linked = body.replace(
     /\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g,
-    (_m, target: string, alias?: string) => `<span class="wikilink">${(alias ?? target).trim()}</span>`,
+    (_m, target: string, alias?: string) => `<span class="wikilink">${(alias ?? target).trim().replace(/&/g, "&amp;").replace(/</g, "&lt;")}</span>`,
   );
   return DOMPurify.sanitize(md.parse(linked, { async: false }) as string);
 }
@@ -115,7 +115,9 @@ function PdfView({ url }: { url: string }) {
           if (done.has(n)) continue;
           done.add(n);
           void doc.getPage(n).then((page) => {
-            const width = canvas.parentElement!.clientWidth;
+            // The page may have been closed in the meantime.
+            const width = canvas.isConnected ? canvas.parentElement?.clientWidth : 0;
+            if (!width) return;
             const base = page.getViewport({ scale: 1 });
             const ratio = Math.min(window.devicePixelRatio || 1, 2);
             const viewport = page.getViewport({ scale: (width / base.width) * ratio });
@@ -123,7 +125,7 @@ function PdfView({ url }: { url: string }) {
             canvas.height = viewport.height;
             canvas.style.aspectRatio = `${base.width} / ${base.height}`;
             return page.render({ canvas, viewport }).promise;
-          });
+          }).catch(() => done.delete(n));
         }
       },
       { root: null, rootMargin: "800px 0px" },

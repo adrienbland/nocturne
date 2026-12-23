@@ -24,8 +24,8 @@ export function Duel({ rows, run }: { rows: LabExamRow[]; run: LabRun }) {
   const won = (k: "base" | "lora") => both.slice(0, at + 1).filter((x) => x.said[k]!.score >= 0.99 || x.said[k]!.score > x.said[k === "base" ? "lora" : "base"]!.score).length;
   const step = (d: number) => (setPlay(false), setI(Math.max(0, Math.min(both.length - 1, at + d))));
   return (
-    <div>
-      <div className="panel px-5 pb-6 pt-6 sm:px-8" onKeyDown={(e) => (e.key === "ArrowLeft" ? step(-1) : e.key === "ArrowRight" && step(1))}>
+    <div onKeyDown={(e) => (e.key === "ArrowLeft" ? step(-1) : e.key === "ArrowRight" && step(1))}>
+      <div className="panel px-5 pb-6 pt-6 sm:px-8">
         <p className="num text-[13px] text-ivory-400">{t("lab.d.question", { n: at + 1, m: both.length })}</p>
         <p className="voice mt-1.5 line-clamp-4 min-h-[2.6em] whitespace-pre-line break-words text-[clamp(17px,2.2vw,22px)] leading-snug text-ivory-50">{r.prompt}</p>
         <p className="mt-2 text-[14px] text-ivory-400">

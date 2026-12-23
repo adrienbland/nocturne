@@ -1,7 +1,7 @@
 import type { LabHostState, LabRun } from "@nocturne/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useT, type MessageKey } from "../../../../i18n";
-import { calm } from "../../api";
+import { calm, useStill } from "../../api";
 import { PARTY, Workshop, type Mood, type Spot, type WorkshopInput } from "./workshop";
 
 const HOT = 84; // the same as in lab/finetune.py
@@ -54,6 +54,7 @@ export function WorkshopView({ run, host, rows, title, party, onPartyEnd }: { ru
   const lit = held ?? spot;
   scene.lit = lit;
   useEffect(() => redraw.current());
+  const quiet = useStill();
 
   useEffect(() => {
     const c = canvas.current!;
@@ -61,7 +62,6 @@ export function WorkshopView({ run, host, rows, title, party, onPartyEnd }: { ru
     let raf = 0;
     let seen = false;
     let dpr = 1;
-    const quiet = calm();
     const size = () => {
       const r = c.getBoundingClientRect();
       dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -86,7 +86,7 @@ export function WorkshopView({ run, host, rows, title, party, onPartyEnd }: { ru
     // The letters are drawn once the font is there.
     void document.fonts?.ready.then(wake);
     return () => (cancelAnimationFrame(raf), io.disconnect(), ro.disconnect(), document.removeEventListener("visibilitychange", wake));
-  }, [scene]);
+  }, [scene, quiet]);
 
   useEffect(() => {
     if (!party) return;

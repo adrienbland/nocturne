@@ -2,6 +2,7 @@ import type { LabSource, LabSourceId, LabSourcePreview } from "@nocturne/shared"
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useT, type MessageKey } from "../../../i18n";
+import { AdminBar, useAdmin } from "../../server/admin";
 import { api } from "../../../lib/api";
 import { toast } from "../../../lib/menu";
 import { Dialog, LoadError, SectionTitle, Skeleton, SwitchRow } from "../../ui";
@@ -48,7 +49,8 @@ function Preview({ source: s, onClose, onMade }: { source: LabSource; onClose: (
   const [fix, setFix] = useState<Record<string, string>>({});
   const [shown, setShown] = useState(40);
   const options = { ...(repo ? { repo } : {}), ...(assistant ? { assistant } : {}) };
-  const p = useQuery({ queryKey: ["lab", "preview", s.id, repo, assistant], queryFn: () => api<LabSourcePreview>(`/api/lab/sources/${s.id}/preview`, { body: options }), placeholderData: keepPreviousData, staleTime: 60_000, retry: false });
+  const admin = useAdmin();
+  const p = useQuery({ queryKey: ["lab", "preview", s.id, repo, assistant, admin.open], queryFn: () => api<LabSourcePreview>(`/api/lab/sources/${s.id}/preview`, { body: options }), placeholderData: keepPreviousData, staleTime: 60_000, retry: false });
   const save = useAct(
     (into: string | undefined) => api<{ id: string; added: number }>(`/api/lab/sources/${s.id}`, { body: { ...options, name: t(`lab.x.${s.id}` as MessageKey), into, drop: [...drop], fix } }),
     (r) => (toast(t("lab.m.added", { n: r.added })), onMade(r.id)),
@@ -95,7 +97,11 @@ function Preview({ source: s, onClose, onMade }: { source: LabSource; onClose: (
           <SwitchRow label={t("lab.x.assistant")} hint={d.skipped.assistant ? t("lab.x.assistantN", { n: d.skipped.assistant }) : undefined} checked={assistant} onChange={setAssistant} />
         </div>
       )}
-      {p.isError ? (
+      {p.isError && !admin.open && (s.id === "commits" || s.id === "notes") ? (
+        <div className="mt-5">
+          <AdminBar />
+        </div>
+      ) : p.isError ? (
         <LoadError onRetry={() => void p.refetch()} />
       ) : !d ? (
         <Skeleton className="mt-5 h-72" />

@@ -74,7 +74,22 @@ export function Plan({ run }: { run: LabRun }) {
   );
   return (
     <figure>
-      <div ref={box} className="touch-pan-y overflow-hidden rounded-lg bg-ink-950" onPointerMove={(e) => e.pointerType === "mouse" && point(e)} onPointerDown={point} onPointerLeave={(e) => e.pointerType === "mouse" && setPart(null)}>
+      <div
+        ref={box}
+        className="touch-pan-y overflow-hidden rounded-lg bg-ink-950"
+        role="group"
+        tabIndex={0}
+        aria-label={t("lab.w.plan")}
+        onKeyDown={(e) => {
+          const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+          if (!d) return;
+          e.preventDefault();
+          // The question on the left, the layers, the answer on the right.
+          const at = part?.kind === "layer" ? part.i : part?.kind === "out" ? n : -1;
+          const to = Math.max(-1, Math.min(n, at + d));
+          setPart(to < 0 ? { kind: "in" } : to >= n ? { kind: "out" } : { kind: "layer", i: to });
+        }}
+        onPointerMove={(e) => e.pointerType === "mouse" && point(e)} onPointerDown={point} onPointerLeave={(e) => e.pointerType === "mouse" && setPart(null)}>
         <svg width={w} height={H} viewBox={`0 0 ${w} ${H}`} className="block" role="img" aria-label={t("lab.w.planAlt", { n })}>
           {read && words(read.prompt, 5).map((x, i) => token(x, 6, H / 2 - 30 + i * 16, "start"))}
           {read && words(read.answer, 3).map((x, i) => token(x, w - 6, H / 2 - 10 + i * 16, "end", true))}

@@ -50,6 +50,7 @@ export function XpLayer() {
   const seq = useRef(0);
   const stamped = useRef<{ at: Spot; when: number } | null>(null);
 
+  useEffect(() => void (import.meta.env.DEV && import("./realm/spells/dev").then((m) => m.expose())), []);
   useEffect(() => hear((m) => m.kind === "stamp" && m.at && (stamped.current = { at: m.at, when: performance.now() })), []);
   useEffect(
     () =>

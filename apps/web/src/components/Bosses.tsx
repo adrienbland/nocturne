@@ -75,9 +75,9 @@ function useFight(boss: BossFight) {
     if (hp <= 0 || life() < 1) return;
     burn(hp, was.hp, 0);
     const flown = performance.now() - spell.current < 1500;
-    if (arena.current) void arena.current.blow({ from: was.hp, to: hp, spell: flown, edge: edge(hp, was.hp), burnt: (f) => burn(hp, was.hp, f) });
+    if (arena.current?.sees()) void arena.current.blow({ from: was.hp, to: hp, spell: flown, edge: edge(hp, was.hp), burnt: (f) => burn(hp, was.hp, f) });
     else {
-      // No beast here (the home page): the bar burns by itself when the spell lands.
+      // No beast here (the home page, or scrolled away): the bar burns by itself when the spell lands.
       const start = performance.now() + (flown ? 800 : 60);
       const step = () => {
         const f = Math.max(0, (performance.now() - start) / 520);

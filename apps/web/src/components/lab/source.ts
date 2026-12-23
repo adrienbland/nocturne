@@ -94,6 +94,7 @@ export class WorkerSource extends Source {
       else if (m.t === "end") this.onEnd(m.brain);
       else this.onError(m.message);
     };
+    document.addEventListener("visibilitychange", this.look);
     this.worker.onerror = (e) => this.onError(e.message || "worker");
   }
   /** Called when the curves change. */
@@ -110,7 +111,16 @@ export class WorkerSource extends Source {
     this.readers.forEach((r) => r());
     this.send({ t: "init", world, options, until });
   }
+  private wanted = 1;
+  private left: ReturnType<typeof setTimeout> | undefined;
+  /** It may go on learning behind another tab, but not all day in one that was forgotten. */
+  private look = () => {
+    clearTimeout(this.left);
+    if (document.hidden) this.left = setTimeout(() => this.send({ t: "speed", value: 0 }), 10 * 60_000);
+    else this.send({ t: "speed", value: this.wanted });
+  };
   speed(value: number) {
+    this.wanted = value;
     if (!value) this.rate = 0;
     this.send({ t: "speed", value });
   }
@@ -136,6 +146,8 @@ export class WorkerSource extends Source {
     this.send({ t: "ready" });
   }
   override stop() {
+    clearTimeout(this.left);
+    document.removeEventListener("visibilitychange", this.look);
     this.worker.terminate();
   }
 }

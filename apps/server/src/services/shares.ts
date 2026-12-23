@@ -90,8 +90,9 @@ export class Shares {
   take(id: string, now = new Date()): boolean {
     return (
       this.db
-        .prepare("UPDATE hub_shares SET downloads = downloads + 1 WHERE id = ? AND expires_at > ? AND (max_downloads IS NULL OR downloads < max_downloads)")
-        .run(id, now.toISOString()).changes > 0
+        // The last one ends the share now: the file stays ten more minutes, the time to finish.
+        .prepare("UPDATE hub_shares SET downloads = downloads + 1, expires_at = CASE WHEN downloads + 1 >= max_downloads THEN @now ELSE expires_at END WHERE id = @id AND expires_at > @now AND (max_downloads IS NULL OR downloads < max_downloads)")
+        .run({ id, now: now.toISOString() }).changes > 0
     );
   }
   list = () => (this.db.prepare("SELECT * FROM hub_shares ORDER BY created_at DESC").all() as Row[]).map(shape);
@@ -99,12 +100,9 @@ export class Shares {
     this.db.prepare("DELETE FROM hub_shares WHERE id = ?").run(id);
     if (/^[\w-]+$/.test(id)) await rm(this.path(id), { force: true });
   }
-  /** A used-up share waits ten minutes: its last download may still be running. */
+  /** Ten minutes after its end: the last download may still be running. */
   async clean(now = new Date()) {
     const late = new Date(now.getTime() - 10 * 60_000).toISOString();
-    for (const s of this.list()) {
-      const used = s.maxDownloads !== null && s.downloads >= s.maxDownloads;
-      if (s.expiresAt <= late || (used && s.createdAt <= late)) await this.remove(s.id);
-    }
+    for (const s of this.list()) if (s.expiresAt <= late) await this.remove(s.id);
   }
 }

@@ -63,7 +63,8 @@ export function registerLabModels(hub: Hub, sets: Sets) {
   app.get("/api/lab/sources", async (): Promise<LabSource[]> => IDS.map((id) => ({ id, job: SOURCES[id], count: countOf(db, id), dataset: madeFrom(id) ?? null })));
   app.post<{ Params: { id: LabSourceId }; Body: SourceOptions }>("/api/lab/sources/:id/preview", { schema: { params: sourceParams, body: { type: "object", additionalProperties: false, properties: options } } }, async (req, reply) => {
     const { id } = req.params;
-    if ((id === "commits" || id === "notes") && noAgent(reply)) return;
+    // Code of every repository, notes of every folder: as closed as the files themselves.
+    if ((id === "commits" || id === "notes") && (noAgent(reply) || hub.needAdmin(req, reply))) return;
     const set = madeFrom(id);
     return safely(reply, () => preview(everywhere(), id, req.body, set ? sets.known(set.id) : undefined));
   });
@@ -85,7 +86,7 @@ export function registerLabModels(hub: Hub, sets: Sets) {
     async (req, reply) => {
       const { id } = req.params;
       const { name, into, drop = [], fix = {}, ...o } = req.body;
-      if ((id === "commits" || id === "notes") && noAgent(reply)) return;
+      if ((id === "commits" || id === "notes") && (noAgent(reply) || hub.needAdmin(req, reply))) return;
       if (into && !sets.one(into)) return missing(reply);
       return safely(reply, async () => {
         const p = await preview(everywhere(), id, o);
@@ -176,6 +177,10 @@ export function registerLabModels(hub: Hub, sets: Sets) {
         if (action === "delete") {
           db.prepare("DELETE FROM lab_runs WHERE id = ?").run(id);
           loop.tidy();
+        }
+        if (action === "uninstall") {
+          db.prepare("UPDATE lab_versions SET model = NULL WHERE run_id = ?").run(id);
+          db.prepare("UPDATE lab_lines SET active_run = NULL WHERE active_run = ?").run(id);
         }
         hub.audit(req.ip, `lab.${action}`, name);
         return r;

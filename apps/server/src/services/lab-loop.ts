@@ -77,6 +77,8 @@ export class Loop {
   exam: { run: string; who: LabRival; stop: boolean } | null = null;
   examError: string | null = null;
   private moving = false;
+  /** Failures in a row of the version being moved: Ollama restarts, the card is busy. */
+  private tries = { run: "", n: 0 };
   constructor(private hub: Hub) {
     this.sets = new Sets(hub.db);
   }
@@ -305,7 +307,11 @@ export class Loop {
       // The one before stays ready for a way back; the older ones leave Ollama, their training is kept.
       for (const o of db.prepare("SELECT run_id FROM lab_versions WHERE line_id = ? AND model IS NOT NULL AND run_id NOT IN (?, ?)").all(l.id, v.run_id, old?.run_id ?? "") as { run_id: string }[]) await this.hub.agent!.post(`/lab/runs/${o.run_id}/uninstall`, {});
     } catch (e) {
-      settle(3);
+      this.tries = { run: v.run_id, n: this.tries.run === v.run_id ? this.tries.n + 1 : 1 };
+      if (this.tries.n >= 5) {
+        settle(3);
+        this.hub.bus.publish({ type: "lab.version_stuck", title: `Une nouvelle version n'a pas pu être mise au travail : ${(e as Error).message}`, level: "warn", source: "lab", data: { id: v.run_id } });
+      }
       throw e;
     } finally {
       this.moving = false;

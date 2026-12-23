@@ -1,7 +1,7 @@
 import type { LabBrain, LabBrainFull, LabRecordResult, LabRecords, LabWorld } from "@nocturne/shared";
 import { useQuery } from "@tanstack/react-query";
-import { useSyncExternalStore } from "react";
 import { api } from "../../lib/api";
+import { life, useLife } from "../realm/alive";
 
 export const useBrains = () => useQuery({ queryKey: ["lab", "brains"], queryFn: () => api<LabBrain[]>("/api/lab/brains") });
 export const brainApi = {
@@ -14,12 +14,7 @@ export const brainApi = {
 export const useRecords = () => useQuery({ queryKey: ["lab", "records"], queryFn: () => api<LabRecords>("/api/lab/records") });
 export const sendRecord = (r: { world: LabWorld; score: number; generation: number; seed: number; challenge?: boolean }) => api<LabRecordResult>("/api/lab/records", { body: r });
 
-const mq = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
-/** Less motion asked for, right now. */
-export const calm = () => !!mq?.matches;
-/** Follows the system setting while the page is open. */
-export const useStill = () =>
-  useSyncExternalStore(
-    (l) => (mq?.addEventListener("change", l), () => mq?.removeEventListener("change", l)),
-    () => !!mq?.matches,
-  );
+/** Nothing may move by itself, right now: asked by the system, or by the ambiance of the app. */
+export const calm = () => life() === 0;
+/** The same, followed while the page is open. */
+export const useStill = () => useLife() === 0;

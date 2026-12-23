@@ -1,7 +1,7 @@
 // The agent's training jobs, with a fake uv, a fake Python and a fake Ollama: no card, no download.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -201,5 +201,7 @@ test("own commits and notes are read, and nothing outside the open folder", asyn
   writeFileSync(join(NOTES, "Cours", "Suites.md"), "---\ntags: [maths]\n---\nUne suite est une liste.");
   assert.deepEqual((await lab.handle("GET", "/lab/notes", { root: "Notes", folder: "" })).notes, [{ folder: "Cours", title: "Suites", head: "tags: [maths]", body: "Une suite est une liste." }]);
   await assert.rejects(lab.handle("GET", "/lab/notes", { root: "Notes", folder: "../home" }), status(400));
+  symlinkSync(DEV, join(NOTES, "Dehors"));
+  await assert.rejects(lab.handle("GET", "/lab/notes", { root: "Notes", folder: "Dehors" }), status(400));
   await assert.rejects(lab.handle("GET", "/lab/notes", { root: "Ailleurs" }), status(404));
 });

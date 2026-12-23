@@ -35,10 +35,13 @@ export function keepRecord(db: Database.Database, r: { world: LabWorld; score: n
     if (c.world !== r.world || c.seed !== r.seed) return null;
   }
   const key = r.challenge ? day : null;
-  const old = (db.prepare("SELECT MAX(score) s FROM lab_records WHERE world = ? AND challenge IS ?").get(r.world, key) as { s: number | null }).s;
-  if (old !== null && r.score <= old) return { best: false, previous: old, xp: 0 };
-  db.prepare("DELETE FROM lab_records WHERE world = ? AND challenge IS ?").run(r.world, key);
-  db.prepare("INSERT INTO lab_records (world, score, generation, seed, challenge, at) VALUES (?, ?, ?, ?, ?, ?)").run(r.world, r.score, r.generation, r.seed, key, new Date().toISOString());
-  const paid = awardXp(db, { stat: "forge", deltaXp: XP, source: "lab", label: r.challenge ? `Défi du jour : ${r.world}` : `Record : ${r.world}`, ref: `lab:${r.world}:${day}` });
-  return { best: true, previous: old, xp: paid ? XP : 0 };
+  // The old one goes with the new one written, or not at all.
+  return db.transaction((): LabRecordResult => {
+    const old = (db.prepare("SELECT MAX(score) s FROM lab_records WHERE world = ? AND challenge IS ?").get(r.world, key) as { s: number | null }).s;
+    if (old !== null && r.score <= old) return { best: false, previous: old, xp: 0 };
+    db.prepare("DELETE FROM lab_records WHERE world = ? AND challenge IS ?").run(r.world, key);
+    db.prepare("INSERT INTO lab_records (world, score, generation, seed, challenge, at) VALUES (?, ?, ?, ?, ?, ?)").run(r.world, r.score, r.generation, r.seed, key, new Date().toISOString());
+    const paid = awardXp(db, { stat: "forge", deltaXp: XP, source: "lab", label: r.challenge ? `Défi du jour : ${r.world}` : `Record : ${r.world}`, ref: `lab:${r.world}:${day}` });
+    return { best: true, previous: old, xp: paid ? XP : 0 };
+  })();
 }

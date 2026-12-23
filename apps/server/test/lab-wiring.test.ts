@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { existsSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Readable } from "node:stream";
 import { test } from "node:test";
 import { openDatabase } from "../src/db/database.js";
 import { LAB_MORE_SCHEMA } from "../src/db/modules/lab.js";
@@ -6,6 +10,7 @@ import type { Agent } from "../src/services/agent.js";
 import { BudgetIdeas } from "../src/services/budget-ideas.js";
 import { Budget } from "../src/services/budget.js";
 import { captureNote } from "../src/services/capture.js";
+import { Shares } from "../src/services/shares.js";
 import { categoryNames } from "../src/services/lab-sources.js";
 
 test("the budget asks the model about shops it does not know, once, and tells it what was chosen", async () => {
@@ -58,4 +63,18 @@ test("a capture takes the name, the tags and the folder the model found", () => 
   assert.match(n.text, /^tags: \[capture, voiture, à-faire, x-y-1\]$/m);
   assert.match(n.text, /^dossier: "Perso\/Voiture"$/m);
   assert.doesNotMatch(captureNote("seul", new Date(), "phone").text, /dossier/);
+});
+
+test("a share used up keeps its file ten minutes, for the download that is still running", async () => {
+  const db = openDatabase(":memory:");
+  const shares = new Shares(db, mkdtempSync(join(tmpdir(), "shares-")));
+  const s = await shares.add(Readable.from([Buffer.from("abc")]), { kind: "file", label: "x", meta: "", hours: 24, max: 1 });
+  const later = (min: number) => new Date(Date.now() + min * 60_000);
+  assert.equal(shares.take(s.id, later(60)), true);
+  assert.equal(shares.take(s.id, later(60)), false);
+  assert.equal(shares.get(s.id, later(60)), null);
+  await shares.clean(later(65));
+  assert.equal(existsSync(shares.path(s.id)), true);
+  await shares.clean(later(71));
+  assert.equal(existsSync(shares.path(s.id)), false);
 });

@@ -154,7 +154,7 @@ function show(kind, keys, base) {
   idle.unref();
   if (sig === lit) return;
   if (lit === null) {
-    backlight = readBacklight();
+    backlight ??= readBacklight(); // not the brightness we set ourselves a moment ago
     brightness(3);
     if (kind !== "zones-basic") send(packet(0xbc));
   }
@@ -171,6 +171,7 @@ function restore() {
   send(packet(0xb5));
   send(packet(0xb4));
   if (backlight !== null) brightness(backlight);
+  backlight = null;
 }
 
 const HEX = /^#[0-9a-f]{6}$/i;

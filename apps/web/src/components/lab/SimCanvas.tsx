@@ -58,6 +58,8 @@ export function SimCanvas({
     let last = 0;
     let rev = -1;
     let shown: unknown = null;
+    let drawn: unknown = null; // the settings of the last picture
+    let until = 0;
     let dirty = true;
     const size = () => {
       const r = canvas.getBoundingClientRect();
@@ -75,7 +77,10 @@ export function SimCanvas({
       if (!o.still || !mini) source.beat(now);
       const { cur } = source;
       if (!cur) return;
-      if (o.still && mini && !dirty && shown === cur) return;
+      // Nothing moves by itself: the same picture is not drawn twice (a moment more, for the way between two).
+      if (dirty || shown !== cur || drawn !== o) until = now + 300;
+      if (o.still && now > until) return;
+      drawn = o;
       if (source.sceneRev !== rev) ((rev = source.sceneRev), d.scene(source.scene));
       const dt = last ? Math.min(0.1, (now - last) / 1000) : 0.016;
       last = now;
