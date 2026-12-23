@@ -174,7 +174,7 @@ export function bat(g: G, x: number, y: number, s: number, b: number, tilt: numb
   g.lineJoin = "round";
   g.fillStyle = "#111114";
   g.strokeStyle = "rgb(242 237 227 / .8)";
-  g.lineWidth = Math.max(0.6, s * 0.022);
+  g.lineWidth = Math.max(0.6, s * 0.014);
   g.fill(p);
   g.stroke(p);
   if (s > 20) {
