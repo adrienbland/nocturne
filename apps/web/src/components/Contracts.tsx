@@ -45,7 +45,7 @@ export function ContractRow({ c }: { c: DailyContract }) {
         else if (e.key === "Delete") (e.preventDefault(), (menus.contract(c).find((m) => m && m !== "sep" && m.hint === "Suppr") as { run: () => void }).run());
       }}
     >
-      <WaxSeal checked={c.completed} onToggle={() => toggle.mutate(c.id)} disabled={toggle.isPending} label={t(c.completed ? "contracts.reopen" : "contracts.complete", { title: c.title })} />
+      <WaxSeal stat={c.stat} checked={c.completed} onToggle={() => toggle.mutate(c.id)} disabled={toggle.isPending} label={t(c.completed ? "contracts.reopen" : "contracts.complete", { title: c.title })} />
       <PriorityMark p={c.priority} done={c.completed} />
       <span className={`min-w-0 flex-1 text-[15.5px] leading-snug transition-colors duration-300 [overflow-wrap:anywhere] ${c.completed ? "text-ivory-500 line-through decoration-crimson-700 decoration-2" : c.priority === 1 ? "font-semibold text-ivory-50" : "text-ivory-100"}`}>{c.title}</span>
       {!c.completed && c.ageDays > 0 && (

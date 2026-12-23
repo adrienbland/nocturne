@@ -1,132 +1,129 @@
-import type { XpChange } from "@nocturne/shared";
-import { useEffect, useRef, useState } from "react";
-import { Etching } from "./Etching";
+import type { RpgStat, XpChange } from "@nocturne/shared";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useT } from "../i18n";
-import { usePrefs } from "../lib/prefs";
-import { sfx } from "../lib/sound";
+import { sound } from "../lib/sound";
 import { onXp } from "../lib/xp";
+import { Etching } from "./Etching";
+import { hear, type Spot } from "./realm/moments";
+import { MAGIC } from "./realm/palette";
+import { lastPlace } from "./realm/spells/place";
+import { StatGlyph } from "./StatGlyph";
+
+const Ascension = lazy(() => import("./realm/spells/Ascension").then((m) => ({ default: m.Ascension })));
 
 interface Floater {
   id: number;
   delta: number;
+  stat?: RpgStat;
+  x: number;
+  y: number;
+  /** Changes when it takes in another gain: it starts its rise again. */
+  bump: number;
+  born: number;
 }
+const LIVES = 1500;
+/** One step of the pile, and how many it holds before they add up. */
+const STEP = 37;
+const PILE = 3;
+
+/** The highest level and the ranks already told on this device: undone and done again, they are not staged twice. */
+const told = {
+  level: () => Number(localStorage.getItem("nocturne.told.level") ?? 0),
+  rank: (r: string) => (localStorage.getItem("nocturne.told.ranks") ?? "").split(",").includes(r),
+  keep(level: number, rank: string) {
+    localStorage.setItem("nocturne.told.level", String(Math.max(level, told.level())));
+    if (!told.rank(rank)) localStorage.setItem("nocturne.told.ranks", `${localStorage.getItem("nocturne.told.ranks") ?? ""},${rank}`);
+  },
+};
 
 /**
- * Feedback for every XP change: a floating "+25 essence" near the bottom of the screen,
- * and, on level-up, the one orchestrated moment of the app: a banner with falling embers.
+ * Feedback for every XP change: "+25 essence" rises from where it was earned; a new level is a word
+ * under the moon for two seconds; a new rank is the one staged moment of the app.
  */
 export function XpLayer() {
   const t = useT();
   const [floaters, setFloaters] = useState<Floater[]>([]);
+  const [level, setLevel] = useState<number | null>(null);
   const [ascend, setAscend] = useState<XpChange | null>(null);
+  const [said, setSaid] = useState("");
   const seq = useRef(0);
+  const stamped = useRef<{ at: Spot; when: number } | null>(null);
 
+  useEffect(() => hear((m) => m.kind === "stamp" && m.at && (stamped.current = { at: m.at, when: performance.now() })), []);
   useEffect(
     () =>
       onXp((c) => {
+        const now = performance.now();
+        const at = stamped.current && now - stamped.current.when < 2500 ? stamped.current.at : lastPlace();
+        // Kept inside the window, whatever was touched.
+        const x = Math.min(innerWidth - 74, Math.max(74, at.x));
+        const y = Math.min(innerHeight - 60, Math.max(120, at.y - 26));
         const id = ++seq.current;
-        setFloaters((f) => [...f, { id, delta: c.deltaXp }]);
-        setTimeout(() => setFloaters((f) => f.filter((x) => x.id !== id)), 1500);
-        if (c.leveledUp) {
+        setFloaters((all) => {
+          const alive = all.filter((f) => now - f.born < LIVES);
+          const near = alive.filter((f) => Math.abs(f.x - x) < 130 && Math.abs(f.y - y) < STEP * (PILE + 1) && f.delta > 0 === c.deltaXp > 0);
+          const last = near[near.length - 1];
+          if (last && near.length >= PILE) return alive.map((f) => (f === last ? { ...f, delta: f.delta + c.deltaXp, stat: f.stat === c.stat ? f.stat : undefined, bump: f.bump + 1, born: now } : f));
+          return [...alive, { id, delta: c.deltaXp, stat: c.stat, x: last ? last.x : x, y: last ? last.y - STEP : y, bump: 0, born: now }];
+        });
+        setTimeout(() => setFloaters((f) => f.filter((q) => performance.now() - q.born < LIVES)), LIVES + 40);
+        setSaid(t(c.deltaXp > 0 ? "xp.gain" : "xp.loss", { n: c.deltaXp }));
+        if (!c.leveledUp) return;
+        const n = c.profile.level;
+        const rank = c.newRank !== c.previousRank && !told.rank(c.newRank);
+        const fresh = n > told.level();
+        told.keep(n, c.newRank);
+        if (rank) {
           setAscend(c);
-          sfx.ascend();
+          sound.play("rank");
+        } else if (fresh) {
+          setLevel(n);
+          sound.play("level");
         }
       }),
-    []
+    [t],
   );
+  useEffect(() => {
+    if (level === null) return;
+    const id = setTimeout(() => setLevel(null), 2600);
+    return () => clearTimeout(id);
+  }, [level]);
 
   return (
     <>
-      <div className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center md:bottom-10" aria-live="polite">
+      <p className="sr-only" aria-live="polite">
+        {said}
+        {level !== null && ` ${t("spells.level", { n: level })}.`}
+      </p>
+      <div className="pointer-events-none fixed inset-0 z-[56] overflow-hidden" aria-hidden="true">
         {floaters.map((f) => (
-          <span
-            key={f.id}
-            className={`display absolute animate-rise-fade text-2xl ${f.delta > 0 ? "text-crimson-400" : "text-ivory-500"}`}
-            style={{ fontStretch: "125%" }}
-          >
-            {f.delta > 0 ? t("xp.gain", { n: f.delta }) : t("xp.loss", { n: f.delta })}
+          <span key={`${f.id}/${f.bump}`} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: f.x, top: f.y }}>
+            <span className={`essence ${f.delta > 0 ? "" : "essence-lost"} ${f.bump ? "essence-again" : ""}`} style={{ ["--magic" as string]: f.delta > 0 ? (f.stat ? MAGIC[f.stat][0] : "#F0707F") : "#9A958D" }}>
+              {f.stat && <StatGlyph stat={f.stat} className="essence-glyph size-3.5" />}
+              <span className="figure text-[1.9rem]">
+                {f.delta > 0 ? "+" : "−"}
+                {Math.abs(f.delta)}
+              </span>
+              <span className="voice text-[15px]">{t("spells.essence")}</span>
+            </span>
           </span>
         ))}
+        {level !== null && (
+          <div key={level} className="new-level">
+            <Etching phase={0.5} lines={46} className="new-level-moon" />
+            <p>
+              <span className="figure block text-[4.6rem] text-ivory-50">{level}</span>
+              <span className="title mt-2 block text-[17px] text-crimson-400">{t("spells.newLevel")}</span>
+              <span className="voice mt-0.5 block max-w-[8.5rem] text-[13px] text-ivory-300">{t("spells.levelBody")}</span>
+            </p>
+          </div>
+        )}
       </div>
-      {ascend && <Ascension change={ascend} onDone={() => setAscend(null)} />}
+      {ascend && (
+        <Suspense fallback={null}>
+          <Ascension change={ascend} onDone={() => setAscend(null)} />
+        </Suspense>
+      )}
     </>
   );
-}
-
-function Ascension({ change, onDone }: { change: XpChange; onDone: () => void }) {
-  const t = useT();
-  const { ambient } = usePrefs();
-  const rankChanged = change.newRank !== change.previousRank;
-
-  useEffect(() => {
-    const id = setTimeout(onDone, 4200);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onDone();
-    window.addEventListener("keydown", esc);
-    return () => {
-      clearTimeout(id);
-      window.removeEventListener("keydown", esc);
-    };
-  }, [onDone]);
-
-  return (
-    <div role="alert" className="fixed inset-0 z-[60] grid place-items-center veil !bg-ink-950/95" onClick={onDone}>
-      {ambient && <Embers />}
-      <div className="relative px-6 text-center">
-        <div className="over-moon [--fs:clamp(8rem,30vmin,17rem)] [--m:min(64vmin,34rem)] [--up:1.3]">
-          <Etching phase={0.5} className="moon" />
-          <p className="word display-wide text-ivory-50" data-text={change.profile.level}>
-            <span>{change.profile.level}</span>
-          </p>
-        </div>
-        <p className="title mt-7 text-xl text-crimson-400">{t("xp.levelUp")}</p>
-        <p className="voice mt-1.5 text-xl text-ivory-200">{rankChanged ? t("xp.newRank", { rank: t(`rank.${change.newRank}`) }) : t("xp.levelUpBody", { n: change.profile.level })}</p>
-      </div>
-    </div>
-  );
-}
-
-/** Crimson embers drifting down, canvas-drawn; skipped entirely with reduced motion. */
-function Embers() {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const c = ref.current!;
-    const ctx = c.getContext("2d")!;
-    const dpr = window.devicePixelRatio || 1;
-    const resize = () => {
-      c.width = innerWidth * dpr;
-      c.height = innerHeight * dpr;
-    };
-    resize();
-    const parts = Array.from({ length: 90 }, () => ({
-      x: Math.random() * innerWidth,
-      y: -Math.random() * innerHeight,
-      r: 0.8 + Math.random() * 2.2,
-      vy: 0.6 + Math.random() * 1.6,
-      vx: -0.4 + Math.random() * 0.8,
-      a: 0.4 + Math.random() * 0.6,
-    }));
-    let raf = 0;
-    const tick = () => {
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, innerWidth, innerHeight);
-      for (const p of parts) {
-        p.y += p.vy;
-        p.x += p.vx + Math.sin(p.y / 40) * 0.3;
-        ctx.globalAlpha = p.a * Math.max(0, 1 - p.y / innerHeight);
-        ctx.fillStyle = p.r > 2 ? "#F0707F" : "#D7263D";
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      raf = requestAnimationFrame(tick);
-    };
-    tick();
-    addEventListener("resize", resize);
-    return () => {
-      cancelAnimationFrame(raf);
-      removeEventListener("resize", resize);
-    };
-  }, []);
-  return <canvas ref={ref} className="pointer-events-none fixed inset-0 h-full w-full" aria-hidden="true" />;
 }

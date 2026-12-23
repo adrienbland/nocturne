@@ -5,6 +5,7 @@ import { getPrefs } from "../lib/prefs";
 import { actions, useAction } from "../lib/queries";
 import { sfx } from "../lib/sound";
 import { Icon } from "./Icon";
+import { center, tell } from "./realm/moments";
 import { StatGlyph } from "./StatGlyph";
 import { useMenu } from "./ContextMenu";
 import { useItemMenus } from "./ItemMenus";
@@ -80,8 +81,9 @@ export function HabitRow({ h, editable = false }: { h: HabitItem; editable?: boo
               type="button"
               aria-pressed={on[i]}
               aria-label={t("habits.toggle", { name: h.name, day: new Intl.DateTimeFormat(loc, { weekday: "long", day: "numeric" }).format(d) })}
-              onClick={() => {
+              onClick={(e) => {
                 if (!on[i]) (navigator.vibrate?.(8), sfx.seal());
+                tell({ kind: "stamp", stat: h.stat, at: center(e.currentTarget), undone: on[i] });
                 log.mutate(key);
               }}
               disabled={log.isPending}
