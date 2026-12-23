@@ -1,3 +1,4 @@
+import type { LabSuggestion } from "@nocturne/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
@@ -9,6 +10,7 @@ import { emitXp } from "../../lib/xp";
 import { MenuButton } from "../ContextMenu";
 import { Icon } from "../Icon";
 import { useTab } from "../forge/common";
+import { useJobs } from "../lab/models/api";
 import { NewPull } from "../forge/github/Threads";
 import { hubLink } from "../forge/github/shared";
 import { Aside, BranchList, CommitView, gitUrl, Halted, Hunks, useGitState } from "../forge/GitMore";
@@ -148,6 +150,17 @@ function RepoView({ repo, file, onBack }: { repo: Repo; file: string | null; onB
   const [shown, setShown] = useState<Shown>(null);
   const [message, setMessage] = useState("");
   const [amend, setAmend] = useState(false);
+  // The trained model writes a first message; what is committed in the end teaches it.
+  const writer = useJobs().data?.some((j) => j.job === "commit" && j.line?.model);
+  const idea = useRef<string | null>(null);
+  const write = useMutation({
+    mutationFn: async () => {
+      const { text } = await api<{ text: string }>(`/api/git/${repo.name}/diff?staged=1`);
+      return (await api<{ suggestion: LabSuggestion | null }>("/api/lab/jobs/commit/suggest", { body: { diff: text.slice(0, 400_000) } })).suggestion;
+    },
+    onSuccess: (s) => (s ? ((idea.current = s.id), setMessage(s.text)) : toast(t("git.noIdea"), { tone: "info" })),
+    onError: (e) => toast(e instanceof ApiError ? e.message : t("common.error"), { tone: "err" }),
+  });
   const [asking, setAsking] = useState<{ title: string; lead: string; run: () => void } | null>(null);
   const [pulling, setPulling] = useState<string | null>(null);
   const detail = useRef<HTMLDivElement>(null);
@@ -156,6 +169,7 @@ function RepoView({ repo, file, onBack }: { repo: Repo; file: string | null; onB
     mutationFn: (b: { action: string } & Record<string, unknown>) =>
       api<{ output: string; rpg?: Parameters<typeof emitXp>[0] }>(PLAIN.has(b.action) ? `/api/git/${repo.name}` : gitUrl(repo.name), { body: b }),
     onSuccess: (r, b) => {
+      if (b.action === "commit" && idea.current) (void api(`/api/lab/suggestions/${idea.current}`, { body: { verdict: "kept", final: String(b.message) } }).catch(() => undefined), (idea.current = null));
       setOutput(r.output.trim() ? { text: r.output.trim(), bad: false } : null);
       if (r.rpg) emitXp(r.rpg);
       if (b.action === "commit" || b.action === "amend") (setMessage(""), setAmend(false), setShown(null));
@@ -332,6 +346,11 @@ function RepoView({ repo, file, onBack }: { repo: Repo; file: string | null; onB
                   <button type="button" className="pill-line" disabled={!canPush || !message.trim() || !here || (!amend && !staged.length)} onClick={() => commit(true)}>
                     {t("forge.git.andPush")}
                   </button>
+                  {writer && !amend && staged.length > 0 && (
+                    <button type="button" className="pill-ghost" disabled={!can || write.isPending} onClick={() => write.mutate()}>
+                      {t(write.isPending ? "git.writing" : "git.write")}
+                    </button>
+                  )}
                 </div>
               </form>
             )}

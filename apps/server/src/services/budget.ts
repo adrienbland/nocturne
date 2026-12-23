@@ -159,6 +159,8 @@ const cleanTag = (t: string) => t.trim().replace(/^#+/, "").replace(/\s+/g, " ")
 
 export class Budget {
   private memo = new Map<string, unknown>();
+  /** Someone else to ask when the budget has no idea (the trained model of the lab). */
+  ideas: { of(raw: string, cents: number): Guess | null; chosen(raw: string, cents: number, categoryId: string): void } | null = null;
   constructor(
     private db: Database.Database,
     private bus: EventBus | null = null,
@@ -563,6 +565,10 @@ export class Budget {
   }
   private setCategory(ids: string[], categoryId: string | null, source: BudgetCategorySource, confidence: number | null = null) {
     let n = 0;
+    if (this.ideas && categoryId && source === "user")
+      for (const part of chunks(ids))
+        for (const o of this.prepared(`SELECT CASE raw_label WHEN '' THEN label ELSE raw_label END AS raw, amount_cents AS cents FROM budget_ops WHERE id IN (${marks(part.length)})`).all(...part) as { raw: string; cents: number }[])
+          this.ideas.chosen(o.raw, o.cents, categoryId);
     for (const part of chunks(ids))
       n += this.prepared(`UPDATE budget_ops SET category_id = ?, cat_source = ?, confidence = ? WHERE id IN (${marks(part.length)}) AND deleted_at IS NULL AND +transfer_id IS NULL AND is_split = 0`)
         .run(categoryId, categoryId && source, confidence, ...part).changes;
@@ -767,7 +773,9 @@ export class Budget {
     const g = model.guess(raw, cents, (id) => cents > 0 || kinds.get(id) !== "income");
     if (g && g.confidence >= min) return g;
     const h = hint(raw, cents);
-    return h && kinds.has(h.categoryId) && (!g || g.confidence < h.confidence) && (min < SURE || !g) ? h : null;
+    if (h && kinds.has(h.categoryId) && (!g || g.confidence < h.confidence) && (min < SURE || !g)) return h;
+    // Only ever a proposal, never a category written on its own.
+    return min < SURE ? (this.ideas?.of(raw, cents) ?? null) : null;
   }
   /** Rules first, then what was learned, then common names. Only what has no category yet. Returns how many were filled. */
   // The "+" keep SQLite on the ids: it would rather walk everything that has no category, at each call.

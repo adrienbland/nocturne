@@ -5,6 +5,7 @@ import { dateSchema, idParams } from "./schemas.js";
 import { BankError, BankSync } from "../services/budget-bank.js";
 import { decode, fileKind, guessMapping, parseCsv, readCsv, readOfx, readQif, cleanLabel, type Statement } from "../services/budget-import.js";
 import { isDay } from "../services/budget-money.js";
+import { BudgetIdeas } from "../services/budget-ideas.js";
 import { BudgetReports, monthsBetween, type ReportQuery } from "../services/budget-reports.js";
 import { SharedBook, type NewShared } from "../services/budget-shared.js";
 import { Budget, BudgetError, MAX_TAGS, RECEIPT_BYTES, type OpFilter, type OpPatch } from "../services/budget.js";
@@ -72,6 +73,7 @@ interface FileBody {
 export function registerBudgetRoutes(hub: Hub) {
   const { app, db, bus } = hub;
   const budget = new Budget(db, bus);
+  budget.ideas = new BudgetIdeas(hub, () => budget.touch());
   const reports = new BudgetReports(db, budget);
   const shared = new SharedBook(db, budget);
   const bank = new BankSync(db, budget, hub.dataDir);

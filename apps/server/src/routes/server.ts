@@ -8,6 +8,8 @@ import { AgentError } from "../services/agent.js";
 import { type Actions, Automations, fill, okPattern, RULE_ACTIONS, type RuleInput } from "../services/automations.js";
 import { Backups } from "../services/backups.js";
 import { capture, CAPTURE_DEFAULT } from "../services/capture.js";
+import { suggest } from "../services/lab-jobs.js";
+import { readNoteAnswer } from "../services/lab-sources.js";
 import { DISCORD_CHANNELS, type DiscordChannel } from "../services/connections.js";
 import { COLORS } from "../services/discord.js";
 import { Eco, type EcoSettings } from "../services/eco.js";
@@ -253,7 +255,10 @@ export function registerServerRoutes(hub: Hub) {
   const captureTo = () => ({ ...CAPTURE_DEFAULT, ...getState<Partial<typeof CAPTURE_DEFAULT>>(db, "capture.to", {}) });
   const doCapture = async (text: string, source: string, title?: string) => {
     if (!agent) throw Object.assign(new Error("No server agent configured."), { status: 503 });
-    const r = await capture(agent, { text, title, source, ...captureTo() });
+    // The trained model, when there is one, finds a name, the tags and a folder. A name given by hand wins.
+    const s = await suggest(hub, "capture", { text }, { timeoutMs: 6_000 });
+    const idea = s && readNoteAnswer(s.text);
+    const r = await capture(agent, { text, title: title || idea?.title, tags: idea?.tags, advised: idea?.folder, source, ...captureTo() });
     bus.publish({ type: "note.captured", title: `Note gardée : ${r.title}`, data: r });
     return r;
   };
@@ -583,6 +588,10 @@ export function registerServerRoutes(hub: Hub) {
     power: async (id, signal) => void (await ptero.power(id, signal as Signal)),
     eco: async (what) => (await actions.eco({ do: what }, NOTHING)) || "Fait.",
     ecoOn: () => eco.state().why !== null,
+    matters: async (type, title) => {
+      const s = await suggest(hub, "alert", { type, title }, { timeoutMs: 4_000 });
+      return s && s.text === "important";
+    },
     backup: async () => (await actions.backup({}, NOTHING)) || "Fait.",
     portals: () => getState<{ id: string; name: string; url: string }[]>(db, "portals", []).filter((p) => /^https?:/.test(p.url)),
     shot: async (what) => {

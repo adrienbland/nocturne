@@ -34,6 +34,8 @@ export interface BotTools {
   power(id: string, signal: string): Promise<void>;
   eco(what: "sleep" | "wake"): Promise<string>;
   ecoOn(): boolean;
+  /** What the trained model says of a warning: worth a ring or not; null when nobody can tell. */
+  matters?(type: string, title: string): Promise<boolean | null>;
   backup(): Promise<string>;
   portals(): { id: string; name: string; url: string }[];
   /** An address, or the port of a preview; says which address it was. */
@@ -289,7 +291,9 @@ export class DiscordBot {
     };
     // An error rings once: in "alertes", unless that channel was turned down.
     const twice = e.level === "error" && key !== "alerts" && (this.saved().modes.alerts ?? "on") === "on";
-    await this.post(key, embed, bad && !twice, b);
+    // An error always rings. A warning does too, unless the model learned that it does not matter.
+    const loud = bad && !twice && !(e.level === "warn" && (await this.tools.matters?.(e.type, e.title).catch(() => null)) === false);
+    await this.post(key, embed, loud, b);
     if (twice) await this.post("alerts", { title: embed.title, description: embed.description, color: COLORS.crimson }, true, b);
   }
 
