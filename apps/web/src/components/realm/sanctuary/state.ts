@@ -89,7 +89,7 @@ export interface Citadel {
   garden: { state: RoomState; plants: Plant[] };
   laboratory: { state: RoomState; brains: number; training: { name: string; progress: number } | null; records: number };
   scriptorium: { state: RoomState; languages: { name: string; due: number; done: boolean }[]; wpm: number | null; runs: number };
-  crypt: { state: RoomState; foe: Foe | null; others: number; slain: string[]; relics: number };
+  crypt: { state: RoomState; foe: Foe | null; others: number; slain: { id: string; title: string; stat: RpgStat }[]; relics: string[] };
   dungeon: { state: RoomState; total: number; today: number; inside: number; last: string | null };
   roof: { state: RoomState };
 }
@@ -123,7 +123,8 @@ export interface Answers {
   learn: Answer<LearnSummary>;
   bosses: Answer<BossFight[]>;
   pot: Answer<{ honeypot: Honeypot | null }>;
-  relics: number;
+  /** The relics found, the last one first. */
+  relics: string[];
 }
 
 const DAY = 86_400_000;
@@ -180,7 +181,7 @@ export function citadelOf(a: Answers, now = Date.now()): Citadel {
   const bosses = a.bosses.data ?? [];
   const foes = bosses.filter((b) => !b.defeated).sort((x, y) => Number(!!y.enraged) - Number(!!x.enraged) || (x.dueAt ?? "9").localeCompare(y.dueAt ?? "9"));
   const foe = foes[0];
-  const slain = bosses.filter((b) => b.defeated).map((b) => b.title);
+  const slain = bosses.filter((b) => b.defeated).map((b) => ({ id: b.id, title: b.title, stat: b.stat }));
 
   const pot = a.pot.data?.honeypot;
   const records = a.records.data?.best.length ?? 0;
@@ -232,7 +233,7 @@ export function citadelOf(a: Answers, now = Date.now()): Citadel {
     laboratory: { state: stateOf(a.lab, !!lab?.brains || !!lab?.training || records > 0), brains: lab?.brains ?? 0, training: lab?.training ?? null, records },
     scriptorium: { state: stateOf(a.learn, !!learn?.languages.length || typed !== null), languages: (learn?.languages ?? []).map((l) => ({ name: l.name, due: l.due, done: l.doneToday })), wpm: typed, runs: learn?.typing.runsToday ?? 0 },
     crypt: {
-      state: stateOf(a.bosses, bosses.length > 0),
+      state: stateOf(a.bosses, bosses.length > 0 || a.relics.length > 0),
       foe: foe ? { id: foe.id, title: foe.title, hp: foe.maxHp ? foe.currentHp / foe.maxHp : 1, left: foe.subtasks.filter((s) => !s.done).length, stat: foe.stat, enraged: !!foe.enraged } : null,
       others: Math.max(0, foes.length - 1),
       slain,

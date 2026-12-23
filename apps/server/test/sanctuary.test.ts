@@ -65,12 +65,12 @@ const none = Object.fromEntries(
 ) as unknown as Answers;
 
 test("nothing is invented: no answer is a mute room, no agent a sealed one", () => {
-  const c = citadelOf({ ...none, relics: 0 });
+  const c = citadelOf({ ...none, relics: [] });
   assert.equal(c.library.state, "mute");
-  assert.equal(citadelOf({ ...none, relics: 0, server: { absent: true }, containers: { absent: true } }).tower.state, "sealed");
-  assert.equal(citadelOf({ ...none, relics: 0, budget: { data: null } }).treasury.state, "sealed");
-  assert.equal(citadelOf({ ...none, relics: 0, habits: { data: [] } }).garden.state, "bare");
-  assert.equal(citadelOf({ ...none, relics: 0, pot: { data: { honeypot: null } } }).dungeon.state, "sealed");
+  assert.equal(citadelOf({ ...none, relics: [], server: { absent: true }, containers: { absent: true } }).tower.state, "sealed");
+  assert.equal(citadelOf({ ...none, relics: [], budget: { data: null } }).treasury.state, "sealed");
+  assert.equal(citadelOf({ ...none, relics: [], habits: { data: [] } }).garden.state, "bare");
+  assert.equal(citadelOf({ ...none, relics: [], pot: { data: { honeypot: null } } }).dungeon.state, "sealed");
 });
 
 test("a plant grows with its streak and withers when forgotten", () => {

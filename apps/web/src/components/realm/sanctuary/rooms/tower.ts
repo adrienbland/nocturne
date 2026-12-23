@@ -159,6 +159,7 @@ export const tower: RoomArt = {
       stroke(g, [x - w / 2 - 11, -974, x + w / 2 + 11, -974], T.stoneLit, 2);
     }
     beams(g, X0, -1090, 380, 64, 9);
+    lantern(g, 290, -1086, 0.95, { lit: false });
     landing(g, F[1], 4);
     landing(g, F[2], 6);
     ladder(g, 150, -640, -640 - 6, { over: 0 });
@@ -240,9 +241,9 @@ export const tower: RoomArt = {
     if (alarm(s)) {
       // The beacon under the roof.
       const a = 0.5 + 0.5 * Math.sin(f.t * 4);
-      halo(g, 290, -1072, 90, BLOODY, 0.4 + 0.5 * a);
+      halo(g, 290, -1068, 90, BLOODY, 0.4 + 0.5 * a);
       g.fillStyle = `rgba(240,60,80,${0.6 + 0.4 * a})`;
-      g.fill(disc(290, -1072, 5));
+      g.fill(disc(290, -1068, 4.6, 5.4));
     }
     if (s.tower.temp !== null) halo(g, MERC.x, MERC.low + 3, 26, BLOODY, 0.35);
   },

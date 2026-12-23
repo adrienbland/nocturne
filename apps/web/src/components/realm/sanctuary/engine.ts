@@ -576,7 +576,7 @@ export class Engine {
     for (const r of rooms) {
       if (r.id === "roof") continue;
       const shut = s[r.id].state === "sealed" || s[r.id].state === "mute";
-      list.push({ box: r, c: mixed(shut ? 0.86 : ART[r.id].dim ?? 1), lights: [...(shut ? [] : ART[r.id].lights(s, f)), ...(inside(h, r) ? own : []), ...(shut ? [{ x: r.stand, y: r.y1 - 90, r: 210, c: PALE, a: 0.16 }] : [])] });
+      list.push({ box: r, shape: r.id === "garden" ? GLASS : undefined, c: mixed(shut ? 0.86 : ART[r.id].dim ?? 1), lights: [...(shut ? [] : ART[r.id].lights(s, f)), ...(inside(h, r) ? own : []), ...(shut ? [{ x: r.stand, y: r.y1 - 90, r: 210, c: PALE, a: 0.16 }] : [])] });
     }
     for (const d of DOORS) {
       const b = { x0: d.x0, x1: d.x1, y0: d.y - d.h - 6, y1: d.y };
@@ -650,6 +650,7 @@ export class Engine {
 }
 
 const inside = (p: { x: number; y: number }, b: Box) => p.x > b.x0 - 150 && p.x < b.x1 + 150 && p.y > b.y0 - 60 && p.y < b.y1 + 100;
+const GLASS = new Path2D("M1836 0 L1836 -249 L2168 -399 L2500 -249 L2500 0 Z");
 const OUTDOORS: Box[] = [
   { x0: -820, x1: -36, y0: -1480, y1: 0 },
   { x0: -36, x1: 64, y0: -1480, y1: -640 },

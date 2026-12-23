@@ -12,8 +12,8 @@ export interface Dark {
   /** The light there is without any lamp, 0 to 1 each. */
   c: readonly [number, number, number];
   lights: Light[];
-  /** Openings on the sky, where the dark must not fall. */
-  sky?: Path2D[];
+  /** When it is not the whole box: the glasshouse has a pointed roof. */
+  shape?: Path2D;
 }
 
 const css = (c: readonly number[], a = 1) => `rgba(${c.map((v) => Math.round(clamp(v) * 255)).join(",")},${a})`;
@@ -69,7 +69,8 @@ export class LightMap {
       g.save();
       g.beginPath();
       g.rect(x0, y0, x1 - x0, y1 - y0);
-      g.clip();
+      if (d.shape) g.clip(d.shape);
+      else g.clip();
       g.fillStyle = css(d.c);
       g.fillRect(x0, y0, x1 - x0, y1 - y0);
       g.globalCompositeOperation = "lighter";

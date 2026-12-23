@@ -136,7 +136,10 @@ function massPaint(box: Box, cell: boolean) {
     const holes = openings(cell);
     g.strokeStyle = "#a9a396";
     g.lineWidth = 3.2;
-    for (const h of holes) g.stroke(h);
+    // The glasshouse has no ceiling to cut: only the two walls it leans on.
+    const glass = ROOMS.filter((q) => q.id !== "roof").findIndex((q) => q.id === "garden");
+    holes.forEach((h, i) => i !== glass && g.stroke(h));
+    for (const x of [1836, 2500]) stroke(g, [x, -2, x, -244], "#a9a396", 3.2);
     // Arch stones over the doors.
     for (const d of DOORS) if (near(d.x0 - 20, d.x1 + 20, d.y - d.h - 40, d.y)) voussoirs(g, d);
     g.globalCompositeOperation = "destination-out";
