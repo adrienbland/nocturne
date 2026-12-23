@@ -12,7 +12,6 @@ interface Kept {
   plate: Plate;
   area: number;
   key: string;
-  scale: number;
   used: number;
 }
 const SCALES = [0.4, 0.6, 0.8, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
@@ -34,23 +33,31 @@ export class Sheets {
     this.spent = ms;
   }
 
-  /** Draws a sheet; the context is in the units of the world, `scale` is pixels per unit. */
-  draw(g: G, s: Sheet, scale: number, settled: boolean) {
+  /**
+   * Draws a sheet; the context is in the units of the world, `scale` is pixels per unit where the camera
+   * is going: nothing is engraved for a size that only passes. Each size is kept, so that the plan and
+   * the rooms do not chase each other; another size stands in until the right one is ready.
+   */
+  draw(g: G, s: Sheet, scale: number) {
     const want = Math.min(this.most, SCALES.find((v) => v >= scale * 0.92) ?? 3);
-    let k = this.kept.get(s.id);
-    if (!k || k.key !== s.key || (settled && k.scale !== want)) {
+    const id = `${s.id}@${want}`;
+    let k = this.kept.get(id);
+    if (!k || k.key !== s.key) {
       if (this.spent > 0) {
         const t = performance.now();
-        k = this.make(s, want, k);
+        k = this.make(s, want, id, k);
         this.spent -= performance.now() - t;
-      } else this.late++;
+      } else {
+        this.late++;
+        if (!k) for (const v of SCALES) k = this.kept.get(`${s.id}@${v}`) ?? k;
+      }
     }
     if (!k) return;
     k.used = this.clock;
     const { x0, x1, y0, y1 } = s.box;
     g.drawImage(k.plate, x0, y0, x1 - x0, y1 - y0);
   }
-  private make(s: Sheet, scale: number, old?: Kept): Kept {
+  private make(s: Sheet, scale: number, id: string, old?: Kept): Kept {
     const w = Math.ceil((s.box.x1 - s.box.x0) * scale);
     const h = Math.ceil((s.box.y1 - s.box.y0) * scale);
     const { c, g } = easel(w, h, true);
@@ -61,8 +68,8 @@ export class Sheets {
     const up = easel(w, h);
     up.g.drawImage(c, 0, 0);
     burn(old?.plate);
-    const k: Kept = { plate: dry(up.c), area: w * h, key: s.key, scale, used: this.clock };
-    this.kept.set(s.id, k);
+    const k: Kept = { plate: dry(up.c), area: w * h, key: s.key, used: this.clock };
+    this.kept.set(id, k);
     this.trim();
     return k;
   }

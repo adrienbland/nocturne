@@ -340,7 +340,7 @@ export class Engine {
     const drift = Math.abs(this.aim().x - this.cam.x) + Math.abs(this.aim().y - this.cam.y) + Math.abs(this.aim().z - this.cam.z) * 400 > 0.8;
     if (moving || drift || this.dust.length || this.swing.v || this.ripple) this.quiet = 0;
     // Sixty pictures a second while the player moves; fewer when only the house lives; few when nobody has touched it for a while.
-    const gap = this.quiet === 0 || this.sheets.late ? 0 : this.quiet < 25 ? 31 : 62;
+    const gap = this.zoomed === "all" && !drift ? 31 : this.quiet === 0 || this.sheets.late ? 0 : this.quiet < 25 ? 31 : 62;
     const calm = this.life === 1 && this.quiet > 0.6 && !this.sheets.late;
     if (calm) return; // life 1: it stops until the next action
     this.raf = requestAnimationFrame(this.tick);
@@ -515,6 +515,7 @@ export class Engine {
     const settled = Math.abs(this.aim().z - this.cam.z) < 0.01 || !!this.shot || this.life === 0;
     this.sheets.begin(ms || 60);
     const px = cam.z * dpr;
+    const to = (this.shot ?? this.aim()).z * dpr;
     const box: Box = { x0: cam.x - w / 2 / cam.z, x1: cam.x + w / 2 / cam.z, y0: cam.y - h / 2 / cam.z, y1: cam.y + h / 2 / cam.z };
     const inView = (b: Box) => b.x1 > box.x0 && b.x0 < box.x1 && b.y1 > box.y0 && b.y0 < box.y1;
     const world = () => g.setTransform(px, 0, 0, px, (w / 2 - cam.x * cam.z) * dpr, (h / 2 - cam.y * cam.z) * dpr);
@@ -531,15 +532,15 @@ export class Engine {
     for (const [x0, y0, x1, y1] of PLAIN) if (inView({ x0, x1, y0, y1 })) (g.fillStyle = "#121215"), g.fillRect(x0, y0, x1 - x0, y1 - y0);
     const ok = `${sky.frost}${sky.season}${sky.feast}`;
     if (ok !== this.outsideKey) ((this.outsideKey = ok), (this.outside = outsideSheets(sky)));
-    for (const q of this.outside) if (inView(q.box)) this.sheets.draw(g, q, px, settled);
-    for (const q of this.wells) if (inView(q.box)) this.sheets.draw(g, q, px, settled);
-    for (const q of this.passages) if (inView(q.box)) this.sheets.draw(g, q, px, settled);
+    for (const q of this.outside) if (inView(q.box)) this.sheets.draw(g, q, to);
+    for (const q of this.wells) if (inView(q.box)) this.sheets.draw(g, q, to);
+    for (const q of this.passages) if (inView(q.box)) this.sheets.draw(g, q, to);
     const rooms = ROOMS.filter((r) => inView({ x0: r.x0, x1: r.x1, y0: r.y0, y1: r.y1 }));
     for (const r of rooms) {
       const art = ART[r.id];
-      this.sheets.draw(g, { id: `room-${r.id}`, box: r, key: `${s[r.id].state}|${art.key?.(s, sky) ?? ""}|${sky.feast}`, paint: (q) => art.back(q, s, sky) }, px, settled);
+      this.sheets.draw(g, { id: `room-${r.id}`, box: r, key: `${s[r.id].state}|${art.key?.(s, sky) ?? ""}|${sky.feast}`, paint: (q) => art.back(q, s, sky) }, to);
     }
-    if (this.open.cell && inView(cellSheet.box)) this.sheets.draw(g, cellSheet, px, settled);
+    if (this.open.cell && inView(cellSheet.box)) this.sheets.draw(g, cellSheet, to);
     mark("still");
 
     this.living.begin(t, Math.max(0, t - this.shown), t === this.shown || this.life === 0);
@@ -549,17 +550,18 @@ export class Engine {
     for (const d of DOORS) if (inView({ x0: d.x0, x1: d.x1, y0: d.y - d.h, y1: d.y })) drawDoor(g, d, smooth(0, 1, this.doors.get(d.id)!));
     const bellSeen = inView({ x0: 1460, x1: 1660, y0: -900, y1: -800 });
     if (bellSeen) bell(g, 1560, -878, this.swing.a);
+    const far = this.zoomed === "all";
     const here = (r: (typeof ROOMS)[number]) => r.id === this.place;
     for (const r of rooms) {
       const art = ART[r.id];
-      if (art.live) REACH[r.id].forEach((b, i) => inView(b) && this.living.draw(g, `live-${r.id}-${i}`, b, px, settled, here(r) ? 12 : 7, s[r.id].state, (q) => art.live!(q, s, f), { pen: true }));
+      if (art.live) REACH[r.id].forEach((b, i) => inView(b) && this.living.draw(g, `live-${r.id}-${i}`, b, px, settled, far ? 4 : here(r) ? 12 : 7, s[r.id].state, (q) => art.live!(q, s, f), { pen: true }));
     }
     if (this.open.cell && inView(cellSheet.box)) sleeper(g, t, this.awake);
     if (this.life === 2) for (const [a, b, y, k] of RATS) if (inView({ x0: Math.min(a, b), x1: Math.max(a, b), y0: y - 20, y1: y })) drawRat(g, a, b, y, t, k);
     for (const o of this.souls) if (inView({ x0: o.w.x - 60, x1: o.w.x + 60, y0: o.w.y - 100, y1: o.w.y + 4 })) {
       const { x, y } = o.w;
       const going = !!o.w.plan || !!o.w.way || Math.abs(o.w.vx) > 4;
-      this.living.draw(g, `soul-${o.id}`, { x0: x - 72, x1: x + 72, y0: y - 112, y1: y + 12 }, px, settled, going ? 15 : 8, `${o.id === this.close}${o.w.dir > 0}`, (q) => drawSoul(q, o, t, o.id === this.close), { follow: true, pen: true });
+      this.living.draw(g, `soul-${o.id}`, { x0: x - 72, x1: x + 72, y0: y - 112, y1: y + 12 }, px, settled, far ? (going ? 10 : 3) : going ? 15 : 8, `${o.id === this.close}${o.w.dir > 0}`, (q) => drawSoul(q, o, t, o.id === this.close), { follow: true, pen: true });
     }
     if (inView({ x0: this.cat.w.x - 30, x1: this.cat.w.x + 30, y0: this.cat.w.y - 40, y1: this.cat.w.y + 4 })) {
       const { x, y } = this.cat.w;
@@ -613,7 +615,7 @@ export class Engine {
     g.globalCompositeOperation = "source-over";
     mark("glow");
 
-    for (const q of this.mass) if (inView(q.box)) this.sheets.draw(g, q, px, settled);
+    for (const q of this.mass) if (inView(q.box)) this.sheets.draw(g, q, to);
     if (box.y1 > WORLD.y1 - 6) {
       g.fillStyle = "#101013";
       g.fillRect(box.x0, WORLD.y1 - 6, box.x1 - box.x0, box.y1 - WORLD.y1 + 7);
@@ -729,7 +731,6 @@ export class Engine {
       el.style.transform = `translate3d(${sx.toFixed(1)}px,${Math.max(keep ? el.offsetHeight + top : 0, sy).toFixed(1)}px,0) translate(-50%,-100%)`;
     };
     const th = this.thing;
-    if (th) at(this.anchors.thing, th.x, this.floorY(th.floor) - th.h);
     if (this.named) at(this.anchors.named, this.named.x, this.named.y);
     const head = (id: string): [number, number] | null => {
       if (id === "cat") return [this.cat.w.x, this.cat.w.y - 34];
@@ -739,6 +740,13 @@ export class Engine {
     };
     const by = this.by && head(this.by);
     if (by) at(this.anchors.who, by[0], by[1]);
+    if (th) {
+      // Two prompts side by side: that of the thing goes up a step.
+      let y = this.floorY(th.floor) - th.h;
+      const [a, b] = [this.anchors.thing, this.anchors.who];
+      if (a && b && by && Math.abs(th.x - by[0]) * cam.z < (a.offsetWidth + b.offsetWidth) / 2 + 6 && Math.abs(y - by[1]) * cam.z < b.offsetHeight + 6) y = by[1] - (b.offsetHeight + 6) / cam.z;
+      at(a, th.x, y);
+    }
     for (const [id, el] of this.anchors.speech) {
       const p = head(id);
       if (!p) continue;

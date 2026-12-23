@@ -62,6 +62,7 @@ export function Stage({ citadel, engine: out, walk, onBroken }: { citadel: Citad
   const [plate, setPlate] = useState<"dress" | "dial" | "ledger" | null>(null);
   const [dress, setDress] = useState<Dress>(kept);
   const [walked, setWalked] = useState(() => kept().walked);
+  const sent = useRef(false);
   const [heard, setHeard] = useState("");
   const [relics, setRelics] = useState<((id: string) => string) | null>(null);
 
@@ -102,8 +103,9 @@ export function Stage({ citadel, engine: out, walk, onBroken }: { citadel: Citad
       },
       named: setNamed,
       near: setWho,
+      // From the plan, one comes closer at the end of the walk.
       arrived() {
-        if (now.current.zoom === "all" && now.current.life > 0) setTimeout(() => now.current.zoom === "all" && change("near"), 260);
+        if (sent.current && now.current.zoom === "all" && now.current.life > 0) setTimeout(() => now.current.zoom === "all" && change("near"), 260);
       },
       speak(id, to) {
         const e = out.current!;
@@ -262,6 +264,7 @@ export function Stage({ citadel, engine: out, walk, onBroken }: { citadel: Citad
   };
   const go = (id: RoomId) => {
     setPlate(null);
+    sent.current = now.current.zoom === "all";
     hold();
     engine?.go(id, true);
   };
@@ -365,6 +368,7 @@ export function Stage({ citadel, engine: out, walk, onBroken }: { citadel: Citad
     const p = spot(e);
     const twice = e.timeStamp - last.current.at < 380 && Math.hypot(p[0] - last.current.x, p[1] - last.current.y) < 40;
     last.current = { x: p[0], y: p[1], at: e.timeStamp };
+    sent.current = zoom === "all";
     engine.press(p[0], p[1], twice);
   };
   // A pinch on a trackpad comes as a wheel with Ctrl.
