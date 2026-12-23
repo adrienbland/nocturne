@@ -161,10 +161,13 @@ export function beam(g: G, cx: number, base: number, w: number, h: number, floor
   const dx = (floor - base) * slope;
   g.save();
   g.beginPath();
-  g.moveTo(cx - w / 2, base - h * 0.86);
-  g.lineTo(cx + w / 2, base - h * 0.86);
-  g.lineTo(cx + w / 2 + dx + h * slope * 0.86, floor);
-  g.lineTo(cx - w / 2 + dx, floor);
+  // It leaves by the shape of the window, a pointed arch.
+  const k = h * slope * 0.62;
+  g.moveTo(cx - w / 2, base - h * 0.62);
+  g.quadraticCurveTo(cx - w * 0.42, base - h * 0.84, cx, base - h * 0.97);
+  g.quadraticCurveTo(cx + w * 0.42, base - h * 0.84, cx + w / 2, base - h * 0.62);
+  g.lineTo(cx + w / 2 + dx + Math.max(0, k), floor);
+  g.lineTo(cx - w / 2 + dx + Math.min(0, k), floor);
   g.closePath();
   g.fillStyle = `rgba(${c},${a * 0.16})`;
   g.fill();

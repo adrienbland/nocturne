@@ -111,7 +111,8 @@ export function Stage({ citadel, engine: out, walk, onBroken }: { citadel: Citad
         const text = asleep ? pick("say.asleep") : line(id);
         say(id, text);
         if (to === "hero") return setHeard(`${now.current.t(`sanctuary.soul.${id}`)} : ${text}`);
-        setTimeout(() => out.current && say(to, pick(`say.reply.${to}`)), 2300);
+        // Two bubbles side by side would cover each other: the answer takes the place of the question.
+        setTimeout(() => out.current && (hush(id), say(to, pick(`say.reply.${to}`))), 1500 + text.length * 45);
       },
       cat(pets) {
         if (pets === 9) (say("cat", now.current.t("sanctuary.word.catLove"), true), secret("cat"));
@@ -250,9 +251,14 @@ export function Stage({ citadel, engine: out, walk, onBroken }: { citadel: Citad
     return () => clearTimeout(id);
   }, [place]);
 
+  /** The keys go to the scene, without the ring that Tab would show. */
+  const hold = () => {
+    root.current!.dataset.calm = "";
+    root.current!.focus({ preventScroll: true });
+  };
   const go = (id: RoomId) => {
     setPlate(null);
-    root.current?.focus({ preventScroll: true });
+    hold();
     engine?.go(id, true);
   };
   walk.current = (id) => (zoom === "all" && change("near"), go(id));
@@ -331,7 +337,7 @@ export function Stage({ citadel, engine: out, walk, onBroken }: { citadel: Citad
   const onDown = (e: Press) => {
     if (e.button || !engine) return;
     drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, far: false };
-    root.current?.focus({ preventScroll: true });
+    hold();
   };
   const onMove = (e: Press) => {
     const d = drag.current;
@@ -385,6 +391,7 @@ export function Stage({ citadel, engine: out, walk, onBroken }: { citadel: Citad
     <div
       ref={root}
       tabIndex={0}
+      onBlur={(e) => e.target === e.currentTarget && delete e.currentTarget.dataset.calm}
       role="region"
       aria-label={t("sanctuary.scene", { place: t(`sanctuary.room.${place}`) })}
       className="sanct night relative w-full select-none overflow-hidden bg-[#0b0b0e] text-ivory-100 outline-none"
@@ -446,11 +453,11 @@ export function Stage({ citadel, engine: out, walk, onBroken }: { citadel: Citad
           {(
             [
               ["← →", "walk"],
-              ["␣", "jump"],
+              [t("sanctuary.help.space"), "jump"],
               ["E", "use"],
               ["1 … 0", "room"],
               ["M", "map"],
-            ] as const
+            ] as [string, "walk" | "jump" | "use" | "room" | "map"][]
           ).map(([k, v]) => (
             <span key={k} className="flex items-center gap-1.5">
               <span className="kbd">{k}</span>
@@ -468,7 +475,7 @@ export function Stage({ citadel, engine: out, walk, onBroken }: { citadel: Citad
       </div>
 
       {plate === "dress" && <DressPlate dress={dress} rank={citadel.rank} onDress={wear} onClose={() => setPlate(null)} />}
-      {plate === "dial" && sky && <Dial here={place === "west" || place === "east" || place === "cell" ? "hall" : place} citadel={citadel} sky={sky} onGo={go} onClose={() => (setPlate(null), root.current?.focus({ preventScroll: true }))} />}
+      {plate === "dial" && sky && <Dial here={place === "west" || place === "east" || place === "cell" ? "hall" : place} citadel={citadel} sky={sky} onGo={go} onClose={() => (setPlate(null), hold())} />}
       {plate === "ledger" && <Ledger s={citadel.treasury} onPage={() => navigate("/budget")} onClose={() => setPlate(null)} />}
       <p className="sr-only" aria-live="polite">
         {heard}

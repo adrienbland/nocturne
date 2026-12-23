@@ -61,7 +61,7 @@ export function DressPlate({ dress, rank, onDress, onClose }: { dress: Dress; ra
           </button>
         ))}
       </Choice>
-      <p className="mt-3 text-[13px] leading-snug text-ivory-400">{t("sanctuary.dress.rank", { rank })}</p>
+      <p className="mt-3 text-[13px] leading-snug text-ivory-400">{t("sanctuary.dress.rank", { rank: t(`rank.${rank}`) })}</p>
     </div>
   );
 }
@@ -159,24 +159,26 @@ export function Ledger({ s, onPage, onClose }: { s: Citadel["treasury"]; onPage:
     [t("sanctuary.ledger.days"), String(s.days ?? "")],
   ];
   return (
-    <div ref={box} role="group" aria-label={t("sanctuary.ledger")} className="sanct-page absolute bottom-4 left-1/2 z-[4] w-[min(22rem,calc(100%-1.5rem))] -translate-x-1/2 px-6 pb-5 pt-5 max-md:bottom-[4.4rem]">
-      <p className="title text-[19px]">{t("sanctuary.ledger")}</p>
-      <dl className="mt-3">
+    <div ref={box} role="group" aria-label={t("sanctuary.ledger")} className="sanct-page absolute bottom-4 left-1/2 z-[4] grid w-[min(35rem,calc(100%-1.5rem))] -translate-x-1/2 px-6 py-4 max-md:bottom-[4.4rem] sm:grid-cols-[1fr_1.15fr] sm:gap-x-12">
+      <div className="flex flex-col justify-between">
+        <p className="title text-[21px]">{t("sanctuary.ledger")}</p>
+        <div className="flex gap-1 max-sm:order-last max-sm:col-span-full max-sm:mt-1">
+          <button className="sanct-ink h-10 rounded-full px-4 text-sm font-semibold max-md:h-11" onClick={onPage}>
+            {t("sanctuary.ledger.page")}
+          </button>
+          <button className="h-10 rounded-full px-3 text-sm font-semibold underline-offset-4 hover:underline max-md:h-11" onClick={onClose}>
+            {t("sanctuary.ledger.shut")}
+          </button>
+        </div>
+      </div>
+      <dl className="max-sm:order-first max-sm:mb-3">
         {rows.map(([k, v]) => (
-          <div key={k} className="sanct-rule flex items-baseline justify-between gap-4 py-1.5">
+          <div key={k} className="sanct-rule flex items-baseline justify-between gap-4 py-[0.32rem]">
             <dt className="text-[14px]">{k}</dt>
-            <dd className="figure text-[26px] leading-none">{v}</dd>
+            <dd className="figure text-[25px] leading-none">{v}</dd>
           </div>
         ))}
       </dl>
-      <div className="mt-4 flex gap-2">
-        <button className="sanct-ink h-10 flex-1 rounded-full px-4 text-sm font-semibold max-md:h-11" onClick={onPage}>
-          {t("sanctuary.ledger.page")}
-        </button>
-        <button className="h-10 rounded-full px-4 text-sm font-semibold underline-offset-4 hover:underline max-md:h-11" onClick={onClose}>
-          {t("sanctuary.ledger.shut")}
-        </button>
-      </div>
     </div>
   );
 }

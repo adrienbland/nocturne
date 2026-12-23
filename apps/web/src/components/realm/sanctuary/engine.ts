@@ -9,7 +9,7 @@ import { Heaven, type View } from "./heaven";
 import { Sheets, type Sheet } from "./layers";
 import { drawSoul, heed, newSouls, stepSouls, type Soul, type SoulId } from "./lives";
 import { clamp, disc, fill, lerp, smooth, stroke, type G } from "./pen";
-import { bell, cellSheet, drawDoor, HATCHES, massSheets, outsideGlow, outsideSheets, passageLights, passageSheet, sleeper } from "./shell";
+import { bell, cellSheet, drawDoor, HATCHES, wellSheets, massSheets, outsideGlow, outsideSheets, passageLights, passageSheet, sleeper } from "./shell";
 import { ART } from "./rooms";
 import { skyOf, type Sky } from "./season";
 import type { Citadel } from "./state";
@@ -102,6 +102,7 @@ export class Engine {
   private outside: Sheet[] = [];
   private outsideKey = "";
   private mass: Sheet[] = massSheets(false);
+  private wells = wellSheets;
   private passages = DOORS.map(passageSheet);
   private goal: { thing?: Thing; soul?: SoulId; cat?: boolean } | null = null;
   private ripple: { x: number; y: number; t: number } | null = null;
@@ -385,7 +386,7 @@ export class Engine {
     if (this.life === 2) {
       stepSouls(this.souls, this.s, this.sky, dt, (a, b) => {
         heed(a, b.w.x, 7);
-        heed(b, a.w.x, 7);
+        heed(b, a.w.x, 9);
         this.host.speak(a.id, b.id);
       });
       stepCat(this.cat, dt);
@@ -524,8 +525,7 @@ export class Engine {
     const ok = `${sky.frost}${sky.season}${sky.feast}`;
     if (ok !== this.outsideKey) ((this.outsideKey = ok), (this.outside = outsideSheets(sky)));
     for (const q of this.outside) if (inView(q.box)) this.sheets.draw(g, q, px, settled);
-    g.fillStyle = "#121215";
-    for (const q of HATCHES) if (inView(q)) g.fillRect(q.x0, q.y0, q.x1 - q.x0, q.y1 - q.y0); // the thick of a floor, behind its ladder
+    for (const q of this.wells) if (inView(q.box)) this.sheets.draw(g, q, px, settled);
     for (const q of this.passages) if (inView(q.box)) this.sheets.draw(g, q, px, settled);
     const rooms = ROOMS.filter((r) => inView({ x0: r.x0, x1: r.x1, y0: r.y0, y1: r.y1 }));
     for (const r of rooms) {
@@ -650,10 +650,7 @@ export class Engine {
       const b = { x0: d.x0, x1: d.x1, y0: d.y - d.h - 6, y1: d.y };
       if (inView(b)) list.push({ box: b, c: mixed(), lights: [...passageLights(d), ...(inside(h, b) ? own : [])] });
     }
-    for (const w of [
-      { x0: 1050, x1: 1198, y0: -330, y1: -294 },
-      { x0: 1046, x1: 1206, y0: 0, y1: 44 },
-    ]) if (inView(w)) list.push({ box: w, c: mixed(), lights: inside(h, w) ? own : [] });
+    for (const w of HATCHES) if (inView(w)) list.push({ box: w, c: mixed(), lights: inside(h, w) ? own : [] });
     if (this.open.cell) list.push({ box: { ...CELL, x0: 1214, y1: CELL.y1 + 1 }, c: mixed(0.9), lights: [{ x: 1240, y: -512, r: 120, c: WARM, a: 0.9, flame: 3 }, ...(h.y < -460 && h.x > 1190 ? own : [])] });
     return list;
   }
@@ -716,7 +713,9 @@ export class Engine {
     }
     if (this.zoomed === "all") for (const [id, el] of this.anchors.labels) {
       const r = room(id);
-      at(el, (Math.max(r.x0, id === "roof" ? 700 : r.x0) + Math.min(r.x1, id === "roof" ? 1240 : r.x1)) / 2, id === "roof" ? -700 : id === "tower" ? -760 : r.y1 - 100, false);
+      // High in the room, over the vault: what happens on the floor stays in sight.
+      const roof = id === "roof";
+      at(el, ((roof ? 700 : r.x0) + (roof ? 1240 : r.x1)) / 2, roof ? -776 : id === "garden" ? r.y0 + 170 : r.y0 + 34 + 30 / cam.z, false);
     }
   }
   private floorY = (id: string) => floorsOf(true).find((f) => f.id === id)!.y;

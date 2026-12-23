@@ -1,7 +1,7 @@
 import type { Frame, Light } from "./art";
 import { COOL, EMBERS, WARM } from "./art";
 import { flame } from "./light";
-import { backWall, barrel, chain, column, crate, sconce, skull, bone, cobweb } from "./parts";
+import { backWall, barrel, chain, column, crate, ladder, sconce, skull, stair, bone, cobweb } from "./parts";
 import { arch, clamp, disc, fill, hatch, lerp, masonry, poly, rect, rng, shade, smooth, stroke, T, within, type G, type Rand } from "./pen";
 import type { Sheet } from "./layers";
 import type { Sky } from "./season";
@@ -246,6 +246,22 @@ export const massSheets = (cell: boolean): Sheet[] =>
     const mine = box.x1 > 1200 && box.x0 < 1340 && box.y1 > -600 && box.y0 < -460;
     return { id: `mass${i}`, box, key: mine && cell ? "open" : "", paint: massPaint(box, mine && cell) };
   });
+
+/** Through the thick of a floor: the wall behind, and the ladder or the stair that goes on. */
+export const wellSheets: Sheet[] = HATCHES.map((h, i) => ({
+  id: `well${i}`,
+  box: h,
+  key: "",
+  paint(g) {
+    const w = h.x1 - h.x0;
+    masonry(g, h.x0, h.y0, w, h.y1 - h.y0, { row: 15, seed: 41 + i, fill: T.wallDeep });
+    shade(g, h.x0, h.y0, w, h.y1 - h.y0, "top", { gap: 1.8, w: 1.4 });
+    const way = WAYS.find((v) => v.x1 > h.x0 && v.x1 < h.x1 && Math.abs(v.y1 - h.y0) < 8);
+    if (!way) return;
+    if (way.kind === "stair") stair(g, way, { solid: way.id === "grand" ? 34 : 32, seed: way.id === "grand" ? 3 : 11 });
+    else ladder(g, way.x1, way.y0, way.y1, { iron: way.id === "trap" || way.id === "soot", over: 0 });
+  },
+}));
 
 /* ── The passages, behind the doors ── */
 
