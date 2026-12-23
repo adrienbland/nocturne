@@ -18,7 +18,7 @@ import { mergeBlocks, seanceBlocks, useTimetable } from "../lib/school";
 function SeeAll({ href }: { href: string }) {
   const t = useT();
   return (
-    <Link href={href} className="link -my-2 py-2">
+    <Link href={href} className="link">
       {t("common.seeAll")}
     </Link>
   );

@@ -299,7 +299,7 @@ function ExamScope({ exam, partId }: { exam: ExamItem; partId: string }) {
           const w = weight(u.id);
           const n = w?.weight ?? null;
           return (
-            <li key={u.id} className={`row flex items-center gap-3 py-1 ${n === 0 ? "opacity-55" : ""}`}>
+            <li key={u.id} className={`row flex items-center gap-3 py-1 ${n === 0 ? "opacity-75" : ""}`}>
               <button
                 className="-ml-2 flex h-10 items-center gap-1 rounded-md px-2 hover:bg-ivory-100/[.07]"
                 title={`${n === null ? "?" : t(WEIGHT_KEY[n]!)}${w?.why ? `, ${w.why}` : ""}\n${t("scope.hint")}`}

@@ -270,7 +270,7 @@ export function NotifBell() {
         <path d="M10 20a2 2 0 0 0 4 0" />
       </svg>
       {n > 0 && (
-        <span className="num absolute right-0 top-0 grid h-4 min-w-4 place-items-center rounded-full bg-crimson-500 px-1 text-[10px] font-semibold text-white ring-2 ring-ink-950">
+        <span className="num absolute right-0 top-0 grid h-4 min-w-4 place-items-center rounded-full bg-crimson-400 px-1 text-[11px] font-bold text-ink-950 ring-2 ring-ink-950">
           {n > 99 ? "99+" : n}
         </span>
       )}

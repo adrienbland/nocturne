@@ -105,7 +105,7 @@ export function DayRule({ blocks }: { blocks: DayBlock[] }) {
     <section aria-labelledby="h-day">
       <SectionTitle
         action={
-          <button className="link -my-2 py-2" onClick={() => setUi({ day: true })}>
+          <button className="link" onClick={() => setUi({ day: true })}>
             {t("common.edit")}
           </button>
         }

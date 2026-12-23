@@ -13,9 +13,13 @@
 | `Gauge` | `<Gauge value={0.4} label="CPU" text="40 %" />`: a dial of 40 engraved ticks; crimson from `warn` (0.85) on. |
 | `FlipList` | `<FlipList as="ul">{rows}</FlipList>`: rows slide to their new place when the order changes (give each a `key`). |
 | `Empty` | `<Empty title="…" action={…}>…</Empty>`: the moon over still water. `compact` for a small area. |
+| `Tabs` | `<Tabs label="Partie" value={v} options={[["a", "Tout"], ["b", <b>B</b>]]} onChange={setV} />`: views of one page; scrolls on a phone, the current one in sight. |
+| `Group` | `<Group title="Moodle" lead="…">controls</Group>`: a block of a long form, its name on the left, the controls on the right. |
 | `Etching` | `<Etching className="…" />`: the engraved moon by itself (`phase`, `lines`). |
 
-Classes: `panel` (a surface that takes the light), `panel-quiet` (a hollow), `row` (a line of a list), `hatch` (diagonal engraving, current colour), `etched` (figures cut in lines), `voice` (light expanded sentence), `figure` (heavy condensed number), `link` (quiet text link), `chip`, `pill-*`, `field`, `kbd`, `num` (aligned figures; `font-mono` is for code only).
+Classes: `panel` (a surface that takes the light), `panel-quiet` (a hollow), `row` (a line of a list), `hatch` (diagonal engraving, current colour), `etched` (figures cut in lines), `voice` (light expanded sentence), `figure` (heavy condensed number), `link` (quiet text link, 40 px under a finger), `tap` (the same reach for any text you press), `chip`, `pill-*`, `field`, `kbd`, `num` (aligned figures; `font-mono` is for code only), `wounded` (a name solid up to `--hp`, etched after), `over-moon` (a word cut out over the moon: sign-in and new level only).
+
+Helpers: `nb(text)` keeps `:` `?` `!` from opening a line, `splitTitle` separates a name from where it belongs (`lib/titles.ts`), `daysUntil` counts days on the calendar (`lib/date.ts`), `useOverlay(box, close)` gives any full-screen panel the focus trap, Escape and the way back (`Overlay.tsx`).
 
 ---
 
@@ -26,7 +30,7 @@ Nocturne is a night instrument: something between an etching and an astrolabe. O
 1. **One light.** A moon sits above the page (`lib/sky.ts`). Tonight's phase sets its strength, the hour its tint (ember at dawn, ivory by day, crimson at dusk and at night), and each space its place in the sky: going from Today to Character, the light crosses the window. Surfaces take it on their upper edge. No card glows by itself.
 2. **Etched or solid.** Hatching means *not yet*: hit points, money, days, ticks of a dial. Solid means *here*. Never hatch for decoration.
 3. **One voice, stretched.** Archivo alone, from 62 % to 125 % wide. Heavy and expanded for names, light and expanded for sentences (`voice`), heavy and condensed for figures (`figure`). JetBrains Mono for code.
-4. **One moment per page**, the rest is quiet: the date and the moon at home, the row of seals in Contracts, the horizon in Deadlines, the chain in Habits, the sigil in the Grimoire, the wounded name in Bosses.
+4. **One moment per page**, the rest is quiet: the date and the moon at home, the row of seals in Contracts, the horizon in Deadlines, the chain in Habits, the sigil in the Grimoire, the wounded name in Bosses, the giant countdown in Exams, the moon that fills as you learn in Revision, the word over the moon at sign-in.
 
 ## Colour
 
@@ -41,8 +45,8 @@ Ink `#0E0E10`, ivory `#F2EDE3`, crimson `#D7263D`; ember for "soon", sage for "d
 | Sentence | clamp 19 to 27 | `voice` |
 | Section | 19 | `title` |
 | Text | 15 | default |
-| Note | 13 | `text-[13px]` |
-| Smallest | 12 | figures and axes only |
+| Note | 12.5 to 13.5 | `text-[13px]` |
+| Smallest | 11 to 12 | figures, axes and counts only |
 
 Spacing goes by 4: 12 inside a row, 20 to 28 inside a panel, 48 to 72 between sections. Corners: 3 to 8 px on surfaces, full on what you press.
 
@@ -50,6 +54,7 @@ Spacing goes by 4: 12 inside a row, 20 to 28 inside a panel, 48 to 72 between se
 
 - Pages and the "you are here" marks move through the View Transitions API (`lib/transition.ts`); without it, the change is instant.
 - Press: the thing goes down (1 px, its edge disappears). Tick: the seal is stamped. Lists: rows slide to their place.
+- On a computer, G then a letter opens a page (the palette shows which). Actions of a row appear on hover on a small plate over the line, so they never take room from its name.
 - 120 to 240 ms, `cubic-bezier(.2,.8,.2,1)`. Only `transform` and `opacity`. Nothing moves by itself once the page is there.
 - `prefers-reduced-motion` stops all of it; "Ambiance" off removes the light.
 

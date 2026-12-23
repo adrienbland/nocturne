@@ -220,7 +220,7 @@ function ExamRevisionView({ exam }: { exam: ExamItem }) {
             );
             const p = ready[i] ?? null;
             return (
-              <article key={u.id} className={`panel flex flex-col p-4 sm:p-5 ${w === 0 ? "opacity-60" : ""}`}>
+              <article key={u.id} className={`panel flex flex-col p-4 sm:p-5 ${w === 0 ? "opacity-75" : ""}`}>
                 <div className="flex items-start gap-4">
                   <span className={`figure w-9 shrink-0 text-[2.7rem] ${p !== null && p >= 0.75 ? "text-ivory-50" : "etched"}`}>{u.number}</span>
                   <div className="min-w-0 flex-1">

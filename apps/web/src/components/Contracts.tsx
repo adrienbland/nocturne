@@ -55,7 +55,7 @@ export function ContractRow({ c }: { c: DailyContract }) {
       )}
       <span className="flex shrink-0 gap-0.5 opacity-100 transition-opacity md:absolute md:top-1/2 md:-translate-y-1/2 md:rounded-full md:bg-ink-800 md:shadow-[0_0_0_1px_#2C2C31] md:right-6 md:opacity-0 md:focus-within:opacity-100 md:group-hover:opacity-100">
         {!c.completed && (
-          <button className="pill-ghost size-9 px-0 text-ivory-400" onClick={() => setUi({ focus: true, focusContractId: c.id })} aria-label={t("contracts.focus")} title={t("contracts.focus")}>
+          <button className="pill-ghost hidden size-9 px-0 text-ivory-400 sm:inline-flex" onClick={() => setUi({ focus: true, focusContractId: c.id })} aria-label={t("contracts.focus")} title={t("contracts.focus")}>
             <Hourglass progress={0} className="h-4 w-3.5" />
           </button>
         )}

@@ -450,7 +450,7 @@ function DayTicks({ from, days, px }: { from: number; days: number; px: number }
           {weekend && px >= 18 && <div className="absolute inset-x-0 top-[30px] h-[2000px] bg-ink-950/40" />}
           <div className={`h-2 border-l ${monday ? "border-ivory-500/60" : "border-ink-600"}`} />
           {(px >= 18 || monday) && (
-            <span className={`num absolute left-1 top-2 text-[10px] ${monday ? "text-ivory-400" : "text-ivory-500"}`}>
+            <span className={`num absolute left-1 top-2 text-[11px] ${monday ? "text-ivory-400" : "text-ivory-500"}`}>
               {px >= 64 ? new Intl.DateTimeFormat(locale(), { weekday: "short", day: "numeric" }).format(d) : d.getDate()}
             </span>
           )}
