@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { SECRETS } from "../src/services/relics.js";
+import { en, fr } from "../../web/src/i18n/modules/sanctuary.js";
 import { feastOf, skyOf } from "../../web/src/components/realm/sanctuary/season.js";
 import { citadelOf, plantOf, type Answers } from "../../web/src/components/realm/sanctuary/state.js";
+import { fillLine, topics } from "../../web/src/components/realm/sanctuary/talk.js";
 import { findPath, floorUnder, newWalker, NO_HANDS, send, stepWalker } from "../../web/src/components/realm/sanctuary/walk.js";
 import { FLOORS, floorsOf, ROOMS, THINGS, WAYS, whereIs } from "../../web/src/components/realm/sanctuary/world.js";
 
@@ -93,4 +97,46 @@ test("the sky follows the date", () => {
   assert.equal(night.weather, "flakes");
   assert.ok(night.asleep);
   assert.equal(skyOf(new Date(2031, 5, 21, 13)).day, 1);
+});
+
+const SOULS = ["steward", "librarian", "smith", "watchman", "treasurer", "gardener", "alchemist", "scribe", "keeper", "jailer", "stargazer"] as const;
+const busy = () => {
+  const c = structuredClone(citadelOf({ ...none, relics: ["first", "second"], habits: { data: [] } }));
+  Object.assign(c.hall, { state: "open", open: 1, done: 3 });
+  Object.assign(c.library, { state: "open", exam: { title: "Analyse", days: 3 }, due: 1, inbox: 2 });
+  Object.assign(c.forge, { state: "open", commits: 1, broken: "atlas", blades: [{ name: "atlas", dirty: 0, ahead: 0 }, { name: "corvus", dirty: 4, ahead: 2 }] });
+  Object.assign(c.tower, { state: "open", temp: 80, alerts: 1, down: ["proxy"], lamps: [] });
+  Object.assign(c.treasury, { state: "open", chests: [{ name: "Courses", part: 0, over: true }, { name: "Sorties", part: 0.1, over: false }], days: 5, purse: 9_137, perDay: 1_827 });
+  Object.assign(c.scriptorium, { state: "open", languages: [{ name: "Allemand", due: 1, done: false }], runs: 2, wpm: 74 });
+  Object.assign(c.crypt, { state: "open", foe: { title: "Le rapport", left: 1, enraged: true }, slain: [{ title: "Vieux projet" }] });
+  Object.assign(c.dungeon, { state: "open", inside: 1, today: 20 });
+  return c;
+};
+
+test("what they say is whole in both languages, and never an amount", () => {
+  const s = busy();
+  const sky = skyOf(new Date(2031, 11, 24, 21));
+  for (const id of SOULS)
+    for (const t of topics(id, s, sky))
+      for (const [lang, words] of [["fr", fr], ["en", en]] as const) {
+        const raw = (words as Record<string, string>)[`sanctuary.say.${t.key}`];
+        assert.ok(raw, `${lang} ${t.key}`);
+        for (const line of raw.split("\n")) {
+          const said = fillLine(line, t, lang);
+          assert.ok(!/[{}|]|undefined|NaN/.test(said), said);
+          assert.ok(!/9[ ,.]?137|1[ ,.]?827|€/.test(said), said);
+        }
+      }
+});
+
+test("the smith names the repository that has changes, not the first one", () => {
+  const said = topics("smith", busy(), skyOf(new Date(2031, 3, 2, 21)));
+  assert.equal(said.find((t) => t.key === "smith.dirty")!.name, "corvus");
+});
+
+test("the server knows each secret the page tells, and no other", () => {
+  const page = readFileSync(new URL("../../web/src/components/realm/sanctuary/Stage.tsx", import.meta.url), "utf8");
+  const told = [...new Set([...page.matchAll(/secret\("(\w+)"\)/g)].map((m) => `sanctuary.${m[1]}`))].sort();
+  assert.equal(told.length, 7);
+  assert.deepEqual(told, SECRETS.filter((x) => x.startsWith("sanctuary.")).sort());
 });

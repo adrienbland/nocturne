@@ -39,7 +39,7 @@ export function topics(id: SoulId, s: Citadel, sky: Sky): Topic[] {
       if (shut("forge")) return [{ key: "smith.sealed" }];
       say(s.forge.broken, "broken", undefined, s.forge.broken ?? "");
       say(s.forge.busy, s.forge.busy?.what === "run" ? "run" : "build", undefined, s.forge.busy?.name);
-      say(s.forge.blades.some((b) => b.dirty), "dirty", s.forge.blades.filter((b) => b.dirty).length, s.forge.blades[0]?.name);
+      say(s.forge.blades.some((b) => b.dirty), "dirty", s.forge.blades.filter((b) => b.dirty).length, s.forge.blades.find((b) => b.dirty)?.name);
       say(s.forge.blades.some((b) => b.ahead), "ahead", undefined, s.forge.blades.find((b) => b.ahead)?.name);
       say(s.forge.commits, "commits", s.forge.commits);
       say(!s.forge.commits, "cold");
