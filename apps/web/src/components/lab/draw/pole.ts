@@ -1,0 +1,220 @@
+import { RAIL, type PoleFrame } from "../sim/pole";
+import { at, C, font, lerp, num, ramp, type Drawer, type DrawOptions } from "./base";
+
+const TRUST = ramp(["#D7263D", "#EE8A3A", "#E8C47A", "#7CCBA8"]);
+
+/** Like the first photographs of movement: every past instant of the pole stays on the plate for a while. */
+export class PoleDrawer implements Drawer {
+  private s = 100;
+  private ox = 0;
+  private gy = 0;
+  private plate: { p: number[]; at: number }[] = [];
+  private life = -1;
+  private last = 0;
+  private top = 0;
+  scene() {
+    this.plate = [];
+  }
+  world(x: number, y: number): [number, number] {
+    return [(x - this.ox) / this.s, (this.gy - y) / this.s];
+  }
+  draw(g: CanvasRenderingContext2D, w: number, h: number, a: PoleFrame, f: PoleFrame, k: number, o: DrawOptions) {
+    const tall = f.two ? f.len * 1.1 : f.len;
+    this.s = Math.min(w / (RAIL * 2 + 0.7), (h * 0.62) / Math.max(1, tall));
+    this.ox = w / 2;
+    this.gy = h * 0.8;
+    const S = this.s;
+    const l1 = f.two ? f.len * 0.55 : f.len;
+    const l2 = f.len * 0.55;
+    g.fillStyle = C.ink950;
+    g.fillRect(0, 0, w, h);
+
+    // How long it has been up, engraved behind the scene.
+    if (!o.mini) {
+      g.textAlign = "center";
+      g.textBaseline = "alphabetic";
+      g.font = font(Math.min(h * 0.56, w * 0.34), 900);
+      g.fillStyle = "#1B1B1F";
+      const up = f.hud.up!;
+      g.fillText(up < 100 ? num(up) : String(Math.floor(up)), w / 2, h * 0.63);
+    }
+
+    // Rail.
+    const y0 = this.gy;
+    g.strokeStyle = C.ink600;
+    g.lineWidth = 1;
+    for (let x = -24; x <= 24; x++) {
+      const px = this.ox + (x / 10) * S;
+      g.beginPath();
+      g.moveTo(px, y0 + 16);
+      g.lineTo(px, y0 + (x % 5 ? 21 : 28));
+      g.stroke();
+    }
+    g.strokeStyle = C.ivoryLow;
+    g.lineWidth = 3;
+    g.lineCap = "round";
+    g.beginPath();
+    g.moveTo(this.ox - RAIL * S - 14, y0 + 10);
+    g.lineTo(this.ox + RAIL * S + 14, y0 + 10);
+    g.stroke();
+    for (const side of [-1, 1]) {
+      g.strokeStyle = C.crimson;
+      g.lineWidth = 4;
+      g.beginPath();
+      g.moveTo(this.ox + side * (RAIL * S + 14), y0 - 10);
+      g.lineTo(this.ox + side * (RAIL * S + 14), y0 + 14);
+      g.stroke();
+    }
+
+    const joints = (e: number): number[] => {
+      const alive = a.life[e] === f.life[e] && a.s.length === f.s.length;
+      const v = (i: number) => (alive ? lerp(a.s[e * 6 + i]!, f.s[e * 6 + i]!, k) : f.s[e * 6 + i]!);
+      const x = this.ox + v(0) * S;
+      const x1 = x + Math.sin(v(2)) * l1 * S;
+      const y1 = y0 - Math.cos(v(2)) * l1 * S;
+      if (!f.two) return [x, y0, x1, y1];
+      return [x, y0, x1, y1, x1 + Math.sin(v(4)) * l2 * S, y1 - Math.cos(v(4)) * l2 * S];
+    };
+    const line = (p: number[]) => {
+      g.beginPath();
+      g.moveTo(p[0]!, p[1]!);
+      for (let i = 2; i < p.length; i += 2) g.lineTo(p[i]!, p[i + 1]!);
+      g.stroke();
+    };
+    // The fifteen others, learning at the same time.
+    g.lineJoin = "round";
+    for (let e = 1; e < f.life.length; e++) {
+      const p = joints(e);
+      g.strokeStyle = "rgba(143,168,232,.17)";
+      g.lineWidth = 2.5;
+      line(p);
+      g.fillStyle = "rgba(143,168,232,.28)";
+      g.beginPath();
+      g.arc(p.at(-2)!, p.at(-1)!, 3.5, 0, 7);
+      g.fill();
+    }
+
+    const p = joints(0);
+    if (f.life[0] !== this.life) ((this.life = f.life[0]!), (this.plate = []), (this.top = o.now));
+    // Photographic plate.
+    if (o.now - this.last > 55 && !o.still) {
+      this.last = o.now;
+      this.plate.push({ p, at: o.now });
+      if (this.plate.length > 40) this.plate.shift();
+    }
+    for (const q of this.plate) {
+      const age = (o.now - q.at) / 2200;
+      if (age >= 1) continue;
+      g.strokeStyle = `rgba(242,237,227,${0.2 * (1 - age) ** 1.5})`;
+      g.lineWidth = 2;
+      line(q.p);
+    }
+    const tipX = p.at(-2)!;
+    const tipY = p.at(-1)!;
+    const mood = at(TRUST, f.trust);
+
+    // The push of the motor.
+    const push = f.force * S * 0.55;
+    if (Math.abs(push) > 3) {
+      g.strokeStyle = C.ember;
+      g.fillStyle = C.ember;
+      g.lineWidth = 3.5;
+      const yy = y0 + 42;
+      g.beginPath();
+      g.moveTo(p[0]!, yy);
+      g.lineTo(p[0]! + push, yy);
+      g.stroke();
+      const d = Math.sign(push);
+      g.beginPath();
+      g.moveTo(p[0]! + push + d * 9, yy);
+      g.lineTo(p[0]! + push - d * 2, yy - 6);
+      g.lineTo(p[0]! + push - d * 2, yy + 6);
+      g.fill();
+    }
+
+    // Cart.
+    const cw = Math.max(34, S * 0.36);
+    const ch = Math.max(15, S * 0.15);
+    g.fillStyle = "#35343A";
+    g.strokeStyle = C.ivoryDim;
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.roundRect(p[0]! - cw / 2, y0 - ch / 2, cw, ch, 5);
+    g.fill();
+    g.stroke();
+    g.fillStyle = C.ink950;
+    for (const sx of [-1, 1]) {
+      g.beginPath();
+      g.arc(p[0]! + sx * cw * 0.3, y0 + ch / 2, ch * 0.24, 0, 7);
+      g.fill();
+      g.stroke();
+    }
+    // Pole.
+    g.strokeStyle = C.ivory;
+    g.lineWidth = Math.max(5, S * 0.045);
+    line(p);
+    if (f.two) {
+      g.fillStyle = C.ink950;
+      g.strokeStyle = C.ivory;
+      g.lineWidth = 2.5;
+      g.beginPath();
+      g.arc(p[2]!, p[3]!, Math.max(4.5, S * 0.036), 0, 7);
+      g.fill();
+      g.stroke();
+    }
+    g.fillStyle = C.crimson;
+    g.beginPath();
+    g.arc(p[0]!, p[1]!, Math.max(4, S * 0.032), 0, 7);
+    g.fill();
+    // The weight glows with what the critic expects.
+    const r = Math.max(9, S * 0.085);
+    const glow = g.createRadialGradient(tipX, tipY, r * 0.5, tipX, tipY, r * 4);
+    glow.addColorStop(0, mood.replace("rgb(", "rgba(").replace(")", ",.42)"));
+    glow.addColorStop(1, mood.replace("rgb(", "rgba(").replace(")", ",0)"));
+    g.fillStyle = glow;
+    g.beginPath();
+    g.arc(tipX, tipY, r * 4, 0, 7);
+    g.fill();
+    g.fillStyle = mood;
+    g.beginPath();
+    g.arc(tipX, tipY, r, 0, 7);
+    g.fill();
+    g.fillStyle = "rgba(14,14,16,.32)";
+    g.beginPath();
+    g.arc(tipX, tipY, r, 0.4, 3.2);
+    g.quadraticCurveTo(tipX, tipY + r * 0.2, tipX + Math.cos(0.4) * r, tipY + Math.sin(0.4) * r);
+    g.fill();
+
+    // A shove, by chance or by the visitor.
+    if (Math.abs(f.shove) > 0.25) {
+      const d = Math.sign(f.shove);
+      const len = Math.min(130, 26 + Math.abs(f.shove) * 16);
+      g.strokeStyle = C.crimsonLight;
+      g.fillStyle = C.crimsonLight;
+      g.globalAlpha = Math.min(1, Math.abs(f.shove) / 1.2);
+      g.lineWidth = 3;
+      const x2 = tipX - d * (r + 8);
+      g.beginPath();
+      g.moveTo(x2 - d * len, tipY);
+      g.lineTo(x2 - d * 6, tipY);
+      g.stroke();
+      g.beginPath();
+      g.moveTo(x2, tipY);
+      g.lineTo(x2 - d * 10, tipY - 6);
+      g.lineTo(x2 - d * 10, tipY + 6);
+      g.fill();
+      g.globalAlpha = 1;
+    }
+    // A fresh start: a short flash on the cart.
+    const born = (o.now - this.top) / 400;
+    if (born < 1 && !o.still) {
+      g.strokeStyle = C.ivory;
+      g.globalAlpha = 1 - born;
+      g.lineWidth = 2;
+      g.beginPath();
+      g.arc(p[0]!, y0, cw * 0.6 + born * 34, 0, 7);
+      g.stroke();
+      g.globalAlpha = 1;
+    }
+  }
+}

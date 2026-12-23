@@ -1,0 +1,195 @@
+import { useEffect, useState } from "react";
+import { useT, type MessageKey } from "../../i18n";
+import { Meter, SectionTitle } from "../ui";
+import { Curve, type Line } from "./Curve";
+import { Lineages } from "./Lineages";
+import type { WorldId } from "./sim/core";
+import { GENES, type LifeFrame } from "./sim/life";
+import type { Curves, WorkerSource } from "./source";
+
+/** Validated on ink (contrast, colour-blind separation): crimson, sage, ochre, blue. */
+const COLOR = { crimson: "#D7263D", sage: "#4FA884", ochre: "#C98B2E", ivory: "#CFC9BE" };
+
+/** The figures of the current picture, five times a second. */
+export function useHud(source: WorkerSource | null) {
+  const [h, setH] = useState<Record<string, number> | null>(null);
+  useEffect(() => {
+    if (!source) return;
+    const read = () => source.cur && setH(source.cur.hud);
+    const i = setInterval(read, 200);
+    return () => clearInterval(i);
+  }, [source]);
+  return h;
+}
+export function useCurves(source: WorkerSource | null) {
+  const [c, setC] = useState<Curves>({ x: [], y: {}, lineages: [] });
+  useEffect(() => {
+    if (!source) return;
+    setC(source.curves);
+    return source.watchCurves(() => setC(source.curves));
+  }, [source]);
+  return c;
+}
+
+const smooth = (v: number[], n: number) => {
+  let s = v[0] ?? 0;
+  return v.map((x) => (s += (x - s) / n));
+};
+
+export function Learning({ world, source, replay }: { world: WorldId; source: WorkerSource | null; replay: boolean }) {
+  const t = useT();
+  const { x, y, lineages } = useCurves(source);
+  const line = (key: string, color: string, area = false, values = y[key] ?? []): Line => ({ key, label: t(`lab.l.${key}` as MessageKey), color, values, area });
+  const xLabel = t(({ labyrinthe: "lab.x.episode", equilibre: "lab.x.update", ecosysteme: "lab.x.year" } as Record<string, MessageKey>)[world] ?? "lab.x.generation");
+  const has = x.length > 1;
+  const lines: Line[] = !has
+    ? []
+    : {
+        circuit: () => [line("median", COLOR.ivory), line("best", COLOR.crimson, true)],
+        marcheurs: () => [line("median", COLOR.ivory), line("best", COLOR.crimson, true)],
+        labyrinthe: () => [line("total", "#54545C"), line("average", COLOR.crimson, true)],
+        chasse: () => [line("prey", COLOR.sage, false, smooth(y.prey ?? [], 4)), line("hunters", COLOR.crimson, false, smooth(y.hunters ?? [], 4))],
+        equilibre: () => [line("longest", COLOR.ivory), line("score", COLOR.crimson, true)],
+        ecosysteme: () => [line("grazers", COLOR.ochre), line("hunters", COLOR.crimson, true)],
+      }[world]();
+  const main = lines.at(-1);
+  const summary = main ? t("lab.curveSum", { name: main.label, a: main.values[0]?.toFixed(1) ?? "", b: main.values.at(-1)?.toFixed(1) ?? "" }) : t("lab.curveEmpty");
+  return (
+    <section>
+      <SectionTitle>{t("lab.curve")}</SectionTitle>
+      <p className="-mt-2 mb-3 max-w-[64ch] text-[13.5px] leading-relaxed text-ivory-400">{t(`lab.c.${world}` as MessageKey)}</p>
+      <Curve
+        x={x}
+        lines={lines}
+        height={260}
+        xLabel={xLabel}
+        digits={world === "chasse" || world === "ecosysteme" ? 0 : world === "circuit" || world === "labyrinthe" ? 2 : 1}
+        max={world === "chasse" ? 100 : world === "equilibre" ? 10 : undefined}
+        summary={summary}
+        empty={t(replay && world !== "ecosysteme" ? "lab.replayCurve" : "lab.curveEmpty")}
+      />
+      {has && world === "ecosysteme" && (
+        <div className="mt-5">
+          <Curve x={x} lines={[line("plants", COLOR.sage, true)]} height={120} xLabel={xLabel} digits={0} summary={t("lab.l.plants")} empty="" />
+          <p className="mt-1 text-[13px] text-ivory-400">{t("lab.l.plants")}</p>
+        </div>
+      )}
+      {lineages.length > 1 && (
+        <div className="mt-6">
+          <h3 className="text-[15px] font-semibold text-ivory-100">{t("lab.families")}</h3>
+          <p className="mb-2.5 mt-1 max-w-[64ch] text-[13px] leading-relaxed text-ivory-400">{t("lab.familiesLead")}</p>
+          <Lineages rows={lineages} label={t("lab.families")} />
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** What the traveller believes about the square it stands on. */
+export function Compass({ source }: { source: WorkerSource | null }) {
+  const t = useT();
+  const h = useHud(source);
+  const dirs = ["up", "right", "down", "left"] as const;
+  const v = dirs.map((d) => h?.[d] ?? 0);
+  const best = v.indexOf(Math.max(...v));
+  const top = Math.max(0.05, ...v.map(Math.abs));
+  return (
+    <section>
+      <SectionTitle>{t("lab.compass")}</SectionTitle>
+      <p className="-mt-2 mb-5 text-[13.5px] leading-relaxed text-ivory-400">{t("lab.compassLead")}</p>
+      <svg viewBox="0 0 320 230" className="mx-auto block w-full max-w-md" role="img" aria-label={dirs.map((d, i) => `${t(`lab.dir.${d}` as MessageKey)} ${v[i]!.toFixed(2)}`).join(", ")}>
+        <circle cx="160" cy="115" r="13" fill="#F2EDE3" />
+        {dirs.map((d, i) => {
+          const dx = [0, 1, 0, -1][i]!;
+          const dy = [-1, 0, 1, 0][i]!;
+          const len = 20 + 44 * (Math.abs(v[i]!) / top);
+          const on = i === best && v[i] !== 0;
+          return (
+            <g key={d}>
+              <line x1={160 + dx * 24} y1={115 + dy * 24} x2={160 + dx * 74} y2={115 + dy * 74} stroke="#2C2C31" strokeWidth="10" strokeLinecap="round" />
+              <line
+                x1={160 + dx * 24}
+                y1={115 + dy * 24}
+                x2={160 + dx * (10 + len)}
+                y2={115 + dy * (10 + len)}
+                stroke={v[i]! < 0 ? "#6C8FD6" : on ? "#EE8A3A" : "#858078"}
+                strokeWidth="10"
+                strokeLinecap="round"
+                style={{ transition: "all .15s" }}
+              />
+              <text x={160 + dx * 118} y={115 + dy * 96 + (dy ? 4 : -4)} textAnchor="middle" fontSize="13" fill={on ? "#F7F3EC" : "#9A958D"} fontWeight={on ? 700 : 400}>
+                {t(`lab.dir.${d}` as MessageKey)}
+                <tspan x={160 + dx * 118} dy={dy < 0 ? -15 : 15} fill={on ? "#F7F3EC" : "#B5B0A8"}>
+                  {v[i]!.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </tspan>
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </section>
+  );
+}
+
+/** The animal being followed, by its genes. */
+export function WhoIsIt({ source }: { source: WorkerSource | null }) {
+  const t = useT();
+  const h = useHud(source);
+  const f = source?.cur as unknown as LifeFrame | null;
+  const genes = f?.genes;
+  return (
+    <section>
+      <SectionTitle>{t("lab.who")}</SectionTitle>
+      {!genes || !h || h.family === undefined ? (
+        <p className="voice max-w-[30ch] text-[17px] text-ivory-300">{t("lab.whoNone")}</p>
+      ) : (
+        <>
+          <p className="voice mb-5 text-[17px] text-ivory-100">{t(h.meat ? "lab.whoHunter" : "lab.whoGrazer", { n: h.family, a: Math.round(h.age ?? 0) })}</p>
+          <dl className="grid gap-y-3.5">
+            {[...GENES.map((g, i) => [`lab.gene.${g}`, genes[i]!, "ivory"] as const), ["lab.whoEnergy", h.energy ?? 0, "sage"] as const].map(([k, v, tone]) => (
+              <div key={k} className="grid grid-cols-[8.5rem_minmax(0,1fr)_3rem] items-center gap-3">
+                <dt className="text-sm text-ivory-300">{t(k as MessageKey)}</dt>
+                <dd className="contents">
+                  <Meter value={v} label={t(k as MessageKey)} tone={tone} />
+                  <span className="num text-right text-sm text-ivory-100">{Math.round(v * 100)}</span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      )}
+    </section>
+  );
+}
+
+export function Genes({ source }: { source: WorkerSource | null }) {
+  const t = useT();
+  const { x, y } = useCurves(source);
+  return (
+    <section>
+      <SectionTitle>{t("lab.genes")}</SectionTitle>
+      <p className="-mt-2 mb-5 max-w-[70ch] text-[13.5px] leading-relaxed text-ivory-400">{t("lab.genesLead")}</p>
+      <div className="grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+        {GENES.map((g) => (
+          <div key={g}>
+            <h3 className="mb-1.5 text-[15px] font-semibold text-ivory-100">{t(`lab.gene.${g}` as MessageKey)}</h3>
+            <Curve
+              compact
+              x={x}
+              max={1}
+              height={110}
+              digits={2}
+              xLabel={t("lab.x.year")}
+              lines={[
+                { key: "g", label: t("lab.l.grazers"), color: COLOR.ochre, values: y[`g_${g}`] ?? [] },
+                { key: "h", label: t("lab.l.hunters"), color: COLOR.crimson, values: y[`h_${g}`] ?? [] },
+              ]}
+              summary={t(`lab.gene.${g}` as MessageKey)}
+              empty="…"
+            />
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}

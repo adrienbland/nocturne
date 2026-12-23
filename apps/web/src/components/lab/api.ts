@@ -1,0 +1,20 @@
+import type { LabBrain, LabBrainFull, LabWorld } from "@nocturne/shared";
+import { useQuery } from "@tanstack/react-query";
+import { useSyncExternalStore } from "react";
+import { api } from "../../lib/api";
+
+export const useBrains = () => useQuery({ queryKey: ["lab", "brains"], queryFn: () => api<LabBrain[]>("/api/lab/brains") });
+export const brainApi = {
+  get: (id: string) => api<LabBrainFull>(`/api/lab/brains/${id}`),
+  save: (b: { world: LabWorld; name: string; score: number; generation: number; thumb: string | null; data: unknown }) => api<LabBrain>("/api/lab/brains", { body: b }),
+  rename: (id: string, name: string) => api<LabBrain>(`/api/lab/brains/${id}`, { method: "PATCH", body: { name } }),
+  remove: (id: string) => api(`/api/lab/brains/${id}`, { method: "DELETE" }),
+};
+
+const mq = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
+/** Follows the system setting while the page is open. */
+export const useStill = () =>
+  useSyncExternalStore(
+    (l) => (mq?.addEventListener("change", l), () => mq?.removeEventListener("change", l)),
+    () => !!mq?.matches,
+  );

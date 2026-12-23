@@ -1,0 +1,280 @@
+import { clamp, pack, readParams, Rng, Series, type BrainData, type Engine, type EngineOptions, type Frame, type ParamDef, type SimInput } from "./core";
+import { Evolution, readGenomes, shares, type Genome } from "./evolve";
+import { Net } from "./nn";
+import { buildTrack, Field, generateTrack, trackFromStroke, type Track } from "./track";
+
+/** Cars that only see with a few rays learn to drive a road, by evolution. */
+
+export const CIRCUIT_PARAMS: ParamDef[] = [
+  { id: "population", min: 16, max: 96, step: 8, value: 48, reset: true },
+  { id: "mutation", min: 0.2, max: 2.5, step: 0.1, value: 1 },
+  { id: "grip", min: 0.4, max: 1.8, step: 0.1, value: 1 },
+  { id: "duration", min: 10, max: 60, step: 5, value: 25 },
+];
+
+export const RAYS = [-1.45, -0.85, -0.4, 0, 0.4, 0.85, 1.45];
+export const RAY_LENGTH = 280;
+const SIZES = [RAYS.length + 1, 8, 2];
+const INPUTS = ["left", "frontLeft", "aheadLeft", "ahead", "aheadRight", "frontRight", "right", "speed"];
+const OUTPUTS = ["steer", "throttle"];
+const V_MAX = 350;
+
+export interface CircuitFrame extends Frame {
+  x: Float32Array;
+  y: Float32Array;
+  a: Float32Array;
+  v: Float32Array;
+  /** 1 driving, 0 stopped. */
+  alive: Uint8Array;
+  /** 1 when the tyres are at their limit. */
+  slide: Uint8Array;
+  lineage: Uint16Array;
+  /** What each ray of the watched car measures. */
+  rays: Float32Array;
+}
+
+export class Circuit implements Engine {
+  readonly world = "circuit" as const;
+  readonly dt = 1 / 30;
+  readonly series = new Series();
+  readonly lineages: number[][] = [];
+  sceneRev = 0;
+  p: Record<string, number>;
+  track!: Track;
+  private field!: Field;
+  private rng: Rng;
+  private evo: Evolution;
+  pop: Genome[];
+  private nets: Net[] = [];
+  private n: number;
+  private x!: Float32Array;
+  private y!: Float32Array;
+  private a!: Float32Array;
+  private v!: Float32Array;
+  private alive!: Uint8Array;
+  private slide!: Uint8Array;
+  /** Distance driven along the road, and where on it. */
+  dist!: Float32Array;
+  private at!: Int32Array;
+  private stuck!: Float32Array;
+  private rays = new Float32Array(RAYS.length);
+  private t = 0;
+  gen = 0;
+  private epoch = 0;
+  best = 0;
+  private champion: Genome[] = [];
+  private bestLap = 0;
+  private picked = -1;
+  private readonly replay: boolean;
+
+  constructor(o: EngineOptions) {
+    this.p = readParams(CIRCUIT_PARAMS, { ...o.brain?.params, ...o.params });
+    this.rng = new Rng(o.seed);
+    this.replay = !!o.replay;
+    const scene = (o.scene ?? o.brain?.scene) as { points?: [number, number][] } | undefined;
+    this.setTrack(scene?.points && scene.points.length >= 4 ? buildTrack(scene.points) : generateTrack(o.seed));
+    this.evo = new Evolution(this.rng, { mutation: this.p.mutation!, elite: 3, sizes: SIZES });
+    const seeds = readGenomes(o.brain?.data, SIZES);
+    if (seeds.length) {
+      this.gen = o.brain!.generation;
+      this.best = o.scene ? 0 : o.brain!.score;
+      this.champion = seeds;
+    }
+    this.pop = this.replay && seeds.length ? seeds : this.evo.start(this.p.population!, seeds);
+    this.n = this.pop.length;
+    this.begin();
+  }
+
+  private setTrack(t: Track) {
+    this.track = t;
+    this.field = new Field(t);
+    this.sceneRev++;
+  }
+
+  private begin() {
+    const n = (this.n = this.pop.length);
+    this.nets = this.pop.map((g) => new Net(SIZES, g.w));
+    this.x = new Float32Array(n);
+    this.y = new Float32Array(n);
+    this.a = new Float32Array(n).fill(this.track.a[0]!);
+    this.v = new Float32Array(n);
+    this.alive = new Uint8Array(n).fill(1);
+    this.slide = new Uint8Array(n);
+    this.dist = new Float32Array(n);
+    this.at = new Int32Array(n);
+    this.stuck = new Float32Array(n);
+    // A loose starting grid: side by side only for the eye, cars go through one another.
+    for (let i = 0; i < n; i++) {
+      const side = n > 1 ? ((i % 5) - 2) * this.track.half * 0.22 : 0;
+      this.x[i] = this.track.x[0]! - Math.sin(this.track.a[0]!) * side;
+      this.y[i] = this.track.y[0]! + Math.cos(this.track.a[0]!) * side;
+    }
+    this.t = 0;
+    this.epoch++;
+    this.picked = -1;
+  }
+
+  tick() {
+    const { dt, track, field, n } = this;
+    const grip = 560 * this.p.grip!;
+    let running = 0;
+    this.t += dt;
+    const sel = this.selected();
+    for (let i = 0; i < n; i++) {
+      if (!this.alive[i]) continue;
+      const net = this.nets[i]!;
+      const x = this.x[i]!;
+      const y = this.y[i]!;
+      const a = this.a[i]!;
+      let v = this.v[i]!;
+      for (let r = 0; r < RAYS.length; r++) {
+        const d = field.ray(x, y, a + RAYS[r]!, RAY_LENGTH);
+        net.acts[r] = 1 - d / RAY_LENGTH;
+        if (i === sel) this.rays[r] = d;
+      }
+      net.acts[RAYS.length] = v / V_MAX;
+      const o = net.forward();
+      const steer = net.acts[o]!;
+      const gas = net.acts[o + 1]!;
+      v += (gas > 0 ? gas * 230 : gas * 460) * dt - v * 0.18 * dt;
+      v = clamp(v, 0, V_MAX);
+      // The car turns as much as asked, until the tyres let go.
+      let w = steer * 3.4 * Math.min(1, v / 70);
+      this.slide[i] = 0;
+      if (Math.abs(w) * v > grip) {
+        w = (Math.sign(w) * grip) / v;
+        v -= 90 * dt;
+        this.slide[i] = 1;
+      }
+      const na = a + w * dt;
+      const nx = x + Math.cos(na) * v * dt;
+      const ny = y + Math.sin(na) * v * dt;
+      this.a[i] = na;
+      this.v[i] = v;
+      this.x[i] = nx;
+      this.y[i] = ny;
+      if (field.room(nx, ny) < 5) {
+        this.alive[i] = 0;
+        continue;
+      }
+      // Progress: the nearest point of the road, looked for around the last one.
+      const from = this.at[i]!;
+      let bestJ = 0;
+      let bestD = Infinity;
+      for (let j = -3; j <= 5; j++) {
+        const q = (from + j + track.n) % track.n;
+        const d = (track.x[q]! - nx) ** 2 + (track.y[q]! - ny) ** 2;
+        if (d < bestD) ((bestD = d), (bestJ = j));
+      }
+      this.at[i] = (from + bestJ + track.n) % track.n;
+      const before = this.dist[i]!;
+      this.dist[i] = before + (bestJ * track.length) / track.n;
+      const lap = track.length;
+      if (Math.floor(this.dist[i]! / lap) > Math.floor(before / lap) && this.dist[i]! < lap * 1.5) {
+        if (!this.bestLap || this.t < this.bestLap) this.bestLap = this.t;
+      }
+      this.stuck[i] = bestJ > 0 ? 0 : this.stuck[i]! + dt;
+      if (this.stuck[i]! > 1.6 || this.dist[i]! < -40) this.alive[i] = 0;
+      else running++;
+    }
+    if (!running || this.t >= this.p.duration!) this.endRound();
+  }
+
+  private endRound() {
+    const laps = this.dist.map((d) => Math.max(0, d / this.track.length));
+    const top = Math.max(...laps);
+    if (!this.replay) {
+      const sorted = [...laps].sort((a, b) => a - b);
+      this.gen++;
+      this.series.push(this.gen, { best: top, median: sorted[sorted.length >> 1]! });
+      this.lineages.push(shares(this.pop));
+      if (this.lineages.length > 400) this.lineages.shift();
+      if (top >= this.best) this.best = top;
+      const order = this.pop.map((_, i) => i).sort((a, b) => laps[b]! - laps[a]!);
+      this.champion = order.slice(0, 6).map((i) => this.pop[i]!);
+      this.evo.o.mutation = this.p.mutation!;
+      this.pop = this.evo.next(this.pop, laps, this.p.population!);
+    } else this.best = Math.max(this.best, top);
+    this.begin();
+  }
+
+  private selected(): number {
+    if (this.picked >= 0 && this.picked < this.n) return this.picked;
+    let best = -1;
+    for (let i = 0; i < this.n; i++) if (this.alive[i] && (best < 0 || this.dist[i]! > this.dist[best]!)) best = i;
+    return best;
+  }
+
+  frame(): CircuitFrame {
+    const sel = this.selected();
+    const net = sel >= 0 ? this.nets[sel]! : null;
+    let alive = 0;
+    for (let i = 0; i < this.n; i++) alive += this.alive[i]!;
+    return {
+      epoch: this.epoch,
+      t: this.t,
+      sel,
+      hud: {
+        generation: this.gen,
+        alive,
+        total: this.n,
+        score: sel >= 0 ? Math.max(0, this.dist[sel]! / this.track.length) : 0,
+        best: this.best,
+        lap: this.bestLap,
+        left: Math.max(0, this.p.duration! - this.t),
+        speed: sel >= 0 ? this.v[sel]! * 0.62 : 0,
+      },
+      net: net && { sizes: SIZES, acts: net.acts.slice(), weights: net.w, inputs: INPUTS, outputs: OUTPUTS },
+      x: this.x.slice(),
+      y: this.y.slice(),
+      a: this.a.slice(),
+      v: this.v.slice(),
+      alive: this.alive.slice(),
+      slide: this.slide.slice(),
+      lineage: Uint16Array.from(this.pop, (g) => g.lineage),
+      rays: this.rays.slice(),
+    };
+  }
+
+  set(id: string, value: number) {
+    this.p[id] = value;
+  }
+
+  input(m: SimInput) {
+    if (m.type === "pick") {
+      let best = -1;
+      let d = 40 ** 2;
+      for (let i = 0; i < this.n; i++) {
+        const q = (this.x[i]! - m.x!) ** 2 + (this.y[i]! - m.y!) ** 2;
+        if (this.alive[i] && q < d) ((d = q), (best = i));
+      }
+      this.picked = best;
+    } else if (m.type === "track") {
+      // A new road, the same drivers: they keep what they know.
+      const v = m.value as { seed?: number; stroke?: [number, number][] };
+      const t = v.stroke ? trackFromStroke(v.stroke) : generateTrack(v.seed ?? 1);
+      if ("problem" in t) return;
+      this.setTrack(t);
+      this.best = 0;
+      this.bestLap = 0;
+      this.begin();
+    }
+  }
+
+  scene() {
+    return this.track;
+  }
+
+  save(): BrainData {
+    const from = this.champion.length ? this.champion : this.pop.slice(0, 6);
+    return {
+      v: 1,
+      world: "circuit",
+      score: Math.round(this.best * 100) / 100,
+      generation: this.gen,
+      params: { ...this.p },
+      scene: { points: this.track.points },
+      data: from.map((g) => ({ w: pack(g.w), l: g.lineage })),
+    };
+  }
+}

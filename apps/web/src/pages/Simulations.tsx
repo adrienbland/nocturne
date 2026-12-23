@@ -1,7 +1,13 @@
-import { PageHeader } from "../components/ui";
-import { useT } from "../i18n";
+import { Route, Switch } from "wouter";
+import { Gallery } from "../components/lab/Gallery";
+import { isWorld } from "../components/lab/sim/core";
+import { World } from "../components/lab/World";
 
 export function SimulationsPage() {
-  const t = useT();
-  return <PageHeader title={t("nav.simulations")} lead={t("lab.soon")} />;
+  return (
+    <Switch>
+      <Route path="/simulations/:id">{({ id }: { id: string }) => (isWorld(id) ? <World key={id} world={id} /> : <Gallery />)}</Route>
+      <Route component={Gallery} />
+    </Switch>
+  );
 }
