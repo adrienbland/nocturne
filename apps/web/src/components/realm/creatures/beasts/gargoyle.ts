@@ -1,5 +1,5 @@
 import { INK, IVORY, MAGIC } from "../../palette";
-import { blob, cl, clipTo, curve, cut, fillIn, hatch, ink, inside, lerp, line, mirror, oval, place, put, ramp, rim, rings, rough, solid, spike, tube, type Burin, type C, type Look, type P, type Place } from "../ink";
+import { blob, cl, clipTo, curve, cut, fillIn, hatch, ink, inside, keep, lerp, line, mirror, near, oval, place, put, ramp, rim, rings, rough, solid, spike, tube, type Burin, type C, type Look, type P, type Place } from "../ink";
 import { track, type Beast, type Pose, type Stage } from "./kit";
 
 const { sin, cos, PI } = Math;
@@ -110,7 +110,7 @@ function claw(b: Burin, at: Place, dirs: readonly number[], l: number, look: Loo
   }
 }
 
-function head(b: Burin, at: Place, p: Pose, stage: Stage, t: number) {
+function head(b: Burin, at: Place, p: Pose, stage: Stage) {
   const { g } = b;
   const life = p.life!;
   const look = stone(life);
@@ -281,7 +281,6 @@ function head(b: Burin, at: Place, p: Pose, stage: Stage, t: number) {
     }
   }
   if (stage === 4) crown(b, (x, y) => f(x, y, 0.5));
-  void t;
 }
 function crown(b: Burin, at: Place) {
   const { g } = b;
@@ -330,7 +329,7 @@ function draw(b: Burin, p: Pose, stage: Stage, t: number) {
   const S = SIZE[stage];
   const quake = p.quake! * sin(t * 47) * 1.5;
   const base = place(MID, FLOOR, 0, S);
-  if (stage === 0) return rough0(b, base, p, t, quake);
+  if (stage === 0) return rough0(b, base, p, quake);
   const look = stone(life);
   const far = stone(life, 0);
   const at = inside(base, place(quake, 0));
@@ -338,7 +337,15 @@ function draw(b: Burin, p: Pose, stage: Stage, t: number) {
   /** The chest goes up and forward when it rises; the feet stay on the stone. */
   const chest = inside(at, place(0, -16 * up - 1.6 * p.breath!, 0, 1 + 0.018 * p.breath!, 1));
   const k = [0, 0.62, 0.86, 1, 1.08][stage]!;
-  for (const s of [-1, 1] as const) wing(b, inside(chest, place(0, 0, 0, s, 1)), p.open!, k, stage, life, t);
+  const wings = (b: Burin) => {
+    for (const s of [-1, 1] as const) wing(b, inside(chest, place(0, 0, 0, s, 1)), p.open!, k, stage, life, t);
+  };
+  const seat = near(p, "life", 0.6) + near(p, "rise", 0.07) + near({ quake }, "quake", 0.5);
+  const upper = seat + near(p, "breath", 0.5);
+  if (p.open! < 0.01) keep(b, "folded", upper, [60, 60, 360, 330], wings);
+  else wings(b);
+  const legs = (b: Burin) => {
+  const { g } = b;
   // tail: it comes round from behind and hangs over the edge
   const tl = [0, 0.7, 0.9, 1, 1.1][stage]!;
   const w = 6 * sin(t * 1.9) * p.open!;
@@ -369,7 +376,10 @@ function draw(b: Burin, p: Pose, stage: Stage, t: number) {
       ink(g, IVORY);
     }
   }
-  // the torso, hunched
+  };
+  keep(b, "legs", seat + (p.open! > 0.05 ? Math.round(sin(t * 1.9) * p.open! * 6) : ""), [90, 270, 320, 250], legs);
+  keep(b, "torso", upper + near(p, "life", 0.1), [110, 150, 260, 300], (b) => {
+  const { g } = b;
   const torso = blob(put(chest, mirror([[0, -204], [26, -204], [56, -188], [66, -160], [55, -124], [40, -84], [34, -40], [22, -14], [0, -10]])), 6);
   solid(b, torso, look);
   clipTo(g, torso, () => {
@@ -425,9 +435,10 @@ function draw(b: Burin, p: Pose, stage: Stage, t: number) {
     }
     ink(g, "#5E6B57", 0.85 * (1 - life));
   }
+  });
   cracks(b, chest, p.crack!, p.glow!);
   const H = [0, 1.3, 1.24, 1.2, 1.2][stage]!;
-  head(b, inside(chest, place(p.yaw! * 5, -158 - 40 * up + 2 * p.nod!, p.tilt! * 0.2 + p.yaw! * 0.03, H)), p, stage, t);
+  keep(b, "head", upper + near(p, "yaw tilt nod jaw eyes look frown ears", 0.025), [60, 0, 360, 400], (b) => head(b, inside(chest, place(p.yaw! * 5, -158 - 40 * up + 2 * p.nod!, p.tilt! * 0.2 + p.yaw! * 0.03, H)), p, stage));
   // chips of the shell
   if (p.chips! > 0.01 && p.chips! < 0.995) shell(b, chest, p.chips!);
 }
@@ -463,7 +474,7 @@ function shell(b: Burin, at: Place, f: number) {
 }
 
 /** The first age: a block the mason left unfinished; only a face and two hands have come out of it. */
-function rough0(b: Burin, at: Place, p: Pose, t: number, quake: number) {
+function rough0(b: Burin, at: Place, p: Pose, quake: number) {
   const { g } = b;
   const m = inside(at, place(quake, 0));
   const block = curve(put(m, [[-76, 0, 1], [-80, -92, 1], [-70, -150, 1], [-28, -172, 1], [22, -166, 1], [66, -178, 1], [80, -120, 1], [74, -60, 1], [82, 0, 1]]), true, 2);
@@ -492,7 +503,7 @@ function rough0(b: Burin, at: Place, p: Pose, t: number, quake: number) {
   fillIn(g, hole, "#141416");
   hatch(b, hole, { angle: 0.75, gap: 3, w: 1.8, reach: 0.4, from: "light", color: INK, alpha: 1 });
   line(g, hole, "#CFC9BE", 0.9, 0.7, true);
-  head(b, inside(m, place(0, -98 - 3 * p.rise!, p.tilt! * 0.2, 0.72)), p, 0, t);
+  head(b, inside(m, place(0, -98 - 3 * p.rise!, p.tilt! * 0.2, 0.72)), p, 0);
   for (const s of [-1, 1] as const) claw(b, inside(m, place(s * 44, -6 - 5 * p.rise!, 0, s * 0.95, 0.95)), [2.2, 1.6, 1.0], 18, look);
   // the mason's guide lines, still there
   g.beginPath();
@@ -543,7 +554,7 @@ function scene(b: Burin, stage: Stage) {
   ink(g, INK, 0.9);
   if (stage >= 2)
     for (const [x0, n, d] of [[432, 7 + stage, 1], [44, 4 + stage, -1]] as const) {
-      let x = x0;
+      let x: number = x0;
       let y = top + 4;
       for (let i = 0; i < n; i++) {
         const nx = x + d * 6 * (rough(i * 3 + x0) - 0.5);
@@ -565,6 +576,8 @@ export const gargoyle: Beast = {
   light: -2.3,
   rest: { life: 0, eyes: 0, look: 0, crack: 0.32, glow: 0, chips: 0, quake: 0, open: 0, rise: 0, yaw: 0, tilt: 0.06, nod: 3, jaw: 0, frown: 0, ears: 0, breath: 0 },
   lasts: 7,
+  peak: 3.0,
+  stir: (f) => ({ quake: 0.35 * sin(PI * f), crack: 0.32 + 0.2 * sin(PI * f), glow: 0.4 * sin(PI * f), eyes: f > 0.3 && f < 0.8 ? 0.35 * sin(((f - 0.3) / 0.5) * PI) : 0 }),
   act: (t) => ({
     life: ramp(t, 1.5, 1.85) * (1 - ramp(t, 6.1, 6.7)),
     eyes: track(t, [[1.05, 0], [1.2, 0.5], [1.32, 0.1], [1.6, 1], [3.9, 1], [3.96, 0], [4.05, 1], [6, 1], [6.4, 0]]),

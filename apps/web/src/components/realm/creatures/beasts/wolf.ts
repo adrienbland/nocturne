@@ -1,7 +1,7 @@
 import { moonPhase } from "../../../../lib/moon";
 import { moonEngraving } from "../../../Etching";
 import { CRIMSON, INK, IVORY } from "../../palette";
-import { blob, cl, clipTo, coat, curve, cut, fillIn, hatch, ink, inside, lerp, line, oval, place, put, rim, rough, shaggy, solid, spike, star, tube, type Burin, type C, type P, type Place, type Tube } from "../ink";
+import { blob, cl, clipTo, coat, curve, cut, fillIn, hatch, ink, inside, keep, lerp, line, near, oval, place, put, rim, rough, shaggy, solid, spike, star, tube, type Burin, type C, type P, type Place, type Tube } from "../ink";
 import { track, type Beast, type Pose, type Stage } from "./kit";
 
 const { sin, cos, PI, abs, hypot } = Math;
@@ -254,14 +254,19 @@ function draw(b: Burin, p: Pose, stage: Stage, t: number) {
   const H = HEAD[stage];
   const hb: P = [lerp(116, 92, p.neck!) - 8 * p.stretch!, lerp(-44, -196, p.neck!) - 10 * p.stretch! - 0.8 * br * (1 - p.neck!)];
   const turn = lerp(0.2, -1.02, p.howl!) + p.nod!;
-  // far legs
+  const low = near(p, "lift", 0.02) + near({ br }, "br", 1);
+  const seat = near({ swish }, "swish", 0.04);
+  keep(b, "far legs", low, [290, 230, 260, 160], (b) => {
   const farFore = limb(at, S, [[62, -50 - 22 * L, 20], [lerp(48, 78, L), lerp(-18, -44, L), 13], [lerp(104, 100, L), -11, 9.5], [146, -9, 8.5]]);
   pelt(b, farFore, S, { tuft: 3, lay: 1, rows: 5, cols: 22, len: 12, seed: 3, near: false });
   paw(b, inside(at, place(152, -5, 0, 0.92)), S, false, 0.8);
-  // the back
+  });
+  keep(b, "back", low, [60, 170, 400, 230], (b) => {
   const torso = limb(at, S, [[-168, -44, 34], [-142, -54, 47], [-84, -60 - 4 * L, 51 + 0.7 * br], [-22, -62 - 14 * L, 52 + 1.6 * br], [32, -66 - 30 * L, 50 + 1.6 * br], [66, -66 - 40 * L, 40]], 8);
   pelt(b, torso, S, { tuft: 7 * (0.6 + 0.4 * m), lay: -1, rows: 13, cols: 58, len: 21, seed: 1, right: 0.6, step: 0.032 });
-  // the haunch
+  });
+  keep(b, "haunch", "", [100, 240, 200, 150], (b) => {
+  const { g } = b;
   const haunch = limb(at, S, [[-160, -78, 6], [-142, -64, 30], [-116, -48, 39], [-90, -34, 33], [-78, -20, 22]], 7, false);
   fillIn(g, haunch.outline, PELT);
   coat(b, haunch, { rows: 11, cols: 24, len: 18 * S, w: 1.9, lay: 1, light: HAIR, dark: "#0B0B0D", la: 0.85, seed: 9 });
@@ -275,8 +280,12 @@ function draw(b: Burin, p: Pose, stage: Stage, t: number) {
   const shank = limb(at, S, [[-104, -16, 14], [-84, -9, 11], [-52, -9, 9.500]]);
   pelt(b, shank, S, { tuft: 3, lay: 1, rows: 5, cols: 18, len: 11, seed: 5 });
   paw(b, inside(at, place(-44, -5, 0, 1)), S, true);
+  });
   // neck and mane
   const nk = p.neck!;
+  const sway = Math.round(sin(t * 1.8) * p.tail! * 3) / 3;
+  keep(b, "neck", low + near(p, "neck howl stretch nod", 0.015) + sway, [230, 60, 300, 340], (b) => {
+  const { g } = b;
   const neck = limb(at, S, [[2, -62 - 22 * L, 50], [lerp(44, 40, nk), lerp(-72, -104, nk), lerp(46, 50, nk)], [lerp(82, 66, nk), lerp(-62, -152, nk), lerp(36, 39, nk) + 2 * p.stretch!], [hb[0] - 4 * cos(turn), hb[1] - 4 * sin(turn), 27 * (0.6 + 0.4 * H)]], 8);
   pelt(b, neck, S, { tuft: 17 * m, lay: -1, rows: 13, cols: 32, len: 24 * (0.6 + 0.4 * m), seed: 13, step: 0.055 });
   // the locks of the chest
@@ -284,7 +293,7 @@ function draw(b: Burin, p: Pose, stage: Stage, t: number) {
   const locks = Math.round(15 * (0.7 + 0.3 * m));
   const roots = Array.from({ length: locks }, (_, i) => {
     const q = neck.at(0.3 + 0.5 * rough(i * 3.3), 0.25 + 0.6 * rough(i * 5.1));
-    const a = PI / 2 + 0.5 * (rough(i) - 0.2) + 0.05 * sin(t * 1.8 + i) * p.tail!;
+    const a = PI / 2 + 0.5 * (rough(i) - 0.2) + 0.05 * sway * (i % 2 ? 1 : -0.6);
     return [q[0], q[1], a, (26 + 16 * rough(i * 7)) * m * S] as const;
   });
   for (const [x, y, a, l] of roots) spike(g, x, y, x + cos(a) * l, y + sin(a) * l, 11 * S, 4);
@@ -293,14 +302,18 @@ function draw(b: Burin, p: Pose, stage: Stage, t: number) {
   for (const [x, y, a, l] of roots) for (const d of [-0.1, 0.06]) spike(g, x + d * 30, y, x + cos(a + d) * l, y + sin(a + d) * l, 2.6 * S, 4);
   ink(g, HAIR, 0.85);
   if (stage === 4) collar(b, neck, S);
-  // near foreleg, over the chest
+  });
+  keep(b, "foreleg", low, [260, 220, 240, 170], (b) => {
   const fore = limb(at, S, [[30, -52 - 26 * L, 27], [lerp(24, 48, L), lerp(-20, -44, L), 16], [lerp(76, 70, L), -12, 11.500], [120, -10, 9.500]]);
   pelt(b, fore, S, { tuft: 4, lay: 1, rows: 7, cols: 30, len: 15, seed: 21, left: 0.7 });
   paw(b, inside(at, place(128, -5, 0, 1.04)), S, true);
+  });
   // the tail comes round in front
+  keep(b, "tail", seat, [40, 300, 240, 110], (b) => {
   const tail = limb(at, S, [[-178, -36, 12], [-208, -22 - 3 * swish, 17], [-196, 2 - 2 * swish, 20], [-150, 8 - 5 * swish, 21], [-98, 5 - 12 * swish, 16], [-62, 1 - 18 * swish, 4]], 8);
   pelt(b, tail, S, { tuft: 11 * (0.7 + 0.3 * m), lay: 1, rows: 8, cols: 40, len: 22, seed: 31, step: 0.04 });
-  headOf(b, inside(at, place(hb[0], hb[1], turn, H)), p, stage, S * H, turn);
+  });
+  keep(b, "head", `${Math.round(turn * 90)},${Math.round(hb[0] * 1.5)},${Math.round(hb[1] * 1.5)},` + near(p, "jaw lid ears", 0.03), [230, 20, 400, 390], (b) => headOf(b, inside(at, place(hb[0], hb[1], turn, H)), p, stage, S * H, turn));
   if (stage === 4) braids(b, inside(at, place(hb[0], hb[1], turn, H)), t, S, p.neck!);
   // its voice: rings that go up to the moon
   if (p.voice! > 0.02) {
@@ -422,12 +435,12 @@ function scene(b: Burin, stage: Stage) {
   for (let i = 0; i < 26; i++) {
     const sx = 16 + 730 * rough(i * 3.3);
     const sy = 12 + 190 * rough(i * 5.9);
-    if (hypot(sx - x, sy - y) < r + 20) continue;
+    if (hypot(sx - x, sy - y) < r + 20 || (sx < 300 && sy < 175)) continue; // the words stand there
     star(g, sx, sy, 1.400 + 3.200 * rough(i * 9.1) ** 3);
   }
   ink(g, IVORY, 0.75);
-  for (let i = 0; i < 17; i++) pine(b, 14 + i * 46 + 18 * rough(i), 344 + 8 * rough(i * 2), 70 + 62 * rough(i * 3.3), i * 7, false);
-  for (const [px, h] of [[24, 190], [64, 130], [706, 170], [748, 220]] as const) pine(b, px, 372, h, px, true);
+  for (let i = 0; i < 17; i++) pine(b, 14 + i * 46 + 18 * rough(i), 344 + 8 * rough(i * 2), (i < 5 ? 56 : 70) + (i < 5 ? 24 : 62) * rough(i * 3.3), i * 7, false);
+  for (const [px, h] of [[14, 104], [52, 74], [706, 170], [748, 220]] as const) pine(b, px, 372, h, px, true);
   // the rock
   const rock = curve([[-6, 384], [40, 372], [84, 358, 1], [180, 361], [330, 359], [470, 360], [536, 364, 1], [566, 384], [616, 392, 1], [690, 402], [770, 412], [770, 440, 1], [-6, 440, 1]], true, 5);
   fillIn(g, rock, "#1A1A1D");
@@ -466,6 +479,8 @@ export const wolf: Beast = {
   light: -0.95,
   rest: { breath: 0, lift: 0, neck: 0, howl: 0, stretch: 0, nod: 0, jaw: 0, lid: 1, ears: 0.15, tail: 0, voice: 0 },
   lasts: 7,
+  peak: 3.4,
+  stir: (f) => ({ ears: 0.15 - 0.34 * sin(PI * f) * (0.6 + 0.4 * sin(f * 22)), breath: 1.8 * sin(PI * f), tail: 0.7 * sin(PI * f), nod: -0.05 * sin(PI * f), lid: 1 - 0.3 * sin(PI * f) }),
   act: (t) => ({
     breath: track(t, [[0.8, 0], [2.3, 3], [2.7, 2], [5, -2], [6.3, 0]]),
     lift: track(t, [[0.45, 0], [1.2, 0.7], [1.9, 1.05], [2.3, 0.96], [5.3, 1], [6.8, 0]]),

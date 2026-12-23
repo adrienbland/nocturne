@@ -1,0 +1,157 @@
+/* ══ Realm: creatures (components/realm/creatures) ══ */
+
+/* The bestiary: four plates turning round one moon. */
+.bestiary {
+  container-type: inline-size;
+}
+.beast-wheel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+}
+.beast {
+  min-width: 0;
+  perspective: 1100px;
+}
+.beast-plate {
+  position: relative;
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #0e0e10;
+  box-shadow:
+    inset 0 1px 0 rgb(242 237 227 / 0.16),
+    inset 0 0 0 1px rgb(242 237 227 / 0.07),
+    0 1px 0 rgb(0 0 0 / 0.6);
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.35s var(--ease);
+}
+/* the mark the copper plate leaves in the paper */
+.beast-plate::after {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border: 1px solid rgb(242 237 227 / 0.09);
+  border-radius: 2px;
+  pointer-events: none;
+}
+.beast-picture {
+  position: relative;
+  aspect-ratio: var(--ratio);
+  width: 100%;
+}
+.beast-picture > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 84%;
+}
+/* the paper's lines, only where the light of the pointer falls */
+.beast-light {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: repeating-linear-gradient(0deg, rgb(242 237 227 / 0.2) 0 1px, transparent 1px 5px);
+  -webkit-mask: radial-gradient(15rem 15rem at var(--mx, 50%) var(--my, 30%), rgb(0 0 0 / 0.75), transparent);
+  mask: radial-gradient(15rem 15rem at var(--mx, 50%) var(--my, 30%), rgb(0 0 0 / 0.75), transparent);
+  transition: opacity 0.3s;
+}
+.beast-touch {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+}
+.beast-touch:focus-visible {
+  outline-offset: -10px;
+}
+@media (hover: hover) {
+  .beast-plate:hover .beast-light {
+    opacity: 1;
+  }
+}
+.beast-words {
+  position: relative;
+  padding: 0.25rem 1.5rem 1.6rem;
+}
+.beast-gargoyle .beast-plate {
+  flex-direction: column-reverse;
+  justify-content: space-between;
+}
+.beast-gargoyle .beast-words {
+  padding-block: 1.5rem 0;
+}
+.beast-hub {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.25rem;
+  padding: 1rem 0.5rem;
+}
+.beast-moon {
+  width: 4.5rem;
+  flex: none;
+  aspect-ratio: 1;
+}
+/* Wide enough for the words to stand in the sky of the two wide pictures. */
+@container (min-width: 600px) {
+  .beast-salamander .beast-words,
+  .beast-wolf .beast-words {
+    position: absolute;
+    left: 0;
+    top: 0;
+    padding: 1.5rem 1.6rem;
+    pointer-events: none;
+  }
+}
+@container (min-width: 640px) {
+  .beast-wheel {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+  .beast-owl,
+  .beast-gargoyle {
+    grid-column: span 6;
+  }
+  .beast-salamander,
+  .beast-wolf,
+  .beast-hub {
+    grid-column: span 12;
+  }
+  .beast-salamander {
+    order: -1;
+  }
+}
+@container (min-width: 980px) {
+  .beast-wheel {
+    grid-template-areas:
+      "o o o o o s s s s s s s"
+      "o o o o o h h g g g g g"
+      "w w w w w w w g g g g g";
+    grid-template-rows: auto 1fr auto;
+  }
+  .beast {
+    order: 0;
+  }
+  .beast-owl {
+    grid-area: o;
+  }
+  .beast-salamander {
+    grid-area: s;
+  }
+  .beast-gargoyle {
+    grid-area: g;
+  }
+  .beast-wolf {
+    grid-area: w;
+  }
+  .beast-hub {
+    grid-area: h;
+    flex-direction: column;
+    text-align: center;
+  }
+  .beast-moon {
+    width: min(9rem, 60%);
+  }
+}

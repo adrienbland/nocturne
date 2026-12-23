@@ -11,6 +11,7 @@ import { Radar } from "../components/Radar";
 import { StatGlyph } from "../components/StatGlyph";
 import { Empty, Field, FlipList, LoadError, Meter, PageHeader, PhaseDisc, PlusIcon, SectionTitle, Skeleton, StatPicker, STATS } from "../components/ui";
 import { SealMark } from "../components/WaxSeal";
+import { Bestiary } from "../components/realm/creatures/Bestiary";
 import { useT } from "../i18n";
 import { fmtShortDate, todayLocal } from "../lib/date";
 import { SPACES } from "../components/nav";
@@ -537,6 +538,11 @@ export function GrimoirePage() {
               </dl>
             </div>
             <Radar stats={p.stats} className="mx-auto w-full max-w-[34rem] lg:col-span-6" />
+          </section>
+          <section>
+            <h2 className="title text-[clamp(1.5rem,2.6vw,2.1rem)] text-ivory-50">{t("beast.title")}</h2>
+            <p className="voice mb-7 mt-2 max-w-[52ch] text-[17px] text-ivory-300">{t("beast.lead")}</p>
+            <Bestiary stats={p.stats} />
           </section>
           <section>
             <SectionTitle>{t("grimoire.ranks")}</SectionTitle>

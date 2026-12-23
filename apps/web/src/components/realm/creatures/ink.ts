@@ -20,13 +20,49 @@ export interface Burin {
   k: number;
   /** 0 to 1: how much of the detail is drawn. */
   fine: number;
+  /** Where parts that did not change are kept (see `keep`). */
+  shelf?: Shelf;
+  /** What the whole shelf depends on: age, light, detail. */
+  tag?: string;
 }
+export type Shelf = Map<string, { key: string; c: HTMLCanvasElement }>;
 
-export function burin(g: CanvasRenderingContext2D, light = -2.2, k = 1): Burin {
+export function burin(g: CanvasRenderingContext2D, light = -2.2, k = 1, fine = 1): Burin {
   g.lineCap = "round";
   g.lineJoin = "round";
-  return { g, lx: Math.cos(light), ly: Math.sin(light), k, fine: k < 0.35 ? 0.35 : k < 0.6 ? 0.65 : 1 };
+  return { g, lx: Math.cos(light), ly: Math.sin(light), k, fine: min(fine, k < 0.35 ? 0.35 : k < 0.6 ? 0.65 : 1) };
 }
+
+/**
+ * A part that holds still while the rest moves: cut once, then laid down as it is until `key` changes.
+ * `box` is where it stands, in units. Without a shelf it is simply drawn.
+ */
+export function keep(b: Burin, id: string, key: string, box: readonly [number, number, number, number], draw: (b: Burin) => void) {
+  if (!b.shelf) return draw(b);
+  const x = Math.floor(box[0] * b.k);
+  const y = Math.floor(box[1] * b.k);
+  const w = Math.ceil(box[2] * b.k) + 1;
+  const h = Math.ceil(box[3] * b.k) + 1;
+  const full = `${b.tag}|${key}`;
+  let s = b.shelf.get(id);
+  if (!s) b.shelf.set(id, (s = { key: "", c: document.createElement("canvas") }));
+  if (s.key !== full) {
+    s.key = full;
+    s.c.width = w;
+    s.c.height = h;
+    const g = s.c.getContext("2d")!;
+    g.lineCap = g.lineJoin = "round";
+    g.setTransform(b.k, 0, 0, b.k, -x, -y);
+    draw({ ...b, g });
+  }
+  b.g.drawImage(s.c, x / b.k, y / b.k, w / b.k, h / b.k);
+}
+/** The numbers of a posture that a part depends on, rounded to what the eye can tell. */
+export const near = (p: Record<string, number>, names: string, step = 0.02) =>
+  names
+    .split(" ")
+    .map((n) => Math.round((p[n] ?? 0) / step))
+    .join();
 
 const { sin, cos, PI, hypot, max, min, abs, atan2, floor } = Math;
 export const TAU = PI * 2;
@@ -122,33 +158,52 @@ export function clipTo(g: CanvasRenderingContext2D, poly: readonly P[], draw: ()
 
 /* ── Cuts: they are added to the path under way; `ink` fills them all at once ── */
 
-/** A cut that swells in its middle; `bend` is how far it bows, in units. */
+/** A cut that swells in its middle; `bend` is how far it bows, in units. Short ones are plain lozenges: ten times cheaper. */
 export function cut(g: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number, w: number, bend = 0) {
   const dx = x2 - x1;
   const dy = y2 - y1;
-  const l = hypot(dx, dy) || 1;
+  const l = Math.sqrt(dx * dx + dy * dy) || 1;
   const nx = -dy / l;
   const ny = dx / l;
-  const mx = (x1 + x2) / 2 + nx * bend * 2;
-  const my = (y1 + y2) / 2 + ny * bend * 2;
+  const mx = (x1 + x2) / 2 + nx * bend;
+  const my = (y1 + y2) / 2 + ny * bend;
+  const h = w * 0.5;
   g.moveTo(x1, y1);
-  g.quadraticCurveTo(mx + nx * w, my + ny * w, x2, y2);
-  g.quadraticCurveTo(mx - nx * w, my - ny * w, x1, y1);
+  if (l < 26) {
+    g.lineTo(mx + nx * h, my + ny * h);
+    g.lineTo(x2, y2);
+    g.lineTo(mx - nx * h, my - ny * h);
+    return;
+  }
+  g.quadraticCurveTo(mx + nx * (bend + w), my + ny * (bend + w), x2, y2);
+  g.quadraticCurveTo(mx + nx * (bend - w), my + ny * (bend - w), x1, y1);
 }
 /** A cut that is wide where it starts and ends in a point. */
 export function spike(g: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number, w: number, bend = 0) {
   const dx = x2 - x1;
   const dy = y2 - y1;
-  const l = hypot(dx, dy) || 1;
+  const l = Math.sqrt(dx * dx + dy * dy) || 1;
   const nx = -dy / l;
   const ny = dx / l;
-  const mx = (x1 + x2) / 2 + nx * bend * 2;
-  const my = (y1 + y2) / 2 + ny * bend * 2;
   const h = w / 2;
   g.moveTo(x1 + nx * h, y1 + ny * h);
-  g.quadraticCurveTo(mx + nx * h * 0.8, my + ny * h * 0.8, x2, y2);
-  g.quadraticCurveTo(mx - nx * h * 0.8, my - ny * h * 0.8, x1 - nx * h, y1 - ny * h);
-  g.closePath();
+  if (bend > -0.4 && bend < 0.4 && l < 40) {
+    g.lineTo(x2, y2);
+  } else {
+    const mx = (x1 + x2) / 2 + nx * bend;
+    const my = (y1 + y2) / 2 + ny * bend;
+    const m = h * 0.65;
+    if (l < 26) {
+      g.lineTo(mx + nx * m, my + ny * m);
+      g.lineTo(x2, y2);
+      g.lineTo(mx - nx * m, my - ny * m);
+    } else {
+      g.quadraticCurveTo(mx + nx * (m + bend), my + ny * (m + bend), x2, y2);
+      g.quadraticCurveTo(mx + nx * (bend - m), my + ny * (bend - m), x1 - nx * h, y1 - ny * h);
+      return;
+    }
+  }
+  g.lineTo(x1 - nx * h, y1 - ny * h);
 }
 export function ink(g: CanvasRenderingContext2D, color: string, alpha = 1) {
   const a = g.globalAlpha;
@@ -179,7 +234,7 @@ export function hatch(b: Burin, poly: readonly P[], h: Hatch) {
   const { g } = b;
   const dx = cos(h.angle);
   const dy = sin(h.angle);
-  const gap = h.gap / (b.fine < 0.6 ? 0.55 : 1);
+  const gap = h.gap / (b.k < 0.6 ? 0.55 : 1);
   const o = poly[0]!;
   let lo = 1e9;
   let hi = -1e9;
@@ -196,7 +251,9 @@ export function hatch(b: Burin, poly: readonly P[], h: Hatch) {
   const atEnd = (h.from ?? "light") === "light" ? lit : !lit;
   g.beginPath();
   const m = poly.length;
+  const coarse = b.fine < 0.55; // one line out of two, wider: the same grey for half the work
   for (let k = Math.ceil(lo / gap); k * gap <= hi; k++) {
+    if (coarse && k & 1) continue;
     const n = k * gap + (rough(k * 3.1) - 0.5) * gap * 0.25;
     const hits: number[] = [];
     for (let i = 0; i < m; i++) {
@@ -215,7 +272,7 @@ export function hatch(b: Burin, poly: readonly P[], h: Hatch) {
       const e = atEnd ? t1 - len : t0 + len;
       const X = (t: number) => o[0] + t * dx - n * dy;
       const Y = (t: number) => o[1] + t * dy + n * dx;
-      spike(g, X(s), Y(s), X(e), Y(e), h.w * (0.75 + 0.5 * rough(k * 1.9)), (h.bend ?? 0) * len * (atEnd ? 1 : -1));
+      spike(g, X(s), Y(s), X(e), Y(e), h.w * (coarse ? 1.7 : 1) * (0.75 + 0.5 * rough(k * 1.9)), (h.bend ?? 0) * len * (atEnd ? 1 : -1));
     }
   }
   ink(g, h.color, h.alpha ?? 1);
@@ -373,11 +430,13 @@ export function rings(b: Burin, t: Tube, o: { gap: number; w: number; reach: num
   const { g } = b;
   let length = 0;
   for (let i = 1; i < t.c.length; i++) length += hypot(t.c[i]![0] - t.c[i - 1]![0], t.c[i]![1] - t.c[i - 1]![1]);
-  const n = max(2, Math.round((length / o.gap) * (b.fine < 0.6 ? 0.6 : 1)));
+  const n = max(2, Math.round((length / o.gap) * (b.k < 0.6 ? 0.6 : 1)));
   const u0 = o.u0 ?? 0;
   const u1 = o.u1 ?? 1;
   g.beginPath();
+  const coarse = b.fine < 0.55;
   for (let i = 0; i <= n; i++) {
+    if (coarse && i & 1) continue;
     const u = u0 + ((u1 - u0) * (i + 0.5 * rough(i))) / n;
     const a = t.turn(u);
     // v = 1 is to the right of the direction
@@ -388,7 +447,7 @@ export function rings(b: Burin, t: Tube, o: { gap: number; w: number; reach: num
     const q = t.at(u, side * (1 - 2 * cl(reach)));
     const r = t.thick(u);
     if (r < 0.7) continue;
-    spike(g, p[0], p[1], q[0], q[1], o.w, side * (o.bow ?? 0.18) * r * reach);
+    spike(g, p[0], p[1], q[0], q[1], o.w * (coarse ? 1.7 : 1), side * (o.bow ?? 0.18) * r * reach);
   }
   ink(g, o.color, o.alpha ?? 1);
 }
@@ -423,12 +482,13 @@ export function shaggy(t: Tube, o: { left?: number; right?: number; step?: numbe
 export function coat(b: Burin, t: Tube, o: { rows: number; cols: number; len: number; w: number; lay?: number; light: string; dark: string; la?: number; da?: number; seed?: number; part?: number }) {
   const { g } = b;
   const lay = o.lay ?? 1;
-  const cols = Math.round(o.cols * (b.fine < 0.6 ? 0.55 : 1));
+  const cols = o.cols;
   for (const pass of [0, 2, 1]) {
     g.beginPath();
     for (let i = 0; i < cols; i++)
       for (let j = 0; j < o.rows; j++) {
         const s = i * 31.7 + j * 7.3 + (o.seed ?? 0);
+        if (b.fine < 1 && rough(s + 9) > b.fine) continue;
         const u = (i + rough(s)) / cols;
         const v = -0.95 + (1.9 * (j + rough(s + 1))) / o.rows;
         const a = t.turn(u);
@@ -440,7 +500,7 @@ export function coat(b: Burin, t: Tube, o: { rows: number; cols: number; len: nu
         const p = t.at(u, v);
         const l = o.len * (0.6 + 0.8 * rough(s + 2));
         const d = a + v * (o.part ?? 0.55) * lay + (rough(s + 4) - 0.5) * 0.35;
-        spike(g, p[0], p[1], p[0] + cos(d) * l * lay, p[1] + sin(d) * l * lay, o.w * (pass === 1 ? 0.5 + 0.8 * cl(f) : pass ? 0.55 : 1), l * 0.08 * (v > 0 ? 1 : -1));
+        spike(g, p[0], p[1], p[0] + cos(d) * l * lay, p[1] + sin(d) * l * lay, (o.w / Math.sqrt(b.fine)) * (pass === 1 ? 0.5 + 0.8 * cl(f) : pass ? 0.55 : 1), l * 0.08 * (v > 0 ? 1 : -1));
       }
     ink(g, pass ? o.light : o.dark, pass === 2 ? 0.34 : pass ? (o.la ?? 0.8) : (o.da ?? 0.8));
   }

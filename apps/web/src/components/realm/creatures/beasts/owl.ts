@@ -1,7 +1,7 @@
 import { moonPhase } from "../../../../lib/moon";
 import { moonEngraving } from "../../../Etching";
 import { INK, IVORY, MAGIC, STONE } from "../../palette";
-import { blob, cl, clipTo, curve, cut, fillIn, hatch, ink, inside, lerp, line, mirror, oval, place, put, ramp, rim, rough, solid, spike, star, TAU, tube, type Burin, type C, type P, type Place } from "../ink";
+import { blob, cl, clipTo, curve, cut, fillIn, hatch, ink, inside, keep, lerp, line, mirror, near, oval, place, put, ramp, rim, rough, solid, spike, star, TAU, tube, type Burin, type C, type P, type Place } from "../ink";
 import { track, type Beast, type Pose, type Stage } from "./kit";
 
 const { sin, cos, PI, abs, hypot } = Math;
@@ -9,7 +9,7 @@ const [MOON, PALE] = MAGIC.arcana;
 const DOWN = "#1B1B20";
 const QUILL = "#26262C";
 
-const SIZE = [0.56, 0.7, 0.84, 0.95, 1.05] as const;
+const SIZE = [0.56, 0.7, 0.82, 0.9, 0.96] as const;
 const HEAD = [1.34, 1.18, 1.05, 1, 0.98] as const;
 const TUFT = [0, 0.42, 0.72, 1, 1.22] as const;
 const WING = [0.62, 0.84, 0.95, 1, 1.06] as const;
@@ -65,7 +65,7 @@ function wing(b: Burin, at: Place, side: 1 | -1, open: number, k: number, stage:
   const S: P = [44, -196];
   const E: P = [lerp(76, 80, arm), lerp(-128, -218, arm)];
   const W: P = [lerp(72, 104, arm), lerp(-178, -264, arm)];
-  const put1 = (x: number, y: number, deg: number, len: number, w: number, o: Parameters<typeof feather>[7]) => {
+  const put1 = (x: number, y: number, deg: number, len: number, w: number, o: Parameters<typeof feather>[6]) => {
     const p = at(x, y);
     feather(b, p[0], p[1], angle(deg), len * unit * k, w * unit * side, o);
   };
@@ -186,11 +186,10 @@ function head(b: Burin, at: Place, p: Pose, stage: Stage, t: number) {
       fillIn(g, disc, "#1F1F25");
       g.beginPath();
       const n = Math.round(76 * b.fine);
-      const m0 = c(0, 0);
       for (let i = 0; i < n; i++) {
         const a = (i / n) * TAU;
         const from = c(cos(a) * 15.5, sin(a) * 15.5);
-        const edge = disc.reduce((best, q) => (cos(Math.atan2(q[1] - m0[1], q[0] - m0[0]) - Math.atan2(from[1] - m0[1], from[0] - m0[0])) > cos(Math.atan2(best[1] - m0[1], best[0] - m0[0]) - Math.atan2(from[1] - m0[1], from[0] - m0[0])) ? q : best));
+        const edge = disc[Math.round(((((s > 0 ? a : PI - a) + PI / 2 + TAU) % TAU) / TAU) * disc.length) % disc.length]!;
         const far = 0.62 + 0.34 * rough(i * 3.3);
         const f = 0.5 + 0.4 * (cos(a) * b.lx + sin(a) * b.ly);
         spike(g, from[0], from[1], lerp(from[0], edge[0], far), lerp(from[1], edge[1], far), 0.9 + 1.6 * f);
@@ -331,31 +330,45 @@ function foot(b: Burin, at: Place) {
 }
 
 function draw(b: Burin, p: Pose, stage: Stage, t: number) {
-  const { g } = b;
   const S = SIZE[stage];
   const at = place(240, FOOT - 6 * p.lift!, 0, S * (1 + 0.02 * p.puff!), S);
-  // the tail, under the branch, is part of what moves
-  for (let i = -2; i <= 2; i++) {
-    const q = at(i * 9, -34);
-    feather(b, q[0], q[1], PI / 2 - i * (0.07 + 0.12 * p.spread!), 98 * S * WING[stage], 13 * S, { bands: 5, seed: i + 70, bright: 0.25 });
-  }
+  // the tail, under the branch
+  keep(b, "tail", near(p, "spread lift", 0.1), [120, 380, 240, 130], (b) => {
+    for (let i = -2; i <= 2; i++) {
+      const q = at(i * 9, -34);
+      feather(b, q[0], q[1], PI / 2 - i * (0.07 + 0.12 * p.spread!), 98 * S * WING[stage], 13 * S, { bands: 5, seed: i + 70, bright: 0.25 });
+    }
+  });
   const shake = p.shake! * sin(t * 40) * 1.4;
-  for (const s of [-1, 1] as const) {
-    const beat = p.beat! * sin(t * 11) * 0.09;
-    wing(b, inside(at, place(shake, 0, s * beat, s, 1)), s, cl(p.spread! + p.shrug! * 0.12), WING[stage], stage, t);
-  }
-  branch(b);
-  // the body: an egg of down
+  const folded = p.spread! < 0.01 && !p.shrug;
+  const wings = (b: Burin) => {
+    for (const s of [-1, 1] as const) {
+      const beat = p.beat! * sin(t * 11) * 0.09;
+      wing(b, inside(at, place(shake, 0, s * beat, s, 1)), s, cl(p.spread! + p.shrug! * 0.12), WING[stage], stage, t);
+    }
+  };
+  if (folded) keep(b, "folded", near({ ...p, shake }, "shake puff lift", 0.3), [100, 140, 280, 330], wings);
+  else wings(b);
+  keep(b, "branch", "", [0, 380, 480, 100], branch);
+  keep(b, "body", near({ ...p, shake }, "shake puff lift", 0.25), [130, 110, 220, 370], (b) => body(b, p, stage, at, S, shake));
+  const H = HEAD[stage];
+  const tall = [-222, -232, -240, -244, -246][stage]!;
+  keep(b, "head", near({ ...p, shake }, "yaw tilt nod alert lid wink look pupil glow call shake", 0.02) + Math.round(p.lift! * 5), [100, 0, 280, 330], (b) => head(b, inside(at, place(shake * 1.4 + p.tilt! * 14, tall - 5 * p.alert! + 3 * p.nod!, p.tilt! * 0.34, H, H)), p, stage, 0));
+}
+
+/** The body: an egg of down on two feathered legs. */
+function body(b: Burin, p: Pose, stage: Stage, at: Place, S: number, shake: number) {
+  const { g } = b;
   const k = stage === 0 ? 1.12 : 1;
   const half = [[0, -238], [34, -230], [54, -206], [63, -160], [67, -112], [60, -62], [43, -24], [20, -6], [0, -2]] as const;
-  const body0 = blob(mirror(half.map(([x, y]) => [x * k * (1 + 0.05 * p.puff!) + 0, y] as C)), 6);
-  const body = body0.map(([x, y], i) => {
+  const egg0 = blob(mirror(half.map(([x, y]) => [x * k * (1 + 0.05 * p.puff!) + 0, y] as C)), 6);
+  const egg = egg0.map(([x, y], i) => {
     const f = (i % 2 ? 1.8 : -0.6) * (stage === 0 ? 3.2 : 1);
     const l = hypot(x, y + 110) || 1;
     return at(x + shake + (x / l) * f * rough(i + 3) * 1.6, y + ((y + 110) / l) * f);
   });
-  fillIn(g, body, DOWN);
-  clipTo(g, body, () => {
+  fillIn(g, egg, DOWN);
+  clipTo(g, egg, () => {
     // breast feathers in rows, from the bottom up: a scallop and its dark flame
     const rows = stage === 0 ? 9 : 16;
     for (let r = 0; r < rows; r++) {
@@ -375,9 +388,10 @@ function draw(b: Burin, p: Pose, stage: Stage, t: number) {
         const w = wide / n;
         const l = 18 - 5 * f;
         for (let j = -3; j <= 3; j++) {
+          if (b.fine < 1 && j % 2) continue;
           const q0 = at(x + j * w * 0.3 + shake, yy - l * 0.55);
           const q1 = at(x + j * w * 0.22 + shake, yy + l * (0.62 - 0.05 * j * j));
-          spike(g, q1[0], q1[1], q0[0], q0[1], (0.5 + 2.1 * lit) * S * (0.8 + 0.4 * rough(j + x)));
+          spike(g, q1[0], q1[1], q0[0], q0[1], (0.5 + 2.1 * lit) * (b.fine < 1 ? 1.5 : 1) * S * (0.8 + 0.4 * rough(j + x)));
         }
       }
       ink(g, f > 0.86 ? PALE : MOON, f > 0.86 ? 0.9 : 0.66);
@@ -396,9 +410,9 @@ function draw(b: Burin, p: Pose, stage: Stage, t: number) {
         ink(g, "#0B0B0D", 0.95);
       }
     }
-    hatch(b, body, { angle: 0.35, gap: 4.2, w: 2.4, reach: 0.32, from: "shade", color: INK, alpha: 0.8, bend: 0.1 });
+    hatch(b, egg, { angle: 0.35, gap: 4.2, w: 2.4, reach: 0.32, from: "shade", color: INK, alpha: 0.8, bend: 0.1 });
   });
-  rim(b, body, PALE, 2, 0.8, 0.25);
+  rim(b, egg, PALE, 2, 0.8, 0.25);
   // breeches, feet
   for (const s of [-1, 1] as const) {
     const leg = blob(put(inside(at, place(s * 24 + shake * 0.3, -2)), [[-15, -34], [0, -40], [15, -34], [15, -16], [8, -2], [0, 3], [-8, -2], [-15, -16]]), 5);
@@ -418,9 +432,6 @@ function draw(b: Burin, p: Pose, stage: Stage, t: number) {
     }
     ink(g, PALE, 0.86);
   }
-  const H = HEAD[stage];
-  const tall = [-222, -232, -240, -244, -246][stage]!;
-  head(b, inside(at, place(shake * 1.4 + p.tilt! * 14, tall - 5 * p.alert! + 3 * p.nod!, p.tilt! * 0.34, H, H)), p, stage, t);
 }
 
 /** The branch it holds; the tail hangs behind it. */
@@ -512,6 +523,8 @@ export const owl: Beast = {
   light: -0.75,
   rest: { lid: 1, wink: 0, yaw: 0.08, tilt: 0.12, nod: 1.5, look: 0, pupil: 0.2, glow: 0, spread: 0, shrug: 0, beat: 0, puff: 0.6, lift: 0, alert: 0, call: 0, shake: 0 },
   lasts: 6.4,
+  peak: 4.15,
+  stir: (f) => ({ lid: 1 - 0.55 * sin(PI * f) ** 0.5, wink: 0.55 * sin(PI * f) ** 0.5, tilt: 0.12 - 0.16 * sin(PI * f), glow: sin(PI * f), shrug: f > 0.6 ? sin((f - 0.6) * 2.5 * PI) * 0.6 : 0 }),
   act: (t) => ({
     lid: track(t, [[0.1, 1], [0.35, 0.72], [0.55, 0.86], [1, 0], [2.86, 0], [2.93, 1], [3.02, 0], [5.4, 0], [6.3, 1]]),
     wink: 0,

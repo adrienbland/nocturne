@@ -16,6 +16,10 @@ export interface Beast {
   act: (t: number, stage: Stage) => Pose;
   /** Length of the act, seconds. */
   lasts: number;
+  /** The moment of the act worth a picture, where nothing may move. */
+  peak: number;
+  /** A small thing it does now and then in its sleep, `f` from 0 to 1. */
+  stir: (f: number) => Pose;
   /** What does not move (moon, branch, rock), drawn once. */
   scene: (b: Burin, stage: Stage) => void;
   draw: (b: Burin, p: Pose, stage: Stage, t: number) => void;
@@ -34,8 +38,3 @@ export function track(t: number, keys: readonly (readonly [number, number])[]): 
   }
   return keys[keys.length - 1]![1];
 }
-/** Goes past its end, then settles: for what has weight. */
-export const settle = (t: number, from: number, time: number, wobble = 0.12) => {
-  const f = Math.min(1, Math.max(0, (t - from) / time));
-  return f === 0 ? 0 : f === 1 ? 1 : 1 - Math.cos(f * Math.PI * 2.5) * (1 - f) ** (2 / (wobble * 8 + 0.6));
-};

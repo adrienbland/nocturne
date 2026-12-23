@@ -1,5 +1,5 @@
 import { EMBER, INK, IVORY, MAGIC } from "../../palette";
-import { blob, cl, clipTo, curve, cut, fillIn, hatch, ink, inside, lerp, line, oval, place, put, rim, rings, rough, solid, spike, tube, type Burin, type C, type P, type Place, type Tube } from "../ink";
+import { blob, cl, clipTo, curve, cut, fillIn, hatch, ink, inside, keep, lerp, line, oval, place, put, rim, rings, rough, solid, spike, tube, type Burin, type C, type P, type Place, type Tube } from "../ink";
 import { blaze, coal } from "./fire";
 import { track, type Beast, type Pose, type Stage } from "./kit";
 
@@ -32,9 +32,9 @@ function frame(p: Pose, stage: Stage, t: number): Frame {
   const wave = (k: number) => sin(t * 2.1 + k) * p.sway!;
   const curl = p.curl!;
   const spine: [number, number, number][] = [
-    [lerp(-262, -238, curl) + 8 * wave(0), lerp(-150, -86, curl) + 6 * wave(0.4), 1],
-    [lerp(-282, -262, curl) + 6 * wave(0.7), lerp(-112, -66, curl) + 5 * wave(1), 3.6],
-    [lerp(-272, -266, curl) + 3 * wave(1.4), lerp(-68, -38, curl) + 3 * wave(1.8), 6.4],
+    [lerp(-262, -238, curl) + 8 * wave(0), lerp(-96, -86, curl) + 6 * wave(0.4), 1],
+    [lerp(-276, -262, curl) + 6 * wave(0.7), lerp(-78, -66, curl) + 5 * wave(1), 3.6],
+    [lerp(-272, -266, curl) + 3 * wave(1.4), lerp(-46, -38, curl) + 3 * wave(1.8), 6.4],
     [lerp(-228, -232, curl), -28 + 2 * wave(2.4), 9.5],
     [-172, -21, 13],
     [-112, -31, 19],
@@ -343,13 +343,19 @@ function draw(b: Burin, p: Pose, stage: Stage, t: number) {
 
 /** The bed of coals; what is in front of the beast is drawn after it. */
 function embers(b: Burin, glow: number, t: number, front: boolean) {
+  keep(b, front ? "coals" : "coals behind", "", [0, FLOOR - 24, 560, 60], (b) => coals(b, front, () => 0, true));
+  coals(b, front, (x, i) => {
+    const close = cl(1 - Math.abs(x - HOME) / 300);
+    return cl(close * (0.3 + 0.8 * glow) + 0.14 * sin(t * 1.7 + i * 2.2) * close);
+  }, false);
+}
+function coals(b: Burin, front: boolean, heat: (x: number, i: number) => number, body: boolean) {
   for (let i = 0; i < 38; i++) {
     const near = i % 2 === 1;
     if (near !== front) continue;
     const x = 22 + 500 * ((i + 0.5 * rough(i * 3)) / 38);
     const y = FLOOR + (front ? 12 : 1) + 6 * rough(i * 7);
-    const close = cl(1 - Math.abs(x - HOME) / 300);
-    coal(b, x, y, (front ? 13 : 11) + 6 * rough(i * 5), i * 11.3, cl(close * (0.3 + 0.8 * glow) + 0.14 * sin(t * 1.7 + i * 2.2) * close));
+    coal(b, x, y, (front ? 13 : 11) + 6 * rough(i * 5), i * 11.3, heat(x, i), body);
   }
 }
 
@@ -403,6 +409,8 @@ export const salamander: Beast = {
   light: -2.1,
   rest: { breath: 0, curl: 1, rear: 0, lunge: 0, nod: 0, sway: 0.25, jaw: 0, lid: 0.86, pupil: 0, glow: 0.12, crest: 0, throat: 0, fire: 0, smoke: 1, heat: 0 },
   lasts: 6.2,
+  peak: 3.1,
+  stir: (f) => ({ breath: 1.6 * sin(PI * f), glow: 0.12 + 0.3 * sin(PI * f), jaw: f > 0.4 && f < 0.75 ? 0.16 * sin(((f - 0.4) / 0.35) * PI) : 0, sway: 0.25 + 0.6 * sin(PI * f) }),
   act: (t) => ({
     breath: track(t, [[0.5, 0], [1.9, 2.2], [2.15, 2.4], [2.6, -0.6], [4.2, -0.8], [5.4, 0]]),
     curl: track(t, [[0.4, 1], [1.8, 0], [4.4, 0.1], [6, 1]]),
