@@ -221,8 +221,8 @@ export function hatch(b: Burin, poly: readonly P[], h: Hatch) {
   ink(g, h.color, h.alpha ?? 1);
 }
 
-/** The ivory line on the lit side of a form: as wide as the light falls straight on it. */
-export function rim(b: Burin, poly: readonly P[], color: string, w: number, alpha = 1, from = 0.05) {
+/** The ivory line on the lit side of a form: as wide as the light falls straight on it. `dark`: points that never take it. */
+export function rim(b: Burin, poly: readonly P[], color: string, w: number, alpha = 1, from = 0.05, dark?: (i: number) => boolean) {
   const { g } = b;
   const n = poly.length;
   let area = 0;
@@ -246,7 +246,7 @@ export function rim(b: Burin, poly: readonly P[], color: string, w: number, alph
     nx.push(x);
     ny.push(y);
     const f = x * b.lx + y * b.ly;
-    ws.push(f > from ? w * ((f - from) / (1 - from)) ** 0.65 : 0);
+    ws.push(!dark?.(i) && f > from ? w * ((f - from) / (1 - from)) ** 0.65 : 0);
   }
   g.beginPath();
   let start = ws.findIndex((v, i) => v === 0 && ws[(i + 1) % n]! > 0);
@@ -329,7 +329,7 @@ export function tube(ctrl: readonly (readonly [number, number, number])[], step 
   const cap = (i: number, a: number): P[] => {
     const r = rs[i]!;
     if (!caps || r < 0.8) return [];
-    return [0.25, 0.5, 0.75].map((f) => {
+    return [0.13, 0.27, 0.42, 0.58, 0.73, 0.87].map((f) => {
       const t = a + f * PI;
       return [c[i]![0] + cos(t) * r, c[i]![1] + sin(t) * r] as P;
     });
@@ -424,7 +424,7 @@ export function coat(b: Burin, t: Tube, o: { rows: number; cols: number; len: nu
   const { g } = b;
   const lay = o.lay ?? 1;
   const cols = Math.round(o.cols * (b.fine < 0.6 ? 0.55 : 1));
-  for (const pass of [0, 1]) {
+  for (const pass of [0, 2, 1]) {
     g.beginPath();
     for (let i = 0; i < cols; i++)
       for (let j = 0; j < o.rows; j++) {
@@ -436,13 +436,13 @@ export function coat(b: Burin, t: Tube, o: { rows: number; cols: number; len: nu
         const nx = -sin(a) * sin(across);
         const ny = cos(a) * sin(across);
         const f = nx * b.lx + ny * b.ly + 0.18 * cos(across);
-        if (pass === 0 ? f > 0.02 : f < 0.1 + 0.35 * rough(s + 3)) continue;
+        if (pass === 0 ? f > 0.02 : pass === 1 ? f < 0.1 + 0.35 * rough(s + 3) : f > 0.12 || rough(s + 8) < 0.45) continue;
         const p = t.at(u, v);
         const l = o.len * (0.6 + 0.8 * rough(s + 2));
         const d = a + v * (o.part ?? 0.55) * lay + (rough(s + 4) - 0.5) * 0.35;
-        spike(g, p[0], p[1], p[0] + cos(d) * l * lay, p[1] + sin(d) * l * lay, o.w * (pass ? 0.5 + 0.8 * cl(f) : 1), l * 0.08 * (v > 0 ? 1 : -1));
+        spike(g, p[0], p[1], p[0] + cos(d) * l * lay, p[1] + sin(d) * l * lay, o.w * (pass === 1 ? 0.5 + 0.8 * cl(f) : pass ? 0.55 : 1), l * 0.08 * (v > 0 ? 1 : -1));
       }
-    ink(g, pass ? o.light : o.dark, pass ? (o.la ?? 0.8) : (o.da ?? 0.8));
+    ink(g, pass ? o.light : o.dark, pass === 2 ? 0.34 : pass ? (o.la ?? 0.8) : (o.da ?? 0.8));
   }
 }
 const asin = (v: number) => Math.asin(cl(v, -1, 1));
