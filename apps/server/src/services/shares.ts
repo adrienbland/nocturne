@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { createWriteStream, existsSync, mkdirSync } from "node:fs";
 import { rm, stat } from "node:fs/promises";
 import { join } from "node:path";
-import type { Readable } from "node:stream";
+import { Transform, type Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 /**
@@ -62,7 +62,12 @@ export class Shares {
     mkdirSync(this.dir, { recursive: true });
     const id = randomBytes(12).toString("base64url");
     try {
-      await pipeline(body, createWriteStream(this.path(id)));
+      // Counted as it comes: the size announced may be missing, or false.
+      let left = SHARE_MAX;
+      const count = new Transform({
+        transform: (chunk: Buffer, _enc, done) => ((left -= chunk.length) < 0 ? done(Object.assign(new Error("Too big."), { statusCode: 413 })) : done(null, chunk)),
+      });
+      await pipeline(body, count, createWriteStream(this.path(id)));
       const now = Date.now();
       const { size } = await stat(this.path(id));
       this.db

@@ -30,8 +30,10 @@ interface EcoState {
   waiting: string[];
   /** The power profile to give back. */
   profile: string | null;
+  /** Woken, but the agent did not answer for all of it: tried again every minute. */
+  waking: boolean;
 }
-const EMPTY: EcoState = { paused: [], why: null, since: null, skipNight: null, coolSince: null, waiting: [], profile: null };
+const EMPTY: EcoState = { paused: [], why: null, since: null, skipNight: null, coolSince: null, waiting: [], profile: null, waking: false };
 
 const mins = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
 /** Is `now` between the two hours, midnight included? */
@@ -56,15 +58,29 @@ export class Eco {
     setState(this.db, "eco.state", { ...this.state(), ...p });
   }
 
-  async sleep(why: EcoWhy, now = new Date()) {
+  /** One change at a time: a press during the minute's round waits for it to end. */
+  private turn: Promise<unknown> = Promise.resolve();
+  private alone<T>(f: () => Promise<T>): Promise<T> {
+    const mine = this.turn.then(f);
+    this.turn = mine.catch(() => undefined);
+    return mine;
+  }
+  sleep = (why: EcoWhy, now = new Date()) => this.alone(() => this.doSleep(why, now));
+  wake = (manual = false, now = new Date()) => this.alone(() => this.doWake(manual, now));
+  tick = (now = new Date()) => this.alone(() => this.doTick(now));
+
+  private async doSleep(asked: EcoWhy, now: Date) {
     const st = this.state();
+    // Already asleep for a reason: that reason decides when it wakes, not the last hand to press.
+    const why = st.why ?? asked;
     if (!this.agent || (st.why && !st.waiting.length)) return st;
+    if (st.waking) this.set({ waking: false });
     const s = this.settings();
     const all = await this.agent.get<{ name: string; state: string; self: boolean }[]>("/docker/containers");
     // The heat does not wait, nor does a hand: only the night is polite.
     const list = st.why ? st.waiting : s.containers;
     const awake = list.some((n) => all.some((x) => x.name === n && x.state === "running" && !x.self));
-    const use = why === "night" && awake ? await this.agent.get<Record<string, { cpu: number }>>("/docker/stats").catch(() => ({}) as Record<string, { cpu: number }>) : {};
+    const use = asked === "night" && awake ? await this.agent.get<Record<string, { cpu: number }>>("/docker/stats").catch(() => ({}) as Record<string, { cpu: number }>) : {};
     const paused = [...st.paused];
     const waiting: string[] = [];
     const fresh: string[] = [];
@@ -103,7 +119,7 @@ export class Eco {
     return this.state();
   }
 
-  async wake(manual = false, now = new Date()) {
+  private async doWake(manual: boolean, now: Date) {
     const st = this.state();
     const left: string[] = [];
     if (this.agent)
@@ -115,36 +131,42 @@ export class Eco {
           // Gone, or already running again: nothing to wake. Still paused, or unknown: tried again.
           if (!c || c.some((x) => x.name === name && x.state === "paused")) left.push(name);
         }
-    if (st.profile && this.agent) {
-      // Changed by hand meanwhile: that choice stays.
-      const p = await this.agent.get<{ profile: string | null }>("/power").catch(() => null);
-      if (p?.profile === "power-saver") await this.agent.post("/power", { profile: st.profile }).catch(() => undefined);
-    }
-    this.set({ paused: left, why: left.length ? st.why : null, since: left.length ? st.since : null, coolSince: null, waiting: [], profile: null, ...(manual && st.why === "night" ? { skipNight: now.toISOString() } : {}) });
+    let profile = st.profile;
+    if (profile && this.agent)
+      try {
+        // Changed by hand meanwhile: that choice stays.
+        if ((await this.agent.get<{ profile: string | null }>("/power")).profile === "power-saver") await this.agent.post("/power", { profile });
+        profile = null;
+      } catch {
+        /* kept, and given back at the next round */
+      }
+    const done = !left.length && !profile;
+    this.set({ paused: left, why: done ? null : st.why, since: done ? null : st.since, coolSince: null, waiting: [], profile, waking: !done, ...(manual && st.why === "night" ? { skipNight: now.toISOString() } : {}) });
     if (st.paused.length > left.length) this.bus.publish({ type: "eco.wake", title: "Les conteneurs en pause sont repartis.", data: { containers: st.paused } });
     return this.state();
   }
 
-  async tick(now = new Date()) {
+  private async doTick(now: Date) {
     if (!this.agent) return;
+    if (this.state().waking) return void (await this.doWake(false, now));
     const s = this.settings();
     const st = this.state();
     const night = s.night.on && inWindow(now, s.night.from, s.night.to);
     if (!night && st.skipNight) this.set({ skipNight: null });
-    if (st.why === "night" && !night) return void (await this.wake(false, now));
-    if (night && !st.skipNight && (!st.why || (st.why === "night" && st.waiting.length))) return void (await this.sleep("night", now));
+    if (st.why === "night" && !night) return void (await this.doWake(false, now));
+    if (night && !st.skipNight && (!st.why || (st.why === "night" && st.waiting.length))) return void (await this.doSleep("night", now));
     if (!s.heat.on) {
-      if (st.why === "heat") await this.wake(false, now);
+      if (st.why === "heat") await this.doWake(false, now);
       return;
     }
     const m = await this.agent.get<{ cpu: { temp: number | null }; gpu: { temp: number } | null }>("/metrics");
     const t = Math.max(m.cpu.temp ?? 0, m.gpu?.temp ?? 0);
-    if (!st.why && t >= s.heat.above) await this.sleep("heat", now);
+    if (!st.why && t >= s.heat.above) await this.doSleep("heat", now);
     else if (st.why === "heat") {
       // Back only after ten cool minutes, so it does not swing on and off.
       if (t > s.heat.above - 12) this.set({ coolSince: null });
       else if (!st.coolSince) this.set({ coolSince: now.toISOString() });
-      else if (now.getTime() - Date.parse(st.coolSince) >= 10 * 60_000) await this.wake(false, now);
+      else if (now.getTime() - Date.parse(st.coolSince) >= 10 * 60_000) await this.doWake(false, now);
     }
   }
 }

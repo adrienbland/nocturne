@@ -207,12 +207,17 @@ export function registerOpsRoutes(app: FastifyInstance, config: AppConfig, db: D
       description: { type: "string", maxLength: 200 },
     },
   } as const;
-  app.post<{ Body: Omit<Portal, "id"> }>("/api/portals", { schema: { body: PORTAL } }, async (req) => {
+  app.post<{ Body: Omit<Portal, "id"> }>("/api/portals", { schema: { body: PORTAL } }, async (req, reply) => {
+    // The server visits these addresses, and may photograph them.
+    if (needAdmin(req, reply)) return reply;
+    audit(db, req.ip, "portal.add", req.body.url);
     const p: Portal = { id: randomUUID(), ...req.body, category: req.body.category || "Apps" };
     setState(db, "portals", [...portals(), p]);
     return p;
   });
   app.put<{ Params: { id: string }; Body: Omit<Portal, "id"> }>("/api/portals/:id", { schema: { body: PORTAL } }, async (req, reply) => {
+    if (needAdmin(req, reply)) return reply;
+    audit(db, req.ip, "portal.edit", req.body.url);
     const list = portals();
     const i = list.findIndex((p) => p.id === req.params.id);
     if (i < 0) return reply.code(404).send({ error: "Not found." });
@@ -220,7 +225,9 @@ export function registerOpsRoutes(app: FastifyInstance, config: AppConfig, db: D
     setState(db, "portals", list);
     return list[i];
   });
-  app.delete<{ Params: { id: string } }>("/api/portals/:id", async (req) => {
+  app.delete<{ Params: { id: string } }>("/api/portals/:id", async (req, reply) => {
+    if (needAdmin(req, reply)) return reply;
+    audit(db, req.ip, "portal.remove", req.params.id);
     setState(
       db,
       "portals",

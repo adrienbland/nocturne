@@ -154,7 +154,7 @@ export function registerServerRoutes(hub: Hub) {
     },
   );
   app.get("/api/server/jobs", (_req, reply) => via(reply, (a) => a.get<Job[]>("/docker/jobs")));
-  app.get<{ Params: { id: string } }>("/api/server/jobs/:id", (req, reply) => via(reply, (a) => a.get<Job>("/docker/job", { id: req.params.id })));
+  app.get<{ Params: { id: string } }>("/api/server/jobs/:id", (req, reply) => (needAdmin(req, reply) ? reply : via(reply, (a) => a.get<Job>("/docker/job", { id: req.params.id }))));
 
   /* ── Network ── */
 

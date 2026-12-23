@@ -30,6 +30,8 @@ import { openapi } from "./v1-doc.js";
 
 export const SCOPES = ["read", "actions", "capture", "events", "server", "budget", "search", "share"] as const;
 export type Scope = (typeof SCOPES)[number];
+/** First words of the events Nocturne publishes about itself. "build" and "release" stay open: other machines build too. */
+const OWN_AREAS = new Set("app backup budget chaos container docker eco game git honeypot journal lab network note preview rule schedule service stack manual".split(" "));
 interface KeyRow {
   id: string;
   name: string;
@@ -198,7 +200,9 @@ export function registerV1(hub: Hub, { rules, doCapture, inner, innerPost, share
     async (req, reply) => {
       const k = enter(req, reply, "events");
       if (!k) return reply;
-      // From outside: marked as such, so nobody takes it for Nocturne's own words.
+      // From outside: marked as such, so nobody takes it for Nocturne's own words. The words that
+      // describe the machine stay Nocturne's: a key for events must not set off what they set off.
+      if (OWN_AREAS.has(req.body.type.split(".")[0]!)) return reply.code(400).send({ error: `"${req.body.type.split(".")[0]}" is Nocturne's own. Pick another first word, such as "home" or "deploy".` });
       return { id: bus.publish({ type: req.body.type, title: req.body.title, level: req.body.level, data: req.body.data, source: `key:${k.name}`.slice(0, 80) }).id };
     },
   );
@@ -318,6 +322,8 @@ export function registerV1(hub: Hub, { rules, doCapture, inner, innerPost, share
 
   /** Encrypted here, as the browser does it: the key goes back in the link and is not kept. */
   void app.register(async (own) => {
+    // The stream parser of the file explorer would win over "*" here.
+    if (own.hasContentTypeParser("application/octet-stream")) own.removeContentTypeParser("application/octet-stream");
     own.addContentTypeParser("*", { parseAs: "buffer" }, (_req, body, done) => done(null, body));
     own.post<{ Querystring: { name?: string; hours?: string; max?: string }; Body: { text?: string } | Buffer | undefined }>(
       "/api/v1/share",

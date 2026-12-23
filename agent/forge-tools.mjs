@@ -50,8 +50,14 @@ async function repoFile(repo, path) {
   if (!okPath(path)) throw bad("Chemin refusé.");
   const abs = join(root, path);
   let up = abs;
-  while (!existsSync(up)) up = dirname(up);
-  const real = realpathSync(up);
+  // A broken link exists too: writing through it would create a file elsewhere.
+  while (!lstatSync(up, { throwIfNoEntry: false })) up = dirname(up);
+  let real;
+  try {
+    real = realpathSync(up);
+  } catch {
+    throw bad("Ce lien ne mène nulle part.", 403);
+  }
   if (real !== root && !real.startsWith(root + sep)) throw bad("Ce chemin sort du dépôt.", 403);
   if (real.slice(root.length).split(sep).includes(".git")) throw bad("Chemin refusé.", 403);
   // The path asked and the one the links lead to: neither may be ignored.

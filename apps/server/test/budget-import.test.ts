@@ -24,6 +24,7 @@ test("amounts are read to the cent, whatever the notation", () => {
   for (const [s, n] of cases) assert.equal(parseCents(s), n, s);
   // 0.1 + 0.2, or 19.99 × 100: what floats get wrong.
   assert.equal(parseCents("19,99"), 1999);
+  for (const [s, n] of [["0,250", 25], ["1234.500", 123450], ["12.345", 1234500], ["1,234,567.80", 123456780], ["0.125", null], ["12,", 1200]] as const) assert.equal(parseCents(s), n, s);
   assert.equal(parseCents("1,15"), 115);
   assert.equal(euros(-123405), "-1\u202f234,05\u00a0€");
   let total = 0;

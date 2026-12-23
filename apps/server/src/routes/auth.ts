@@ -79,8 +79,16 @@ export function registerAuth(app: FastifyInstance, config: AppConfig, db: Databa
   const fail = (ip: string, now: number) => {
     const f = failures.get(ip);
     const fresh = !f || now - f.since >= FAILURE_WINDOW_MS;
+    if (failures.size > 2000) for (const [k, v] of failures) if (now - v.since >= FAILURE_WINDOW_MS) failures.delete(k);
     failures.set(ip, { count: fresh ? 1 : f.count + 1, since: fresh ? now : f.since });
   };
+
+  /** Five wrong tries in the window, whatever the door: nothing more is even looked at. */
+  const locked = (ip: string, now: number) => {
+    const f = failures.get(ip);
+    return !!f && now - f.since < FAILURE_WINDOW_MS && f.count >= MAX_FAILURES;
+  };
+  const LOCKED = { error: "Too many attempts. Try again later." };
 
   const cookieAttrs = (maxAge: number) => `Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${config.cookieSecure ? "; Secure" : ""}`;
 
@@ -111,10 +119,7 @@ export function registerAuth(app: FastifyInstance, config: AppConfig, db: Databa
     },
     async (req, reply) => {
       const now = Date.now();
-      const f = failures.get(req.ip);
-      if (f && now - f.since < FAILURE_WINDOW_MS && f.count >= MAX_FAILURES) {
-        return reply.code(429).send({ error: "Too many attempts. Try again later." });
-      }
+      if (locked(req.ip, now)) return reply.code(429).send(LOCKED);
 
       if (!config.passwordHash || !verifyPassword(req.body.password, config.passwordHash)) {
         fail(req.ip, now);
@@ -240,8 +245,10 @@ export function registerAuth(app: FastifyInstance, config: AppConfig, db: Databa
   } as const;
 
   app.post<{ Body: { code: string } }>("/api/auth/2fa/enable", { schema: { body: CODE } }, async (req, reply) => {
+    if (locked(req.ip, Date.now())) return reply.code(429).send(LOCKED);
     const codes = twoFactor.enable(req.body.code);
-    if (!codes) return reply.code(400).send({ error: "Invalid code." });
+    if (!codes) return (fail(req.ip, Date.now()), reply.code(400).send({ error: "Invalid code." }));
+    audit(db, req.ip, "2fa.enable");
     // Sessions opened with the password alone end here; this one goes on.
     const mine = readToken(req);
     db.prepare("DELETE FROM sessions WHERE token_hash != ?").run(mine ? sha256(mine) : "");
@@ -251,8 +258,14 @@ export function registerAuth(app: FastifyInstance, config: AppConfig, db: Databa
   /** Off only with a valid code: a stolen session alone can't remove it. */
   app.post<{ Body: { code: string } }>("/api/auth/2fa/disable", { schema: { body: CODE } }, async (req, reply) => {
     if (!twoFactor.enabled()) return { enabled: false };
-    if (!twoFactor.check(req.body.code)) return reply.code(400).send({ error: "Invalid code." });
+    if (locked(req.ip, Date.now())) return reply.code(429).send(LOCKED);
+    if (!twoFactor.check(req.body.code)) {
+      fail(req.ip, Date.now());
+      audit(db, req.ip, "2fa.denied");
+      return reply.code(400).send({ error: "Invalid code." });
+    }
     twoFactor.disable();
+    audit(db, req.ip, "2fa.disable");
     return { enabled: false };
   });
 }

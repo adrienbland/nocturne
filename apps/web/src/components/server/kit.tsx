@@ -121,13 +121,14 @@ export function Jobs({ onDone }: { onDone?: () => void }) {
 }
 
 function JobLog({ id, onClose }: { id: string; onClose: () => void }) {
-  const q = useQuery({ queryKey: ["server-job", id], queryFn: () => api<Job>(`/api/server/jobs/${id}`), refetchInterval: (x) => (x.state.data?.endedAt ? false : 1000) });
+  const t = useT();
+  const q = useQuery({ queryKey: ["server-job", id], queryFn: () => api<Job>(`/api/server/jobs/${id}`), retry: false, refetchInterval: (x) => (x.state.data?.endedAt || x.state.error ? false : 1000) });
   const box = useRef<HTMLPreElement>(null);
   useEffect(() => box.current?.scrollTo(0, box.current.scrollHeight), [q.data?.log]);
   return (
     <Dialog wide title={q.data?.title ?? "…"} onClose={onClose}>
       <pre ref={box} className="scrollbar-thin max-h-[55vh] overflow-auto whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-ivory-300">
-        {q.data?.log}
+        {q.isError ? t("server.needAdmin") : q.data?.log}
       </pre>
     </Dialog>
   );

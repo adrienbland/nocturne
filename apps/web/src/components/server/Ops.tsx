@@ -273,6 +273,7 @@ function UptimeStrip({ u }: { u?: PortalUptime }) {
 
 export function AppsView() {
   const t = useT();
+  const admin = useAdmin();
   const q = useQuery({ queryKey: ["portals"], queryFn: () => api<Portal[]>("/api/portals"), refetchInterval: 60_000 });
   const uptime = useQuery({ queryKey: ["uptime"], queryFn: () => api<PortalUptime[]>("/api/server/uptime"), refetchInterval: 180_000 }).data;
   const [form, setForm] = useState<Partial<Portal> | null>(null);
@@ -312,7 +313,7 @@ export function AppsView() {
         <Empty
           title={t("apps.none")}
           action={
-            <button className="pill-red" onClick={() => setForm({ category: "Apps" })}>
+            <button className="pill-red" disabled={!admin.open} onClick={() => setForm({ category: "Apps" })}>
               {t("apps.add")}
             </button>
           }
@@ -323,7 +324,7 @@ export function AppsView() {
           <SectionTitle
             action={
               i === 0 && (
-                <button className="pill-line" onClick={() => setForm({ category: "Apps" })}>
+                <button className="pill-line" disabled={!admin.open} onClick={() => setForm({ category: "Apps" })}>
                   {t("apps.add")}
                 </button>
               )
@@ -349,7 +350,7 @@ export function AppsView() {
                   <span className={`num mt-3 block text-[13px] ${p.online === false ? "text-crimson-400" : "text-ivory-500"}`}>{p.online === false ? t("apps.offline") : p.ms !== null ? `${p.ms} ms` : "\u00a0"}</span>
                   <UptimeStrip u={uptime?.find((u) => u.id === p.id)} />
                 </a>
-                <button className="absolute right-1 top-1 grid size-10 place-items-center text-ivory-500 hover:text-ivory-100" onClick={() => setForm(p)} aria-label={t("apps.editName", { name: p.name })}>
+                <button className="absolute right-1 top-1 grid size-10 place-items-center text-ivory-500 hover:text-ivory-100 disabled:opacity-30" disabled={!admin.open} onClick={() => setForm(p)} aria-label={t("apps.editName", { name: p.name })}>
                   <Icon name="more" className="size-5" />
                 </button>
               </li>

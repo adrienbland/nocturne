@@ -2,7 +2,8 @@
 
 /**
  * "1 234,56", "1.234,56 €", "-12", "+3,5", "12,00-", "(4,20)" → cents; null when it is not an amount.
- * The last separator is the decimal one when 1 or 2 digits follow it, otherwise it groups thousands.
+ * The last separator is the decimal one, unless it groups thousands: "12.345" and "1,234,567" are
+ * groups, "0,250" and "1234.500" are not.
  */
 export function parseCents(raw: string): number | null {
   let s = raw.replace(/[\s\u00a0\u202f'’]/g, "").replace(/€|EUR/gi, "").replace(/[−–]/g, "-");
@@ -11,7 +12,7 @@ export function parseCents(raw: string): number | null {
   if (s.endsWith("-")) ((neg = true), (s = s.slice(0, -1)));
   if (/^[+-]/.test(s)) ((neg = neg || s[0] === "-"), (s = s.slice(1)));
   if (!/^\d[\d.,]*$|^[.,]\d+$/.test(s)) return null;
-  const m = /^(.*)[.,](\d{1,2}|\d{4,}|)$/.exec(s);
+  const m = /^[1-9]\d{0,2}([.,])\d{3}(\1\d{3})*$/.test(s) ? null : /^(.*)[.,](\d*)$/.exec(s);
   // OFX writes "12.500000": digits past the cents are dropped only when they are zeros.
   if (m && m[2]!.length > 2 && !/^\d\d0*$/.test(m[2]!)) return null;
   const units = (m ? m[1]! : s).replace(/[.,]/g, "") || "0";

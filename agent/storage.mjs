@@ -2,10 +2,11 @@
 // in a throwaway container and only reads what it copies. Restoring writes an archive next to the
 // originals, never over them.
 import { spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
-import { createWriteStream, existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
+import { createWriteStream, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
+import { pipeline } from "node:stream/promises";
 import { job, pub, stacksRoot } from "./docker.mjs";
 
 let ctx;
@@ -94,7 +95,10 @@ async function candidates() {
   } catch {
     /* a container left between the two calls: the volumes are still listed */
   }
-  const store = all.find((c) => c.Name === `/${GARAGE}`)?.Mounts.map((m) => m.Source) ?? [];
+  const own = all.find((c) => c.Name === `/${GARAGE}`)?.Mounts ?? [];
+  const store = own.map((m) => m.Source);
+  // The backups live there: they cannot hold themselves, and freezing it would block them.
+  const mine = new Set(["garage_meta", "nocturne_restic_cache", ...own.filter((m) => m.Type === "volume").map((m) => m.Name)]);
   const out = new Map();
   const add = (id, kind, path, by) => {
     // The same folder reached by a link counts once, under its real name.
@@ -104,7 +108,7 @@ async function candidates() {
     if (by && !x.containers.includes(by)) x.containers.push(by);
     out.set(id, x);
   };
-  for (const v of vols.stdout.split("\n")) if (v && !/^[0-9a-f]{64}$/.test(v) && v !== "garage_meta" && v !== "nocturne_restic_cache") add(`vol:${v}`, "volume", v);
+  for (const v of vols.stdout.split("\n")) if (v && !/^[0-9a-f]{64}$/.test(v) && !mine.has(v)) add(`vol:${v}`, "volume", v);
   for (const c of all) {
     const name = c.Name.slice(1);
     for (const m of c.Mounts) {
@@ -162,7 +166,10 @@ const password = () => ({ password: /^RESTIC_PASSWORD=(.*)$/m.exec(ready() ? rea
 const KEEP = { daily: 7, weekly: 4, monthly: 6 };
 async function run(b) {
   const all = new Map((await candidates()).map((c) => [c.id, c]));
-  const items = (Array.isArray(b.items) ? b.items : []).filter((x) => all.has(x?.id));
+  const asked = (Array.isArray(b.items) ? b.items : []).filter((x) => typeof x?.id === "string");
+  const items = asked.filter((x) => all.has(x.id));
+  // Chosen, but no longer there (a disk not mounted, a container removed): said, never skipped in silence.
+  const gone = asked.filter((x) => !all.has(x.id)).map((x) => x.id.replace(/^(vol|dir):/, ""));
   if (!items.length) throw new ctx.Bad("Rien à sauvegarder : choisis d'abord quoi garder.");
   const keep = Object.fromEntries(Object.entries(KEEP).map(([k, d]) => [k, Number.isInteger(b.keep?.[k]) ? Math.min(400, Math.max(1, b.keep[k])) : d]));
   const lines = [];
@@ -170,13 +177,13 @@ async function run(b) {
     const c = all.get(i.id);
     lines.push({ c, pause: i.pause === true, args: await restic(["backup", "--host", "nocturne", "--tag", "nocturne", "--exclude-caches", "--exclude", "node_modules", `/data/${slug(i.id)}`], [`${c.name}:/data/${slug(i.id)}:ro`]) });
   }
-  const failed = [];
+  const failed = gone.map((n) => `${n} (introuvable)`);
   const steps = lines.map(({ c, pause, args }) => async (step, add) => {
     // Frozen while it is read: the files of a database are then all from the same instant.
     const still = [];
     try {
       if (pause)
-        for (const n of c.containers) {
+        for (const n of c.containers.filter((x) => x !== GARAGE)) {
           const r = await ctx.run("docker", ["inspect", "-f", "{{.State.Status}}", n]);
           if (r.stdout.trim() === "running" && (await ctx.run("docker", ["pause", n])).ok) still.push(n);
         }
@@ -251,23 +258,31 @@ async function restore(b) {
     dir = e.dir;
   }
   const to = join(OUT, `${s.at.slice(0, 10)}-${s.id}`);
-  const file = join(to, `${basename(path)}${dir ? ".tar" : ""}`);
+  // Two files of the same name, from two folders, stay two files.
+  const file = join(to, createHash("sha256").update(path).digest("hex").slice(0, 6), `${basename(path)}${dir ? ".tar" : ""}`);
   if (existsSync(file)) return { file, job: null };
   const args = await restic(["dump", "--no-lock", ...(dir ? ["--archive", "tar"] : []), s.id, path]);
-  mkdirSync(to, { recursive: true, mode: 0o700 });
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   return {
     file,
     job: pub(
       job(`Restaurer ${basename(path)}`, [
-        (_step, add) =>
-          new Promise((ok, no) => {
-            add(`→ ${file}\n`);
-            const p = spawn("docker", args, { env: ctx.env });
-            p.stdout.pipe(createWriteStream(file, { mode: 0o600 }));
-            p.stderr.on("data", (d) => add(String(d)));
-            p.on("error", no);
-            p.on("close", (c) => (c === 0 ? ok() : no(new Error(`restic ended with ${c}`))));
-          }),
+        async (_step, add) => {
+          add(`→ ${file}\n`);
+          // Under another name until it is whole: a half-written file is never taken for the real one.
+          const part = `${file}.part`;
+          const p = spawn("docker", args, { env: ctx.env, timeout: 2 * 3_600_000 });
+          p.stderr.on("data", (d) => add(String(d)));
+          const end = new Promise((ok, no) => (p.on("error", no), p.on("close", (c) => (c === 0 ? ok() : no(new Error(`restic ended with ${c}`))))));
+          try {
+            await Promise.all([pipeline(p.stdout, createWriteStream(part, { mode: 0o600 })), end]);
+            renameSync(part, file);
+          } catch (e) {
+            p.kill();
+            rmSync(part, { force: true });
+            throw e;
+          }
+        },
       ]),
     ),
   };

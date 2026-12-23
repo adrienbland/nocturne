@@ -3,7 +3,7 @@
 // it listens on one address only (the Docker bridge by default). No shell between a request
 // and a command: every action is a fixed program with checked arguments.
 import { execFile, spawn } from "node:child_process";
-import { createReadStream, createWriteStream, existsSync, readFileSync, realpathSync } from "node:fs";
+import { createReadStream, createWriteStream, existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { mkdir, readdir, rename, rm, stat, writeFile, readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { homedir, hostname, loadavg, totalmem, freemem, uptime, cpus } from "node:os";
@@ -64,10 +64,17 @@ function inRoot(rootLabel, rel = "") {
   if (typeof rel !== "string" || rel.includes("\0")) throw new Bad("bad path");
   const abs = resolve(root.path, rel.replace(/^\/+/, ""));
   if (abs !== root.path && !abs.startsWith(root.path + sep)) throw new Bad("outside the root", 403);
-  if (existsSync(abs)) {
-    const real = realpathSync(abs);
-    if (real !== root.path && !real.startsWith(root.path + sep)) throw new Bad("link outside the root", 403);
+  // Links are followed from the nearest thing that exists: a new file in a linked folder, or one
+  // that a broken link would create elsewhere, is judged by where it would really be.
+  let up = abs;
+  while (up !== root.path && !lstatSync(up, { throwIfNoEntry: false })) up = dirname(up);
+  let real;
+  try {
+    real = realpathSync(up);
+  } catch {
+    throw new Bad(up === root.path ? "unknown root" : "broken link", up === root.path ? 404 : 403);
   }
+  if (real !== root.path && !real.startsWith(root.path + sep)) throw new Bad("link outside the root", 403);
   return abs;
 }
 
@@ -611,12 +618,14 @@ const server = createServer(async (req, res) => {
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: 1_000_000 });
 server.on("upgrade", async (req, socket, head) => {
+  // Until the WebSocket takes over, nobody else listens: a connection cut short must not end the agent.
+  socket.on("error", () => socket.destroy());
   const url = new URL(req.url, "http://agent");
   if (url.pathname !== "/term" || !authOk(req.headers.authorization)) return socket.destroy();
   // With ?container=, the shell opens inside that container instead of on the machine.
   const name = url.searchParams.get("container");
   const inside = name === null ? null : await docker.shellIn(name).catch(() => false);
-  if (inside === false) return socket.destroy();
+  if (inside === false || socket.destroyed) return void (inside && inside.end(), socket.destroy());
   wss.handleUpgrade(req, socket, head, (ws) => {
     const cols = Math.min(400, Number(url.searchParams.get("cols")) || 100);
     const rows = Math.min(200, Number(url.searchParams.get("rows")) || 30);

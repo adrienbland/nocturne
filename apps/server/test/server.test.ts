@@ -130,6 +130,7 @@ test("API keys, quick actions, capture, events and shares through the real app",
 
   assert.equal((await as("POST", "/api/v1/events", { type: "Bad Type", title: "x" }, hook)).statusCode, 400);
   assert.equal((await as("POST", "/api/v1/events", { type: "deploy.done", title: "Site en ligne", level: "success" }, hook)).statusCode, 200);
+  assert.equal((await as("POST", "/api/v1/events", { type: "container.unhealthy", title: "x" }, hook)).statusCode, 400, "Nocturne's own words");
   assert.equal((await as("GET", "/api/server/events?type=deploy.")).json()[0].source, "key:Sonde");
   assert.equal((await as("DELETE", `/api/server/keys/${(await as("GET", "/api/server/keys")).json()[1].id}`)).json().deleted, true);
   assert.equal((await as("POST", "/api/v1/events", { type: "deploy.done", title: "x" }, hook)).statusCode, 401);
@@ -167,6 +168,7 @@ test("API keys, quick actions, capture, events and shares through the real app",
   assert.deepEqual(JSON.parse((await unbox(Buffer.from(about.meta, "base64url"))).toString()), { name: "photo.jpg", type: "image/jpeg" });
   assert.deepEqual(await unbox((await app.inject({ method: "POST", url: `/api/public/shares/${id}` })).rawPayload), Buffer.from([1, 2, 3]));
   assert.equal((await as("POST", "/api/v1/share", { text: "Bonjour" }, wide)).statusCode, 201);
+  assert.equal((await app.inject({ method: "POST", url: "/api/v1/share", body: Buffer.from([9]), headers: { authorization: `Bearer ${wide}`, "content-type": "application/octet-stream" } })).statusCode, 201);
   const doc = (await app.inject({ method: "GET", url: "/api/v1/openapi.json" })).json();
   assert.ok(doc.paths["/api/v1/expenses"].post);
 
