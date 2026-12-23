@@ -6,6 +6,7 @@ import { registerDockerRoutes } from "./docker.js";
 import { registerLearnRoutes } from "./learn.js";
 import { registerLangRoutes } from "./lang.js";
 import { registerLabRoutes } from "./lab.js";
+import { registerConstellationRoutes } from "./constellation.js";
 import { EventBus } from "../services/events.js";
 import { aiClient } from "../services/ai.js";
 import { audit, isAdmin } from "./auth.js";
@@ -123,4 +124,5 @@ export async function registerRoutes(app: FastifyInstance, config: AppConfig, db
   registerLearnRoutes(hub);
   registerLangRoutes(hub);
   registerLabRoutes(hub);
+  registerConstellationRoutes(hub, library.index);
 }
