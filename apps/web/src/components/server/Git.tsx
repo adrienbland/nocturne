@@ -1,10 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useSearch } from "wouter";
 import { useT } from "../../i18n";
 import { api, ApiError } from "../../lib/api";
+import { fmtAgo } from "../../lib/date";
 import { askText, toast } from "../../lib/menu";
 import { emitXp } from "../../lib/xp";
+import { MenuButton } from "../ContextMenu";
+import { Icon } from "../Icon";
+import { LoadError, Skeleton } from "../ui";
 import { useAdmin } from "./admin";
+import { Confirm } from "./kit";
 
 /** Git: every repository of the dev folder, and one at a time in detail. */
 
@@ -32,49 +38,49 @@ export interface Commit {
   date: string;
 }
 
-const ago = (iso: string) => {
-  const d = (Date.now() - Date.parse(iso)) / 1000;
-  if (d < 3600) return `${Math.max(1, Math.round(d / 60))} min`;
-  if (d < 86400) return `${Math.round(d / 3600)} h`;
-  return `${Math.round(d / 86400)} j`;
-};
-
+/** "/git?repo=…&file=…": straight to a repository, with the changes of one file. */
 export function GitView() {
   const t = useT();
+  const [, go] = useLocation();
+  const asked = new URLSearchParams(useSearch());
   const repos = useQuery({ queryKey: ["git", "repos"], queryFn: () => api<Repo[]>("/api/git/repos"), refetchInterval: 30_000, retry: false });
-  const [open, setOpen] = useState<string | null>(null);
-  if (repos.isError) return <p className="text-ivory-400">{t("srv.noAgent")}</p>;
-  if (!repos.data) return <div className="h-48 animate-pulse rounded-2xl bg-ink-900" />;
-  const repo = repos.data.find((r) => r.name === open);
-  if (repo) return <RepoView repo={repo} onBack={() => setOpen(null)} />;
+  if (repos.isError) return repos.error instanceof ApiError && repos.error.status < 500 ? <LoadError onRetry={() => void repos.refetch()} /> : <p className="text-ivory-400">{t("srv.noAgent")}</p>;
+  if (!repos.data) return <Skeleton className="h-48" />;
+  const repo = repos.data.find((r) => r.name === asked.get("repo"));
+  if (repo) return <RepoView key={repo.name} repo={repo} file={asked.get("file")} onBack={() => go("/git")} />;
+  // What waits for something first, then the most recent.
+  const waits = (r: Repo) => Number(r.dirty > 0 || r.ahead > 0 || r.behind > 0);
+  const list = [...repos.data].sort((a, b) => waits(b) - waits(a) || (Date.parse(b.last?.date ?? "") || 0) - (Date.parse(a.last?.date ?? "") || 0));
   return (
     <>
       <Heatmap />
-      <div className="mt-8 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {repos.data.map((r) => (
-          <button
-            key={r.name}
-            onClick={() => setOpen(r.name)}
-            className="rounded-xl border border-ink-700 bg-ink-900/60 p-4 text-left transition-colors hover:border-ivory-400"
-          >
-            <span className="flex items-baseline gap-2">
-              <span className="title truncate text-lg text-ivory-50">{r.name}</span>
-              <span className="num ml-auto shrink-0 rounded bg-ink-800 px-1.5 py-0.5 text-xs text-ivory-300">{r.branch ?? "?"}</span>
-            </span>
-            <span className="mt-2 flex flex-wrap gap-x-3 text-xs">
-              {r.dirty ? <span className="text-ember-400">{t("git.dirty", { n: r.dirty })}</span> : <span className="text-sage-400">{t("git.clean")}</span>}
-              {r.ahead > 0 && <span className="text-ivory-300">↑{r.ahead}</span>}
-              {r.behind > 0 && <span className="text-ivory-300">↓{r.behind}</span>}
-              {!r.remote && <span className="text-ivory-500">{t("git.noRemote")}</span>}
-            </span>
-            {r.last && (
-              <span className="mt-3 block truncate text-sm text-ivory-400">
-                {r.last.subject} <span className="text-ivory-600">· {ago(r.last.date)}</span>
+      <ul className="mt-8">
+        {list.map((r) => (
+          <li key={r.name} className="row">
+            <Link href={`/git?repo=${encodeURIComponent(r.name)}`} className="grid gap-x-6 gap-y-1 py-3.5 text-left sm:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] sm:items-center">
+              <span className="min-w-0">
+                <span className="title block break-words text-lg text-ivory-50">{r.name}</span>
+                <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px] text-ivory-400">
+                  <span className="inline-flex min-w-0 items-center gap-1.5">
+                    <Icon name="branch" className="size-3.5 shrink-0 text-ivory-500" />
+                    <span className="truncate">{r.branch ?? "?"}</span>
+                  </span>
+                  {r.dirty ? <span className="text-ember-400">{t("git.dirty", { n: r.dirty })}</span> : <span>{t("git.clean")}</span>}
+                  {r.ahead > 0 && <span className="text-ember-400">{t("forge.git.ahead", { n: r.ahead })}</span>}
+                  {r.behind > 0 && <span className="text-ember-400">{t("forge.behind", { n: r.behind })}</span>}
+                  {!r.remote && <span>{t("git.noRemote")}</span>}
+                </span>
               </span>
-            )}
-          </button>
+              {r.last && (
+                <span className="flex min-w-0 items-baseline gap-3 text-sm text-ivory-300">
+                  <span className="min-w-0 flex-1 truncate">{r.last.subject}</span>
+                  <span className="shrink-0 text-[13px] text-ivory-500">{fmtAgo(r.last.date)}</span>
+                </span>
+              )}
+            </Link>
+          </li>
         ))}
-      </div>
+      </ul>
     </>
   );
 }
@@ -102,8 +108,9 @@ function Heatmap() {
   return (
     <section aria-label={t("git.heatmap")}>
       <p className="mb-2 text-sm text-ivory-400">{t("git.yearTotal", { n: total })}</p>
-      <div className="overflow-x-auto">
-        <div className="flex w-max gap-[3px]">
+      {/* On a narrow screen, the oldest weeks go out of sight: no sideways scroll. */}
+      <div className="flex justify-end overflow-hidden lg:justify-start">
+        <div className="flex w-max shrink-0 gap-[3px]">
           {weeks.map((w, i) => (
             <div key={i} className="flex flex-col gap-[3px]">
               {w.map((d, j) =>
@@ -121,7 +128,7 @@ function Heatmap() {
   );
 }
 
-function RepoView({ repo, onBack }: { repo: Repo; onBack: () => void }) {
+function RepoView({ repo, file, onBack }: { repo: Repo; file: string | null; onBack: () => void }) {
   const t = useT();
   const qc = useQueryClient();
   const admin = useAdmin();
@@ -133,6 +140,8 @@ function RepoView({ repo, onBack }: { repo: Repo; onBack: () => void }) {
   });
   const [diff, setDiff] = useState<{ title: string; text: string } | null>(null);
   const [message, setMessage] = useState("");
+  const [discarding, setDiscarding] = useState<string | null>(null);
+  const detail = useRef<HTMLDivElement>(null);
   const [output, setOutput] = useState("");
   const act = useMutation({
     mutationFn: (b: { action: string; files?: string[]; message?: string; ref?: string; setUpstream?: boolean }) =>
@@ -148,6 +157,8 @@ function RepoView({ repo, onBack }: { repo: Repo; onBack: () => void }) {
   const showDiff = async (title: string, q: string) => {
     try {
       setDiff({ title, text: (await api<{ text: string }>(`/api/git/${repo.name}/diff?${q}`)).text });
+      // On a phone the diff is under the lists.
+      if (!matchMedia("(min-width: 1024px)").matches) setTimeout(() => detail.current?.scrollIntoView({ block: "start" }), 50);
     } catch (e) {
       toast(e instanceof ApiError ? e.message : String(e), { tone: "err" });
     }
@@ -156,68 +167,72 @@ function RepoView({ repo, onBack }: { repo: Repo; onBack: () => void }) {
   const staged = files.filter((f) => f.staged);
   const unstaged = files.filter((f) => f.unstaged);
   const can = admin.open;
+  const wanted = file && files.find((f) => f.path === file);
+  const shownFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!wanted || !can || shownFor.current === wanted.path) return;
+    shownFor.current = wanted.path;
+    void showDiff(wanted.path, `${wanted.unstaged ? "" : "staged=1&"}path=${encodeURIComponent(wanted.path)}`);
+  });
+  const local = (branches.data ?? []).filter((b) => !b.name.startsWith("origin/"));
 
   return (
     <>
       <div className="mb-5 flex flex-wrap items-center gap-2">
-        <button className="pill-ghost h-9 px-3 text-sm" onClick={onBack}>
-          ← {t("git.all")}
+        <button className="pill-ghost size-10 px-0" aria-label={t("git.all")} title={t("git.all")} onClick={onBack}>
+          <Icon name="back" className="size-[18px]" />
         </button>
-        <h3 className="title text-2xl text-ivory-50">{repo.name}</h3>
+        <h2 className="title min-w-0 break-words text-2xl text-ivory-50">{repo.name}</h2>
         <select
-          className="field h-9 w-auto py-0 text-sm"
+          className="field h-10 w-auto min-w-0 max-w-full py-0 text-sm"
           value={status.data?.branch ?? ""}
           disabled={!can}
           onChange={(e) => act.mutate({ action: "checkout", ref: e.target.value })}
           aria-label={t("git.branch")}
         >
-          {(branches.data ?? [])
-            .filter((b) => !b.name.startsWith("origin/"))
-            .map((b) => (
-              <option key={b.name} value={b.name}>
-                {b.name}
-              </option>
-            ))}
+          {local.map((b) => (
+            <option key={b.name} value={b.name}>
+              {b.name}
+            </option>
+          ))}
         </select>
-        <div className="ml-auto flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-1.5 lg:ml-auto">
           {(
             [
-              ["fetch", t("git.fetch")],
-              ["pull", t("git.pull")],
-              ["push", `${t("git.push")}${status.data?.ahead ? ` ↑${status.data.ahead}` : ""}`],
-              ["stash", t("git.stash")],
-              ["stash-pop", t("git.stashPop")],
+              ["pull", `${t("git.pull")}${status.data?.behind ? ` (${status.data.behind})` : ""}`],
+              ["push", `${t("git.push")}${status.data?.ahead ? ` (${status.data.ahead})` : ""}`],
             ] as const
           ).map(([a, label]) => (
-            <button
-              key={a}
-              className="pill-line h-9 px-3 text-sm"
-              disabled={!can || act.isPending}
-              onClick={() => act.mutate({ action: a, setUpstream: a === "push" && !branches.data?.find((b) => b.current)?.upstream })}
-            >
+            <button key={a} className="pill-line" disabled={!can || act.isPending} onClick={() => act.mutate({ action: a, setUpstream: a === "push" && !branches.data?.find((b) => b.current)?.upstream })}>
               {label}
             </button>
           ))}
-          <button
-            className="pill-ghost h-9 px-3 text-sm"
-            disabled={!can}
-            onClick={async () => {
-              const ref = await askText({ title: t("git.newBranch"), value: "" });
-              if (ref?.trim()) act.mutate({ action: "branch", ref: ref.trim() });
-            }}
-          >
-            + {t("git.branch")}
-          </button>
-          <button
-            className="pill-ghost h-9 px-3 text-sm"
-            disabled={!can}
-            onClick={async () => {
-              const ref = await askText({ title: t("git.mergeInto", { branch: status.data?.branch ?? "" }), value: "" });
-              if (ref?.trim()) act.mutate({ action: "merge", ref: ref.trim() });
-            }}
-          >
-            {t("git.merge")}
-          </button>
+          <Link className="pill-line" href={`/projects/${repo.name}`}>
+            {t("forge.git.project")}
+          </Link>
+          <Link className="pill-line" href={`/code?repo=${repo.name}`}>
+            {t("forge.openFiles")}
+          </Link>
+          <MenuButton
+            label={t("forge.taskMenu", { name: repo.name })}
+            build={() => [
+              { label: t("git.fetch"), icon: "refresh", disabled: !can, run: () => act.mutate({ action: "fetch" }) },
+              { label: t("git.stash"), disabled: !can || !files.length, run: () => act.mutate({ action: "stash" }) },
+              { label: t("git.stashPop"), disabled: !can, run: () => act.mutate({ action: "stash-pop" }) },
+              "sep",
+              {
+                label: t("git.newBranch"),
+                icon: "branch",
+                disabled: !can,
+                run: () => void askText({ title: t("git.newBranch"), value: "" }).then((ref) => ref?.trim() && act.mutate({ action: "branch", ref: ref.trim() })),
+              },
+              local.length > 1 && {
+                label: t("forge.git.merge", { branch: status.data?.branch ?? "" }),
+                disabled: !can,
+                children: local.filter((b) => b.name !== status.data?.branch).map((b) => ({ label: b.name, run: () => act.mutate({ action: "merge", ref: b.name }) })),
+              },
+            ]}
+          />
         </div>
       </div>
       {!can && <p className="mb-4 text-sm text-ivory-500">{t("git.readOnly")}</p>}
@@ -243,7 +258,7 @@ function RepoView({ repo, onBack }: { repo: Repo; onBack: () => void }) {
             can={can}
             actions={[
               ["+", t("git.stage"), (p) => act.mutate({ action: "stage", files: [p] })],
-              ["↺", t("git.discard"), (p) => confirm(t("git.discardConfirm", { file: p })) && act.mutate({ action: "discard", files: [p] })],
+              ["↺", t("git.discard"), setDiscarding],
             ]}
             onOpen={(f) => void showDiff(f.path, `path=${encodeURIComponent(f.path)}`)}
             all={unstaged.length ? [t("git.stageAll"), () => act.mutate({ action: "stage" })] : null}
@@ -266,13 +281,13 @@ function RepoView({ repo, onBack }: { repo: Repo; onBack: () => void }) {
               onChange={(e) => setMessage(e.target.value)}
               disabled={!can}
             />
-            <button className="pill-red mt-2 h-9 px-4 text-sm" disabled={!can || !staged.length || !message.trim() || act.isPending}>
+            <button className="pill-red mt-2" disabled={!can || !staged.length || !message.trim() || act.isPending}>
               {t("git.commit", { n: staged.length })}
             </button>
           </form>
         </div>
 
-        <div className="min-w-0">
+        <div ref={detail} className="min-w-0 scroll-mt-20">
           {diff ? (
             <DiffView title={diff.title} text={diff.text} onClose={() => setDiff(null)} />
           ) : (
@@ -280,6 +295,11 @@ function RepoView({ repo, onBack }: { repo: Repo; onBack: () => void }) {
           )}
         </div>
       </div>
+      {discarding && (
+        <Confirm title={t("git.discard")} action={t("git.discard")} onYes={() => act.mutate({ action: "discard", files: [discarding] })} onClose={() => setDiscarding(null)}>
+          <p className="break-words">{t("git.discardConfirm", { file: discarding })}</p>
+        </Confirm>
+      )}
     </>
   );
 }
@@ -304,27 +324,27 @@ function FileList({
       <header className="flex items-center justify-between border-b border-ink-800 px-3 py-2 text-sm">
         <span className="text-ivory-300">{title}</span>
         {all && can && (
-          <button className="text-xs text-ivory-400 hover:text-ivory-100" onClick={all[1]}>
+          <button className="link -my-2 min-h-10" onClick={all[1]}>
             {all[0]}
           </button>
         )}
       </header>
       <ul className="max-h-64 overflow-y-auto py-1">
         {files.map((f) => (
-          <li key={f.path} className="group flex items-center gap-2 px-3 py-1 text-sm hover:bg-ink-800/50">
+          <li key={f.path} className="group flex items-center gap-1 pl-3 text-sm hover:bg-ink-800/50">
             <span
               className={`num w-6 shrink-0 text-xs ${f.code.includes("?") ? "text-sage-400" : f.code.includes("D") ? "text-crimson-400" : "text-ember-400"}`}
             >
               {f.code === "??" ? "N" : f.code.replace(/\./g, "").slice(0, 1)}
             </span>
-            <button className="min-w-0 flex-1 truncate text-left text-ivory-200" onClick={() => onOpen(f)} title={f.path}>
+            <button className="min-h-10 min-w-0 flex-1 truncate text-left text-ivory-200 lg:min-h-8" onClick={() => onOpen(f)} title={f.path}>
               {f.path}
             </button>
             {can &&
               actions.map(([sym, label, run]) => (
                 <button
                   key={label}
-                  className="px-1 text-ivory-500 opacity-0 hover:text-ivory-100 focus:opacity-100 group-hover:opacity-100"
+                  className="grid size-10 place-items-center text-base text-ivory-400 opacity-0 hover:text-ivory-50 focus:opacity-100 group-hover:opacity-100 lg:size-8 [@media(hover:none)]:opacity-100"
                   onClick={() => run(f.path)}
                   aria-label={`${label} ${f.path}`}
                   title={label}
@@ -347,7 +367,7 @@ export function DiffView({ title, text, onClose }: { title: string; text: string
       <header className="flex items-center gap-2 border-b border-ink-800 px-3 py-2 text-sm">
         <span className="truncate text-ivory-200">{title}</span>
         {onClose && (
-          <button className="ml-auto text-ivory-500 hover:text-ivory-100" onClick={onClose}>
+          <button className="link -my-2 ml-auto min-h-10 shrink-0" onClick={onClose}>
             {t("git.backToGraph")}
           </button>
         )}
@@ -442,7 +462,7 @@ export function Graph({ commits, onOpen }: { commits: Commit[]; onOpen: (c: Comm
               )}
               <circle cx={8 + lane * W} cy={H / 2} r={c.parents.length > 1 ? 4.5 : 3.5} fill={colors[lane % 6]} stroke="#0E0E10" strokeWidth="1.5" />
             </svg>
-            <button className="flex min-w-0 flex-1 items-center gap-2 pr-3 text-left text-sm" onClick={() => onOpen(c)}>
+            <button className="flex h-[30px] min-w-0 flex-1 items-center gap-2 pr-3 text-left text-sm" onClick={() => onOpen(c)}>
               {c.refs
                 .filter((r) => !r.startsWith("origin/HEAD"))
                 .map((r) => (
@@ -454,7 +474,7 @@ export function Graph({ commits, onOpen }: { commits: Commit[]; onOpen: (c: Comm
                   </span>
                 ))}
               <span className="truncate text-ivory-200">{c.subject}</span>
-              <span className="ml-auto shrink-0 text-xs text-ivory-600">{ago(c.date)}</span>
+              <span className="ml-auto shrink-0 text-xs text-ivory-500">{fmtAgo(c.date)}</span>
             </button>
           </li>
         ))}

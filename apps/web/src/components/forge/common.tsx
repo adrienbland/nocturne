@@ -1,10 +1,13 @@
 import type { ForgeCi, ForgeProject } from "@nocturne/shared";
-import type { CSSProperties } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, type CSSProperties } from "react";
+import { useLocation, useSearch } from "wouter";
 import { useT, type MessageKey } from "../../i18n";
-import { ApiError } from "../../lib/api";
+import { api, ApiError } from "../../lib/api";
 import { fmtShortDate, todayLocal } from "../../lib/date";
 import { toast } from "../../lib/menu";
 import { Icon } from "../Icon";
+import { Dialog } from "../ui";
 
 export const fk = {
   all: ["forge"] as const,
@@ -14,10 +17,14 @@ export const fk = {
   previews: ["forge", "previews"] as const,
   workspace: (name: string) => ["forge", "workspace", name] as const,
   journal: ["forge", "journal"] as const,
+  runs: (name: string) => ["forge", "runs", name] as const,
+  notes: (name: string) => ["forge", "notes", name] as const,
+  forgejo: ["forge", "forgejo"] as const,
+  forgejoRepos: ["forge", "forgejo", "repos"] as const,
 };
 export const sayError = (e: unknown) => void toast(e instanceof ApiError ? e.message : String(e), { tone: "err" });
 
-type Counted = "forge.dirty" | "forge.ahead" | "forge.tasks" | "forge.containers" | "forge.previews" | "forge.journal.commits";
+type Counted = "forge.files" | "forge.dirty" | "forge.ahead" | "forge.tasks" | "forge.containers" | "forge.previews" | "forge.journal.commits";
 /** "1 fichier", "3 fichiers". */
 export function useCount() {
   const t = useT();
@@ -117,5 +124,67 @@ export function Facts({ project: p, ci, tasks = true, className = "" }: { projec
       {p.containers.length > 0 &&
         (up === p.containers.length ? <li>{count("forge.containers", up)}</li> : <li className="text-crimson-400">{t("forge.containers.part", { up, n: p.containers.length })}</li>)}
     </ul>
+  );
+}
+
+/** The part of the page shown, kept in the address: back, reload and a shared link find it again. */
+export function useTab<T extends string>(all: readonly T[], first: T): [T, (v: T) => void] {
+  const [path, go] = useLocation();
+  const params = new URLSearchParams(useSearch());
+  const now = params.get("t") as T;
+  const set = (v: T) => {
+    const next = new URLSearchParams(location.search);
+    if (v === first) next.delete("t");
+    else next.set("t", v);
+    const q = next.toString();
+    go(q ? `${path}?${q}` : path, { replace: true });
+  };
+  return [all.includes(now) ? now : first, set];
+}
+
+/** "45 min", "3 h 05". */
+export const spent = (min: number) => (min < 60 ? `${Math.round(min)} min` : `${Math.floor(min / 60)} h${Math.round(min % 60) ? ` ${String(Math.round(min % 60)).padStart(2, "0")}` : ""}`);
+
+/** What a program wrote, followed while it writes; it stays put when the reader has scrolled up. */
+export function LogDialog({ url, busy, title, onClose }: { url: string; busy: boolean; title: string; onClose: () => void }) {
+  const t = useT();
+  const q = useQuery({ queryKey: ["forge", "log", url, busy], queryFn: () => api<{ text: string }>(url), refetchInterval: busy ? 1000 : false, placeholderData: (p) => p, retry: false });
+  const end = useRef<HTMLDivElement>(null);
+  const first = useRef(true);
+  useEffect(() => {
+    const box = end.current?.parentElement;
+    if (!box || !q.data) return;
+    if (first.current || box.scrollHeight - box.scrollTop - box.clientHeight < 160) box.scrollTop = box.scrollHeight;
+    first.current = false;
+  }, [q.data]);
+  return (
+    <Dialog title={title} onClose={onClose} wide>
+      <pre className="min-h-40 whitespace-pre-wrap break-words font-mono text-[12.5px] leading-relaxed text-ivory-300" aria-live="off">
+        {/* Colours and cursor moves written for a terminal. */}
+        {q.isError ? (q.error as Error).message : q.data?.text.replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "") || t("forge.previewLogEmpty")}
+      </pre>
+      <div ref={end} />
+    </Dialog>
+  );
+}
+
+/** A request that refreshes the Forge and says what went wrong. */
+export function useForge<V = void, R = unknown>(run: (v: V) => Promise<R>, done?: (r: R, v: V) => void) {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: run, onError: sayError, onSuccess: done, onSettled: () => qc.invalidateQueries({ queryKey: fk.all }) });
+}
+
+/** The address as a picture for the phone's camera. */
+export function PhoneDialog({ url, note, onClose }: { url: string; note?: string; onClose: () => void }) {
+  const t = useT();
+  return (
+    <Dialog title={t("forge.phone")} onClose={onClose}>
+      <div className="grid justify-items-center gap-4 text-center">
+        <img src={`/api/forge/qr?url=${encodeURIComponent(url)}`} alt={url} className="size-56 rounded-lg bg-white p-2" />
+        <p className="num select-all break-all text-sm text-ivory-200">{url}</p>
+        {note && <p className="select-all break-all font-mono text-sm text-ivory-50">{note}</p>}
+        <p className="max-w-[36ch] text-[13px] text-ivory-400">{t("forge.phoneHint")}</p>
+      </div>
+    </Dialog>
   );
 }

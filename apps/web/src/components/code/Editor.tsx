@@ -57,11 +57,11 @@ export function languageFor(path: string): Extension {
   return [];
 }
 
-export function CodeEditor({ path, value, onChange, onRun }: { path: string; value: string; onChange: (v: string) => void; onRun: () => void }) {
+export function CodeEditor({ path, value, onChange, onRun, onSave }: { path: string; value: string; onChange: (v: string) => void; onRun: () => void; onSave?: () => void }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
-  const cb = useRef({ onChange, onRun });
-  cb.current = { onChange, onRun };
+  const cb = useRef({ onChange, onRun, onSave });
+  cb.current = { onChange, onRun, onSave };
 
   useEffect(() => {
     const v = new EditorView({
@@ -82,7 +82,7 @@ export function CodeEditor({ path, value, onChange, onRun }: { path: string; val
           EditorState.tabSize.of(4),
           keymap.of([
             { key: "Mod-Enter", run: () => (cb.current.onRun(), true), preventDefault: true },
-            { key: "Mod-s", run: () => true, preventDefault: true },
+            { key: "Mod-s", run: () => (cb.current.onSave?.(), true), preventDefault: true },
             ...closeBracketsKeymap,
             ...defaultKeymap,
             ...searchKeymap,

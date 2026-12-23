@@ -1,7 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useLocation } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
+import { RepoEditor } from "../components/code/RepoEditor";
+import { RunHistory, runsKey } from "../components/code/RunHistory";
+import { TEMPLATES, type Template } from "../components/code/templates";
+import { MenuButton } from "../components/ContextMenu";
 import { Icon } from "../components/Icon";
+import { Confirm } from "../components/server/kit";
 import { PageHeader } from "../components/ui";
 import { useT } from "../i18n";
 import { api, ApiError } from "../lib/api";
@@ -56,7 +61,17 @@ export async function openInEditor(root: "courses" | "vault", path: string, name
   }
 }
 
+/** "/code": the playground. "/code?repo=…&file=…": the files of a project on the server. */
 export function CodePage() {
+  const q = new URLSearchParams(useSearch());
+  const repo = q.get("repo");
+  return repo && /^[\w.-]+$/.test(repo) ? <RepoEditor key={repo} repo={repo} file={q.get("file")} /> : <Playground />;
+}
+
+/** "app:src/main.py": copied from a project of the server. */
+const fromRepo = (source: string | null) => /^([\w.-]+):(.+)$/.exec(source ?? "");
+
+function Playground() {
   const t = useT();
   const q = useProjects();
   const [, go] = useLocation();
@@ -68,6 +83,17 @@ export function CodePage() {
     const name = await askText({ title: t("code.newTitle", { lang: langLabel(lang) }), value: t("code.untitled") });
     if (name?.trim()) create.mutate({ name: name.trim(), lang });
   };
+  const fromTemplate = useMutation({
+    mutationFn: async (x: Template) => {
+      const { project } = await api<{ project: Project }>("/api/code/projects", { body: { name: t(x.id), lang: x.lang } });
+      for (const [path, content] of Object.entries(x.files)) await api(`/api/code/projects/${project.id}/file`, { method: "PUT", body: { path, content } });
+      await api(`/api/code/projects/${project.id}`, { method: "PATCH", body: { entry: x.entry } });
+      if (x.stdin) sessionStorage.setItem(`code.stdin.${project.id}`, x.stdin);
+      return project.id;
+    },
+    onSuccess: (id) => go(`/code/${id}`),
+    onError: (e) => toast(e instanceof ApiError ? e.message : String(e), { tone: "err" }),
+  });
   const d = q.data;
   return (
     <>
@@ -76,19 +102,27 @@ export function CodePage() {
 
       <section className="mb-10">
         <h2 className="title mb-3 text-lg text-ivory-50">{t("code.start")}</h2>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <div className="flex flex-wrap gap-2">
           {LANGS.map(([l, label]) => (
-            <button
-              key={l}
-              onClick={() => void newProject(l)}
-              className="group rounded-xl border border-ink-700 bg-ink-900/60 p-4 text-left transition-colors hover:border-ivory-400"
-            >
-              <span className="num block text-2xl text-crimson-400 transition-colors group-hover:text-crimson-300">{EXT[l]}</span>
-              <span className="mt-3 block text-sm text-ivory-100">{label}</span>
+            <button key={l} className="pill-line h-11 gap-3 px-4" disabled={create.isPending} onClick={() => void newProject(l)}>
+              <span className="num text-crimson-400">{EXT[l]}</span> {label}
             </button>
           ))}
         </div>
-        <p className="mt-3 text-sm text-ivory-500">{t("code.importHint")}</p>
+        <h3 className="mb-1 mt-7 text-[13px] text-ivory-500">{t("forge.tpl")}</h3>
+        <ul className="grid gap-x-10 sm:grid-cols-2">
+          {TEMPLATES.map((x) => (
+            <li key={x.id} className="row">
+              <button className="flex min-h-11 w-full items-center gap-4 py-2 text-left text-[15px] text-ivory-200 hover:text-white" disabled={fromTemplate.isPending} onClick={() => fromTemplate.mutate(x)}>
+                <span className="num w-8 shrink-0 text-[13px] text-ivory-500">{EXT[x.lang]}</span>
+                <span className="min-w-0 flex-1">{t(x.id)}</span>
+                <span className="shrink-0 text-[13px] text-ivory-500">{t(Object.keys(x.files).length === 1 ? "forge.files.one" : "forge.files.many", { n: Object.keys(x.files).length })}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-6 text-sm text-ivory-400">{t("forge.tpl.repo")}</p>
+        <p className="mt-3 text-sm text-ivory-400">{t("code.importHint")}</p>
       </section>
 
       <section>
@@ -105,7 +139,7 @@ export function CodePage() {
                   <span className="num w-10 shrink-0 text-center text-crimson-400">{EXT[p.lang]}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-ivory-50">{p.name}</span>
-                    <span className="block truncate text-xs text-ivory-500">{p.source ?? t("code.fromScratch")}</span>
+                    <span className="block truncate text-[13px] text-ivory-500">{p.source?.replace(":", " : ") ?? t("code.fromScratch")}</span>
                   </span>
                   <span className="shrink-0 text-xs text-ivory-500">
                     {new Date(p.updatedAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
@@ -148,13 +182,17 @@ export function CodeWorkspace({ id }: { id: string }) {
   const [project, setProject] = useState<Project | null>(null);
   const [open, setOpen] = useState<string[]>([]);
   const [active, setActive] = useState<string | null>(null);
-  const [stdin, setStdin] = useState("");
-  const [showStdin, setShowStdin] = useState(false);
+  const [stdin, setStdin] = useState(() => sessionStorage.getItem(`code.stdin.${id}`) ?? "");
+  const [showStdin, setShowStdin] = useState(Boolean(stdin));
+  useEffect(() => sessionStorage.setItem(`code.stdin.${id}`, stdin), [id, stdin]);
   const [result, setResult] = useState<RunResult | { error: string } | null>(null);
   const [running, setRunning] = useState(false);
-  const [panel, setPanel] = useState<"console" | "grade" | "oral">("console");
+  const [panel, setPanel] = useState<"console" | "history" | "grade" | "oral">("console");
+  const [asking, setAsking] = useState<{ project: true } | { file: string } | null>(null);
   const [dirty, setDirty] = useState<Set<string>>(new Set());
   const timers = useRef(new Map<string, number>());
+  /** Another set of files was put back: the editors are made anew. */
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     if (q.data && files === null) {
@@ -165,21 +203,35 @@ export function CodeWorkspace({ id }: { id: string }) {
     }
   }, [q.data, files]);
 
+  const waiting = useRef(new Map<string, string>());
+  const send = useCallback(
+    async (path: string) => {
+      const content = waiting.current.get(path);
+      window.clearTimeout(timers.current.get(path));
+      if (content === undefined) return;
+      waiting.current.delete(path);
+      try {
+        await api(`/api/code/projects/${id}/file`, { method: "PUT", body: { path, content } });
+        if (!waiting.current.has(path)) setDirty((d) => ((d = new Set(d)), d.delete(path), d));
+      } catch (e) {
+        if (!waiting.current.has(path)) waiting.current.set(path, content);
+        toast(e instanceof ApiError ? e.message : String(e), { tone: "err" });
+      }
+    },
+    [id],
+  );
+  const flush = useCallback(() => Promise.all([...waiting.current.keys()].map(send)), [send]);
   const save = useCallback(
     (path: string, content: string) => {
       window.clearTimeout(timers.current.get(path));
       setDirty((d) => new Set(d).add(path));
-      timers.current.set(
-        path,
-        window.setTimeout(() => {
-          api(`/api/code/projects/${id}/file`, { method: "PUT", body: { path, content } })
-            .then(() => setDirty((d) => ((d = new Set(d)), d.delete(path), d)))
-            .catch((e) => toast(e instanceof ApiError ? e.message : String(e), { tone: "err" }));
-        }, 700),
-      );
+      waiting.current.set(path, content);
+      timers.current.set(path, window.setTimeout(() => void send(path), 700));
     },
-    [id],
+    [send],
   );
+  // Leaving the page in the middle of a word loses nothing.
+  useEffect(() => () => void flush(), [flush]);
 
   const patch = (b: Partial<Pick<Project, "name" | "lang" | "entry">>) => {
     setProject((p) => (p ? { ...p, ...b } : p));
@@ -203,13 +255,19 @@ export function CodeWorkspace({ id }: { id: string }) {
     setRunning(true);
     setResult(null);
     try {
-      setResult(await api<RunResult>("/api/code/run", { body: { lang: project.lang, entry: project.entry, files, stdin } }));
+      const r = await api<RunResult>("/api/code/run", { body: { lang: project.lang, entry: project.entry, files, stdin } });
+      setResult(r);
+      // The history keeps the files the server has: what is being typed goes first.
+      await flush();
+      void api(`/api/forge/code/${id}/runs`, {
+        body: { lang: project.lang, entry: project.entry, stdin, exitCode: r.exitCode, ms: Math.round(r.ms), output: (r.stdout + (r.stderr ? `\n${r.stderr}` : "")).slice(0, 200_000) },
+      }).then(() => qc.invalidateQueries({ queryKey: runsKey(id) }), () => undefined);
     } catch (e) {
       setResult({ error: e instanceof ApiError ? e.message : String(e) });
     } finally {
       setRunning(false);
     }
-  }, [files, project, running, stdin]);
+  }, [files, project, running, stdin, id, qc, flush]);
 
   const newFile = async () => {
     const name = await askText({
@@ -226,15 +284,71 @@ export function CodeWorkspace({ id }: { id: string }) {
   };
   const deleteFile = async (p: string) => {
     if (!files) return;
+    window.clearTimeout(timers.current.get(p));
+    waiting.current.delete(p);
     const { [p]: _, ...rest } = files;
     setFiles(rest);
     closeFile(p);
     await api(`/api/code/projects/${id}/file?path=${encodeURIComponent(p)}`, { method: "DELETE" }).catch(() => undefined);
   };
+  const renameFile = async (p: string) => {
+    const to = (await askText({ title: t("forge.rename"), value: p, label: t("code.pathLabel") }))?.trim().replace(/^\/+/, "");
+    if (!to || to === p || !files) return;
+    if (files[to] !== undefined) return void toast(t("forge.files.taken"), { tone: "err" });
+    const { [p]: content = "", ...rest } = files;
+    try {
+      await api(`/api/code/projects/${id}/file`, { method: "PUT", body: { path: to, content } });
+    } catch (e) {
+      return void toast(e instanceof ApiError ? e.message : String(e), { tone: "err" });
+    }
+    setFiles({ ...rest, [to]: content });
+    setOpen((o) => o.map((x) => (x === p ? to : x)));
+    setActive(to);
+    if (project?.entry === p) patch({ entry: to });
+    window.clearTimeout(timers.current.get(p));
+    waiting.current.delete(p);
+    setDirty((d) => ((d = new Set(d)), d.delete(p), d));
+    await api(`/api/code/projects/${id}/file?path=${encodeURIComponent(p)}`, { method: "DELETE" }).catch(() => undefined);
+  };
+  const restore = async (old: Record<string, string>, run: { entry: string; stdin: string }) => {
+    if (!files) return;
+    for (const [p, c] of Object.entries(old)) if (files[p] !== c) save(p, c);
+    for (const p of Object.keys(files)) if (old[p] === undefined) await deleteFile(p);
+    setFiles(old);
+    setStdin(run.stdin);
+    patch({ entry: run.entry });
+    setVersion((v) => v + 1);
+    const first = old[run.entry] !== undefined ? run.entry : Object.keys(old)[0];
+    if (first) (setOpen([first]), setActive(first));
+    setPanel("console");
+    toast(t("forge.runs.restored"));
+  };
+  const publish = async () => {
+    if (!project || !files) return;
+    const name = await askText({
+      title: t("code.publishTitle"),
+      value: project.name
+        .toLowerCase()
+        .replace(/[^\w.-]+/g, "-")
+        .replace(/^-+|-+$/g, ""),
+      label: t("code.publishLabel"),
+    });
+    if (!name?.trim()) return;
+    try {
+      const r = await api<{ url: string }>("/api/github", { body: { action: "publish", name: name.trim(), files, message: `${project.name} (depuis Nocturne)`, private: true } });
+      toast(t("code.published", { url: r.url }));
+    } catch (e) {
+      toast(e instanceof ApiError ? ((e.body as { needsAdmin?: boolean })?.needsAdmin ? t("admin.gateTitle") : e.message) : String(e), { tone: "err" });
+    }
+  };
   const deleteProject = async () => {
-    const ok = await askText({ title: t("code.deleteConfirm"), value: "", label: t("code.deleteType", { name: project?.name ?? "" }) });
-    if (ok?.trim() !== project?.name) return;
-    await api(`/api/code/projects/${id}`, { method: "DELETE" });
+    try {
+      await api(`/api/code/projects/${id}`, { method: "DELETE" });
+      await api(`/api/forge/code/${id}/runs`, { method: "DELETE" }).catch(() => undefined);
+    } catch (e) {
+      return void toast(e instanceof ApiError ? e.message : String(e), { tone: "err" });
+    }
+    waiting.current.clear();
     await qc.invalidateQueries({ queryKey: ["code"] });
     go("/code");
   };
@@ -244,6 +358,7 @@ export function CodeWorkspace({ id }: { id: string }) {
   const paths = Object.keys(files).sort();
   const canRun = list.data?.canRun ?? false;
   const entries = paths.filter((p) => runnable(project.lang, p));
+  const origin = fromRepo(project.source);
 
   return (
     <div className="flex h-[calc(100dvh-7rem)] min-h-[560px] flex-col md:h-[calc(100dvh-6rem)]">
@@ -287,7 +402,12 @@ export function CodeWorkspace({ id }: { id: string }) {
             </option>
           ))}
         </select>
-        <span className="ml-auto text-xs text-ivory-500" aria-live="polite">
+        {origin && (
+          <Link className="link" href={`/code?repo=${origin[1]}&file=${encodeURIComponent(origin[2]!)}`}>
+            {t("forge.files.origin", { repo: origin[1]! })}
+          </Link>
+        )}
+        <span className="ml-auto text-[13px] text-ivory-500" aria-live="polite">
           {dirty.size ? t("code.saving") : t("code.saved")}
         </span>
         <button
@@ -299,7 +419,28 @@ export function CodeWorkspace({ id }: { id: string }) {
           <Icon name="play" className="size-4" />
           {running ? t("code.running") : t("code.run")}
         </button>
+        <MenuButton
+          label={t("forge.taskMenu", { name: project.name })}
+          build={() => [
+            { label: t("code.newFile"), icon: "file", run: () => void newFile() },
+            active && { label: t("forge.files.rename", { file: active.split("/").pop()! }), icon: "note", run: () => void renameFile(active) },
+            active && paths.length > 1 && { label: t("code.deleteFile", { file: active.split("/").pop()! }), icon: "trash", run: () => setAsking({ file: active }) },
+            "sep",
+            { label: t("code.publish"), icon: "branch", run: () => void publish() },
+            { label: t("code.deleteProject"), icon: "trash", danger: true, run: () => setAsking({ project: true }) },
+          ]}
+        />
       </div>
+      {asking && (
+        <Confirm
+          title={"file" in asking ? t("code.deleteFile", { file: asking.file }) : t("code.deleteConfirm")}
+          action={t("common.delete")}
+          onClose={() => setAsking(null)}
+          onYes={() => ("file" in asking ? void deleteFile(asking.file) : void deleteProject())}
+        >
+          <p>{t("file" in asking ? "forge.files.deleteLead" : "forge.files.deleteAll", { name: project.name })}</p>
+        </Confirm>
+      )}
       {list.data && !canRun && <RunGate twoFactor={list.data.twoFactor} runner={list.data.runner} />}
 
       <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[220px_minmax(0,1fr)_minmax(0,0.8fr)]">
@@ -311,36 +452,7 @@ export function CodeWorkspace({ id }: { id: string }) {
               + {t("code.file")}
             </button>
           </div>
-          <Tree paths={paths} active={active} entry={project.entry} onOpen={openFile} onDelete={(p) => void deleteFile(p)} />
-          <button
-            className="mx-2 mt-auto rounded-lg px-2 py-1.5 text-left text-xs text-ivory-400 hover:text-ivory-100"
-            onClick={async () => {
-              const name = await askText({
-                title: t("code.publishTitle"),
-                value: project.name
-                  .toLowerCase()
-                  .replace(/[^\w.-]+/g, "-")
-                  .replace(/^-+|-+$/g, ""),
-                label: t("code.publishLabel"),
-              });
-              if (!name?.trim()) return;
-              try {
-                const r = await api<{ url: string }>("/api/github", {
-                  body: { action: "publish", name: name.trim(), files, message: `${project.name} (depuis Nocturne)`, private: true },
-                });
-                toast(t("code.published", { url: r.url }));
-              } catch (e) {
-                toast(e instanceof ApiError ? ((e.body as { needsAdmin?: boolean })?.needsAdmin ? t("admin.gateTitle") : e.message) : String(e), {
-                  tone: "err",
-                });
-              }
-            }}
-          >
-            {t("code.publish")}
-          </button>
-          <button className="m-2 mt-0 rounded-lg px-2 py-1.5 text-left text-xs text-ivory-500 hover:text-crimson-300" onClick={() => void deleteProject()}>
-            {t("code.deleteProject")}
-          </button>
+          <Tree paths={paths} active={active} entry={project.entry} onOpen={openFile} onDelete={(p) => setAsking({ file: p })} />
         </nav>
 
         {/* Editor */}
@@ -382,7 +494,7 @@ export function CodeWorkspace({ id }: { id: string }) {
             {active && files[active] !== undefined ? (
               <Suspense fallback={null}>
                 <CodeEditor
-                  key={`${id}:${active}`}
+                  key={`${id}:${version}:${active}`}
                   path={active}
                   value={files[active]}
                   onRun={() => void run()}
@@ -400,10 +512,11 @@ export function CodeWorkspace({ id }: { id: string }) {
 
         {/* Console */}
         <section className="flex min-h-[220px] min-w-0 flex-col overflow-hidden rounded-xl border border-ink-700 bg-[#09080c]" aria-label={t("code.console")}>
-          <div className="flex items-center gap-2 border-b border-ink-800 px-3 py-2 text-xs">
+          <div className="flex flex-wrap items-center gap-x-4 border-b border-ink-800 px-3 text-[13px]">
             {(
               [
                 ["console", t("code.console")],
+                ["history", t("forge.runs")],
                 ["grade", t("forge.grade")],
                 ["oral", t("forge.oral")],
               ] as const
@@ -412,23 +525,25 @@ export function CodeWorkspace({ id }: { id: string }) {
                 key={k}
                 onClick={() => setPanel(k)}
                 aria-pressed={panel === k}
-                className={panel === k ? "text-ivory-50" : "text-ivory-500 hover:text-ivory-200"}
+                className={`min-h-10 ${panel === k ? "text-ivory-50" : "text-ivory-500 hover:text-ivory-200"}`}
               >
                 {label}
               </button>
             ))}
             {panel === "console" && result && "exitCode" in result && (
               <span className={`num ${result.exitCode === 0 ? "text-sage-400" : "text-crimson-400"}`}>
-                {result.timedOut ? t("code.timeout") : t("code.exit", { code: result.exitCode ?? "?" })} · {(result.ms / 1000).toFixed(1)} s
+                {result.timedOut ? t("code.timeout") : t("code.exit", { code: result.exitCode ?? "?" })}, {(result.ms / 1000).toFixed(1)} s
               </span>
             )}
             {panel === "console" && (
-              <button className="ml-auto text-ivory-500 hover:text-ivory-200" onClick={() => setShowStdin((v) => !v)} aria-expanded={showStdin}>
+              <button className="ml-auto min-h-10 text-ivory-500 hover:text-ivory-200" onClick={() => setShowStdin((v) => !v)} aria-expanded={showStdin}>
                 {t("code.stdin")}
               </button>
             )}
           </div>
-          {panel !== "console" ? (
+          {panel === "history" ? (
+            <RunHistory id={id} onRestore={(f, r) => void restore(f, r)} />
+          ) : panel !== "console" ? (
             <Forge
               key={panel}
               mode={panel}
@@ -463,7 +578,7 @@ export function CodeWorkspace({ id }: { id: string }) {
                   </>
                 )}
               </pre>
-              <p className="border-t border-ink-800 px-3 py-1.5 text-[11px] text-ivory-600">{t("code.sandbox")}</p>
+              <p className="border-t border-ink-800 px-3 py-2 text-xs text-ivory-500">{t("code.sandbox")}</p>
             </>
           )}
         </section>
@@ -539,7 +654,7 @@ function Tree({
             {p === entry && <Icon name="play" className="size-3 shrink-0 text-crimson-400" aria-label={t("code.entry")} />}
           </button>
           <button
-            className="px-1.5 text-ivory-600 opacity-0 hover:text-crimson-300 focus:opacity-100 group-hover:opacity-100"
+            className="min-h-8 px-2 text-ivory-500 opacity-0 hover:text-crimson-300 focus:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
             onClick={() => onDelete(p)}
             aria-label={t("code.deleteFile", { file: p })}
           >
@@ -670,7 +785,7 @@ function Forge({ mode, lang, files, output }: { mode: "grade" | "oral"; lang: La
                 />
                 {verdict?.answers[i] && (
                   <p className="mt-1 text-xs text-ivory-400">
-                    <span className="num text-ivory-200">{verdict.answers[i]!.score}/4</span> · {verdict.answers[i]!.comment}
+                    <span className="num mr-1.5 text-ivory-200">{verdict.answers[i]!.score}/4</span> {verdict.answers[i]!.comment}
                   </p>
                 )}
               </li>

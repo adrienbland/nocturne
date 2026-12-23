@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link, useLocation, useSearch } from "wouter";
 import { useT } from "../../i18n";
 import { api, ApiError } from "../../lib/api";
 import { askText, toast } from "../../lib/menu";
@@ -30,7 +31,10 @@ export function GitHubView() {
     staleTime: 600_000,
   });
   const repos = useQuery({ queryKey: ["gh", "repos"], queryFn: () => api<GhRepo[]>("/api/github/repos"), retry: false, staleTime: 120_000 });
-  const [open, setOpen] = useState<string | null>(null);
+  // "/github?repo=owner/name": straight to a repository.
+  const [, go] = useLocation();
+  const open = new URLSearchParams(useSearch()).get("repo");
+  const setOpen = (slug: string) => go(`/github?repo=${encodeURIComponent(slug)}`);
   const act = useMutation({
     mutationFn: (b: Record<string, unknown>) => api<{ cloned?: string; url?: string }>("/api/github", { body: b }),
     onSuccess: (r) => (toast(r.cloned ? t("gh.cloned", { name: r.cloned }) : t("gh.done")), void qc.invalidateQueries({ queryKey: ["git"] })),
@@ -46,11 +50,14 @@ export function GitHubView() {
             {user.data.login}
           </a>
         )}
-        <div className="ml-auto flex gap-2">
+        <div className="ml-auto flex flex-wrap gap-2">
+          <Link className="pill-ghost" href="/projects?t=forgejo">
+            {t("forge.tab.forgejo")}
+          </Link>
           {(["fork-clone", "clone"] as const).map((a) => (
             <button
               key={a}
-              className="pill-line h-9 px-3 text-sm"
+              className="pill-line"
               disabled={!admin.open || act.isPending}
               onClick={async () => {
                 const repo = await askText({ title: t(a === "clone" ? "gh.cloneTitle" : "gh.forkTitle"), value: "", label: "owner/repo" });
@@ -119,7 +126,7 @@ function RepoPanel({ repo }: { repo: string }) {
             key={k}
             onClick={() => setTab(k)}
             aria-pressed={tab === k}
-            className={`rounded-md px-2.5 py-1 text-sm ${tab === k ? "bg-ivory-100 text-ink-950" : "text-ivory-300 hover:text-ivory-100"}`}
+            className={`min-h-10 rounded-md px-2.5 text-sm lg:min-h-8 ${tab === k ? "bg-ivory-100 text-ink-950" : "text-ivory-300 hover:text-ivory-100"}`}
           >
             {label}
           </button>

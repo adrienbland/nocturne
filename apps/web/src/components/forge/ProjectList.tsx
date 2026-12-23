@@ -5,24 +5,44 @@ import { Link } from "wouter";
 import { useT } from "../../i18n";
 import { api } from "../../lib/api";
 import { fmtAgo } from "../../lib/date";
-import { Empty, LoadError, PageHeader, Segmented, Skeleton } from "../ui";
-import { Facts, fk, Strand, warmth } from "./common";
+import { Empty, LoadError, PageHeader, Segmented, Skeleton, Tabs } from "../ui";
+import { Facts, fk, Strand, useTab, warmth } from "./common";
+import { ForgejoPanel } from "./Forgejo";
+import { NewProject } from "./NewProject";
+import { AllPreviews } from "./Previews";
 
 type Filter = "all" | ForgeStatus | "hidden";
+const TABS = ["projects", "previews", "forgejo"] as const;
 
 export function ProjectList() {
   const t = useT();
   const q = useQuery({ queryKey: fk.projects, queryFn: () => api<ForgeProjects>("/api/forge/projects"), refetchInterval: 30_000 });
   const ci = useQuery({ queryKey: fk.ci, queryFn: () => api<Record<string, ForgeCi | null>>("/api/forge/ci"), refetchInterval: 5 * 60_000, staleTime: 60_000 });
   const [filter, setFilter] = useState<Filter>("all");
+  const [tab, setTab] = useTab(TABS, "projects");
+  const [adding, setAdding] = useState(false);
   const all = q.data?.projects ?? [];
   const of = (f: Filter) => all.filter((p) => (f === "hidden" ? p.hidden : !p.hidden && (f === "all" || p.status === f)));
   const filters = (["all", "active", "paused", "done", "hidden"] as const).filter((f) => f === "all" || f === filter || of(f).length > 0);
   const shown = of(filter);
   return (
     <>
-      <PageHeader title={t("nav.projects")} lead={t("forge.lead")} />
-      {q.isError ? (
+      <PageHeader
+        title={t("nav.projects")}
+        lead={t("forge.lead")}
+        action={
+          <button className="pill-red" disabled={!q.data?.agent} onClick={() => setAdding(true)}>
+            {t("forge.new")}
+          </button>
+        }
+      />
+      <Tabs label={t("nav.projects")} value={tab} onChange={setTab} options={TABS.map((x) => [x, t(`forge.tab.${x}`)] as const)} />
+      {adding && <NewProject onClose={() => setAdding(false)} />}
+      {tab === "previews" ? (
+        <AllPreviews titles={new Map(all.map((p) => [p.name, p.title]))} />
+      ) : tab === "forgejo" ? (
+        <ForgejoPanel projects={all} />
+      ) : q.isError ? (
         <LoadError onRetry={() => void q.refetch()} />
       ) : !q.data ? (
         <div className="space-y-4">
