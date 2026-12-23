@@ -155,3 +155,76 @@
     width: min(9rem, 60%);
   }
 }
+
+/* The familiar: a bat under the edge of the window, and what it says. */
+.familiar-perch {
+  border-radius: 6px;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+.familiar-perch canvas {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 104px;
+  height: 100%;
+  margin-left: -52px;
+  pointer-events: none;
+  transform-origin: 50% 4px;
+}
+.familiar-says {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  right: 3.1rem;
+  width: max-content;
+  padding: 0.35rem 0.4rem 0.45rem 0;
+  color: #e6dfd1;
+  font-size: 14px;
+  font-stretch: 112%;
+  line-height: 1.25;
+  text-align: right;
+  text-wrap: balance;
+  pointer-events: none;
+  translate: 0 -50%;
+  animation: familiar-says 0.4s var(--ease) both;
+}
+/* it speaks where the name of the page is: the name lets it */
+.topbar .title {
+  transition: opacity 0.25s var(--ease);
+}
+.topbar:has(.familiar-says) .title {
+  opacity: 0;
+}
+/* cut into the metal: a line under the words, run out towards the bat */
+.familiar-says::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 5px;
+  background: repeating-linear-gradient(115deg, rgb(242 237 227 / 0.42) 0 1px, transparent 1px 4px);
+  mask-image: linear-gradient(90deg, transparent, #000 60%);
+  animation: familiar-line 0.7s var(--ease) both;
+}
+@keyframes familiar-says {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+}
+@keyframes familiar-line {
+  from {
+    clip-path: inset(0 0 0 100%);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .familiar-says,
+  .familiar-says::after {
+    animation: none;
+  }
+}
