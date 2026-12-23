@@ -1396,6 +1396,15 @@ select optgroup {
     transform: skewX(-0.45deg);
   }
 }
+
+/* Another space is entered in its own manner (spells/passages.ts): both pages stay whole, the seam alone moves. */
+:root.vt-passage::view-transition-old(page),
+:root.vt-passage::view-transition-new(page) {
+  animation: none;
+}
+:root.vt-passage::view-transition-old(page) {
+  z-index: 1;
+}
 /* end Realm: spells */
 
 /* ── Relics: how their plates are cut (components/realm/secrets/art) ──
