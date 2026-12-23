@@ -1,5 +1,6 @@
 import { typing } from "../alive";
 import { hear } from "../moments";
+import { shown } from "./overlays";
 
 /**
  * One staged moment at a time, and never on top of somebody's work: what wants the window waits here
@@ -16,7 +17,7 @@ hear((m) => {
   if (ms) until = Math.max(until, Date.now() + ms);
 });
 
-const busy = () => typing() || document.hidden || Date.now() < until || !!document.querySelector('[aria-modal="true"]');
+const busy = () => typing() || document.hidden || !!shown() || Date.now() < until || !!document.querySelector('[aria-modal="true"]');
 
 function look() {
   timer = null;

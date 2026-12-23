@@ -12,6 +12,8 @@ import { currentItem, currentSpace, SETTINGS, SPACES, type Space } from "./nav";
 import { useMenu } from "./ContextMenu";
 import { copyText, openMenu, type MenuEntry } from "../lib/menu";
 import { setSky } from "../lib/sky";
+import { MoonButton } from "./realm/secrets/MoonButton";
+import { openNight } from "./realm/secrets/overlays";
 import { Familiar } from "./realm/creatures/Familiar";
 import { usePageTransitions } from "../lib/transition";
 
@@ -191,6 +193,7 @@ function Topbar() {
     { label: t("focus.title"), icon: "deadlines", run: () => setUi({ focus: true }) },
     { label: t("day.title"), icon: "calendar", run: () => setUi({ day: true }) },
     { label: t("scratch.title"), icon: "note", run: () => setUi({ scratch: true }) },
+    { label: t("night.title"), run: openNight },
     "sep",
     { label: t("nav.settings"), icon: "settings", run: () => document.querySelector<HTMLAnchorElement>("[data-go-settings]")?.click() },
   ];
@@ -214,6 +217,7 @@ function Topbar() {
           <button className="pill-ghost size-11 px-0 md:hidden" onClick={() => setUi({ palette: true })} aria-label={t("nav.search")}>
             <Icon name="search" className="size-5" />
           </button>
+          <MoonButton />
           <NotifBell />
           <FocusChip />
           <button className="pill-ghost hidden h-10 gap-2 px-3 md:inline-flex" onClick={() => setUi({ day: true })} aria-label={t("day.title")}>

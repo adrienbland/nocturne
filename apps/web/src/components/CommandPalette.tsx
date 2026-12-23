@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { useT, type MessageKey } from "../i18n";
-import { getPrefs, setPrefs } from "../lib/prefs";
+import { getPrefs, usePrefs } from "../lib/prefs";
 import { actions, uploadFiles, useAction, useContracts, useDeadlines, useExams, useLibrary } from "../lib/queries";
 import type { SearchHit } from "@nocturne/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -11,13 +11,16 @@ import { pickFiles } from "./LibraryMenus";
 import { setUi, useUi } from "../lib/ui";
 import { Icon, type IconName } from "./Icon";
 import { SETTINGS, SPACES } from "./nav";
-import { Empty } from "./ui";
+import { exact, labelOf, run as runSecret, suggest } from "./realm/secrets/commands";
+import { openNight } from "./realm/secrets/overlays";
+import { useReliquary } from "./realm/secrets/queries";
+import { Empty, PhaseDisc } from "./ui";
 
 interface Cmd {
   id: string;
   label: string;
-  group: "nav" | "found" | "actions";
-  icon: IconName;
+  group: "nav" | "found" | "actions" | "secrets";
+  icon: IconName | "moon";
   hint?: string;
   /** Typed after G, from anywhere: G then C opens Contracts. */
   letter?: string;
@@ -55,6 +58,16 @@ function Marked({ text, words }: { text: string; words: string[] }) {
   return parts.map(([p, on], i) => (on ? <mark key={i} className="bg-transparent font-semibold text-crimson-300">{p}</mark> : <Fragment key={i}>{p}</Fragment>));
 }
 
+/** How many are left to find, and nothing more. */
+function Asleep({ n }: { n: number }) {
+  const t = useT();
+  return (
+    <li role="presentation" className="voice px-3 pb-2 pt-4 text-[15px] text-ivory-400">
+      {n > 0 ? t(n === 1 ? "cmd.asleepOne" : "cmd.asleep", { n }) : t("cmd.asleepNone")}
+    </li>
+  );
+}
+
 const norm = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
 /** Ctrl+K: jump anywhere, create a contract from what you typed, start a timer, open drawers. */
@@ -69,6 +82,8 @@ export function CommandPalette() {
   const { data: contracts } = useContracts();
   const library = useLibrary().data;
   const exams = useExams().data;
+  const { theme, lang } = usePrefs();
+  const realm = useReliquary(ui.palette).data;
   const deadlines = useDeadlines().data;
   const qc = useQueryClient();
   const [slow, setSlow] = useState("");
@@ -140,7 +155,11 @@ export function CommandPalette() {
       { id: "rescan", label: t("cmd.rescan"), group: "actions", icon: "refresh", run: () => (close(), void api("/api/library/rescan", { method: "POST" }).then(() => (toast(t("cmd.rescanned")), void qc.invalidateQueries({ queryKey: ["library"] })))) },
       { id: "copylink", label: t("cmd.copyLink"), group: "actions", icon: "link", run: () => (close(), void copyText(location.href, t("ops.copied"))) },
       { id: "reload", label: t("cmd.reload"), group: "actions", icon: "refresh", run: () => location.reload() },
+      { id: "night", label: t("cmd.night"), group: "actions", icon: "moon" as const, run: () => (close(), openNight()) },
       // Searchable only (shown once something is typed): units, exams, deadlines.
+      ...(realm?.themes ?? [])
+        .filter((x) => x.open && x.id !== theme)
+        .map((x) => ({ id: `t:${x.id}`, label: t("theme.cmd", { name: t(`theme.${x.id}`) }), group: "actions" as const, icon: "moon" as const, run: () => (close(), void import("./realm/secrets/sweep").then((m) => m.wearTheme(x.id))) })),
       ...(library?.groups ?? []).flatMap((g) =>
         g.units
           .filter((u) => u.number !== null)
@@ -161,15 +180,19 @@ export function CommandPalette() {
     ];
     const query = q.trim();
     if (query.startsWith("/")) {
-      // Secret commands.
-      if ("/bloodmoon".startsWith(norm(query)) || "/lunedesang".startsWith(norm(query).replace(/\s/g, "")))
-        return [{ id: "bloodmoon", label: t("cmd.bloodmoon"), group: "actions", icon: "settings", run: () => (setPrefs({ theme: getPrefs().bloodmoon ? "nocturne" : "bloodmoon" }), close()) }];
-      return [];
+      // The secrets: those already found are offered, any other word is tried without a hint.
+      const cast = (id: Parameters<typeof runSecret>[0]) => () => (close(), void runSecret(id));
+      const known = suggest(query, realm?.secrets.found ?? []);
+      const whole = exact(query);
+      return [
+        ...known.map((c) => ({ id: c.id, label: t(labelOf(c.id)), hint: c.words[lang], group: "secrets" as const, icon: "moon" as const, run: cast(c.id) })),
+        ...(norm(query).length > 1 && !(whole && known.includes(whole)) ? [{ id: "try", label: t("cmd.try", { q: query }), group: "secrets" as const, icon: "moon" as const, run: cast(whole?.id ?? null) }] : []),
+      ];
     }
     const nq = norm(query);
     // Every word must match (« prosit 7 », « cctl si »); long lists only appear once something is typed.
     const words = nq.split(/\s+/).filter(Boolean);
-    const matched = nq ? base.filter((c) => words.every((w) => norm(`${c.label} ${c.hint ?? ""}`).includes(w))).slice(0, 40) : base.filter((c) => !/^[cued]:/.test(c.id));
+    const matched = nq ? base.filter((c) => words.every((w) => norm(`${c.label} ${c.hint ?? ""}`).includes(w))).slice(0, 40) : base.filter((c) => !/^[cuedt]:/.test(c.id));
     if (query.length > 1) {
       for (const [i, h] of (hits ?? []).entries()) {
         const kind = FOUND[h.kind];
@@ -202,12 +225,12 @@ export function CommandPalette() {
       });
     }
     return matched;
-  }, [q, hits, contracts, library, exams, deadlines, t, navigate, create, qc]);
+  }, [q, hits, contracts, library, exams, deadlines, t, navigate, create, qc, realm, theme, lang]);
 
   useEffect(() => setSel(0), [q]);
   if (!ui.palette) return null;
 
-  const groups = (["nav", "found", "actions"] as const).map((g) => ({ g, items: cmds.filter((c) => c.group === g) })).filter((x) => x.items.length);
+  const groups = (["nav", "found", "actions", "secrets"] as const).map((g) => ({ g, items: cmds.filter((c) => c.group === g) })).filter((x) => x.items.length);
   const flat = groups.flatMap((x) => x.items);
   const words = norm(q.trim()).split(/\s+/).filter(Boolean);
   const move = (to: number) => {
@@ -248,14 +271,14 @@ export function CommandPalette() {
           </button>
         </div>
         <ul id="cmd-list" role="listbox" aria-label={t("nav.search")} className="scrollbar-thin min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-ink-700/80 p-2 pb-[calc(.75rem+env(safe-area-inset-bottom))] sm:max-h-[56vh] sm:px-3">
-          {flat.length === 0 && (
+          {flat.length === 0 && !q.trim().startsWith("/") && (
             <li>
               <Empty>{t("cmd.empty")}</Empty>
             </li>
           )}
           {groups.map(({ g, items }) => (
             <li key={g} role="presentation">
-              <p className="px-3 pb-1.5 pt-3.5 text-[13px] text-ivory-400">{t(g === "nav" ? "cmd.group.nav" : g === "found" ? "server.f.found" : "cmd.group.actions")}</p>
+              <p className="px-3 pb-1.5 pt-3.5 text-[13px] text-ivory-400">{t(g === "nav" ? "cmd.group.nav" : g === "found" ? "server.f.found" : g === "secrets" ? "cmd.group.secrets" : "cmd.group.actions")}</p>
               <ul role="presentation">
                 {items.map((c) => {
                   const i = flat.indexOf(c);
@@ -270,7 +293,11 @@ export function CommandPalette() {
                       onClick={c.run}
                       className={`flex min-h-11 cursor-pointer items-center gap-3.5 rounded-lg px-3 text-[15.5px] ${on ? "bg-ivory-100/[.09] text-ivory-50" : "text-ivory-200"}`}
                     >
-                      <Icon name={c.icon} className={`size-[18px] shrink-0 ${on ? "text-crimson-400" : "text-ivory-500"}`} />
+                      {c.icon === "moon" ? (
+                        <PhaseDisc phase={0.14} className={`size-[18px] shrink-0 ${on ? "text-crimson-400" : "text-ivory-500"}`} />
+                      ) : (
+                        <Icon name={c.icon} className={`size-[18px] shrink-0 ${on ? "text-crimson-400" : "text-ivory-500"}`} />
+                      )}
                       <span className="min-w-0 flex-1 truncate">
                         <Marked text={c.label} words={words} />
                       </span>
@@ -287,6 +314,7 @@ export function CommandPalette() {
               </ul>
             </li>
           ))}
+          {q.trim().startsWith("/") && realm && <Asleep n={realm.secrets.total - realm.secrets.found.length} />}
         </ul>
       </div>
     </div>

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import { setLife } from "../components/realm/alive";
 import { useMailStatus } from "../components/MailBox";
@@ -12,6 +12,8 @@ import { queryClient } from "../lib/queries";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AdminBar } from "../components/server/admin";
 import { askNotifyPermission, desktopChangeServer, desktopCheckUpdates, desktopInfo, isDesktopApp, notify, notifyPermission } from "../lib/notify";
+
+const ThemeChoice = lazy(() => import("../components/realm/secrets/ThemeChoice").then((m) => ({ default: m.ThemeChoice })));
 
 /** Reminders on/off + test, and the Windows app (download, or version / updates / server when inside it). */
 function NotifyAndDesktop() {
@@ -128,6 +130,9 @@ export function SettingsPage({ onLogout }: { onLogout: () => void }) {
             onChange={setLife}
           />
         </Line>
+        <Suspense fallback={<div className="h-96" />}>
+          <ThemeChoice />
+        </Suspense>
         <SwitchRow label={t("settings.sound")} checked={p.sound} onChange={(sound) => setPrefs({ sound })} />
       </Group>
       <NotifyAndDesktop />

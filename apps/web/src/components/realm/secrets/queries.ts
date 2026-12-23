@@ -4,7 +4,7 @@ import { api } from "../../../lib/api";
 import { queryClient } from "../../../lib/queries";
 
 const KEY = ["realm"];
-export const useReliquary = () => useQuery({ queryKey: KEY, queryFn: () => api<Reliquary>("/api/realm"), staleTime: 60_000 });
+export const useReliquary = (enabled = true) => useQuery({ enabled, queryKey: KEY, queryFn: () => api<Reliquary>("/api/realm"), staleTime: 60_000 });
 export const useNight = () => useQuery({ queryKey: ["realm", "night"], queryFn: () => api<NightStats>("/api/realm/night"), staleTime: 60_000 });
 export const refreshReliquary = () => queryClient.invalidateQueries({ queryKey: KEY });
 

@@ -1,11 +1,11 @@
 import type { DayBlock, TodaySummary } from "@nocturne/shared";
-import { Link } from "wouter";
 import { useT } from "../../i18n";
 import { daysUntil, fmtDayMonth, fmtWeekday } from "../../lib/date";
 import { moonPhase, moonPhaseName } from "../../lib/moon";
 import { usePrefs } from "../../lib/prefs";
 import { hourName } from "../../lib/sky";
 import { MoonRing } from "../MoonRing";
+import { openNight } from "../realm/secrets/overlays";
 
 type T = ReturnType<typeof useT>;
 
@@ -37,9 +37,9 @@ export function Hero({ d, blocks }: { d: TodaySummary; blocks: DayBlock[] }) {
   const month = fmtDayMonth(now).replace(/^\d+\S*\s/, "");
   return (
     <section className="hero">
-      <Link href="/grimoire" className="hero-moon" aria-label={`${t("home.level", { n: p.level })}, ${t(`rank.${p.rank}`)}, ${t(`moon.${moonPhaseName(moonPhase())}`)}`}>
+      <button type="button" onClick={openNight} className="hero-moon" aria-label={t("night.open", { phase: t(`moon.${moonPhaseName(moonPhase())}`) })}>
         <MoonRing progress={p.essence / p.nextLevelEssence} className="size-full" bloodmoon={bloodmoon} label="" lines={86} />
-      </Link>
+      </button>
       <div className="relative min-w-0">
         <h1 aria-label={`${fmtWeekday(now)} ${fmtDayMonth(now)}`}>
           <span className="hero-weekday voice capitalize-first block">{fmtWeekday(now)}</span>
