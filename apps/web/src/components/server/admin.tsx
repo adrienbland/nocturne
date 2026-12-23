@@ -5,17 +5,19 @@ import { useT } from "../../i18n";
 import { api, ApiError } from "../../lib/api";
 import { Empty } from "../ui";
 
-/** The admin mode: a fresh two-step code opens the sensitive tools for 15 minutes. */
+/** The admin mode: a fresh two-step code opens the sensitive tools for the chosen time, 12 hours by default. */
 
 interface AdminState {
   available: boolean;
+  /** Length chosen in the bar; each use starts it again. */
+  hours: number;
   until: string | null;
 }
 export const useAdmin = () => {
   const q = useQuery({ queryKey: ["admin"], queryFn: () => api<AdminState>("/api/auth/admin"), refetchInterval: 30_000 });
   const [, tick] = useState(0);
   useEffect(() => {
-    const t = setInterval(() => tick((n) => n + 1), 1000);
+    const t = setInterval(() => tick((n) => n + 1), 15_000);
     return () => clearInterval(t);
   }, []);
   const left = q.data?.until ? Math.max(0, Date.parse(q.data.until) - Date.now()) : 0;
@@ -36,24 +38,37 @@ export function AdminBar() {
     mutationFn: () => api("/api/auth/admin", { method: "DELETE" }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["admin"] }),
   });
+  const hours = useMutation({
+    mutationFn: (h: number) => api("/api/auth/admin", { method: "PUT", body: { hours: h } }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["admin"] }),
+  });
   if (!a.data) return null;
-  const mm = Math.floor(a.left / 60000);
-  const ss = String(Math.floor((a.left % 60000) / 1000)).padStart(2, "0");
-  return (
-    <div
-      className={`mb-8 flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 text-sm ${a.open ? "panel shadow-[inset_3px_0_0_#D7263D]" : "panel-quiet"}`}
-      role="status"
-    >
-      {a.open ? (
-        <>
-          <span className="text-ivory-100">
-            {t("admin.open")} <span className="num text-crimson-400">{`${mm}:${ss}`}</span>
-          </span>
-          <button className="pill-ghost ml-auto" onClick={() => close.mutate()}>
+  if (a.open)
+    return (
+      <div className="mb-8 flex flex-wrap items-center gap-x-3 border-l-[3px] border-crimson-500 pl-3 text-sm text-ivory-300" role="status">
+        <span>
+          {t("admin.open")} <span className="num text-ivory-100">{timeLeft(a.left)}</span>
+        </span>
+        <span className="ml-auto flex items-center gap-1">
+          <select className="field h-10 w-auto border-0 bg-transparent py-0 text-[13px]" aria-label={t("admin.hours")} title={t("admin.hours")} value={hours.isPending ? hours.variables : a.data.hours} onChange={(e) => hours.mutate(Number(e.target.value))}>
+            {[1, 12, 24, 168].map((h) => (
+              <option key={h} value={h}>
+                {h === 168 ? t("admin.week") : `${h} h`}
+              </option>
+            ))}
+          </select>
+          <button className="pill-ghost min-h-10" onClick={() => close.mutate()}>
             {t("admin.close")}
           </button>
-        </>
-      ) : !a.data.available ? (
+        </span>
+      </div>
+    );
+  return (
+    <div
+      className="panel-quiet mb-8 flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 text-sm"
+      role="status"
+    >
+      {!a.data.available ? (
         <>
           <span className="text-ivory-300">{t("admin.need2fa")}</span>
           <Link href="/settings" className="pill-line ml-auto">
@@ -75,7 +90,7 @@ export function AdminBar() {
             onChange={(e) => setCode(e.target.value)}
             aria-invalid={open.isError}
           />
-          <button className="pill-red" disabled={!code || open.isPending}>
+          <button className="pill-red min-h-10" disabled={!code || open.isPending}>
             {t("admin.unlock")}
           </button>
           {open.isError && <span className="text-crimson-400">{open.error instanceof ApiError ? t("tfa.badCode") : String(open.error)}</span>}
@@ -83,7 +98,7 @@ export function AdminBar() {
       ) : (
         <>
           <span className="min-w-0 flex-1 basis-60 text-ivory-300">{t("admin.closed")}</span>
-          <button className="pill-red ml-auto" onClick={() => setAsking(true)}>
+          <button className="pill-red ml-auto min-h-10" onClick={() => setAsking(true)}>
             {t("admin.openBtn")}
           </button>
         </>
@@ -91,6 +106,12 @@ export function AdminBar() {
     </div>
   );
 }
+
+/** "6 j", "11 h 58", "14 min". */
+const timeLeft = (ms: number) => {
+  const m = Math.floor(ms / 60_000);
+  return m >= 2880 ? `${Math.floor(m / 1440)} j` : m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}` : `${Math.max(1, m)} min`;
+};
 
 /** Shown in place of a tool that needs the admin mode while it is closed. */
 export function AdminGate({ children }: { children: ReactNode }) {

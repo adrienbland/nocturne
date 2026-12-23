@@ -13,8 +13,12 @@ import { TwoFactor } from "../services/totp.js";
  * Every /api route requires it, except the ones listed in PUBLIC_ROUTES.
  */
 export const SESSION_COOKIE = "nocturne_session";
-/** How long a code keeps the admin mode open. */
-export const ADMIN_MS = 30 * 60_000;
+/** How long a code keeps the admin mode open, in hours; chosen in the app. Each use starts the time again. */
+export const ADMIN_HOURS = [1, 12, 24, 168] as const;
+const adminMs = (db: Database.Database) => {
+  const h = Number(db.prepare("SELECT value FROM app_state WHERE key = 'admin_hours'").pluck().get());
+  return ((ADMIN_HOURS as readonly number[]).includes(h) ? h : 12) * 3_600_000;
+};
 
 /** One line per sensitive action, kept a year. */
 export function audit(db: Database.Database, ip: string | null, action: string, detail?: string) {
@@ -28,7 +32,12 @@ export function isAdmin(db: Database.Database, config: AppConfig, req: FastifyRe
   if (!token) return false;
   const row = db.prepare("SELECT elevated_until FROM sessions WHERE token_hash = ? AND expires_at > ?").get(sha256(token), new Date().toISOString()) as
     { elevated_until: string | null } | undefined;
-  return !!row?.elevated_until && row.elevated_until > new Date().toISOString();
+  const now = Date.now();
+  if (!row?.elevated_until || Date.parse(row.elevated_until) <= now) return false;
+  // Still at work: the time starts again. Written at most once a minute.
+  const until = now + adminMs(db);
+  if (until - Date.parse(row.elevated_until) > 60_000) db.prepare("UPDATE sessions SET elevated_until = ? WHERE token_hash = ?").run(new Date(until).toISOString(), sha256(token));
+  return true;
 }
 const SESSION_DAYS = 30;
 const MAX_FAILURES = 5;
@@ -97,7 +106,8 @@ export function registerAuth(app: FastifyInstance, config: AppConfig, db: Databa
         req.log.warn({ ip: req.ip }, "failed login");
         return reply.code(401).send({ error: "Invalid password." });
       }
-      // Second step: the code from the authenticator app (or a recovery code).
+      // Second step: the code from the authenticator app (or a recovery code). It also opens the admin mode.
+      let elevated: string | null = null;
       if (twoFactor.enabled()) {
         if (!req.body.code) return reply.code(401).send({ error: "Code required.", twoFactor: true });
         const how = twoFactor.check(req.body.code);
@@ -107,16 +117,19 @@ export function registerAuth(app: FastifyInstance, config: AppConfig, db: Databa
           return reply.code(401).send({ error: "Invalid code.", twoFactor: true });
         }
         if (how === "recovery") req.log.warn({ ip: req.ip, left: twoFactor.recoveryLeft() }, "login with a recovery code");
+        elevated = new Date(now + adminMs(db)).toISOString();
+        audit(db, req.ip, "admin.open", "login");
       }
       failures.delete(req.ip);
 
       const token = randomBytes(32).toString("base64url");
       const expiresAt = new Date(now + SESSION_DAYS * 86_400_000).toISOString();
       db.prepare("DELETE FROM sessions WHERE expires_at <= ?").run(new Date(now).toISOString());
-      db.prepare("INSERT INTO sessions (token_hash, expires_at, user_agent) VALUES (?, ?, ?)").run(
+      db.prepare("INSERT INTO sessions (token_hash, expires_at, user_agent, elevated_until) VALUES (?, ?, ?, ?)").run(
         sha256(token),
         expiresAt,
         (req.headers["user-agent"] ?? "").slice(0, 200),
+        elevated,
       );
 
       reply.header("Set-Cookie", `${SESSION_COOKIE}=${token}; ${cookieAttrs(SESSION_DAYS * 86_400)}`);
@@ -144,13 +157,14 @@ export function registerAuth(app: FastifyInstance, config: AppConfig, db: Databa
   /* ── Admin mode: a fresh code opens the sensitive tools (terminal, files, Git writes) ── */
 
   app.get("/api/auth/admin", async (req) => {
-    if (config.authDisabled) return { available: true, until: new Date(Date.now() + ADMIN_MS).toISOString() };
+    const hours = adminMs(db) / 3_600_000;
+    if (config.authDisabled) return { available: true, hours, until: new Date(Date.now() + adminMs(db)).toISOString() };
     const token = readToken(req);
     const row = token
       ? (db.prepare("SELECT elevated_until FROM sessions WHERE token_hash = ?").get(sha256(token)) as { elevated_until: string | null } | undefined)
       : undefined;
     const until = row?.elevated_until && row.elevated_until > new Date().toISOString() ? row.elevated_until : null;
-    return { available: twoFactor.enabled(), until };
+    return { available: twoFactor.enabled(), hours, until };
   });
 
   app.post<{ Body: { code: string } }>(
@@ -170,10 +184,24 @@ export function registerAuth(app: FastifyInstance, config: AppConfig, db: Databa
         audit(db, req.ip, "admin.denied");
         return reply.code(400).send({ error: "Invalid code." });
       }
-      const until = new Date(now + ADMIN_MS).toISOString();
+      const until = new Date(now + adminMs(db)).toISOString();
       db.prepare("UPDATE sessions SET elevated_until = ? WHERE token_hash = ?").run(until, sha256(readToken(req) ?? ""));
       audit(db, req.ip, "admin.open");
       return { until };
+    },
+  );
+
+  /** How long it stays open; only from inside it. */
+  app.put<{ Body: { hours: number } }>(
+    "/api/auth/admin",
+    { schema: { body: { type: "object", required: ["hours"], additionalProperties: false, properties: { hours: { type: "integer", enum: [...ADMIN_HOURS] } } } } },
+    async (req, reply) => {
+      if (!isAdmin(db, config, req)) return reply.code(403).send({ error: "Admin mode is closed.", needsAdmin: true });
+      db.prepare("INSERT INTO app_state (key, value) VALUES ('admin_hours', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(String(req.body.hours));
+      const until = new Date(Date.now() + adminMs(db)).toISOString();
+      db.prepare("UPDATE sessions SET elevated_until = ? WHERE token_hash = ?").run(until, sha256(readToken(req) ?? ""));
+      audit(db, req.ip, "admin.hours", String(req.body.hours));
+      return { hours: req.body.hours, until };
     },
   );
 
