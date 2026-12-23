@@ -163,7 +163,7 @@ export function CommandPalette() {
     if (query.startsWith("/")) {
       // Secret commands.
       if ("/bloodmoon".startsWith(norm(query)) || "/lunedesang".startsWith(norm(query).replace(/\s/g, "")))
-        return [{ id: "bloodmoon", label: t("cmd.bloodmoon"), group: "actions", icon: "settings", run: () => (setPrefs({ bloodmoon: !getPrefs().bloodmoon }), close()) }];
+        return [{ id: "bloodmoon", label: t("cmd.bloodmoon"), group: "actions", icon: "settings", run: () => (setPrefs({ theme: getPrefs().bloodmoon ? "nocturne" : "bloodmoon" }), close()) }];
       return [];
     }
     const nq = norm(query);

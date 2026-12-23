@@ -1,17 +1,13 @@
+import { COLORS } from "./src/lib/palette.js";
+
 /** @type {import('tailwindcss').Config} */
 // Nocturne charter: Ink, Ivory & Crimson (editorial dark fantasy). The reasons are in docs/DESIGN.md.
 export default {
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
-      colors: {
-        ink: { 950: "#0E0E10", 900: "#17171A", 850: "#1D1D21", 800: "#26262B", 700: "#2C2C31", 600: "#3F3F46" },
-        ivory: { 50: "#F7F3EC", 100: "#F2EDE3", 200: "#E6DFD1", 300: "#CFC9BE", 400: "#B5B0A8", 500: "#9A958D", 600: "#858078" },
-        crimson: { 100: "#FBDCE1", 200: "#F8BDC6", 300: "#F59AA6", 400: "#F0707F", 500: "#D7263D", 600: "#B01E32", 700: "#8C1828", 800: "#6B1220", 900: "#4A0F18", 950: "#2A0E12" },
-        sage: { 400: "#7CCBA8", 500: "#4FA884", 600: "#3C8A6A" },
-        ember: { 400: "#EE8A3A", 500: "#C4581E" },
-        loss: { 500: "#EF4640" },
-      },
+      // As variables, so that a theme changes them all (src/lib/palette.js, themes in styles.css).
+      colors: Object.fromEntries(Object.entries(COLORS).map(([name, shades]) => [name, Object.fromEntries(Object.keys(shades).map((s) => [s, `rgb(var(--${name}-${s}) / <alpha-value>)`]))])),
       fontFamily: {
         sans: ["Archivo", "Inter Variable", "Inter", "system-ui", "sans-serif"],
         display: ["Archivo", "Arial Black", "sans-serif"],
