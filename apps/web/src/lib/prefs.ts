@@ -4,6 +4,8 @@ import { useSyncExternalStore } from "react";
 export interface Prefs {
   lang: "fr" | "en";
   ambient: boolean;
+  /** How alive the app is: 0 still, 1 answers what you do, 2 inhabited (components/realm/alive.ts). */
+  life: 0 | 1 | 2;
   sound: boolean;
   bloodmoon: boolean;
   focusMinutes: number;
@@ -16,6 +18,7 @@ const KEY = "nocturne.prefs";
 const defaults: Prefs = {
   lang: typeof navigator !== "undefined" && navigator.language.toLowerCase().startsWith("fr") ? "fr" : "en",
   ambient: true,
+  life: 2,
   sound: false,
   bloodmoon: false,
   focusMinutes: 25,
@@ -25,7 +28,9 @@ const defaults: Prefs = {
 
 let state: Prefs = (() => {
   try {
-    return { ...defaults, ...(JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Prefs>) };
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Prefs>;
+    // Ambiance switched off before it had levels: it stays off.
+    return { ...defaults, ...(saved.ambient === false ? { life: 0 as const } : {}), ...saved };
   } catch {
     return defaults;
   }
@@ -45,6 +50,7 @@ export function setPrefs(patch: Partial<Prefs>) {
   localStorage.setItem(KEY, JSON.stringify(state));
   apply();
   listeners.forEach((l) => l());
+  window.dispatchEvent(new Event("nocturne:prefs"));
 }
 
 export function getPrefs(): Prefs {

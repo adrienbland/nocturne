@@ -103,6 +103,9 @@ export const SPACES: Space[] = [
     items: [
       { path: "/grimoire", label: "nav.grimoire", icon: "grimoire", key: "g" },
       { path: "/bosses", label: "nav.bosses", icon: "bosses", key: "b" },
+      { path: "/sanctuary", label: "nav.sanctuary", icon: "citadel", key: "u" },
+      { path: "/relics", label: "nav.relics", icon: "relic", key: "q" },
+      { path: "/constellation", label: "nav.constellation", icon: "stars", key: "w" },
     ],
   },
 ];

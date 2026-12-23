@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "wouter";
+import { setLife } from "../components/realm/alive";
 import { useMailStatus } from "../components/MailBox";
 import { Icon } from "../components/Icon";
 import { MoodlePanel } from "../components/MoodlePanel";
@@ -115,7 +116,18 @@ export function SettingsPage({ onLogout }: { onLogout: () => void }) {
         <Line label={t("settings.focus")}>
           <Segmented label={t("settings.focus")} value={p.focusMinutes} options={[15, 25, 50].map((n) => [n, t("settings.minutes", { n })] as const)} onChange={(focusMinutes) => setPrefs({ focusMinutes })} />
         </Line>
-        <SwitchRow label={t("settings.ambient")} checked={p.ambient} onChange={(ambient) => setPrefs({ ambient })} />
+        <Line label={t("settings.ambient")}>
+          <Segmented
+            label={t("settings.ambient")}
+            value={p.life}
+            options={[
+              [0, t("realm.life.0")],
+              [1, t("realm.life.1")],
+              [2, t("realm.life.2")],
+            ]}
+            onChange={setLife}
+          />
+        </Line>
         <SwitchRow label={t("settings.sound")} checked={p.sound} onChange={(sound) => setPrefs({ sound })} />
       </Group>
       <NotifyAndDesktop />

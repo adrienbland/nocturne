@@ -12,6 +12,7 @@ import { currentItem, currentSpace, SETTINGS, SPACES, type Space } from "./nav";
 import { useMenu } from "./ContextMenu";
 import { copyText, openMenu, type MenuEntry } from "../lib/menu";
 import { setSky } from "../lib/sky";
+import { Familiar } from "./realm/creatures/Familiar";
 import { usePageTransitions } from "../lib/transition";
 
 function Crescent({ className = "size-7" }: { className?: string }) {
@@ -208,6 +209,7 @@ function Topbar() {
         >
           {name}
         </span>
+        <Familiar />
         <div className="ml-auto flex shrink-0 items-center md:gap-1">
           <button className="pill-ghost size-11 px-0 md:hidden" onClick={() => setUi({ palette: true })} aria-label={t("nav.search")}>
             <Icon name="search" className="size-5" />

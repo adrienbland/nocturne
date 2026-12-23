@@ -185,7 +185,7 @@ export const fr = {
   "settings.title": "Réglages",
   "settings.lead": "Ces réglages sont propres à cet appareil.",
   "settings.language": "Langue",
-  "settings.ambient": "Ambiance (halo de lune, braises)",
+  "settings.ambient": "Ambiance (lune, sorts, habitants)",
   "settings.sound": "Sons",
   "settings.focus": "Durée du sablier",
   "settings.break": "Durée de la pause",

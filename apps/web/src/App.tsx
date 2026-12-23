@@ -10,6 +10,7 @@ import { Skeleton } from "./components/ui";
 import { UpdatePrompt } from "./components/UpdatePrompt";
 import { AskHost, ContextMenuHost, Toaster } from "./components/ContextMenu";
 import { Reminders } from "./components/Reminders";
+import { Realm } from "./components/realm/Realm";
 import { XpLayer } from "./components/XpLayer";
 import { api, ApiError, UNAUTHORIZED_EVENT } from "./lib/api";
 import { queryClient } from "./lib/queries";
@@ -55,6 +56,9 @@ const ROUTES: [string, ComponentType][] = [
   ["/typing", page(() => import("./pages/Typing"), "TypingPage")],
   ["/simulations/*?", page(() => import("./pages/Simulations"), "SimulationsPage")],
   ["/models", page(() => import("./pages/Models"), "ModelsPage")],
+  ["/sanctuary", page(() => import("./pages/Sanctuary"), "SanctuaryPage")],
+  ["/relics", page(() => import("./pages/Relics"), "RelicsPage")],
+  ["/constellation", page(() => import("./pages/Constellation"), "ConstellationPage")],
 ];
 
 function Gate() {
@@ -110,6 +114,7 @@ function Gate() {
       <ScratchDrawer />
       <NotificationsDrawer />
       <XpLayer />
+      <Realm />
       <UpdatePrompt />
       <ContextMenuHost />
       <AskHost />

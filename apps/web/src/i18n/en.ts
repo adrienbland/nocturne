@@ -171,7 +171,7 @@ export const en: Record<MessageKey, string> = {
   "settings.title": "Settings",
   "settings.lead": "These settings apply to this device only.",
   "settings.language": "Language",
-  "settings.ambient": "Ambience (moon glow, embers)",
+  "settings.ambient": "Ambience (moon, spells, inhabitants)",
   "settings.sound": "Sounds",
   "settings.focus": "Focus length",
   "settings.break": "Break length",

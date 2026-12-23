@@ -90,6 +90,7 @@ export interface AwardXpResult {
   leveledUp: boolean;
   previousRank: RpgRank;
   newRank: RpgRank;
+  stat: RpgStat;
 }
 
 function applyDelta(db: Database.Database, stat: RpgStat, delta: number, mutate: () => void): AwardXpResult {
@@ -107,6 +108,7 @@ function applyDelta(db: Database.Database, stat: RpgStat, delta: number, mutate:
       leveledUp: after.level > before.level,
       previousRank: before.rank,
       newRank: after.rank,
+      stat,
     };
   })();
 }

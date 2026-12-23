@@ -114,6 +114,8 @@ export interface XpChange {
   leveledUp: boolean;
   previousRank: RpgRank;
   newRank: RpgRank;
+  /** Which stat it went to. */
+  stat?: RpgStat;
 }
 
 export interface BossFight {
