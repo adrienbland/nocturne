@@ -73,7 +73,8 @@ export class View {
   private cy = NaN;
   private z = 0;
   fit(w: number, h: number, ww: number, wh: number, pad = 0) {
-    this.s = Math.min((w - pad * 2) / ww, (h - pad * 2) / wh);
+    // A stage that has no size yet must not turn the world inside out.
+    this.s = Math.max(1e-4, Math.min((w - pad * 2) / ww, (h - pad * 2) / wh));
     this.ox = (w - ww * this.s) / 2;
     this.oy = (h - wh * this.s) / 2;
   }

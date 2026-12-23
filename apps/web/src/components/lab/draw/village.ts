@@ -1,4 +1,4 @@
-import { drawPerson, type Held, type PersonLook, type Pose } from "../people/draw";
+import { drawPerson, zed, type Held, type PersonLook, type Pose } from "../people/draw";
 import { LAND, NOTE, OPEN, POSE, TILE, V_H, V_W, VILLAGE_H, VILLAGE_W, type VillageFrame, type VillageScene } from "../sim/village";
 import { C, Layer, lerp, View, type Drawer, type DrawOptions } from "./base";
 
@@ -272,13 +272,12 @@ export class VillageDrawer implements Drawer {
     g.fill();
   }
   private snore(g: CanvasRenderingContext2D, x: number, y: number, t: number) {
-    g.fillStyle = C.ivoryDim;
-    g.textAlign = "center";
+    g.strokeStyle = C.ivoryDim;
     for (let i = 0; i < 2; i++) {
       const p = (t * 0.35 + i * 0.5) % 1;
+      const r = 2.6 + p * 2.2;
       g.globalAlpha = Math.sin(p * Math.PI) * 0.8;
-      g.font = `800 ${10 + p * 8}px Archivo, sans-serif`;
-      g.fillText("z", x + p * 12, y - p * 22);
+      zed(g, x + p * 12, y - p * 22 - r, r);
     }
     g.globalAlpha = 1;
   }

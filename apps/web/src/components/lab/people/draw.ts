@@ -148,6 +148,19 @@ function pose(p: PersonLook): Body {
   return b;
 }
 
+/** The "z" of a sleeper, in strokes: a letter whose size changes at every picture is rebuilt at every picture. */
+export function zed(g: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  g.lineWidth = r * 0.62;
+  g.lineCap = "butt";
+  g.lineJoin = "miter";
+  g.beginPath();
+  g.moveTo(x - r, y - r);
+  g.lineTo(x + r, y - r);
+  g.lineTo(x - r, y + r);
+  g.lineTo(x + r, y + r);
+  g.stroke();
+}
+
 export function drawPerson(g: CanvasRenderingContext2D, x: number, y: number, size: number, p: PersonLook) {
   const c = typeof p.cloak === "object" ? p.cloak : CLOAKS[p.cloak ?? "ivory"];
   const b = pose(p);
@@ -297,12 +310,12 @@ export function drawPerson(g: CanvasRenderingContext2D, x: number, y: number, si
   if (p.pose === "sleep" && p.t > 0 && fine) {
     // Its breath, three letters going up.
     g.save();
-    g.fillStyle = IVORY;
+    g.strokeStyle = IVORY;
     for (let i = 0; i < 3; i++) {
       const f = ((p.t * 0.28 + (p.seed ?? 0) * 0.3 + i / 3) % 1 + 1) % 1;
       g.globalAlpha = (p.alpha ?? 1) * Math.sin(f * Math.PI) * 0.7;
-      g.font = `700 ${size * (0.1 + f * 0.08)}px Archivo, sans-serif`;
-      g.fillText("z", x + d * size * (0.2 + f * 0.16), y - size * (0.62 + f * 0.42));
+      const r = size * (0.026 + f * 0.021);
+      zed(g, x + d * size * (0.2 + f * 0.16) + r, y - size * (0.62 + f * 0.42) - r, r);
     }
     g.restore();
   }
