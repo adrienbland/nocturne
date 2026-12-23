@@ -2,6 +2,7 @@ import type { Hub } from "./module.js";
 import { registerBudgetRoutes } from "./budget.js";
 import { registerForgeRoutes } from "./forge.js";
 import { registerServerRoutes } from "./server.js";
+import { registerDockerRoutes } from "./docker.js";
 import { registerLearnRoutes } from "./learn.js";
 import { registerLangRoutes } from "./lang.js";
 import { registerLabRoutes } from "./lab.js";
@@ -116,6 +117,7 @@ export async function registerRoutes(app: FastifyInstance, config: AppConfig, db
     },
   };
   registerServerRoutes(hub);
+  registerDockerRoutes(hub);
   registerBudgetRoutes(hub);
   registerForgeRoutes(hub);
   registerLearnRoutes(hub);

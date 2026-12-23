@@ -609,13 +609,17 @@ const server = createServer(async (req, res) => {
 /* ── Terminal: one pseudo-terminal per WebSocket ── */
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: 1_000_000 });
-server.on("upgrade", (req, socket, head) => {
+server.on("upgrade", async (req, socket, head) => {
   const url = new URL(req.url, "http://agent");
   if (url.pathname !== "/term" || !authOk(req.headers.authorization)) return socket.destroy();
+  // With ?container=, the shell opens inside that container instead of on the machine.
+  const name = url.searchParams.get("container");
+  const inside = name === null ? null : await docker.shellIn(name).catch(() => false);
+  if (inside === false) return socket.destroy();
   wss.handleUpgrade(req, socket, head, (ws) => {
     const cols = Math.min(400, Number(url.searchParams.get("cols")) || 100);
     const rows = Math.min(200, Number(url.searchParams.get("rows")) || 30);
-    const term = pty.spawn(env.SHELL || "/bin/bash", ["-l"], {
+    const term = pty.spawn(inside ? "docker" : env.SHELL || "/bin/bash", inside ? inside.args : ["-l"], {
       name: "xterm-256color",
       cols,
       rows,
@@ -634,7 +638,7 @@ server.on("upgrade", (req, socket, head) => {
         } catch {}
       } else term.write(s);
     });
-    ws.on("close", () => term.kill());
+    ws.on("close", () => (term.kill(), inside?.end()));
   });
 });
 

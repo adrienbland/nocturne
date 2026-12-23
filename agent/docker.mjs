@@ -2,9 +2,12 @@
 // against what Docker itself lists, long work done as jobs whose log can be followed.
 import { spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { cpus, homedir, totalmem } from "node:os";
+import { isAbsolute, join, resolve, sep } from "node:path";
+import * as services from "./docker-services.mjs";
+import * as store from "./docker-store.mjs";
 
 let ctx;
 let STACKS;
@@ -14,7 +17,13 @@ export function init(c) {
   ctx = c;
   STACKS = resolve(ctx.env.AGENT_STACKS_ROOT ?? join(homedir(), "dev", "homelab-stacks"));
   SELF = (ctx.env.AGENT_SELF_CONTAINERS ?? "nocturne_server").split(",").map((x) => x.trim());
+  const shared = { ...ctx, STACKS, docker, must, job, pub, inspectAll, shape, known, size, compose, composeEnv, prepareEnv, okStack, envKeys, readJson, assertProject };
+  services.init(shared);
+  store.init(shared);
 }
+/** What Compose may read from the agent's environment: never its token, nor a variable that would win over a .env. */
+const PASSED = /^(PATH|HOME|USER|LOGNAME|LANG|LC_\w+|TMPDIR|XDG_RUNTIME_DIR|DOCKER_\w+|https?_proxy|no_proxy)$/i;
+const composeEnv = () => Object.fromEntries(Object.keys(ctx.env).map((k) => [k, PASSED.test(k) ? ctx.env[k] : undefined]));
 export const stacksRoot = () => STACKS;
 
 const docker = (args, o) => ctx.run("docker", args, { timeout: 30_000, ...o });
@@ -37,7 +46,7 @@ export function job(title, steps) {
   const step = ({ cmd, args, cwd }) =>
     new Promise((res, rej) => {
       add(`$ ${cmd} ${args.join(" ")}\n`);
-      const p = spawn(cmd, args, { cwd, env: { ...ctx.env, COMPOSE_PROGRESS: "plain", COMPOSE_ANSI: "never" } });
+      const p = spawn(cmd, args, { cwd, env: { ...composeEnv(), COMPOSE_PROGRESS: "plain", COMPOSE_ANSI: "never" } });
       const t = setTimeout(() => p.kill(), 30 * 60_000);
       p.stdout.on("data", (d) => add(String(d)));
       p.stderr.on("data", (d) => add(String(d)));
@@ -51,6 +60,7 @@ export function job(title, steps) {
       j.state = "done";
     } catch (e) {
       add(`\n${e.message}\n`);
+      if (/address pools have been fully subnetted/.test(j.log)) add("Docker n'a plus de réseau à donner. Supprime un réseau inutilisé (Conteneurs, Images et volumes, Réseaux), ou donne à ce service sa propre plage d'adresses (networks: default: ipam:).\n");
       j.state = "failed";
     }
     j.endedAt = new Date().toISOString();
@@ -92,7 +102,8 @@ function shape(c) {
     finishedAt: c.State.Running ? null : c.State.FinishedAt,
     restarts: c.RestartCount,
     policy: c.HostConfig?.RestartPolicy?.Name || "no",
-    memLimit: c.HostConfig?.Memory || null,
+    // A limit as big as the machine is how "no limit" is written on a live container.
+    memLimit: c.HostConfig?.Memory && c.HostConfig.Memory < totalmem() * 0.99 ? c.HostConfig.Memory : null,
     ports,
     project: l["com.docker.compose.project"] ?? null,
     service: l["com.docker.compose.service"] ?? null,
@@ -100,7 +111,7 @@ function shape(c) {
       ? "game"
       : l["nocturne.preview"] || l["nocturne.workspace"]
         ? "nocturne"
-        : dir.startsWith(STACKS)
+        : dir.startsWith(STACKS + sep)
           ? "git"
           : dir.startsWith("/data/compose/") || name === "portainer"
             ? "portainer"
@@ -108,14 +119,233 @@ function shape(c) {
               ? "compose"
               : "manual",
     self: SELF.includes(name),
+    imageId: c.Image,
+    stack: dir.startsWith(STACKS + sep) ? dir.slice(STACKS.length + 1).split(sep)[0] : null,
     chaos: l["nocturne.chaos"] === "1" || l["nocturne.preview"] === "1",
   };
 }
-async function known(name) {
-  if (typeof name !== "string" || !/^[\w.-]{1,128}$/.test(name)) throw new ctx.Bad("bad container");
+async function raw(name) {
+  if (typeof name !== "string" || !/^\w[\w.-]{0,127}$/.test(name)) throw new ctx.Bad("bad container");
   const r = await docker(["inspect", "--type", "container", name]);
   if (!r.ok) throw new ctx.Bad("no such container", 404);
-  return shape(JSON.parse(r.stdout)[0]);
+  return JSON.parse(r.stdout)[0];
+}
+const known = async (name) => shape(await raw(name));
+
+/* ── One container in full ── */
+
+const SECRET_KEY = /pass|secret|token|key|credential|private|auth|salt|pwd|webhook|dsn|cookie|session|seed|cert|license/i;
+/** The variables of a container; the value of what looks like a secret never leaves the machine. */
+export function maskEnv(list) {
+  return (list ?? []).map((l) => {
+    const i = l.indexOf("=");
+    const key = i < 0 ? l : l.slice(0, i);
+    const value = i < 0 ? "" : l.slice(i + 1);
+    const secret = value !== "" && (SECRET_KEY.test(key) || /:\/\/[^/\s]*:[^/\s]*@/.test(value) || /^(gh[pousr]_|github_pat_|sk-|ey[JK][\w-]+\.)/.test(value) || /-----BEGIN/.test(value));
+    return { key, value: secret ? null : value.slice(0, 2000) };
+  });
+}
+/** A command line without the secrets passed as arguments. */
+export function maskArgs(args) {
+  const out = [];
+  let hide = false;
+  for (const a of args ?? []) {
+    if (hide && !a.startsWith("-")) {
+      out.push("•••");
+      hide = false;
+      continue;
+    }
+    const m = /^(--?[\w-]+)(=.*)?$/.exec(a);
+    hide = !!m && !m[2] && SECRET_KEY.test(m[1]);
+    out.push(
+      m?.[2] && SECRET_KEY.test(m[1])
+        ? `${m[1]}=•••`
+        : a.replace(/(:\/\/[^/\s:]*:)[^/\s]*@/g, "$1•••@").replace(/((?:pass\w*|secret|token|key)=)[^\s&"']+/gi, "$1•••"),
+    );
+  }
+  return out;
+}
+/** The Compose project of a container, when its files are on this machine. */
+function composeOf(c) {
+  const l = c.Config.Labels ?? {};
+  const files = (l["com.docker.compose.project.config_files"] ?? "").split(",").filter(Boolean);
+  const dir = l["com.docker.compose.project.working_dir"];
+  const env = (l["com.docker.compose.project.environment_file"] ?? "").split(",").filter(Boolean);
+  if (!dir || !files.length || ![dir, ...files, ...env].every((f) => isAbsolute(f) && existsSync(f))) return null;
+  return {
+    dir,
+    service: l["com.docker.compose.service"],
+    args: ["compose", "-p", l["com.docker.compose.project"], "--project-directory", dir, ...files.flatMap((f) => ["-f", f]), ...env.flatMap((f) => ["--env-file", f])],
+  };
+}
+const stopped = (s) => ["exited", "created", "dead"].includes(s.state);
+async function details(name) {
+  const c = await raw(name);
+  const s = shape(c);
+  const l = c.Config.Labels ?? {};
+  const h = c.HostConfig;
+  const img = await store.image(c.Image);
+  const dir = l["com.docker.compose.project.working_dir"] ?? null;
+  return {
+    ...s,
+    id: c.Id.slice(0, 12),
+    created: c.Created,
+    imageId: c.Image,
+    digest: img?.digests[0]?.split("@")[1] ?? null,
+    imageCreated: img?.created ?? null,
+    imageSize: img?.size ?? null,
+    imageLocal: img?.local ?? false,
+    entrypoint: maskArgs([].concat(c.Config.Entrypoint ?? [])),
+    command: maskArgs(c.Config.Cmd),
+    user: c.Config.User || null,
+    workdir: c.Config.WorkingDir || null,
+    healthcheck: c.Config.Healthcheck?.Test ? maskArgs(c.Config.Healthcheck.Test.slice(1)).join(" ") : null,
+    healthLog: c.State.Health?.Log?.at(-1)?.Output?.trim().slice(0, 500) ?? null,
+    privileged: !!h.Privileged,
+    mounts: (c.Mounts ?? []).map((m) => ({ type: m.Type, source: m.Type === "volume" ? m.Name : m.Source, target: m.Destination, rw: m.RW })),
+    networks: Object.entries(c.NetworkSettings?.Networks ?? {}).map(([n, v]) => ({ name: n, ip: v.IPAddress || null, aliases: [...new Set(v.DNSNames ?? v.Aliases ?? [])].filter((a) => !c.Id.startsWith(a)) })),
+    networkMode: h.NetworkMode,
+    limits: { memory: s.memLimit, cpus: (h.NanoCpus ? h.NanoCpus / 1e9 : h.CpuQuota > 0 ? h.CpuQuota / (h.CpuPeriod || 100_000) : 0) || null, pids: h.PidsLimit > 0 ? h.PidsLimit : null },
+    machine: { memory: totalmem(), cpus: cpus().length },
+    env: maskEnv(c.Config.Env),
+    home: { dir, files: (l["com.docker.compose.project.config_files"] ?? "").split(",").filter(Boolean), stack: s.owner === "git" ? dir.slice(STACKS.length + 1).split(sep)[0] : null },
+    can: {
+      limits: !s.self && s.owner !== "portainer" && s.owner !== "game",
+      remove: !s.self && stopped(s) && !["portainer", "git", "game"].includes(s.owner),
+      update: !s.self && s.owner === "compose" && !img?.local && !!composeOf(c),
+    },
+  };
+}
+
+/** Limits and restart policy of a live container (docker update). Its definition does not change. */
+export function limitArgs(b, now, machine) {
+  const args = [];
+  if (b.memory !== undefined) {
+    if (!Number.isInteger(b.memory) || b.memory < 0 || (b.memory && b.memory < 16 * 1048576)) return "memory";
+    // Docker cannot take a limit away from a live container: the whole machine is the same thing.
+    const m = b.memory && b.memory < machine.memory ? b.memory : machine.memory;
+    const swap = now.MemorySwap && now.MemorySwap === now.Memory ? m : m * 2;
+    args.push("--memory", String(m), "--memory-swap", String(swap));
+  }
+  if (b.cpus !== undefined) {
+    if (typeof b.cpus !== "number" || !Number.isFinite(b.cpus) || b.cpus < 0 || (b.cpus && b.cpus < 0.05)) return "cpus";
+    args.push("--cpus", String(b.cpus && b.cpus < machine.cpus ? Math.round(b.cpus * 100) / 100 : machine.cpus));
+  }
+  if (b.policy !== undefined) {
+    if (!["no", "always", "unless-stopped", "on-failure"].includes(b.policy)) return "policy";
+    args.push("--restart", b.policy);
+  }
+  return args.length ? args : "nothing";
+}
+async function limits(b) {
+  const c = await raw(b.name);
+  const s = shape(c);
+  if (s.self) throw new ctx.Bad("Nocturne ne change pas ses propres limites : elles sont dans son fichier compose.", 409);
+  if (s.owner === "portainer") throw new ctx.Bad("Ce conteneur est défini dans Portainer : ses limites se changent là-bas.", 409);
+  if (s.owner === "game") throw new ctx.Bad("Ce serveur de jeu est réglé par Pterodactyl.", 409);
+  const args = limitArgs(b, c.HostConfig, { memory: totalmem(), cpus: cpus().length });
+  if (typeof args === "string") throw new ctx.Bad(`bad ${args}`);
+  if (b.memory && s.state === "running") {
+    const used = (await stats())[s.name]?.mem ?? 0;
+    if (b.memory < used * 1.05) throw new ctx.Bad(`Il utilise déjà ${Math.ceil(used / 1048576)} Mo : une limite plus basse le ferait tomber.`, 409);
+  }
+  await must(["update", ...args, c.Id]);
+  return details(s.name);
+}
+async function remove(b) {
+  const c = await raw(b.name);
+  const s = shape(c);
+  if (s.self || ["portainer", "git", "game"].includes(s.owner)) throw new ctx.Bad("Ce conteneur est géré ailleurs : il ne se supprime pas d'ici.", 409);
+  if (!stopped(s)) throw new ctx.Bad("Arrête-le d'abord.", 409);
+  await must(["rm", c.Id]); // without -v: its volumes stay
+  return { removed: s.name };
+}
+async function updateOne(b) {
+  const c = await raw(b.name);
+  const s = shape(c);
+  const k = composeOf(c);
+  if (s.self || s.owner !== "compose" || !k) throw new ctx.Bad("Ce conteneur ne se met pas à jour d'ici.", 409);
+  return pub(
+    job(`Mettre à jour ${s.name}`, [
+      { cmd: "docker", args: [...k.args, "pull", k.service], cwd: k.dir },
+      { cmd: "docker", args: [...k.args, "up", "-d", "--no-deps", k.service], cwd: k.dir },
+    ]),
+  );
+}
+
+/* ── Who needs whom ── */
+
+const HOSTISH = /host|url|uri|addr|server|endpoint|dsn|broker|upstream|proxy/i;
+/** For each container, those it needs: its network or processes, "depends_on", or a name found in its settings. */
+export function links(list) {
+  const nameOf = (c) => c.Name.replace(/^\//, "");
+  const label = (c, k) => c.Config.Labels?.[`com.docker.compose.${k}`];
+  const byId = new Map(list.map((c) => [c.Id, nameOf(c)]));
+  const out = {};
+  for (const c of list) {
+    const me = nameOf(c);
+    const needs = new Map();
+    const add = (name, how) => name && name !== me && !needs.has(name) && needs.set(name, how);
+    for (const m of [c.HostConfig?.NetworkMode, c.HostConfig?.PidMode, c.HostConfig?.IpcMode]) {
+      const id = /^container:(.+)$/.exec(m ?? "")?.[1];
+      if (id) add(byId.get(id) ?? list.map(nameOf).find((n) => n === id), "tied");
+    }
+    for (const d of (label(c, "depends_on") ?? "").split(",").filter(Boolean)) {
+      const service = d.split(":")[0];
+      for (const o of list) if (label(o, "project") === label(c, "project") && label(o, "project.working_dir") === label(c, "project.working_dir") && label(o, "service") === service) add(nameOf(o), "compose");
+    }
+    const nets = Object.keys(c.NetworkSettings?.Networks ?? {}).filter((n) => !["bridge", "host", "none"].includes(n));
+    for (const o of list) {
+      const names = new Set();
+      for (const n of nets) {
+        const v = o.NetworkSettings?.Networks?.[n];
+        if (v) for (const a of [nameOf(o), label(o, "service"), ...(v.Aliases ?? [])]) if (a && !o.Id.startsWith(a)) names.add(a.toLowerCase());
+      }
+      if (!names.size) continue;
+      const hit = (c.Config.Env ?? []).some((l) => {
+        const i = l.indexOf("=");
+        const value = l.slice(i + 1).toLowerCase();
+        for (const m of value.matchAll(/(?:^|:\/\/|@|,|\()([a-z0-9][\w.-]*)(:\d+)?(?=$|[/,?)])/g)) if (names.has(m[1]) && (m[2] || m[0].startsWith("://") || m[0].startsWith("@") || HOSTISH.test(l.slice(0, i)))) return true;
+        return false;
+      });
+      if (hit) add(nameOf(o), "settings");
+    }
+    if (needs.size) out[me] = [...needs].map(([name, how]) => ({ name, how }));
+  }
+  return out;
+}
+
+/* ── What each container uses, read from the kernel: no work for Docker ── */
+
+async function usage() {
+  const rows = (await must(["ps", "--no-trunc", "--format", "{{.ID}}\t{{.Names}}"])).trim().split("\n").filter(Boolean);
+  const out = {};
+  await Promise.all(
+    rows.map(async (l) => {
+      const [id, name] = l.split("\t");
+      for (const base of [`/sys/fs/cgroup/system.slice/docker-${id}.scope`, `/sys/fs/cgroup/docker/${id}`]) {
+        const read = (f) => readFile(join(base, f), "utf8").catch(() => "");
+        const [cpu, mem, stat] = await Promise.all([read("cpu.stat"), read("memory.current"), read("memory.stat")]);
+        const usec = /^usage_usec (\d+)/m.exec(cpu);
+        if (!usec || !mem) continue;
+        out[name] = { id: id.slice(0, 12), cpuUsec: +usec[1], mem: Math.max(0, +mem - +(/^inactive_file (\d+)/m.exec(stat)?.[1] ?? 0)) };
+        return;
+      }
+    }),
+  );
+  return { at: Date.now(), containers: out };
+}
+
+/** A shell inside a container, for the terminal; `end` closes what Docker leaves running in it. */
+export async function shellIn(name) {
+  const c = await known(name);
+  if (c.state !== "running") throw new ctx.Bad("not running", 409);
+  const mark = randomUUID();
+  return {
+    args: ["exec", "-it", "-e", `NOCTURNE_TERM=${mark}`, "-e", "TERM=xterm-256color", c.name, "sh", "-c", "command -v bash >/dev/null 2>&1 && exec bash; exec sh"],
+    end: () =>
+      void docker(["exec", c.name, "sh", "-c", 'for p in /proc/[0-9]*; do grep -q "NOCTURNE_TERM=$1" "$p/environ" 2>/dev/null && kill -9 "${p#/proc/}"; done', "sh", mark], { timeout: 15_000 }),
+  };
 }
 
 const size = (s) => {
@@ -178,10 +408,15 @@ async function crash(b) {
 
 async function logs(q) {
   const c = await known(q.name);
-  const tail = Math.min(5000, Math.max(1, Number(q.tail) || 300));
-  const r = await docker(["logs", "--tail", String(tail), "--timestamps", c.name]);
+  const tail = Math.min(50_000, Math.max(1, Number(q.tail) || 300));
+  if (q.since && !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,9})?Z$/.test(q.since)) throw new ctx.Bad("bad since");
+  const r = await docker(["logs", "--tail", String(tail), ...(q.since ? ["--since", q.since] : []), "--timestamps", c.name]);
   // Docker keeps the two streams apart: put back in order by their timestamps.
-  const lines = (r.stdout + r.stderr).split("\n").filter(Boolean).sort();
+  const stamp = (l) => l.slice(0, 30);
+  const lines = `${r.stdout}\n${r.stderr}`
+    .split("\n")
+    .filter((l) => /^\d{4}-\d\d-\d\dT/.test(l))
+    .sort((a, b) => (stamp(a) < stamp(b) ? -1 : stamp(a) > stamp(b) ? 1 : 0));
   return {
     // eslint-disable-next-line no-control-regex
     lines: lines.slice(-tail).map((l) => ({ at: l.slice(0, 30).trim(), text: l.slice(31).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").slice(0, 2000) })),
@@ -201,7 +436,21 @@ async function disk() {
 
 /* ── Services described in Git: one folder each with compose.yaml and nocturne.json ── */
 
-const okStack = (s) => typeof s === "string" && /^[a-z0-9][a-z0-9-]{0,40}$/.test(s) && existsSync(join(STACKS, s, "compose.yaml"));
+/** A folder of the root itself: a link leading elsewhere is not a service. */
+const okStack = (s) => {
+  if (typeof s !== "string" || !/^[a-z0-9][a-z0-9-]{0,40}$/.test(s) || !existsSync(join(STACKS, s, "compose.yaml"))) return false;
+  const root = realpathSync(STACKS);
+  return realpathSync(join(STACKS, s)) === join(root, s) && realpathSync(join(STACKS, s, "compose.yaml")) === join(root, s, "compose.yaml");
+};
+/** Two folders with one project name would remove each other's containers: refused before Compose runs. */
+async function assertProject(name) {
+  const dir = join(STACKS, name);
+  const r = await docker(compose(name, ["config", "--format", "json"]), { env: composeEnv() });
+  if (!r.ok) throw new ctx.Bad(r.stderr.trim().slice(0, 800) || "compose.yaml invalide", 409);
+  const project = JSON.parse(r.stdout).name;
+  const other = (await inspectAll()).find((c) => c.Config.Labels?.["com.docker.compose.project"] === project && c.Config.Labels["com.docker.compose.project.working_dir"] !== dir);
+  if (other) throw new ctx.Bad(`Le nom de projet « ${project} » est déjà celui d'autres conteneurs (${other.Name.slice(1)}).`, 409);
+}
 const readJson = (p, d) => {
   try {
     return JSON.parse(readFileSync(p, "utf8"));
@@ -239,7 +488,7 @@ async function stack(name, all) {
   const missing = envKeys(join(dir, ".env.example"))
     .filter(([k, v]) => !v.startsWith("generate:") && v === "" && !new Map(envKeys(join(dir, ".env"))).get(k))
     .map(([k]) => k);
-  const h = await docker(compose(name, ["config", "--hash", "*"]));
+  const h = await docker(compose(name, ["config", "--hash", "*"]), { env: composeEnv() });
   const want = new Map(
     h.stdout
       .trim()
@@ -262,9 +511,13 @@ async function stack(name, all) {
   // Compose itself whether it would change it.
   const tied = services.filter((s) => s.sync === "drift" && /^container:/m.test(["PidMode", "NetworkMode", "IpcMode"].map((k) => mine.find((x) => x.Name.slice(1) === s.container)?.HostConfig?.[k] ?? "").join("\n")));
   if (tied.length) {
-    const plan = await docker(compose(name, ["up", "-d", "--dry-run"]));
+    const plan = await docker(compose(name, ["up", "-d", "--dry-run"]), { env: composeEnv() });
     if (plan.ok) for (const s of tied) if (!new RegExp(`\\b${s.container}\\s+(Recreate|Starting|Creat)`).test(plan.stdout + plan.stderr)) s.sync = "ok";
   }
+  // Another project with the same name would lose its containers to this one: never applied.
+  const project = /^name:\s*["']?([\w.-]+)/m.exec(readFileSync(join(dir, "compose.yaml"), "utf8"))?.[1] ?? name;
+  const clash = all.find((c) => c.Config.Labels?.["com.docker.compose.project"] === project && c.Config.Labels["com.docker.compose.project.working_dir"] !== dir);
+  const error = !h.ok ? h.stderr.trim().slice(0, 500) : clash ? `Le nom de projet « ${project} » est déjà celui de ${clash.Name.slice(1)}.` : null;
   const enabled = meta.enabled === true;
   const up = services.filter((s) => s.state === "running").length;
   return {
@@ -276,10 +529,10 @@ async function stack(name, all) {
     category: meta.category ?? "Autres",
     enabled,
     missing,
-    error: h.ok ? null : h.stderr.trim().slice(0, 500),
+    error,
     services,
     // What Git asks for, against what runs.
-    state: !h.ok ? "error" : enabled ? (services.every((s) => s.sync === "ok" && s.state === "running") ? "synced" : "drift") : up ? "extra" : "off",
+    state: error ? "error" : enabled ? (services.every((s) => s.sync === "ok" && s.state === "running") ? "synced" : "drift") : up ? "extra" : "off",
   };
 }
 async function stacks() {
@@ -324,8 +577,12 @@ async function stackAction(b) {
     for (const x of s)
       if (x.state === "drift" && !x.missing.length) {
         prepareEnv(x.name);
+        await assertProject(x.name);
         out.push(job(`Appliquer ${x.title}`, [{ cmd: "docker", args: compose(x.name, ["up", "-d", "--remove-orphans"]), cwd: join(STACKS, x.name) }]));
-      } else if (x.state === "extra") out.push(job(`Arrêter ${x.title}`, [{ cmd: "docker", args: compose(x.name, ["down"]), cwd: join(STACKS, x.name) }]));
+      } else if (x.state === "extra") {
+        await assertProject(x.name);
+        out.push(job(`Arrêter ${x.title}`, [{ cmd: "docker", args: compose(x.name, ["down"]), cwd: join(STACKS, x.name) }]));
+      }
     return { jobs: out.map((j) => pub(j)) };
   }
   if (!okStack(b.name)) throw new ctx.Bad("unknown service", 404);
@@ -343,13 +600,16 @@ async function stackAction(b) {
     prepareEnv(b.name);
     const s = await stack(b.name, []);
     if (s.missing.length) throw new ctx.Bad(`À remplir dans ${b.name}/.env : ${s.missing.join(", ")}`, 409);
+    await assertProject(b.name);
     await set(true);
     return pub(job(`Lancer ${title}`, [step(["up", "-d", "--remove-orphans"])]));
   }
   if (b.action === "disable") {
+    await assertProject(b.name);
     await set(false);
     return pub(job(`Arrêter ${title}`, [step(["down"])])); // volumes stay
   }
+  if (b.action === "update") await assertProject(b.name);
   if (b.action === "update") return pub(job(`Mettre à jour ${title}`, [step(["pull"]), step(["up", "-d", "--remove-orphans"])]));
   throw new ctx.Bad("unknown action");
 }
@@ -357,10 +617,17 @@ async function stackAction(b) {
 export async function handle(method, path, query, readBody) {
   if (!path.startsWith("/docker/")) return undefined;
   const p = path.slice(8);
+  for (const part of [services, store]) {
+    const out = await part.handle(method, p, query, readBody);
+    if (out !== undefined) return out;
+  }
   if (method === "GET") {
     if (p === "containers") return (await inspectAll()).map(shape);
     if (p === "stats") return stats();
     if (p === "logs") return logs(query);
+    if (p === "container") return details(query.name);
+    if (p === "links") return links(await inspectAll());
+    if (p === "usage") return usage();
     if (p === "disk") return disk();
     if (p === "stacks") return stacks();
     if (p === "jobs") return [...jobs.values()].reverse().map((j) => pub(j));
@@ -374,6 +641,9 @@ export async function handle(method, path, query, readBody) {
     const b = await readBody();
     if (p === "action") return act(b);
     if (p === "crash") return crash(b);
+    if (p === "limits") return limits(b);
+    if (p === "remove") return remove(b);
+    if (p === "update") return updateOne(b);
     if (p === "stack") return stackAction(b);
     if (p === "prune") {
       const args = b.what === "cache" ? ["builder", "prune", "-f", "--filter", "until=168h"] : b.what === "images" ? ["image", "prune", "-f"] : null;

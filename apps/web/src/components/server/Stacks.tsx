@@ -1,12 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import type { Stack, StacksState } from "@nocturne/shared";
 import { useState } from "react";
+import { useLocation, useSearch } from "wouter";
 import { useT, type MessageKey } from "../../i18n";
 import { api } from "../../lib/api";
 import { toast } from "../../lib/menu";
 import { Icon } from "../Icon";
-import { Empty, LoadError, SectionTitle, Skeleton, Switch, SwitchRow } from "../ui";
+import { Empty, LoadError, PlusIcon, SectionTitle, Skeleton, Switch, SwitchRow } from "../ui";
 import { useAdmin } from "./admin";
+import { Impact } from "./docker/common";
+import { NewService, ServiceSheet } from "./docker/Service";
 import { Confirm, Jobs, StateDot, useAgo, useSend } from "./kit";
 
 /** Services described in Git: the repository says what must run, this page shows the gap and closes it. */
@@ -19,6 +22,13 @@ export function StacksView() {
   const admin = useAdmin();
   const q = useQuery({ queryKey: ["stacks"], queryFn: () => api<StacksState>("/api/server/stacks"), refetchInterval: 20_000, retry: false });
   const [off, setOff] = useState<Stack | null>(null);
+  const [making, setMaking] = useState(false);
+  // "?s=name" opens a service; "from" and "to" bring a newer version of one of its images.
+  const [loc, go] = useLocation();
+  const asked = new URLSearchParams(useSearch());
+  const open = asked.get("s");
+  const [from, to] = [asked.get("from"), asked.get("to")];
+  const show = (name: string | null) => go(`${loc}?t=stacks${name ? `&s=${name}` : ""}`, { replace: true });
   const run = useSend((b: { name?: string; action: string }) => api<{ jobs?: unknown[] }>("/api/server/stacks", { body: b }), ["server-jobs", "stacks"], (r, b) => {
     if (b.action === "sync" && !r.jobs?.length) toast(t("server.s.already"));
   });
@@ -26,7 +36,22 @@ export function StacksView() {
   if (q.isError) return <LoadError onRetry={() => void q.refetch()} />;
   if (!q.data) return <Skeleton className="h-96" />;
   const { repo, stacks, root } = q.data;
-  if (!root || !repo) return <Empty title={t("server.s.noneTitle")}>{t("server.s.none")}</Empty>;
+  const maker = making && <NewService onClose={() => setMaking(false)} onCreated={() => setMaking(false)} />;
+  const add = (
+    <button className="pill-line" onClick={() => setMaking(true)}>
+      <PlusIcon /> {t("dk.new")}
+    </button>
+  );
+  if (!root || !repo || !stacks.length)
+    return (
+      <>
+        <Jobs onDone={() => void q.refetch()} />
+        <Empty title={t("server.s.noneTitle")} action={add}>
+          {t("dk.none")}
+        </Empty>
+        {maker}
+      </>
+    );
   const gap = stacks.filter((s) => s.state === "drift" || s.state === "extra").length;
   const cats = [...new Set(stacks.map((s) => s.category))].sort((a, b) => a.localeCompare(b));
   return (
@@ -36,6 +61,7 @@ export function StacksView() {
         <button className={gap || repo.behind ? "pill-red" : "pill-line"} disabled={!admin.open || run.isPending} onClick={() => run.mutate({ action: "sync" })}>
           <Icon name="refresh" className="size-4" /> {t("server.s.sync")}
         </button>
+        {add}
         {!admin.open && <span className="text-[13px] text-ivory-500">{t("server.needAdmin")}</span>}
       </div>
       <Jobs onDone={() => void q.refetch()} />
@@ -49,7 +75,9 @@ export function StacksView() {
                 <li key={s.name} className="row flex gap-4 py-4">
                   <div className="min-w-0 flex-1">
                     <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <span className="title text-lg text-ivory-50">{s.title}</span>
+                      <button className="title text-left text-lg text-ivory-50 underline-offset-4 hover:underline" onClick={() => show(s.name)}>
+                        {s.title}
+                      </button>
                       <span className={`flex items-center gap-2 text-sm ${s.state === "error" || s.state === "drift" ? "text-ember-400" : "text-ivory-400"}`}>
                         <StateDot tone={s.state === "synced" ? "on" : s.state === "off" ? "off" : s.state === "error" ? "bad" : "wait"} />
                         {t(STATE[s.state])}
@@ -70,18 +98,21 @@ export function StacksView() {
                           ))}
                       </ul>
                     )}
-                    {s.enabled && (
-                      <p className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
-                        {s.url && (
+                    <p className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
+                        {s.enabled && s.url && (
                           <a className="link text-ivory-100" href={s.url} target="_blank" rel="noopener">
                             {t("server.s.open")}
                           </a>
                         )}
-                        <button className="link" disabled={!admin.open || run.isPending} onClick={() => run.mutate({ name: s.name, action: "update" })}>
-                          {t("server.s.update")}
+                        <button className="link" onClick={() => show(s.name)}>
+                          {t("dk.sv.edit")}
                         </button>
-                      </p>
-                    )}
+                        {s.enabled && (
+                          <button className="link" disabled={!admin.open || run.isPending} onClick={() => run.mutate({ name: s.name, action: "update" })}>
+                            {t("server.s.update")}
+                          </button>
+                        )}
+                    </p>
                   </div>
                   <Switch label={s.title} checked={s.enabled} disabled={!admin.open || run.isPending} onChange={(on) => (on ? run.mutate({ name: s.name, action: "enable" }) : setOff(s))} />
                 </li>
@@ -109,8 +140,11 @@ export function StacksView() {
       {off && (
         <Confirm title={t("server.s.offTitle", { name: off.title })} action={t("server.do.stop")} onYes={() => run.mutate({ name: off.name, action: "disable" })} onClose={() => setOff(null)}>
           <p>{t("server.s.offLead")}</p>
+          <Impact names={off.services.flatMap((x) => (x.container ? [x.container] : []))} />
         </Confirm>
       )}
+      {maker}
+      {open && stacks.some((s) => s.name === open) && <ServiceSheet key={open} name={open} swap={from && to ? { from, to } : undefined} onClose={() => show(null)} />}
     </>
   );
 }
