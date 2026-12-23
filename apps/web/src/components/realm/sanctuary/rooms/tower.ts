@@ -1,5 +1,5 @@
 import { BLOODY, COOL, WARM, type Named, type RoomArt } from "../art";
-import { flicker, halo } from "../light";
+import { flame, halo } from "../light";
 import { backWall, barrel, beams, chain, cobweb, crate, ladder, plank, post, skirting } from "../parts";
 import { arch, clamp, disc, fill, hatch, hole, lerp, poly, rect, rng, shade, stroke, T, type G } from "../pen";
 import type { Citadel, Lamp } from "../state";
@@ -226,16 +226,7 @@ export const tower: RoomArt = {
         g.fillStyle = `rgba(215,38,61,${a})`;
         g.fill(disc(h.x, y, 2.6));
       } else if (h.lamp.on) {
-        const k = flicker(f.t, h.x);
-        halo(g, h.x, y, 26 * h.k * k, WARM, 0.7);
-        g.fillStyle = "#ffcf8a";
-        g.beginPath();
-        g.moveTo(h.x, y + 4 * h.k);
-        g.quadraticCurveTo(h.x - 4.6 * h.k, y, h.x + Math.sin(f.t * 3 + h.x), y - 7.4 * h.k * k);
-        g.quadraticCurveTo(h.x + 4.6 * h.k, y, h.x, y + 4 * h.k);
-        g.fill();
-        g.fillStyle = "#fffaf0";
-        g.fill(disc(h.x, y + 1, 1.3 * h.k, 2.2 * h.k));
+        flame(g, h.x, y + 3.8 * h.k, 4.4 * h.k, f.t, h.x);
       }
     }
     if (alarm(s)) {

@@ -6,7 +6,7 @@ import { PALE, WARM } from "./art";
 import { drawBat, drawCat, drawGhost, drawRat, ghostAt, newBats, newCat, stepBats, stepCat } from "./beasts";
 import { bodyOf, CLOAKS, drawFolk, heroLook, newCape, stepCape, tool, type Body, type CloakName } from "./folk";
 import { Heaven, type View } from "./heaven";
-import { Sheets, type Sheet } from "./layers";
+import { Living, Sheets, type Sheet } from "./layers";
 import { drawSoul, heed, newSouls, stepSouls, type Soul, type SoulId } from "./lives";
 import { clamp, disc, fill, lerp, smooth, stroke, type G } from "./pen";
 import { bell, cellSheet, drawDoor, HATCHES, wellSheets, massSheets, outsideGlow, outsideSheets, passageLights, passageSheet, sleeper } from "./shell";
@@ -78,6 +78,8 @@ export class Engine {
   private zoomed: "near" | "far" | "all" = "near";
   private pan = { x: 0, y: 0 };
   private sheets: Sheets;
+  /** Rooms, flames and people, a dozen pictures a second each. */
+  private living: Living;
   private heaven = new Heaven();
   private light = new LightMap();
   private cape = newCape(6, 9.4);
@@ -85,6 +87,8 @@ export class Engine {
   private bats = newBats();
   private t = 40;
   private last = 0;
+  /** The time of the last picture. */
+  private shown = -1;
   private drawn = 0;
   private raf = 0;
   private quiet = 0;
@@ -117,7 +121,9 @@ export class Engine {
     this.g = canvas.getContext("2d", { alpha: false })!;
     this.sky = skyOf(new Date());
     this.souls = newSouls(s, this.sky);
-    this.sheets = new Sheets(matchMedia("(max-width: 760px)").matches ? 2 : 2.5);
+    const most = matchMedia("(max-width: 760px)").matches ? 2 : 2.5;
+    this.sheets = new Sheets(most);
+    this.living = new Living(most);
     this.settle(true);
   }
 
@@ -154,6 +160,7 @@ export class Engine {
     this.raf = 0;
     this.visible = false;
     this.sheets.drop();
+    this.living.drop();
   }
   get zoom() {
     return this.zoomed;
@@ -535,17 +542,31 @@ export class Engine {
     if (this.open.cell && inView(cellSheet.box)) this.sheets.draw(g, cellSheet, px, settled);
     mark("still");
 
+    this.living.begin(t, Math.max(0, t - this.shown), t === this.shown || this.life === 0);
+    this.shown = t;
     const f: Frame = { t, dt: 0, sky, hero: { x: this.hero.x, y: this.hero.y, vx: this.hero.vx }, open: this.open, rung: this.rung, at: this.at, sees: (x, r) => x + r > box.x0 && x - r < box.x1 };
     // Doors stand behind those who pass.
     for (const d of DOORS) if (inView({ x0: d.x0, x1: d.x1, y0: d.y - d.h, y1: d.y })) drawDoor(g, d, smooth(0, 1, this.doors.get(d.id)!));
     const bellSeen = inView({ x0: 1460, x1: 1660, y0: -900, y1: -800 });
     if (bellSeen) bell(g, 1560, -878, this.swing.a);
-    for (const r of rooms) ART[r.id].live?.(g, s, f);
+    const here = (r: (typeof ROOMS)[number]) => r.id === this.place;
+    for (const r of rooms) {
+      const art = ART[r.id];
+      if (art.live) REACH[r.id].forEach((b, i) => inView(b) && this.living.draw(g, `live-${r.id}-${i}`, b, px, settled, here(r) ? 12 : 7, s[r.id].state, (q) => art.live!(q, s, f), { pen: true }));
+    }
     if (this.open.cell && inView(cellSheet.box)) sleeper(g, t, this.awake);
-    if (this.life === 2) drawRat(g, 1230, 1330, -0.5, t, 0.3), drawRat(g, 530, 30, 329.5, t, 0.72), drawRat(g, 700, 1100, 329.5, t, 0.05);
-    for (const o of this.souls) if (inView({ x0: o.w.x - 60, x1: o.w.x + 60, y0: o.w.y - 100, y1: o.w.y + 4 })) drawSoul(g, o, t, o.id === this.close);
-    if (inView({ x0: this.cat.w.x - 30, x1: this.cat.w.x + 30, y0: this.cat.w.y - 40, y1: this.cat.w.y + 4 })) drawCat(g, this.cat, t);
-    this.drawHero(g, t);
+    if (this.life === 2) for (const [a, b, y, k] of RATS) if (inView({ x0: Math.min(a, b), x1: Math.max(a, b), y0: y - 20, y1: y })) drawRat(g, a, b, y, t, k);
+    for (const o of this.souls) if (inView({ x0: o.w.x - 60, x1: o.w.x + 60, y0: o.w.y - 100, y1: o.w.y + 4 })) {
+      const { x, y } = o.w;
+      const going = !!o.w.plan || !!o.w.way || Math.abs(o.w.vx) > 4;
+      this.living.draw(g, `soul-${o.id}`, { x0: x - 72, x1: x + 72, y0: y - 112, y1: y + 12 }, px, settled, going ? 15 : 8, `${o.id === this.close}${o.w.dir > 0}`, (q) => drawSoul(q, o, t, o.id === this.close), { follow: true, pen: true });
+    }
+    if (inView({ x0: this.cat.w.x - 30, x1: this.cat.w.x + 30, y0: this.cat.w.y - 40, y1: this.cat.w.y + 4 })) {
+      const { x, y } = this.cat.w;
+      this.living.draw(g, "cat", { x0: x - 40, x1: x + 40, y0: y - 44, y1: y + 6 }, px, settled, this.cat.w.plan ? 18 : 9, this.cat.act, (q) => drawCat(q, this.cat, t), { follow: true, pen: true });
+    }
+    const me = this.hero;
+    this.living.draw(g, "hero", { x0: me.x - 76, x1: me.x + 76, y0: me.y - 112, y1: me.y + 14 }, px, settled, this.quiet ? 12 : 30, `${me.dir > 0}${me.way}${this.dress.cloak}${this.dress.hold}${this.zoomed}${!!me.floor}`, (q) => this.drawHero(q, t), { follow: true, pen: true });
     for (const r of rooms) ART[r.id].front?.(g, s, f);
     for (const p of this.dust) {
       g.globalAlpha = (p.life / p.all) * 0.5;
@@ -569,14 +590,18 @@ export class Engine {
     g.globalCompositeOperation = "lighter";
     for (const r of rooms) {
       const lit = s[r.id].state !== "sealed" && s[r.id].state !== "mute";
-      if (r.id === "roof") ART.roof.glow?.(g, s, f);
-      if (r.id === "roof" || !lit) continue;
+      const art = ART[r.id];
+      if (r.id !== "roof" && !lit) continue;
+      if (r.id === "roof") {
+        art.glow?.(g, s, f);
+        continue;
+      }
       g.save();
       g.beginPath();
       g.rect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
       g.clip();
       bloom(g, darks.find((d) => d.box === r)!.lights, t);
-      ART[r.id].glow?.(g, s, f);
+      art.glow?.(g, s, f);
       g.restore();
     }
     for (const d of DOORS) if (d.x1 - d.x0 > 60 && inView({ x0: d.x0, x1: d.x1, y0: d.y - d.h, y1: d.y })) flame(g, (d.x0 + d.x1) / 2, d.y - 72, 5.4, t, d.x0);
@@ -595,10 +620,11 @@ export class Engine {
     }
     for (const b of this.bats) if (inView({ x0: b.x - 20, x1: b.x + 20, y0: b.y - 20, y1: b.y + 20 })) drawBat(g, b, t);
     // Weather in front, only where there is no roof.
-    if (sky.weather !== "clear" && this.life > 0) {
+    const out = OUTDOORS.filter(inView);
+    if (sky.weather !== "clear" && this.life > 0 && out.length) {
       g.save();
       g.beginPath();
-      for (const o of OUTDOORS) if (inView(o)) g.rect(o.x0, o.y0, o.x1 - o.x0, o.y1 - o.y0);
+      for (const o of out) g.rect(o.x0, o.y0, o.x1 - o.x0, o.y1 - o.y0);
       screen();
       g.clip();
       this.heaven.weather(g, view, sky, t, 1);
@@ -631,15 +657,21 @@ export class Engine {
     };
   }
 
-  private darks(rooms: typeof ROOMS, f: Frame, inView: (b: Box) => boolean): Dark[] {
-    const { s, sky } = this;
-    const day = sky.day * 0.8 + sky.dawn * 0.15;
-    const mixed = (k = 1) => NIGHT.map((v, i) => clamp((lerp(v, DAY[i]!, day) + sky.moon * 0.035) * k)) as unknown as [number, number, number];
+  /** What the player lights. */
+  private own(): Light[] {
     const h = this.hero;
     // The player always carries a little light: one must see where one goes.
     const own: Light[] = [{ x: h.x, y: h.y - 44, r: this.dress.hold === "lantern" ? 0 : 118, c: PALE, a: 0.4 }];
     if (this.dress.hold === "lantern") own.push({ x: h.x + h.dir * 15, y: h.y - 32, r: 178, c: WARM, a: 0.86, flame: 1 });
     if (this.dress.hold === "staff") own.push({ x: h.x + h.dir * 9, y: h.y - 74, r: 140, c: [1, 0.42, 0.46], a: 0.5 });
+    return own;
+  }
+  private darks(rooms: typeof ROOMS, f: Frame, inView: (b: Box) => boolean): Dark[] {
+    const { s, sky } = this;
+    const day = sky.day * 0.8 + sky.dawn * 0.15;
+    const mixed = (k = 1) => NIGHT.map((v, i) => clamp((lerp(v, DAY[i]!, day) + sky.moon * 0.035) * k)) as unknown as [number, number, number];
+    const h = this.hero;
+    const own = this.own();
     const list: Dark[] = [];
     for (const r of rooms) {
       if (r.id === "roof") continue;
@@ -709,7 +741,15 @@ export class Engine {
     if (by) at(this.anchors.who, by[0], by[1]);
     for (const [id, el] of this.anchors.speech) {
       const p = head(id);
-      if (p) at(el, p[0], p[1]);
+      if (!p) continue;
+      // What the hero says goes over the prompt of the thing, never across it.
+      const over = id === "hero" && th ? this.floorY(th.floor) - th.h : null;
+      const tall = (this.anchors.thing?.offsetHeight ?? 0) / cam.z;
+      if (over !== null && p[1] > over - tall && p[1] - el.offsetHeight / cam.z < over) p[1] = over - tall - 6 / cam.z;
+      at(el, p[0], p[1]);
+      // A name steps aside for a voice.
+      const n = this.named;
+      if (n && this.anchors.named && Math.abs(n.x - p[0]) < 190 / cam.z && Math.abs(n.y - p[1]) < 90 / cam.z) this.anchors.named.style.visibility = "hidden";
     }
     if (this.zoomed === "all") for (const [id, el] of this.anchors.labels) {
       const r = room(id);
@@ -727,6 +767,22 @@ export class Engine {
 
 const inside = (p: { x: number; y: number }, b: Box) => p.x > b.x0 - 150 && p.x < b.x1 + 150 && p.y > b.y0 - 60 && p.y < b.y1 + 100;
 const GLASS = new Path2D("M1836 0 L1836 -249 L2168 -399 L2500 -249 L2500 0 Z");
+/** Where the moving parts of each room reach: a small picture costs little to draw again. Measured over a year of hours. */
+const reach = (x0: number, x1: number, y0: number, y1: number): Box => ({ x0, x1, y0, y1 });
+const REACH: Record<RoomId, Box[]> = {
+  hall: [reach(668, 732, -116, -30)],
+  library: [reach(930, 994, -460, -376), reach(1168, 1208, -536, -492)],
+  forge: [reach(172, 324, -80, 4)],
+  tower: [reach(188, 326, -728, -636), reach(354, 384, -760, -636), reach(386, 432, -1022, -976)],
+  treasury: [reach(1372, 1412, -174, -150), reach(1490, 1546, -64, -34)],
+  garden: [reach(1922, 2006, -232, -174), reach(2206, 2294, -232, -174)],
+  laboratory: [reach(178, 470, -464, -360)],
+  scriptorium: [reach(1606, 1714, -452, -362)],
+  crypt: [reach(1508, 1704, 112, 331)],
+  roof: [reach(500, 630, -864, -700), reach(705, 825, -762, -632), reach(930, 1014, -746, -632), reach(1122, 1254, -880, -726), reach(1284, 1384, -778, -706)],
+  dungeon: [reach(244, 518, 40, 331)],
+};
+const RATS = [[1230, 1330, -0.5, 0.3], [530, 30, 329.5, 0.72], [700, 1100, 329.5, 0.05]] as const;
 const PLAIN = [[-900, 2, 3160, 400], [-34, -638, 1834, 2], [66, -1124, 514, -638]] as const;
 const OUTDOORS: Box[] = [
   { x0: -820, x1: -36, y0: -1480, y1: 0 },

@@ -7,6 +7,18 @@ import { CRIMSON, EMBER, IVORY, MOON } from "../palette";
  */
 export type G = CanvasRenderingContext2D;
 
+/** A finished picture. A canvas is copied each time it is shown; a bitmap is not. */
+export type Plate = ImageBitmap | HTMLCanvasElement;
+export type Easel = OffscreenCanvas | HTMLCanvasElement;
+/** Something to draw on. `pen`: strokes, kept by the processor, which cuts them three times faster than a graphics card. */
+export function easel(w: number, h: number, pen = false): { c: Easel; g: G } {
+  const c = typeof OffscreenCanvas === "function" ? new OffscreenCanvas(Math.max(1, Math.ceil(w)), Math.max(1, Math.ceil(h))) : Object.assign(document.createElement("canvas"), { width: Math.ceil(w), height: Math.ceil(h) });
+  return { c, g: c.getContext("2d", { willReadFrequently: pen }) as unknown as G };
+}
+/** Takes the picture off its easel, which is left blank. */
+export const dry = (c: Easel): Plate => ("transferToImageBitmap" in c ? c.transferToImageBitmap() : c);
+export const burn = (p: Plate | undefined) => p && ("close" in p ? p.close() : void (p.width = p.height = 0));
+
 /** The tones of a room in full light. */
 export const T = {
   wall: "#38373d",

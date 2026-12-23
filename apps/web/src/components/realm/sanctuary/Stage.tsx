@@ -223,6 +223,10 @@ export function Stage({ citadel, engine: out, walk, onBroken }: { citadel: Citad
     engine.wake();
     if (life === 0) engine.still();
   }, [engine, plate, life]);
+  // Without movement nothing follows by itself: new words are put in their place with one more picture.
+  useEffect(() => {
+    if (life === 0) engine?.still();
+  }, [engine, life, zoom, thing, named, who, said, noticed]);
   const wear = (d: Dress) => {
     setDress(d);
     keep(d);

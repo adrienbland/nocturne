@@ -1,5 +1,5 @@
 import { halo } from "../light";
-import { arch, fill, hatch, rect, rng, shade, stroke, T, disc, within, type G } from "../pen";
+import { arch, disc, dry, easel, fill, hatch, rect, rng, shade, stroke, T, within, type G, type Plate } from "../pen";
 import { skull } from "../parts";
 
 /** A hearth and its fire: used by the hall and by the forge, at two sizes. */
@@ -49,10 +49,41 @@ export function logs(g: G, x: number, y: number, k = 1) {
     fill(g, disc(x + s * 33 * k, y - 22 * k, 3.4), T.iron, T.ironLit, 0.9);
   }
 }
-/** The fire itself: tongues that rise and break, sparks. `heat` 0 to 1. */
+/**
+ * The fire itself: tongues that rise and break, sparks. `heat` 0 to 1. Three seconds of it are drawn
+ * once, end meeting beginning, then shown like a film.
+ */
+const LOOP = 3;
+const SHOTS = 30;
+const FILM = { w: 150, h: 130, x: 75, y: 100 };
+const films = new Map<string, Plate>();
 export function fire(g: G, x: number, y: number, k: number, t: number, heat: number) {
   if (heat <= 0.02) return;
   halo(g, x, y - 12 * k, 105 * k * (0.6 + heat * 0.5), [1, 0.5, 0.18], 0.55 * heat);
+  const hot = Math.max(1, Math.round(heat * 6)) / 6;
+  let film = films.get(`${hot}`);
+  const z = 1.6;
+  if (!film) {
+    const { c, g: q } = easel(FILM.w * z * 6, FILM.h * z * 5, true);
+    q.globalCompositeOperation = "lighter";
+    for (let i = 0; i < SHOTS; i++) {
+      q.setTransform(z, 0, 0, z, (i % 6) * FILM.w * z, Math.floor(i / 6) * FILM.h * z);
+      q.save();
+      q.beginPath();
+      q.rect(0, 0, FILM.w, FILM.h);
+      q.clip();
+      burning(q, FILM.x, FILM.y, 1, (i / SHOTS) * LOOP, hot);
+      q.restore();
+    }
+    films.set(`${hot}`, (film = dry(c)));
+  }
+  const i = Math.floor(((t + x * 0.01) * SHOTS) / LOOP) % SHOTS;
+  const [w, h] = [FILM.w * z, FILM.h * z];
+  g.drawImage(film, (i % 6) * w, Math.floor(i / 6) * h, w, h, x - FILM.x * k, y - FILM.y * k, FILM.w * k, FILM.h * k);
+}
+/** Every wave comes back to its start at the end of the loop. */
+const wave = (speed: number) => (Math.max(1, Math.round((speed * LOOP) / (Math.PI * 2))) * Math.PI * 2) / LOOP;
+function burning(g: G, x: number, y: number, k: number, t: number, heat: number) {
   const n = 7;
   for (const [c, w, h, sh] of [["rgba(170,42,20,.75)", 1.25, 1.16, 0], ["#e5702a", 0.95, 0.9, 1.7], ["#ffb45e", 0.62, 0.64, 3.1], ["#fff0cf", 0.3, 0.34, 4.4]] as const) {
     g.fillStyle = c;
@@ -63,9 +94,9 @@ export function fire(g: G, x: number, y: number, k: number, t: number, heat: num
       const f = (i + 0.5) / n;
       const px = x - W + 2 * W * f;
       const tall = Math.sin(f * Math.PI) * 0.75 + 0.3;
-      const lick = 0.62 + 0.38 * Math.sin(t * (5.2 + i * 0.9) + i * 2.3 + sh) * Math.sin(t * 2.1 + i * 1.1 + sh);
+      const lick = 0.62 + 0.38 * Math.sin(t * wave(5.2 + i * 0.9) + i * 2.3 + sh) * Math.sin(t * wave(2.1) + i * 1.1 + sh);
       const top = y - 44 * k * h * tall * lick * (0.35 + heat * 0.75);
-      const sway = Math.sin(t * 3.3 + i + sh) * 5 * k;
+      const sway = Math.sin(t * wave(3.3) + i + sh) * 5 * k;
       g.quadraticCurveTo(px - (W / n) * 0.9, y - 5 * k, px + sway, top);
       g.quadraticCurveTo(px + (W / n) * 0.5, y - 10 * k * tall, x - W + (2 * W * (i + 1)) / n, y + 2 * k);
     }
@@ -75,13 +106,13 @@ export function fire(g: G, x: number, y: number, k: number, t: number, heat: num
   }
   // Embers under the logs, and sparks.
   for (let i = 0; i < 9; i++) {
-    g.fillStyle = `rgba(255,${120 + ((i * 41) % 80)},50,${0.4 + 0.4 * Math.sin(t * 2.2 + i * 1.9)})`;
+    g.fillStyle = `rgba(255,${120 + ((i * 41) % 80)},50,${0.4 + 0.4 * Math.sin(t * wave(2.2) + i * 1.9)})`;
     g.fill(disc(x - 26 * k + i * 6.4 * k, y + 8 * k + ((i * 7) % 3), 2.2 * k));
   }
   const m = Math.round(8 * heat);
   for (let i = 0; i < m; i++) {
-    const p = (t * (0.34 + (i % 4) * 0.07) + i * 0.137) % 1;
+    const p = (((1 + (i % 3 === 0 ? 1 : 0)) * t) / LOOP + i * 0.137) % 1;
     g.fillStyle = `rgba(255,190,110,${(1 - p) * 0.9})`;
-    g.fill(disc(x + Math.sin(t * 1.4 + i * 2.6) * 13 * k + (((i * 53) % 40) - 20) * k * (0.5 + p * 0.5), y - 14 * k - p * 62 * k, 1.1 * (1 - p * 0.5) * k));
+    g.fill(disc(x + Math.sin(t * wave(2.1) + i * 2.6) * 13 * k + (((i * 53) % 40) - 20) * k * (0.5 + p * 0.5), y - 14 * k - p * 62 * k, 1.1 * (1 - p * 0.5) * k));
   }
 }

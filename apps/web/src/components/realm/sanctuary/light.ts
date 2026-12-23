@@ -1,5 +1,5 @@
 import type { Light } from "./art";
-import { clamp, rng, type G } from "./pen";
+import { clamp, dry, easel, rng, type G, type Plate } from "./pen";
 import type { Box } from "./world";
 
 /**
@@ -19,14 +19,12 @@ export interface Dark {
 const css = (c: readonly number[], a = 1) => `rgba(${c.map((v) => Math.round(clamp(v) * 255)).join(",")},${a})`;
 
 /** One round light per colour, kept. It falls by steps, like the rings an engraver leaves around a candle. */
-const spots = new Map<string, HTMLCanvasElement>();
+const spots = new Map<string, Plate>();
 function spot(c: readonly [number, number, number]) {
   const id = c.join();
   let s = spots.get(id);
   if (!s) {
-    s = document.createElement("canvas");
-    s.width = s.height = 192;
-    const g = s.getContext("2d")!;
+    const { c: e, g } = easel(192, 192);
     const grad = g.createRadialGradient(96, 96, 0, 96, 96, 96);
     const steps = 9;
     for (let i = 0; i < steps; i++) {
@@ -38,6 +36,7 @@ function spot(c: readonly [number, number, number]) {
     grad.addColorStop(1, css(c, 0));
     g.fillStyle = grad;
     g.fillRect(0, 0, 192, 192);
+    s = dry(e);
     spots.set(id, s);
   }
   return s;
@@ -99,14 +98,12 @@ export function bloom(g: G, lights: Light[], t: number, k = 0.13) {
 /* ── What shines by itself ── */
 
 /** The halo an engraver puts around a flame: short strokes that leave it. Kept, one per colour. */
-const halos = new Map<string, HTMLCanvasElement>();
+const halos = new Map<string, Plate>();
 export function halo(g: G, x: number, y: number, r: number, c: readonly [number, number, number], a: number) {
   const id = c.join();
   let s = halos.get(id);
   if (!s) {
-    s = document.createElement("canvas");
-    s.width = s.height = 256;
-    const q = s.getContext("2d")!;
+    const { c: e, g: q } = easel(256, 256);
     q.translate(128, 128);
     const grad = q.createRadialGradient(0, 0, 0, 0, 0, 128);
     grad.addColorStop(0, css(c, 0.42));
@@ -128,6 +125,7 @@ export function halo(g: G, x: number, y: number, r: number, c: readonly [number,
       q.lineTo(Math.cos(ang) * to, Math.sin(ang) * to);
       q.stroke();
     }
+    s = dry(e);
     halos.set(id, s);
   }
   g.globalAlpha = a;
@@ -135,12 +133,30 @@ export function halo(g: G, x: number, y: number, r: number, c: readonly [number,
   g.globalAlpha = 1;
 }
 
-/** A flame standing on its wick. Everything is given by the time: nothing to keep. */
-export function flame(g: G, x: number, y: number, s: number, t: number, k = 0, c: readonly [number, number, number] = [1, 0.62, 0.26]) {
+/** A flame standing on its wick, drawn once in two dozen shapes and then stamped: there are hundreds. `bare`: without its halo, for a crowd. */
+const CELL = 128;
+const SHAPES = 24;
+const strips = new Map<string, Plate>();
+export function flame(g: G, x: number, y: number, s: number, t: number, k = 0, c: readonly [number, number, number] = FLAME, bare = false) {
+  const id = c.join() + bare;
+  let strip = strips.get(id);
+  if (!strip) {
+    const { c: e, g: q } = easel(CELL * SHAPES, CELL);
+    q.globalCompositeOperation = "lighter";
+    for (let i = 0; i < SHAPES; i++) tongue(q, CELL * (i + 0.5), CELL * 0.6, CELL / 14, i / 11, i * 0.0001, c, bare);
+    strip = dry(e);
+    strips.set(id, strip);
+  }
+  const at = Math.floor(t * 11 + Math.abs(k) * 7.3) % SHAPES;
+  const r = s * 14;
+  g.drawImage(strip, at * CELL, 0, CELL, CELL, x - r / 2, y - r * 0.6, r, r);
+}
+const FLAME = [1, 0.62, 0.26] as const;
+function tongue(g: G, x: number, y: number, s: number, t: number, k: number, c: readonly [number, number, number], bare: boolean) {
   const f = flicker(t, k);
   const bend = (Math.sin(t * 3.1 + k * 4) + Math.sin(t * 7.3 + k)) * 0.09 * s;
   const h = s * (1.9 + (f - 1) * 3.4);
-  halo(g, x, y - h * 0.35, s * 6.4 * f, c, 0.62);
+  if (!bare) halo(g, x, y - h * 0.35, s * 6.4 * f, c, 0.62);
   for (const [w, top, color] of [
     [0.5, 1, "#ee8a3a"],
     [0.34, 0.74, "#ffcf8a"],
@@ -182,4 +198,21 @@ export function beam(g: G, cx: number, base: number, w: number, h: number, floor
   }
   g.stroke();
   g.restore();
+}
+
+/** A small point of colour ("r,g,b"), stamped. */
+const dots = new Map<string, Plate>();
+export function dot(g: G, x: number, y: number, r: number, c: string, a = 1, ry = r) {
+  let p = dots.get(c);
+  if (!p) {
+    const { c: e, g: q } = easel(24, 24);
+    q.fillStyle = `rgb(${c})`;
+    q.beginPath();
+    q.arc(12, 12, 11, 0, Math.PI * 2);
+    q.fill();
+    dots.set(c, (p = dry(e)));
+  }
+  g.globalAlpha = clamp(a);
+  g.drawImage(p, x - (r * 12) / 11, y - (ry * 12) / 11, (r * 24) / 11, (ry * 24) / 11);
+  g.globalAlpha = 1;
 }

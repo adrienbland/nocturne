@@ -1,5 +1,5 @@
 import { COOL, PALE, WARM, type Named, type RoomArt } from "../art";
-import { halo } from "../light";
+import { dot, halo } from "../light";
 import { barrel, chain, crate, post, skirting } from "../parts";
 import { arch, clamp, disc, fill, hatch, hole, lerp, masonry, mixHex, poly, rect, rng, shade, stroke, T, type G, type Rand } from "../pen";
 import type { Plant } from "../state";
@@ -384,8 +384,7 @@ export const garden: RoomArt = {
       halo(g, q.x, -30 - h * 0.6, 42, WARM, 0.2 + 0.06 * Math.sin(f.t * 1.2 + q.x));
       for (let i = 0; i < 3; i++) {
         const a = 0.5 + 0.5 * Math.sin(f.t * 1.5 + i * 2.2 + q.x);
-        g.fillStyle = `rgba(240,248,255,${0.75 * a})`;
-        g.fill(disc(q.x + Math.sin(i * 7.7 + q.x) * 13, -46 - (h * (i + 1)) / 4, 1.2));
+        dot(g, q.x + Math.sin(i * 7.7 + q.x) * 13, -46 - (h * (i + 1)) / 4, 1.2, "240,248,255", 0.75 * a);
       }
     }
     if (f.sky.day < 0.3)
@@ -393,10 +392,8 @@ export const garden: RoomArt = {
         const x = lerp(1880, 2470, ((i * 0.381 + f.t * 0.006 * (1 + (i % 3))) % 1 + 1) % 1);
         const y = -60 - (i % 5) * 32 + Math.sin(f.t * 0.8 + i * 1.7) * 16;
         const a = Math.max(0, Math.sin(f.t * 1.3 + i * 2.4));
-        g.fillStyle = `rgba(214,236,150,${0.22 * a})`;
-        g.fill(disc(x, y, 5));
-        g.fillStyle = `rgba(236,250,190,${a})`;
-        g.fill(disc(x, y, 1.3));
+        dot(g, x, y, 5, "214,236,150", 0.22 * a);
+        dot(g, x, y, 1.3, "236,250,190", a);
       }
     // At midnight the moon comes to drink.
     if (f.sky.hour >= 23.5 || f.sky.hour < 1) halo(g, 2392, -46, 60, COOL, 0.6 + 0.2 * Math.sin(f.t));

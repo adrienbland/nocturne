@@ -1,6 +1,6 @@
 import { moonLitPath } from "../../../lib/moon";
 import { halo } from "./light";
-import { clamp, disc, hatch, lerp, mixHex, rng, within, type G, type Rand } from "./pen";
+import { burn, clamp, disc, dry, easel, hatch, lerp, mixHex, rng, within, type G, type Plate, type Rand } from "./pen";
 import type { Sky } from "./season";
 
 /** What is behind the citadel: the sky, the real moon, three ranges of country, the weather. */
@@ -225,11 +225,45 @@ function keep(g: G, x: number, y: number, k: number, c: Tones, r: Rand) {
   g.restore();
 }
 
+/** The sun of old maps: a ringed coin, straight rays and wavy ones in turn. Radius 1, rays to 2. */
+const SUN = (() => {
+  const straight = new Path2D();
+  const wavy = new Path2D();
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * TAU;
+    const at = (r: number, side: number): [number, number] => [Math.cos(a) * r - Math.sin(a) * side, Math.sin(a) * r + Math.cos(a) * side];
+    if (i % 2) {
+      wavy.moveTo(...at(1.22, 0));
+      wavy.bezierCurveTo(...at(1.38, 0.13), ...at(1.52, -0.13), ...at(1.74, 0.03));
+      continue;
+    }
+    straight.moveTo(...at(1.2, 0.1));
+    straight.lineTo(...at(i % 4 ? 1.8 : 2.05, 0));
+    straight.lineTo(...at(1.2, -0.1));
+    straight.closePath();
+  }
+  return { straight, wavy };
+})();
+function drawSun(g: G, x: number, y: number, R: number, a: number) {
+  g.save();
+  g.translate(x, y);
+  g.scale(R, R);
+  g.globalAlpha = a;
+  g.fillStyle = g.strokeStyle = "#e6c489";
+  g.fill(disc(0, 0, 1));
+  g.fill(SUN.straight);
+  g.lineWidth = 1.3 / R;
+  g.stroke(SUN.wavy);
+  g.strokeStyle = "rgba(92,62,28,.6)";
+  g.lineWidth = 0.9 / R;
+  g.stroke(disc(0, 0, 0.84));
+  g.stroke(disc(0, 0, 0.7));
+  g.restore();
+}
+
 function moonFace(R: number, phase: number, dpr: number) {
-  const c = document.createElement("canvas");
   const pad = 4;
-  c.width = c.height = Math.ceil((R + pad) * 2 * dpr);
-  const g = c.getContext("2d")!;
+  const { c, g } = easel((R + pad) * 2 * dpr, (R + pad) * 2 * dpr);
   g.scale(dpr, dpr);
   g.translate(pad, pad);
   const all = disc(R, R, R);
@@ -280,14 +314,11 @@ function moonFace(R: number, phase: number, dpr: number) {
       g.stroke();
     }
   });
-  return c;
+  return dry(c);
 }
 
 function cloudSprite(seed: number, w: number, h: number, s: Sky, dpr: number) {
-  const c = document.createElement("canvas");
-  c.width = w * dpr;
-  c.height = h * dpr;
-  const g = c.getContext("2d")!;
+  const { c, g } = easel(w * dpr, h * dpr);
   g.scale(dpr, dpr);
   const r = rng(seed);
   const p = new Path2D();
@@ -330,14 +361,24 @@ function cloudSprite(seed: number, w: number, h: number, s: Sky, dpr: number) {
   g.globalAlpha = 0.6;
   g.lineWidth = 1;
   g.stroke(p);
-  return c;
+  return dry(c);
+}
+
+/** One flake, stamped as often as needed: far cheaper than as many circles. */
+let stamp: Plate | null = null;
+function flake() {
+  if (stamp) return stamp;
+  const { c, g } = easel(16, 16);
+  g.fillStyle = "#eef0f6";
+  g.fill(disc(8, 8, 7.5));
+  return (stamp = dry(c));
 }
 
 export class Heaven {
-  private strips = new Map<string, HTMLCanvasElement>();
+  private strips = new Map<string, Plate>();
   private key = "";
-  private face: { c: HTMLCanvasElement; id: string } | null = null;
-  private clouds: { c: HTMLCanvasElement; x: number; y: number; v: number; w: number; h: number; p: number }[] = [];
+  private face: { c: Plate; id: string } | null = null;
+  private clouds: { c: Plate; x: number; y: number; v: number; w: number; h: number; p: number }[] = [];
   private stars = (() => {
     const r = rng(77);
     return Array.from({ length: 260 }, () => ({ x: r(), y: r() * r() * 1.1, m: Math.pow(r(), 3), k: r() * 9 }));
@@ -354,13 +395,11 @@ export class Heaven {
     const c = tones(sky);
     const q = Math.min(1.5, dpr);
     for (const kind of ["peaks", "hills", "forest"] as const) {
-      const s = this.strips.get(kind) ?? document.createElement("canvas");
-      s.width = L * q;
-      s.height = HS * q;
-      const g = s.getContext("2d")!;
+      const { c: s, g } = easel(L * q, HS * q);
       g.setTransform(q, 0, 0, q, 0, 0);
       strip(kind, c, sky)(g);
-      this.strips.set(kind, s);
+      burn(this.strips.get(kind));
+      this.strips.set(kind, dry(s));
     }
     const r = rng(21);
     this.clouds = Array.from({ length: 7 }, (_, i) => {
@@ -390,26 +429,15 @@ export class Heaven {
     // Stars, a few of which tremble.
     const dim = 1 - Math.max(sky.day, sky.dawn * 0.7);
     if (dim > 0.03 && sky.weather !== "rain") {
-      g.fillStyle = "#e9e6de";
-      const sx = v.x * 0.02 * v.z;
-      const sy = (v.y + 400) * 0.03 * v.z;
-      for (const s of this.stars) {
-        const x = (((s.x * v.w * 1.2 - sx) % (v.w * 1.2)) + v.w * 1.2) % (v.w * 1.2);
-        const y = s.y * v.h * 0.95 - sy;
-        if (x > v.w || y < 0 || y > v.h) continue;
-        g.globalAlpha = dim * (0.24 + 0.7 * s.m) * (s.m > 0.4 ? 0.72 + 0.28 * Math.sin(t * (1 + s.k * 0.2) + s.k) : 1);
-        const r = 0.5 + s.m * 0.9;
-        if (s.m > 0.72) {
-          // The bright ones have four rays.
-          g.beginPath();
-          g.moveTo(x, y - r * 4);
-          g.quadraticCurveTo(x, y, x + r * 4, y);
-          g.quadraticCurveTo(x, y, x, y + r * 4);
-          g.quadraticCurveTo(x, y, x - r * 4, y);
-          g.quadraticCurveTo(x, y, x, y - r * 4);
-          g.fill();
-        } else g.fillRect(x - r / 2, y - r / 2, r, r);
-      }
+      // Three plates of stars that tremble in turn.
+      const W = v.w * 1.2;
+      const H = v.h * 0.95;
+      const from = -((((v.x * 0.02 * v.z) % W) + W) % W);
+      const y = -(v.y + 400) * 0.03 * v.z;
+      this.starry(W, H, v.dpr).forEach((c, i) => {
+        g.globalAlpha = dim * (i ? 0.76 + 0.24 * Math.sin(t * (0.9 + i * 0.5) + i * 2) : 1);
+        for (let k = from; k < v.w; k += W) if (k + W > 0) g.drawImage(c, k, y, W, H);
+      });
       g.globalAlpha = 1;
     }
 
@@ -422,15 +450,12 @@ export class Heaven {
     g.drawImage(this.face.c, m.x - side, m.y - side, side * 2, side * 2);
     g.globalAlpha = 1;
     if (sky.day > 0.1) {
-      // By day the sun is a pale coin behind the haze.
+      // By day the sun of old maps, faint behind the rain.
       const f = clamp((sky.hour - sky.rise) / (sky.set - sky.rise));
       const x = v.w * (0.1 + 0.8 * f);
       const y = v.h * (0.55 - 0.42 * Math.sin(f * Math.PI)) - (v.y + 560) * 0.05 * v.z;
       halo(g, x, y, m.R * 4, [1, 0.94, 0.82], 0.55 * sky.day);
-      g.globalAlpha = 0.85 * sky.day;
-      g.fillStyle = "#e9dfca";
-      g.fill(disc(x, y, m.R * 0.52));
-      g.globalAlpha = 1;
+      drawSun(g, x, y, m.R * 0.42, clamp(1.4 * sky.day) * (sky.weather === "rain" ? 0.4 : 0.9));
     }
 
     for (const k of this.clouds) {
@@ -442,15 +467,44 @@ export class Heaven {
     g.globalAlpha = 1;
 
     // The country, further and further: each strip moves less than the one before it.
-    this.country(g, v, "peaks", 0.12, 40, 0.92);
+    this.country(g, v, "peaks", 0.12, 40, 0.92, c.far);
     this.mist(g, v, t, 0.2, c, 0.5);
-    this.country(g, v, "hills", 0.24, 70, 0.95);
+    this.country(g, v, "hills", 0.24, 70, 0.95, c.near);
     this.mist(g, v, t * 1.4 + 40, 0.34, c, 0.42);
-    this.country(g, v, "forest", 0.46, 96, 1);
+    this.country(g, v, "forest", 0.46, 96, 1, "#0c0d11");
     this.weather(g, v, sky, t, 0);
   }
 
-  private country(g: G, v: View, kind: string, p: number, base: number, k: number) {
+  private plates: { id: string; c: Plate[] } | null = null;
+  private starry(w: number, h: number, dpr: number) {
+    const id = `${w}|${h}|${dpr}`;
+    if (this.plates?.id === id) return this.plates.c;
+    const c = [0, 1, 2].map((n) => {
+      const { c: q, g } = easel(w * dpr, h * dpr);
+      g.scale(dpr, dpr);
+      g.fillStyle = "#e9e6de";
+      this.stars.forEach((s, i) => {
+        if ((s.m > 0.4 ? 1 + (i % 2) : 0) !== n) return;
+        const x = s.x * w;
+        const y = s.y * h;
+        const r = 0.5 + s.m * 0.9;
+        g.globalAlpha = 0.24 + 0.7 * s.m;
+        if (s.m <= 0.72) return g.fillRect(x - r / 2, y - r / 2, r, r);
+        // The bright ones have four rays.
+        g.beginPath();
+        g.moveTo(x, y - r * 4);
+        g.quadraticCurveTo(x, y, x + r * 4, y);
+        g.quadraticCurveTo(x, y, x, y + r * 4);
+        g.quadraticCurveTo(x, y, x - r * 4, y);
+        g.quadraticCurveTo(x, y, x, y - r * 4);
+        g.fill();
+      });
+      return dry(q);
+    });
+    this.plates = { id, c };
+    return c;
+  }
+  private country(g: G, v: View, kind: string, p: number, base: number, k: number, foot: string) {
     const s = this.strips.get(kind)!;
     const z = Math.pow(v.z, 0.3 + 0.7 * p) * k;
     // The horizon is a little under the ground of the citadel, and goes down as one climbs.
@@ -459,10 +513,8 @@ export class Heaven {
     let x = (((v.w / 2 - v.x * p * v.z) % w) + w) % w;
     x -= w;
     for (; x < v.w; x += w) if (x + w > 0) g.drawImage(s, x, y - HS * z, w + 0.5, HS * z);
-    if (y < v.h) {
-      g.fillStyle = "#0c0d11";
-      if (kind === "forest") g.fillRect(0, y - 1, v.w, v.h - y + 2);
-    }
+    // Seen from the towers, its foot goes down further than the drawing.
+    if (y < v.h) ((g.fillStyle = foot), g.fillRect(0, y - 1, v.w, v.h - y + 2));
   }
   private mist(g: G, v: View, t: number, p: number, c: Tones, a: number) {
     const y = v.h * 0.66 - v.y * p * 0.5 * v.z;
@@ -488,6 +540,7 @@ export class Heaven {
     const oy = v.y * par * v.z;
     const W = v.w + 60;
     const H = v.h + 60;
+    const drops = [new Path2D(), new Path2D(), new Path2D()];
     for (let i = 0; i < n; i++) {
       const f = this.flakes[(i * 7 + near * 3) % this.flakes.length]!;
       const wrap = (a: number, m: number) => (((a % m) + m) % m) - 30;
@@ -495,20 +548,14 @@ export class Heaven {
         const x = wrap(f.x * W * 3 + t * -9 * f.d + Math.sin(t * 0.7 + f.k) * 16 - ox, W);
         const y = wrap(f.y * H * 3 + t * 34 * f.d - oy, H);
         g.globalAlpha = 0.3 + f.d * 0.6;
-        g.fillStyle = "#eef0f6";
-        g.beginPath();
-        g.arc(x, y, (0.7 + f.s * 1.3) * f.d * (near ? 1.5 : 1), 0, TAU);
-        g.fill();
+        const r = (0.7 + f.s * 1.3) * f.d * (near ? 1.5 : 1) * 1.07;
+        g.drawImage(flake(), x - r, y - r, r * 2, r * 2);
       } else if (kind === "rain") {
         const x = wrap(f.x * W * 3 - t * 90 * f.d - ox, W);
         const y = wrap(f.y * H * 3 + t * 640 * f.d - oy, H);
-        g.globalAlpha = 0.16 + f.d * 0.2;
-        g.strokeStyle = "#b9c6ec";
-        g.lineWidth = 0.9;
-        g.beginPath();
-        g.moveTo(x, y);
-        g.lineTo(x - 3, y + 17 * f.d);
-        g.stroke();
+        const p = drops[f.d < 0.57 ? 0 : f.d < 0.79 ? 1 : 2]!;
+        p.moveTo(x, y);
+        p.lineTo(x - 3, y + 17 * f.d);
       } else if (kind === "leaves" || kind === "petals") {
         if (i % 4) continue;
         const x = wrap(f.x * W * 3 - t * 26 * f.d + Math.sin(t * 0.9 + f.k) * 40 - ox, W);
@@ -536,6 +583,11 @@ export class Heaven {
         g.fillStyle = "#fff0b8";
         g.fillRect(x - 0.8, y - 0.8, 1.6, 1.6);
       }
+    }
+    if (kind === "rain") {
+      g.strokeStyle = "#b9c6ec";
+      g.lineWidth = 0.9;
+      drops.forEach((p, i) => ((g.globalAlpha = 0.25 + i * 0.045), g.stroke(p)));
     }
     g.globalAlpha = 1;
   }

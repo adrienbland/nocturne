@@ -1,4 +1,4 @@
-import type { G } from "./pen";
+import { burn, dry, easel, type Easel, type G, type Plate } from "./pen";
 import type { Box } from "./world";
 
 /** A still drawing kept as a picture: made again only when its key or the size on screen changes. */
@@ -9,7 +9,8 @@ export interface Sheet {
   paint(g: G): void;
 }
 interface Kept {
-  canvas: HTMLCanvasElement;
+  plate: Plate;
+  area: number;
   key: string;
   scale: number;
   used: number;
@@ -47,41 +48,122 @@ export class Sheets {
     if (!k) return;
     k.used = this.clock;
     const { x0, x1, y0, y1 } = s.box;
-    g.drawImage(k.canvas, x0, y0, x1 - x0, y1 - y0);
+    g.drawImage(k.plate, x0, y0, x1 - x0, y1 - y0);
   }
   private make(s: Sheet, scale: number, old?: Kept): Kept {
     const w = Math.ceil((s.box.x1 - s.box.x0) * scale);
     const h = Math.ceil((s.box.y1 - s.box.y0) * scale);
-    const canvas = old?.canvas ?? document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
-    const g = canvas.getContext("2d")!;
+    const { c, g } = easel(w, h, true);
     g.setTransform(w / (s.box.x1 - s.box.x0), 0, 0, h / (s.box.y1 - s.box.y0), 0, 0);
     g.translate(-s.box.x0, -s.box.y0);
     s.paint(g);
-    const k: Kept = { canvas, key: s.key, scale, used: this.clock };
+    // Engraved by the processor, then handed over once to the graphics card, where it is shown from.
+    const up = easel(w, h);
+    up.g.drawImage(c, 0, 0);
+    burn(old?.plate);
+    const k: Kept = { plate: dry(up.c), area: w * h, key: s.key, scale, used: this.clock };
     this.kept.set(s.id, k);
     this.trim();
     return k;
   }
   private trim() {
     let all = 0;
-    for (const k of this.kept.values()) all += k.canvas.width * k.canvas.height;
+    for (const k of this.kept.values()) all += k.area;
     if (all < ROOM) return;
     for (const [id, k] of [...this.kept].sort((a, b) => a[1].used - b[1].used)) {
       if (k.used >= this.clock - 1 || all < ROOM * 0.8) break;
-      all -= k.canvas.width * k.canvas.height;
-      k.canvas.width = k.canvas.height = 0;
+      all -= k.area;
+      burn(k.plate);
       this.kept.delete(id);
     }
   }
   get pixels() {
     let all = 0;
-    for (const k of this.kept.values()) all += k.canvas.width * k.canvas.height;
+    for (const k of this.kept.values()) all += k.area;
     return all;
   }
   drop() {
-    for (const k of this.kept.values()) k.canvas.width = k.canvas.height = 0;
+    for (const k of this.kept.values()) burn(k.plate);
+    this.kept.clear();
+  }
+}
+
+interface Held {
+  canvas: Easel;
+  plate: Plate | undefined;
+  g: G;
+  box: Box;
+  scale: number;
+  key: string;
+  /** When it is to be drawn again, and how many times a second. */
+  due: number;
+  hz: number;
+  used: number;
+}
+/**
+ * Small movements are held drawings, like in a film made by hand: a dozen pictures a second, each kept
+ * on its own canvas and shown in every frame. Hatching is hundreds of short strokes, which the processor
+ * draws three times faster than a graphics card: `pen` canvases stay on its side, lights do not. They take turns, so that no frame pays for all of them.
+ * What moves across the screen (the camera, the player, the place of each person) stays at full speed.
+ */
+export class Living {
+  private kept = new Map<string, Held>();
+  private turn = new Set<string>();
+  private t = 0;
+  private all = false;
+  constructor(private most: number) {}
+
+  /** A new frame at `t` seconds, `dt` after the last one. `all`: everything is drawn again. */
+  begin(t: number, dt: number, all: boolean) {
+    const live: [string, Held][] = [];
+    let rate = 0;
+    for (const e of this.kept) {
+      if (e[1].used >= this.t) (live.push(e), (rate += e[1].hz));
+      else if (t - e[1].used > 5) (burn(e[1].plate), this.kept.delete(e[0]));
+    }
+    this.t = t;
+    this.all = all;
+    this.turn.clear();
+    if (all) return;
+    live.sort((a, b) => a[1].due - b[1].due);
+    // A slow machine gets fewer pictures of the small things, never a slower walk.
+    for (const [id, k] of live.slice(0, Math.min(3, Math.ceil(rate * dt)))) if (k.due <= t) this.turn.add(id);
+  }
+
+  /** Draws `paint` (in the units of the world) as it was a moment ago. `follow`: at the place its owner has now. `pen`: strokes, not light. */
+  draw(g: G, id: string, box: Box, scale: number, settled: boolean, hz: number, key: string, paint: (g: G) => void, o: { follow?: boolean; pen?: boolean } = {}) {
+    const want = Math.min(this.most, SCALES.find((v) => v >= scale * 0.92) ?? 3);
+    let k = this.kept.get(id);
+    const w = box.x1 - box.x0;
+    const h = box.y1 - box.y0;
+    if (!k || this.all || this.turn.has(id) || k.key !== key || (settled && k.scale !== want)) {
+      if (!k) {
+        const { c, g: q } = easel(w * want, h * want, o.pen);
+        k = { canvas: c, plate: undefined, g: q, box, scale: 0, key, due: 0, hz, used: 0 };
+        this.kept.set(id, k);
+      }
+      const cw = Math.ceil(w * want);
+      const ch = Math.ceil(h * want);
+      if (k.canvas.width !== cw || k.canvas.height !== ch) ((k.canvas.width = cw), (k.canvas.height = ch));
+      const q = k.g;
+      q.setTransform(1, 0, 0, 1, 0, 0);
+      q.globalCompositeOperation = "source-over";
+      q.globalAlpha = 1;
+      q.clearRect(0, 0, cw, ch);
+      q.setTransform(cw / w, 0, 0, ch / h, 0, 0);
+      q.translate(-box.x0, -box.y0);
+      q.save();
+      paint(q);
+      q.restore();
+      if (k.plate !== k.canvas) burn(k.plate);
+      Object.assign(k, { plate: dry(k.canvas), box, scale: want, key, hz, due: this.t + 1 / hz });
+    }
+    k.used = this.t;
+    const at = o.follow ? box : k.box;
+    g.drawImage(k.plate!, at.x0, at.y0, w, h);
+  }
+  drop() {
+    for (const k of this.kept.values()) burn(k.plate);
     this.kept.clear();
   }
 }

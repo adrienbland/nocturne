@@ -1,5 +1,5 @@
 import { EMBERS, WARM, type Named, type RoomArt } from "../art";
-import { halo } from "../light";
+import { dot, halo } from "../light";
 import { backWall, barrel, beams, bone, cobweb, crate, ladder, plank, post, sack, sign, skirting } from "../parts";
 import { arch, clamp, disc, fill, hatch, lerp, masonry, poly, rect, rng, shade, stroke, T, within, type G } from "../pen";
 import type { Blade, Citadel } from "../state";
@@ -250,8 +250,7 @@ export const forge: RoomArt = {
     // Even cold, something stays alive under the ash.
     for (let i = 0; i < 14; i++) {
       const a = (0.18 + 0.7 * h) * (0.55 + 0.45 * Math.sin(f.t * 1.6 + i * 2.1));
-      g.fillStyle = `rgba(255,${96 + ((i * 37) % 70)},40,${a})`;
-      g.fill(disc(x - 44 + i * 6.7, -42 - ((i * 13) % 6), 2.6, 1.8));
+      dot(g, x - 44 + i * 6.7, -42 - ((i * 13) % 6), 2.6, EMBER_TONES[i % 3]!, a, 1.8);
     }
     halo(g, x, -48, 90, EMBERS, 0.25 + h * 0.2);
     fire(g, x, -46, 1.22, f.t, h);
@@ -299,3 +298,4 @@ export const forge: RoomArt = {
 };
 /** The seed of the smith's gestures (lives.ts): the sparks follow the hammer. */
 const SMITH = 2 * 1.31 + 0.4;
+const EMBER_TONES = ["255,102,40", "255,130,40", "255,158,40"];

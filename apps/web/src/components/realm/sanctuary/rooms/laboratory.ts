@@ -1,5 +1,5 @@
 import { COOL, WARM, type Named, type RoomArt } from "../art";
-import { flicker, halo } from "../light";
+import { dot, flicker, halo } from "../light";
 import { backWall, beams, chain, cobweb, column, ladder, plank, post, sconce, skirting, skull, table } from "../parts";
 import { arch, clamp, disc, fill, hatch, hole, poly, rect, shade, stroke, T, within, type G } from "../pen";
 import type { Citadel } from "../state";
@@ -284,8 +284,7 @@ export const laboratory: RoomArt = {
     const k = flicker(f.t, 3);
     halo(g, 205, Y - 50, lab.training ? 40 : 18, WARM, 0.7 * k);
     for (let i = 0; i < 5; i++) {
-      g.fillStyle = i % 2 ? "#ffcf8a" : "#ee8a3a";
-      g.fill(disc(199 + i * 3, Y - 48 - Math.abs(Math.sin(f.t * 6 + i)) * 4, 1.8, 3));
+      dot(g, 199 + i * 3, Y - 48 - Math.abs(Math.sin(f.t * 6 + i)) * 4, 1.8, i % 2 ? "255,207,138" : "238,138,58", 1, 3);
     }
     if (lab.training) {
       halo(g, POT.x, POT.y, 54, VERDIGRIS, 0.55 + 0.1 * Math.sin(f.t * 2.4));

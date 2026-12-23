@@ -1,7 +1,7 @@
 import { COOL, WARM, type Light } from "../art";
 import { beam, flame } from "../light";
 import { board, cobweb, scaffold } from "../parts";
-import { clamp, disc, fill, hatch, poly, rng, stroke, T, type G } from "../pen";
+import { clamp, disc, dry, easel, fill, hatch, poly, rng, stroke, T, type G, type Plate } from "../pen";
 import type { Sky } from "../season";
 import { room, type RoomId } from "../world";
 
@@ -171,15 +171,25 @@ export function bulbs(pts: number[], sag: number, step = 22): [number, number][]
   }
   return out;
 }
-/** Points of light, warm, that breathe out of step. */
+/** Points of light, warm, that breathe out of step: one stamp per colour. */
+const points = new Map<string, Plate>();
 export function sparks(g: G, at: Tips, t: number, c = "255,206,140", s = 1.5) {
+  let p = points.get(c);
+  if (!p) {
+    const { c: e, g: q } = easel(40, 40);
+    q.fillStyle = `rgba(${c},.2)`;
+    q.fill(disc(20, 20, 19));
+    q.fillStyle = `rgb(${c})`;
+    q.fill(disc(20, 20, 19 / 3.4));
+    p = dry(e);
+    points.set(c, p);
+  }
+  const r = (s * 3.4 * 20) / 19;
   at.forEach(([x, y], i) => {
-    const a = 0.62 + 0.38 * Math.sin(t * 1.7 + i * 2.4);
-    g.fillStyle = `rgba(${c},${0.2 * a})`;
-    g.fill(disc(x, y, s * 3.4));
-    g.fillStyle = `rgba(${c},${a})`;
-    g.fill(disc(x, y, s));
+    g.globalAlpha = 0.62 + 0.38 * Math.sin(t * 1.7 + i * 2.4);
+    g.drawImage(p, x - r, y - r, r * 2, r * 2);
   });
+  g.globalAlpha = 1;
 }
 /** An iron lantern, hung by its ring at (x, y). Its flame stands at y + 20 * k. */
 export function lantern(g: G, x: number, y: number, k = 1, o: { lit?: boolean; broken?: boolean } = {}) {

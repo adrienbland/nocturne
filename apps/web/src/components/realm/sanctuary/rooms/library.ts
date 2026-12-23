@@ -1,5 +1,5 @@
 import { COOL, WARM, type Named, type RoomArt } from "../art";
-import { halo } from "../light";
+import { flame, halo } from "../light";
 import { backWall, books, bookcase, chain, chair, cobweb, column, gothicWindow, hourglass, ladder, plank, post, sconce, skirting, skull, spine, vault, type Spine } from "../parts";
 import { clamp, disc, fill, hatch, masonry, poly, rect, rng, shade, stroke, T, within, type G } from "../pen";
 import type { Shelf } from "../state";
@@ -296,14 +296,4 @@ export const library: RoomArt = {
   },
 };
 /** The small lights of the cards: a drop of gold each, cheap enough to be forty. */
-function votive(g: G, x: number, y: number, t: number, i: number) {
-  const h = 6.4 + Math.sin(t * 7.1 + i * 1.9) * 0.8 + Math.sin(t * 3.1 + i) * 0.7;
-  g.fillStyle = "#ffbe6b";
-  g.beginPath();
-  g.moveTo(x, y + 1);
-  g.quadraticCurveTo(x - 3.1, y - 1.5, x + Math.sin(t * 2.7 + i) * 0.7, y - h);
-  g.quadraticCurveTo(x + 3.1, y - 1.5, x, y + 1);
-  g.fill();
-  g.fillStyle = "#fff7e4";
-  g.fill(disc(x, y - 1, 1.1, 1.8));
-}
+const votive = (g: G, x: number, y: number, t: number, i: number) => flame(g, x, y + 0.6, 3.5, t, i * 1.9, undefined, true);

@@ -1,7 +1,7 @@
 import { BLOODY, COOL, WARM, type Named, type RoomArt } from "../art";
 import { flicker, halo } from "../light";
 import { backWall, banner, bone, candelabra, candelabraTips, candleStick, chain, cobweb, column, newel, sconce, skirting, skull, stair, vault } from "../parts";
-import { arch, clamp, disc, fill, hatch, masonry, poly, rect, rng, shade, stroke, T, within, type G } from "../pen";
+import { arch, clamp, disc, dry, easel, fill, hatch, masonry, poly, rect, rng, shade, stroke, T, within, type G, type Plate } from "../pen";
 import { WAYS } from "../world";
 import { ART as RELICS } from "../../secrets/art";
 import type { Piece } from "../../secrets/art/kit";
@@ -158,10 +158,10 @@ const SH = Math.round((SW * BEAST_H) / BEAST_W);
  */
 const POSES = 14;
 const BEAT = 0.13;
-let poses: HTMLCanvasElement[] = [];
+let poses: Plate[] = [];
 let posesOf = "";
 let cutAt = -9;
-function shadow(foe: Foe, t: number): HTMLCanvasElement | null {
+function shadow(foe: Foe, t: number): Plate | null {
   const key = `${foe.id}|${foe.hp}|${foe.enraged}`;
   if (key !== posesOf) ((posesOf = key), (poses = []), (cutAt = -9));
   if (poses.length < POSES && Math.abs(t - cutAt) > 0.4) {
@@ -174,8 +174,7 @@ function shadow(foe: Foe, t: number): HTMLCanvasElement | null {
   return poses[k < n ? k : 2 * n - 2 - k]!;
 }
 function cut(foe: Foe, t: number) {
-  const c = Object.assign(document.createElement("canvas"), { width: SW, height: SH });
-  const g = c.getContext("2d")!;
+  const { c, g } = easel(SW, SH, true);
   // It looks at whoever comes in: to the left.
   const k = SW / BEAST_W;
   g.setTransform(-k, 0, 0, k, SW, 0);
@@ -191,7 +190,7 @@ function cut(foe: Foe, t: number) {
   dark.addColorStop(1, "rgba(12,9,13,.5)");
   g.fillStyle = dark;
   g.fillRect(0, 0, SW, SH);
-  return c;
+  return dry(c);
 }
 function gateBack(g: G) {
   const { x, w, h } = GATE;

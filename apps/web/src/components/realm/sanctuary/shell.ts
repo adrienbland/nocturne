@@ -593,7 +593,7 @@ export function outsideSheets(sky: Sky): Sheet[] {
   return [
     {
       id: "west",
-      box: { x0: -820, x1: -34, y0: -660, y1: 6 },
+      box: { x0: -820, x1: -34, y0: -700, y1: 6 },
       key: k,
       paint(g) {
         // Buttresses hold the west wall.
@@ -704,7 +704,7 @@ export function outsideSheets(sky: Sky): Sheet[] {
         belfry(g, sky);
       },
     },
-    { id: "gargoyle", box: { x0: 1834, x1: 1930, y0: -700, y1: -600 }, key: k, paint: (g) => gargoyle(g, 1835, -622, 1, 1.05) },
+    { id: "gargoyle", box: { x0: 1834, x1: 1930, y0: -704, y1: -600 }, key: k, paint: (g) => gargoyle(g, 1835, -622, 1, 1.05) },
   ];
 }
 
