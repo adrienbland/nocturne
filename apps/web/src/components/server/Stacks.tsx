@@ -93,7 +93,7 @@ export function StacksView() {
                           .filter((x) => x.sync !== "ok" || x.state !== "running")
                           .map((x) => (
                             <li key={x.name}>
-                              {x.name} : {t(x.sync === "drift" ? "server.s.changed" : x.sync === "removed" ? "server.s.removed" : "server.s.absent")}
+                              {x.name} : {t(x.sync === "drift" ? "server.s.changed" : x.sync === "removed" ? "server.s.removed" : x.state === "paused" ? "server.c.paused" : "server.s.absent")}
                             </li>
                           ))}
                       </ul>

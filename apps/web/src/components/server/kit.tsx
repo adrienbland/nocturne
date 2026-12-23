@@ -11,7 +11,7 @@ import { Dialog } from "../ui";
 export const say = (e: unknown) => toast(e instanceof ApiError ? e.message : String(e), { tone: "err", ms: 7000 });
 
 /** A POST/PUT/DELETE that refreshes the given queries and shows its error. */
-export function useSend<V = void, R = unknown>(run: (v: V) => Promise<R>, keys: string[], done?: (r: R, v: V) => void) {
+export function useSend<V = void, R = unknown>(run: (v: V) => Promise<R>, keys: string[], done?: (r: R, v: V) => void, failed?: () => void) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: run,
@@ -19,7 +19,7 @@ export function useSend<V = void, R = unknown>(run: (v: V) => Promise<R>, keys: 
       for (const k of keys) void qc.invalidateQueries({ queryKey: [k] });
       done?.(r, v);
     },
-    onError: say,
+    onError: (e) => (say(e), failed?.()),
   });
 }
 

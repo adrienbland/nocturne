@@ -128,7 +128,9 @@ export function UpdatesView() {
           </details>
         ))}
       {ask && (
-        <Confirm title={ask.length > 1 ? t("dk.up.allTitle", { n: ask.length }) : t("dk.up.title", { name: ask[0]!.container })} action={t("server.do.update")} onYes={() => (jobs(ask).forEach((u) => apply.mutate(u)), toast(t("dk.up.started")))} onClose={() => setAsk(null)}>
+        <Confirm title={ask.length > 1 ? t("dk.up.allTitle", { n: ask.length }) : t("dk.up.title", { name: ask[0]!.container })} action={t("server.do.update")} onYes={() =>
+            void Promise.allSettled(jobs(ask).map((u) => apply.mutateAsync(u))).then((r) => r.some((x) => x.status === "fulfilled") && toast(t("dk.up.started")))
+          } onClose={() => setAsk(null)}>
           <p>{t("dk.up.confirm")}</p>
           {ask.length > 1 && <p className="break-words text-ivory-100">{ask.map((u) => u.container).join(", ")}</p>}
         </Confirm>

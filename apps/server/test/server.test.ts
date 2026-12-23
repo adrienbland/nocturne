@@ -257,6 +257,17 @@ test("quiet mode: sleeps at night, wakes what it froze and only that, respects a
   await eco.tick(at(8));
   assert.deepEqual([h.state.heavy, h.machine.profile, eco.state().why], ["running", "performance", null]);
 
+  // Too hot in the middle of the night: what is still at work is frozen too.
+  h.busy.add("heavy");
+  await eco.tick(at(2));
+  h.temp.now = 90;
+  await eco.tick(at(2, 1));
+  assert.deepEqual([h.state.heavy, eco.state().waiting, eco.state().why], ["paused", [], "night"]);
+  h.temp.now = 60;
+  h.busy.clear();
+  await eco.tick(at(8));
+  assert.equal(h.state.heavy, "running");
+
   h.temp.now = 90;
   await eco.tick(at(12));
   assert.deepEqual([h.state.heavy, eco.state().why], ["paused", "heat"]);

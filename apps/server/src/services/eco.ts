@@ -73,12 +73,14 @@ export class Eco {
     const st = this.state();
     // Already asleep for a reason: that reason decides when it wakes, not the last hand to press.
     const why = st.why ?? asked;
-    if (!this.agent || (st.why && !st.waiting.length)) return st;
+    const hot = asked === "heat";
+    if (!this.agent || (st.why && !st.waiting.length && !hot)) return st;
     if (st.waking) this.set({ waking: false });
     const s = this.settings();
     const all = await this.agent.get<{ name: string; state: string; self: boolean }[]>("/docker/containers");
     // The heat does not wait, nor does a hand: only the night is polite.
-    const list = st.why ? st.waiting : s.containers;
+    // What it froze and someone woke by hand since is left alone.
+    const list = st.why ? (hot ? s.containers.filter((n) => !st.paused.includes(n)) : st.waiting) : s.containers;
     const awake = list.some((n) => all.some((x) => x.name === n && x.state === "running" && !x.self));
     const use = asked === "night" && awake ? await this.agent.get<Record<string, { cpu: number }>>("/docker/stats").catch(() => ({}) as Record<string, { cpu: number }>) : {};
     const paused = [...st.paused];
@@ -109,11 +111,13 @@ export class Eco {
       }
     }
     if (paused.length || waiting.length) this.set({ why, waiting, since: st.since ?? now.toISOString() });
+    // The last one still at work stopped by itself: nothing sleeps, unless the machine saves power.
+    else if (st.waiting.length) this.set({ waiting, ...(st.profile ? {} : { why: null, since: null }) });
     if (fresh.length)
       this.bus.publish({
         type: "eco.sleep",
-        title: `${why === "heat" ? "Trop chaud" : "Mode éco"} : ${fresh.length} conteneur${fresh.length > 1 ? "s" : ""} en pause${waiting.length ? `, ${waiting.length} encore au travail` : ""}.`,
-        level: why === "heat" ? "warn" : "info",
+        title: `${hot ? "Trop chaud" : "Mode éco"} : ${fresh.length} conteneur${fresh.length > 1 ? "s" : ""} en pause${waiting.length ? `, ${waiting.length} encore au travail` : ""}.`,
+        level: hot ? "warn" : "info",
         data: { why, containers: fresh, waiting },
       });
     return this.state();
@@ -154,15 +158,16 @@ export class Eco {
     const night = s.night.on && inWindow(now, s.night.from, s.night.to);
     if (!night && st.skipNight) this.set({ skipNight: null });
     if (st.why === "night" && !night) return void (await this.doWake(false, now));
+    // Before the night's round, which waits for busy containers: the heat does not.
+    const m = s.heat.on ? await this.agent.get<{ cpu: { temp: number | null }; gpu: { temp: number } | null }>("/metrics").catch(() => null) : null;
+    const t = m && Math.max(m.cpu.temp ?? 0, m.gpu?.temp ?? 0);
+    if (t !== null && t >= s.heat.above && st.why !== "heat") return void (await this.doSleep("heat", now));
     if (night && !st.skipNight && (!st.why || (st.why === "night" && st.waiting.length))) return void (await this.doSleep("night", now));
     if (!s.heat.on) {
       if (st.why === "heat") await this.doWake(false, now);
       return;
     }
-    const m = await this.agent.get<{ cpu: { temp: number | null }; gpu: { temp: number } | null }>("/metrics");
-    const t = Math.max(m.cpu.temp ?? 0, m.gpu?.temp ?? 0);
-    if (!st.why && t >= s.heat.above) await this.doSleep("heat", now);
-    else if (st.why === "heat") {
+    if (st.why === "heat" && t !== null) {
       // Back only after ten cool minutes, so it does not swing on and off.
       if (t > s.heat.above - 12) this.set({ coolSince: null });
       else if (!st.coolSince) this.set({ coolSince: now.toISOString() });

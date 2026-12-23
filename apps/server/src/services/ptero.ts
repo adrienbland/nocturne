@@ -72,8 +72,9 @@ export class Ptero {
     const list = await this.backups(id);
     if (list.limit === 0) throw new PteroError("Le panneau n'autorise aucune sauvegarde pour ce serveur : change « Backup Limit » dans Pterodactyl.", 409);
     if (list.items.length >= list.limit) {
-      const old = list.items.filter((b) => !b.locked).sort((a, b) => a.at.localeCompare(b.at))[0];
-      if (!old) throw new PteroError("Toutes les sauvegardes de ce serveur sont verrouillées.", 409);
+      // A copy that failed goes before any good one.
+      const old = list.items.filter((b) => !b.locked && b.ok !== null).sort((a, b) => Number(a.ok) - Number(b.ok) || a.at.localeCompare(b.at))[0];
+      if (!old) throw new PteroError("Pas de place : les sauvegardes de ce serveur sont verrouillées ou encore en cours.", 409);
       await this.call(`/servers/${id}/backups/${old.id}`, { method: "DELETE" });
     }
     await this.call(`/servers/${id}/backups`, { method: "POST", body: "{}" });

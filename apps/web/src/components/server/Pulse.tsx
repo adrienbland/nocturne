@@ -32,7 +32,7 @@ export function PulseView() {
   const used = p.mem.total - (p.mem.available ?? p.mem.free);
   // Pterodactyl names its game servers' containers by UUID: they are off most of the time, by design.
   const mine = p.containers?.filter((c) => !/^[0-9a-f]{8}-[0-9a-f]{4}-/.test(c.name)) ?? [];
-  const bad = mine.filter((c) => c.state !== "running" || /unhealthy/.test(c.status));
+  const bad = mine.filter((c) => c.state === "restarting" || /unhealthy|Exited \((?!0\))/.test(c.status));
   const dials: [label: string, value: number | null, sub: string, hot: boolean, series: (number | null)[]][] = [
     [t("srv.cpu"), p.cpu.use, `${p.cpu.cores} ${t("srv.threads")}${p.cpu.temp ? `, ${Math.round(p.cpu.temp)} °C` : ""}`, (p.cpu.temp ?? 0) >= 90, p.history.map((h) => h.cpu)],
     [t("srv.ram"), used / p.mem.total, `${bytes(used)} / ${bytes(p.mem.total)}`, false, p.history.map((h) => h.mem)],

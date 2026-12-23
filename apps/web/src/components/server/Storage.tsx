@@ -33,7 +33,9 @@ export function StorageView() {
         {t("watch.s3.downLead")}
       </Empty>
     );
-  const url = s.endpoint ? `http://${s.endpoint.address}:${s.endpoint.port}` : "";
+  // Open to every address: this machine's own name is the one that works.
+  const host = !s.endpoint || /^(0\.0\.0\.0|::)?$/.test(s.endpoint.address ?? "") ? location.hostname : s.endpoint.address;
+  const url = s.endpoint ? `http://${host}:${s.endpoint.port}` : "";
   const env = (b: Pick<NewBucket, "name" | "accessKeyId" | "secretAccessKey">) =>
     [`S3_ENDPOINT=${url}`, `S3_REGION=${s.endpoint?.region ?? "garage"}`, `S3_BUCKET=${b.name}`, `S3_ACCESS_KEY_ID=${b.accessKeyId}`, `S3_SECRET_ACCESS_KEY=${b.secretAccessKey}`, "S3_FORCE_PATH_STYLE=true"].join("\n");
   return (

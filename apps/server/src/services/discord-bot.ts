@@ -378,7 +378,7 @@ export class DiscordBot {
     const cmd = i.data?.name;
     const list: { name: string; value: string }[] =
       cmd === "conteneur"
-        ? (await this.tools.containers()).map((c) => ({ name: `${c.name} (${c.state === "running" ? "en marche" : "arrêté"})`, value: c.name }))
+        ? (await this.tools.containers()).map((c) => ({ name: `${c.name} (${c.state === "running" ? "en marche" : c.state === "paused" ? "en pause" : "arrêté"})`, value: c.name }))
         : cmd === "action"
           ? this.tools.quick().map((q) => ({ name: q.name, value: q.id }))
           : cmd === "jeu"
@@ -399,7 +399,7 @@ export class DiscordBot {
     }
     this.tools.audit(`container.${what}`, name);
     const c = await this.tools.act(name, what);
-    return { content: `**${plain(c.name)}** est ${c.state === "running" ? "en marche" : "arrêté"}.` };
+    return { content: `**${plain(c.name)}** est ${c.state === "running" ? "en marche" : c.state === "paused" ? "en pause" : "arrêté"}.` };
   }
   private async press(id: string) {
     const at = id.indexOf(":");

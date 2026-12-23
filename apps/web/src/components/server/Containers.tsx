@@ -32,7 +32,7 @@ export function ContainersView() {
   const groups = useMemo(() => {
     const words = find.toLowerCase().split(/\s+/).filter(Boolean);
     const list = (q.data ?? []).filter(
-      (c) => (show === "all" || (c.state === "running") === (show === "on")) && words.every((w) => `${c.name} ${c.image} ${c.project ?? ""}`.toLowerCase().includes(w)),
+      (c) => (show === "all" || (c.state === "running" || c.state === "paused") === (show === "on")) && words.every((w) => `${c.name} ${c.image} ${c.project ?? ""}`.toLowerCase().includes(w)),
     );
     const m = new Map<string, Container[]>();
     for (const c of list) {

@@ -33,9 +33,9 @@ export function EnergyView() {
   const [s, setS] = useState<Settings | null>(null);
   const [picking, setPicking] = useState(false);
   useEffect(() => {
-    if (q.data) setS((x) => x ?? q.data.settings);
+    if (q.data) setS(q.data.settings);
   }, [q.data]);
-  const save = useSend((b: Settings) => api("/api/server/eco", { method: "PUT", body: b }), ["eco"]);
+  const save = useSend((b: Settings) => api("/api/server/eco", { method: "PUT", body: b }), ["eco"], undefined, () => q.data && setS(q.data.settings));
   const now = useSend((d: "sleep" | "wake") => api("/api/server/eco", { body: { do: d } }), ["eco", "containers"]);
   const power = useSend((b: { limit?: number; profile?: string }) => api("/api/server/power", { body: b }), ["eco"]);
   if (q.isError) return <LoadError onRetry={() => void q.refetch()} />;
@@ -113,6 +113,7 @@ export function EnergyView() {
             disabled={!admin.open}
             onChange={(e) => setS({ ...s, heat: { ...s.heat, above: Number(e.target.value) } })}
             onPointerUp={() => save.mutate(s)}
+            onPointerCancel={() => save.mutate(s)}
             onKeyUp={() => save.mutate(s)}
           />
         )}

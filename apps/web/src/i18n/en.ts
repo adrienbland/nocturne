@@ -967,7 +967,7 @@ export const en: Record<MessageKey, string> = {
   "files.rename": "Rename",
   "files.renameShort": "Rename",
   "files.deleteConfirm": "Move {name} to the server's trash?",
-  "files.serverHint": "Double-click: open. Delete moves to .nocturne-trash.",
+  "files.serverHint": "Press a folder to go in, a file to see what can be done with it. Delete moves to .nocturne-trash.",
   "files.pc": "This PC",
   "files.pickFolder": "Pick a folder",
   "files.sendFiles": "Send files",

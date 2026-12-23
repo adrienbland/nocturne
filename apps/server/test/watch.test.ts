@@ -102,6 +102,7 @@ test("backups: once a night, and the end of the job is told", async () => {
   assert.equal(sent.length, 0);
   await b.tick(new Date("2026-03-10T09:00:00"));
   assert.equal(sent.length, 1, "even late");
+  await assert.rejects(b.run(), /déjà en cours/);
   await b.tick(new Date("2026-03-10T09:01:00"));
   job = { ...job, state: "failed", log: "no space", endedAt: "2026-03-10T08:02:00.000Z" };
   await b.tick(new Date("2026-03-10T09:02:00"));
@@ -114,16 +115,20 @@ test("backups: once a night, and the end of the job is told", async () => {
 test("game servers: a copy of the world, the oldest unlocked one makes room", async () => {
   const calls: string[] = [];
   const store = { get: () => ({ pterodactyl: { url: "http://panel.test", key: "k" } }) } as never;
-  const bk = (uuid: string, at: string, locked = false) => ({ attributes: { uuid, name: uuid, bytes: 1, is_locked: locked, is_successful: true, created_at: at, completed_at: at } });
+  const bk = (uuid: string, at: string, locked = false, good = true) => ({ attributes: { uuid, name: uuid, bytes: 1, is_locked: locked, is_successful: good, created_at: at, completed_at: at } });
   let limit = 2;
+  const more: ReturnType<typeof bk>[] = [];
   const f = (async (u: string, i: RequestInit = {}) => {
     calls.push(`${i.method ?? "GET"} ${u.replace("http://panel.test/api/client/servers/", "")}`);
-    const body = u.endsWith("/backups") ? { data: [bk("new", "2026-02-02"), bk("kept", "2026-01-01", true), bk("old", "2026-01-02")] } : { attributes: { feature_limits: { backups: limit } } };
+    const body = u.endsWith("/backups") ? { data: [bk("new", "2026-02-02"), bk("kept", "2026-01-01", true), bk("old", "2026-01-02"), ...more] } : { attributes: { feature_limits: { backups: limit } } };
     return new Response(JSON.stringify(body));
   }) as unknown as typeof fetch;
   const p = new Ptero(store, f);
   await p.backup("abc");
   assert.deepEqual(calls.slice(-2), ["DELETE abc/backups/old", "POST abc/backups"]);
+  more.push(bk("broken", "2026-03-03", false, false));
+  await p.backup("abc");
+  assert.equal(calls.at(-2), "DELETE abc/backups/broken", "a failed copy goes before a good one");
   limit = 0;
   await assert.rejects(p.backup("abc"), /Backup Limit/);
   // A refused copy is told; the server stops all the same.

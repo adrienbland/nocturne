@@ -984,7 +984,7 @@ export const fr = {
   "files.rename": "Renommer",
   "files.renameShort": "Renommer",
   "files.deleteConfirm": "Mettre {name} à la corbeille du serveur ?",
-  "files.serverHint": "Double-clic : ouvrir. Supprimer déplace dans .nocturne-trash.",
+  "files.serverHint": "Touche un dossier pour y entrer, un fichier pour voir quoi en faire. Supprimer déplace dans .nocturne-trash.",
   "files.pc": "Ce PC",
   "files.pickFolder": "Choisir un dossier",
   "files.sendFiles": "Envoyer des fichiers",

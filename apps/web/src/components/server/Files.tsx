@@ -53,10 +53,13 @@ function Panes() {
     try {
       await api("/api/files", { body: { root, ...body } });
       refresh();
+      return true;
     } catch (e) {
       toast(e instanceof ApiError ? e.message : String(e), { tone: "err" });
+      return false;
     }
   };
+  const [saving, setSaving] = useState(false);
 
   /* PC side */
   const [local, setLocal] = useState<DirHandle | null>(null);
@@ -140,10 +143,15 @@ function Panes() {
           </span>
           <button
             className="pill-red ml-auto h-8 px-3 text-xs"
-            disabled={!editing.dirty}
+            disabled={!editing.dirty || saving}
             onClick={async () => {
-              await op({ op: "write", path: editing.path, text: editing.text });
-              setEditing({ ...editing, dirty: false });
+              setSaving(true);
+              const { path: at, text } = editing;
+              const ok = await op({ op: "write", path: at, text });
+              setSaving(false);
+              if (!ok) return;
+              // What was typed meanwhile is still to be saved.
+              setEditing((e) => (e?.path === at && e.text === text ? { ...e, dirty: false } : e));
               toast(t("files.saved"));
             }}
           >
@@ -215,26 +223,32 @@ function Panes() {
             {(list.data?.items ?? []).map((it) => (
               <li
                 key={it.name}
-                className={`group flex items-center gap-2 px-3 py-1.5 hover:bg-ink-800/60 ${selected === it.name ? "bg-ink-800" : ""}`}
-                onClick={() => setSelected(it.name)}
-                onDoubleClick={() => (it.dir ? setPath(join(it.name)) : TEXT.test(it.name) ? void openText(it.name) : void download(it.name))}
+                className={`group flex flex-wrap items-center gap-x-2 px-3 hover:bg-ink-800/60 ${selected === it.name ? "bg-ink-800" : ""}`}
+                onDoubleClick={() => !it.dir && (TEXT.test(it.name) ? void openText(it.name) : void download(it.name))}
               >
-                <Icon name={it.dir ? "folder" : "file"} className={`size-4 shrink-0 ${it.dir ? "text-ivory-400" : "text-ivory-600"}`} />
-                <span className="min-w-0 flex-1 truncate text-ivory-200">{it.name}</span>
-                <span className="num shrink-0 text-xs text-ivory-600">{it.dir ? "" : bytes(it.size)}</span>
-                <span className="flex shrink-0 gap-1 opacity-0 group-hover:opacity-100">
+                {/* One press goes into a folder, or shows what can be done with a file */}
+                <button
+                  className="flex min-h-10 min-w-0 flex-1 items-center gap-2 text-left"
+                  aria-expanded={it.dir ? undefined : selected === it.name}
+                  onClick={() => (it.dir ? (setPath(join(it.name)), setSelected(null)) : setSelected(it.name))}
+                >
+                  <Icon name={it.dir ? "folder" : "file"} className={`size-4 shrink-0 ${it.dir ? "text-ivory-400" : "text-ivory-600"}`} />
+                  <span className="min-w-0 flex-1 truncate text-ivory-200">{it.name}</span>
+                  <span className="num shrink-0 text-xs text-ivory-600">{it.dir ? "" : bytes(it.size)}</span>
+                </button>
+                <span className={`shrink-0 gap-1 group-focus-within:flex group-hover:flex [@media(hover:none)]:flex ${selected === it.name ? "flex" : "hidden"}`}>
                   {!it.dir && TEXT.test(it.name) && (
-                    <button className="px-1 text-xs text-ivory-400 hover:text-ivory-100" onClick={() => void openText(it.name)}>
+                    <button className="px-2 py-1 text-xs text-ivory-400 hover:text-ivory-100" onClick={() => void openText(it.name)}>
                       {t("files.edit")}
                     </button>
                   )}
                   {!it.dir && (
-                    <button className="px-1 text-xs text-ivory-400 hover:text-ivory-100" onClick={() => void download(it.name)} title={t("files.toPc")}>
+                    <button className="px-2 py-1 text-xs text-ivory-400 hover:text-ivory-100" onClick={() => void download(it.name)} title={t("files.toPc")} aria-label={t("files.toPc")}>
                       →
                     </button>
                   )}
                   <button
-                    className="px-1 text-xs text-ivory-400 hover:text-ivory-100"
+                    className="px-2 py-1 text-xs text-ivory-400 hover:text-ivory-100"
                     onClick={async () => {
                       const n = await askText({ title: t("files.rename"), value: it.name, selectStem: !it.dir });
                       if (n?.trim() && n !== it.name) void op({ op: "rename", path: join(it.name), to: join(n.trim()) });
@@ -243,7 +257,8 @@ function Panes() {
                     {t("files.renameShort")}
                   </button>
                   <button
-                    className="px-1 text-xs text-crimson-300 hover:text-crimson-200"
+                    className="px-2 py-1 text-xs text-crimson-300 hover:text-crimson-200"
+                    aria-label={t("common.delete")}
                     onClick={() => confirm(t("files.deleteConfirm", { name: it.name })) && void op({ op: "delete", path: join(it.name) })}
                   >
                     ×
@@ -314,13 +329,19 @@ function Panes() {
                 <li
                   key={it.name}
                   className="group flex items-center gap-2 px-3 py-1.5 hover:bg-ink-800/60"
-                  onDoubleClick={() => it.dir && (setLocalStack([...localStack, local]), setLocal(it.handle as DirHandle))}
                 >
                   <Icon name={it.dir ? "folder" : "file"} className={`size-4 shrink-0 ${it.dir ? "text-ivory-400" : "text-ivory-600"}`} />
-                  <span className="min-w-0 flex-1 truncate text-ivory-200">{it.name}</span>
+                  {it.dir ? (
+                    <button className="min-h-8 min-w-0 flex-1 truncate text-left text-ivory-200" onClick={() => (setLocalStack([...localStack, local]), setLocal(it.handle as DirHandle))}>
+                      {it.name}
+                    </button>
+                  ) : (
+                    <span className="min-w-0 flex-1 truncate text-ivory-200">{it.name}</span>
+                  )}
                   {!it.dir && (
                     <button
-                      className="px-1 text-xs text-ivory-400 opacity-0 hover:text-ivory-100 group-hover:opacity-100"
+                      className="px-2 py-1 text-xs text-ivory-400 hover:text-ivory-100"
+                      aria-label={t("files.toServer")}
                       title={t("files.toServer")}
                       onClick={async () => void upload(await (it.handle as FileSystemFileHandle).getFile())}
                     >

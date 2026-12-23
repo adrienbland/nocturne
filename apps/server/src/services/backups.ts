@@ -35,6 +35,9 @@ export class Backups {
     if (!this.agent) throw new Error("L'agent du serveur ne répond pas.");
     const s = this.settings();
     if (!s.items.length) throw new Error("Rien à sauvegarder : choisis d'abord quoi garder.");
+    // Tells how the last one ended if it just did; two at once would fight for the same store.
+    if (this.state().job) await this.tick();
+    if (this.state().job) throw Object.assign(new Error("Une sauvegarde est déjà en cours."), { status: 409 });
     const j = await this.agent.post<Job>("/backup/run", { items: s.items, keep: s.keep });
     this.set({ job: j.id });
     return j;
