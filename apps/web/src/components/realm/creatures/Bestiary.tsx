@@ -265,8 +265,8 @@ function Plate({ stat, xp }: { stat: RpgStat; xp: number }) {
             <span className="figure text-[2.1rem] text-ivory-50">{xp.toLocaleString("fr-FR")}</span>
             <span className="text-[13px] text-ivory-400">{t("beast.essence")}</span>
           </p>
-          <Meter className="mt-3 h-1.5 max-w-[15rem]" tone="ivory" value={age.way} label={next ? t("beast.next", { name: next, n: age.next! }) : t("beast.last")} />
-          <p className="mt-2 text-[13px] leading-snug text-ivory-400">{next ? t("beast.next", { name: next, n: age.next!.toLocaleString("fr-FR") }) : t("beast.last")}</p>
+          <Meter className="mt-3 h-1.5 max-w-[15rem]" tone="ivory" value={age.way} label={next ? t("beast.nextAge", { name: next, n: age.next! }) : t("beast.last")} />
+          <p className="mt-2 text-[13px] leading-snug text-ivory-400">{next ? t("beast.nextAge", { name: next, n: age.next!.toLocaleString("fr-FR") }) : t("beast.last")}</p>
         </div>
       </div>
     </article>

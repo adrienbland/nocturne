@@ -79,6 +79,14 @@ function cat(): boolean {
   return true;
 }
 
+/** Nothing to read or to press there: a paragraph is as wide as its column, only its lines count. */
+function bare(over: Element | null, ledge: Element, box: { l: number; r: number; t: number; b: number }): boolean {
+  if (!over || ledge.contains(over) || over.closest("a, button, input, textarea, svg, canvas, img, .topbar, .panel")) return false;
+  if (over.children.length > 6) return true;
+  const words = document.createRange();
+  words.selectNodeContents(over);
+  return ![...words.getClientRects()].some((q) => q.width > 0 && q.left < box.r && q.right > box.l && q.top < box.b && q.bottom > box.t && over.childElementCount === 0);
+}
 /** A free edge for a raven: the top of a panel with nothing written over it. */
 function ledge(): { x: number; y: number; el: Element } | null {
   const spots: { x: number; y: number; el: Element }[] = [];
@@ -86,12 +94,8 @@ function ledge(): { x: number; y: number; el: Element } | null {
     const r = el.getBoundingClientRect();
     if (r.width < 240 || r.top < 130 || r.top > innerHeight - 170) continue;
     for (const x of [r.right - 58, r.left + 58, r.left + r.width * 0.6]) {
-      const free = [-14, -34, -52].every((dy) =>
-        [-30, 0, 30].every((dx) => {
-          const over = document.elementFromPoint(x + dx, r.top + dy);
-          return over && !el.contains(over) && !["P", "A", "BUTTON", "SPAN", "H1", "H2", "H3", "IMG", "CANVAS", "svg", "path", "INPUT", "LI"].includes(over.tagName);
-        }),
-      );
+      const box = { l: x - 34, r: x + 34, t: r.top - 58, b: r.top - 4 };
+      const free = [-14, -34, -52].every((dy) => [-30, 0, 30].every((dx) => bare(document.elementFromPoint(x + dx, r.top + dy), el, box)));
       if (free) spots.push({ x, y: r.top, el });
     }
   }
@@ -155,11 +159,11 @@ function raven(): boolean {
 }
 
 function moth(): boolean {
-  const moon = [...document.querySelectorAll(".hero-moon, .lit-moon")].map((e) => e.getBoundingClientRect()).find((r) => r.width > 16 && r.top < innerHeight - 80 && r.bottom > 40);
+  const moon = [".hero-moon", ".lit-moon"].flatMap((q) => [...document.querySelectorAll(q)]).map((e) => e.getBoundingClientRect()).find((r) => r.width > 16 && r.top < innerHeight - 80 && r.bottom > 40);
   if (!moon) return false;
   const c = { x: moon.left + moon.width / 2, y: moon.top + moon.height / 2 };
   const r = max(24, (moon.width / 2) * 0.96);
-  const k = moon.width > 90 ? 0.72 : 0.5;
+  const k = moon.width > 90 ? 0.95 : 0.55;
   const y0 = scrollY;
   let old = { x: 0, y: 0 };
   let turn = 0;
@@ -210,8 +214,8 @@ function spider(): boolean {
 /** Ferns of frost out of the two lower corners, and a few flakes while they grow. */
 function frost(): boolean {
   const small = phone();
-  const w = small ? 170 : 300;
-  const h = small ? 130 : 210;
+  const w = small ? 150 : 250;
+  const h = small ? 110 : 170;
   for (const right of [true, false]) {
     // [x1, y1, x2, y2, width, birth]
     const cuts: [number, number, number, number, number, number][] = [];
@@ -226,13 +230,13 @@ function frost(): boolean {
         const nx = px + cos(b) * l;
         const ny = py + sin(b) * l;
         cuts.push([px, py, nx, ny, (deep ? 1 : 1.7) * (1 - 0.6 * f), born + f * (deep ? 0.9 : 2.4)]);
-        if (deep < 2 && i > 0)
+        if (deep < (small ? 1 : 2) && i > 1 - deep)
           for (const s of [-1, 1]) grow(nx, ny, a + s * 1.02, len * (deep ? 0.2 : 0.3) * (1 - f) * (0.7 + 0.6 * rough(seed + i * 3 + s)), born + f * (deep ? 0.9 : 2.4) + 0.1, deep + 1, seed + i * 7 + s * 3 + 11);
         px = nx;
         py = ny;
       }
     };
-    for (let i = 0; i < 5; i++) grow(0, 0, -0.1 - (i / 4) * 1.36, w * (0.62 + 0.34 * rough(i * 3 + (right ? 1 : 5))), i * 0.18, 0, i * 31 + (right ? 0 : 400));
+    for (let i = 0; i < 4; i++) grow(0, 0, -0.12 - (i / 3) * 1.32, w * (0.62 + 0.34 * rough(i * 3 + (right ? 1 : 5))), i * 0.18, 0, i * 31 + (right ? 0 : 400));
     const still = document.createElement("canvas");
     let ready = false;
     scene(w, h, (g, t, _dt, s) => {
@@ -249,7 +253,7 @@ function frost(): boolean {
           const f = clamp((t - born) / 0.22);
           if (f > 0) spike(q, x1, y1, mix(x1, x2, f), mix(y1, y2, f), wide);
         }
-        ink(q, "#CFD8F2", 0.72);
+        ink(q, "#CFD8F2", 0.5);
         q.restore();
       };
       g.globalAlpha = fade;
