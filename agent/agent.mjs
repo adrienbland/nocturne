@@ -11,6 +11,7 @@ import { basename, dirname, join, resolve, sep } from "node:path";
 import { timingSafeEqual } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import { WebSocketServer } from "ws";
+import * as containers from "./containers.mjs";
 import * as docker from "./docker.mjs";
 import * as forge from "./forge.mjs";
 import * as host from "./host.mjs";
@@ -129,15 +130,7 @@ async function metrics() {
     temp = Math.max(...ts.filter((x) => x > 0 && x < 120));
     if (!Number.isFinite(temp)) temp = null;
   } catch {}
-  const dk = await run("docker", ["ps", "-a", "--format", "{{json .}}"], { timeout: 10_000 });
-  const containers = dk.ok
-    ? dk.stdout
-        .trim()
-        .split("\n")
-        .filter(Boolean)
-        .map((l) => JSON.parse(l))
-        .map((c) => ({ name: c.Names, image: c.Image, state: c.State, status: c.Status, ports: c.Ports }))
-    : null;
+  const all = await containers.rows().catch(() => null);
   return {
     host: hostname(),
     uptime: uptime(),
@@ -146,7 +139,7 @@ async function metrics() {
     mem: { total: totalmem(), free: freemem(), available: memAvailable() },
     gpu: g ? { name: g[0], temp: +g[1], use: +g[2] / 100, memUsed: +g[3] * 1048576, memTotal: +g[4] * 1048576, power: +g[5] } : null,
     disks,
-    containers,
+    containers: all && all.map(({ name, image, state, status, ports }) => ({ name, image, state, status, ports })),
     at: new Date().toISOString(),
   };
 }
@@ -444,6 +437,7 @@ async function list(root, rel) {
 
 const areas = [docker, forge, lab, keyboard, host, storage, shot];
 const ctx = { env, run, git, gh, Bad, DEV, ROOTS, repoPath, repos, okRef, okHash, okSlug };
+containers.init(ctx);
 for (const a of areas) a.init(ctx);
 
 /* ── HTTP ── */

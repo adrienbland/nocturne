@@ -9,6 +9,7 @@ import { get as httpGet } from "node:http";
 import { createServer } from "node:net";
 import { homedir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
+import { rows } from "./containers.mjs";
 import * as gitMore from "./forge-git.mjs";
 import * as github from "./forge-github.mjs";
 import * as tools from "./forge-tools.mjs";
@@ -167,13 +168,10 @@ async function overview() {
 
 /** Containers of a repository's own compose project (its working folder, or its name). */
 async function composeContainers(names) {
-  const r = await docker(
-    ["ps", "-a", "--format", '{{.Names}}\t{{.Image}}\t{{.State}}\t{{.Status}}\t{{.Label "com.docker.compose.project"}}\t{{.Label "com.docker.compose.project.working_dir"}}'],
-    { timeout: 10_000 },
-  );
-  if (!r.ok) return [];
-  return lines(r.stdout).flatMap((l) => {
-    const [name, image, state, status, project, dir] = l.split("\t");
+  const all = await rows().catch(() => []);
+  return all.flatMap(({ name, image, state, status, labels }) => {
+    const project = labels["com.docker.compose.project"];
+    const dir = labels["com.docker.compose.project.working_dir"];
     if (!project) return [];
     const byDir = dir?.startsWith(ctx.DEV + sep) ? dir.slice(ctx.DEV.length + 1).split(sep)[0] : null;
     const repo = names.includes(byDir) ? byDir : !byDir && names.includes(project) ? project : null;

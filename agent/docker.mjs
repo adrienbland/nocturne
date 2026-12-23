@@ -6,6 +6,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFil
 import { readFile } from "node:fs/promises";
 import { cpus, homedir, totalmem } from "node:os";
 import { isAbsolute, join, resolve, sep } from "node:path";
+import { inspectAll, rows } from "./containers.mjs";
 import * as services from "./docker-services.mjs";
 import * as store from "./docker-store.mjs";
 
@@ -73,19 +74,6 @@ export const pub = (j, full) => ({ ...j, log: full ? j.log : j.log.trim().split(
 /* ── Containers ── */
 
 const GAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-async function inspectAll() {
-  // "ps" itself fails when a container goes away while it lists them: asked a second time then.
-  const first = await docker(["ps", "-aq", "--no-trunc"]);
-  const ids = (first.ok ? first.stdout : await must(["ps", "-aq", "--no-trunc"])).trim().split("\n").filter(Boolean);
-  if (!ids.length) return [];
-  const r = await docker(["inspect", ...ids]);
-  // A container removed between the two calls makes inspect fail but still print the others.
-  try {
-    return JSON.parse(r.stdout);
-  } catch {
-    throw new ctx.Bad("docker inspect failed", 502);
-  }
-}
 function shape(c) {
   const l = c.Config.Labels ?? {};
   const name = c.Name.replace(/^\//, "");
@@ -320,11 +308,10 @@ export function links(list) {
 /* ── What each container uses, read from the kernel: no work for Docker ── */
 
 async function usage() {
-  const rows = (await must(["ps", "--no-trunc", "--format", "{{.ID}}\t{{.Names}}"])).trim().split("\n").filter(Boolean);
+  const up = (await rows()).filter((c) => c.state === "running" || c.state === "paused");
   const out = {};
   await Promise.all(
-    rows.map(async (l) => {
-      const [id, name] = l.split("\t");
+    up.map(async ({ id, name }) => {
       for (const base of [`/sys/fs/cgroup/system.slice/docker-${id}.scope`, `/sys/fs/cgroup/docker/${id}`]) {
         const read = (f) => readFile(join(base, f), "utf8").catch(() => "");
         const [cpu, mem, stat] = await Promise.all([read("cpu.stat"), read("memory.current"), read("memory.stat")]);

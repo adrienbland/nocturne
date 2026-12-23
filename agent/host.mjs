@@ -3,6 +3,7 @@
 import { accessSync, constants, existsSync, writeFileSync } from "node:fs";
 import { open, readdir, readFile, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
+import { rows } from "./containers.mjs";
 import { stacksRoot } from "./docker.mjs";
 
 let ctx;
@@ -76,14 +77,14 @@ async function setPower(b) {
 /* ── Network ── */
 
 async function listening() {
-  const [ss, dk] = await Promise.all([
+  const [ss, all] = await Promise.all([
     ctx.run("ss", ["-H", "-tulnp"], { timeout: 5000 }),
-    ctx.run("docker", ["ps", "--format", "{{.Names}}\t{{.Ports}}"], { timeout: 10_000 }),
+    rows().catch(() => []),
   ]);
   const byPort = new Map();
-  for (const l of dk.stdout.split("\n")) {
-    const [name, ports] = l.split("\t");
-    for (const m of (ports ?? "").matchAll(/:(\d+)(?:-(\d+))?->[\d-]+\/(tcp|udp)/g))
+  for (const { name, state, ports } of all) {
+    if (state === "exited") continue;
+    for (const m of ports.matchAll(/:(\d+)(?:-(\d+))?->[\d-]+\/(tcp|udp)/g))
       for (let p = +m[1]; p <= +(m[2] ?? m[1]); p++) byPort.set(`${m[3]}:${p}`, name);
   }
   const out = new Map();

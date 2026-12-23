@@ -10,6 +10,7 @@ import { DockerUsage, KEEP_MINUTES } from "../src/services/docker-usage.js";
 const load = (f: string): Promise<any> => import(new URL(`../../../agent/${f}`, import.meta.url).href);
 const docker = await load("docker.mjs");
 const store = await load("docker-store.mjs");
+const containers = await load("containers.mjs");
 const services = await load("docker-services.mjs");
 
 test("secrets never leave: variables and arguments are masked", () => {
@@ -172,4 +173,15 @@ test("usage: shares from counters, a new container starts again, a week is kept"
   at(KEEP_MINUTES + 120, 62e6, "b");
   assert.equal(db.prepare("SELECT COUNT(*) FROM docker_samples").pluck().get(), 1, "older than a week is gone");
   assert.ok(u.read("web", 168, t0 + (KEEP_MINUTES + 120) * 60_000).points.length <= 241);
+});
+
+test("the state of a container is told in the words of docker ps", () => {
+  const now = Date.parse("2031-05-20T12:00:00Z");
+  const say = (st: object) => containers.statusOf({ Running: false, ExitCode: 0, StartedAt: "2031-05-20T11:54:00Z", FinishedAt: "2031-05-17T12:00:00Z", ...st }, now);
+  assert.equal(say({ Status: "running", Running: true }), "Up 6 minutes");
+  assert.equal(say({ Status: "running", Running: true, Health: { Status: "unhealthy" } }), "Up 6 minutes (unhealthy)");
+  assert.equal(say({ Status: "running", Running: true, Health: { Status: "starting" } }), "Up 6 minutes (health: starting)");
+  assert.equal(say({ Status: "paused", Running: true }), "Up 6 minutes (Paused)");
+  assert.equal(say({ Status: "exited", ExitCode: 137 }), "Exited (137) 3 days ago");
+  assert.equal(say({ Status: "created" }), "Created");
 });

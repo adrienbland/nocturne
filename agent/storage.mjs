@@ -7,6 +7,7 @@ import { createWriteStream, existsSync, mkdirSync, readFileSync, realpathSync, r
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
+import { inspectAll } from "./containers.mjs";
 import { job, pub, stacksRoot } from "./docker.mjs";
 
 let ctx;
@@ -87,14 +88,8 @@ async function dropBucket(id) {
 
 const slug = (id) => id.replace(/^(vol|dir):/, "").replace(/[^\w.-]+/g, "_").replace(/^_+/, "").slice(0, 100);
 async function candidates() {
-  const [vols, ps] = await Promise.all([ctx.run("docker", ["volume", "ls", "-q"]), ctx.run("docker", ["ps", "-aq", "--no-trunc"])]);
-  const ids = ps.stdout.trim().split("\n").filter(Boolean);
-  let all = [];
-  try {
-    all = ids.length ? JSON.parse((await ctx.run("docker", ["inspect", ...ids])).stdout) : [];
-  } catch {
-    /* a container left between the two calls: the volumes are still listed */
-  }
+  // Without the containers, the volumes are still listed.
+  const [vols, all] = await Promise.all([ctx.run("docker", ["volume", "ls", "-q"]), inspectAll().catch(() => [])]);
   const own = all.find((c) => c.Name === `/${GARAGE}`)?.Mounts ?? [];
   const store = own.map((m) => m.Source);
   // The backups live there: they cannot hold themselves, and freezing it would block them.
