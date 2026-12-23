@@ -1,5 +1,8 @@
+import { Football, FOOT_PARAMS } from "./football";
+import { Hide, HIDE_PARAMS } from "./hide";
+import { Village, VILLAGE_PARAMS } from "./village";
 import { Circuit, CIRCUIT_PARAMS } from "./circuit";
-import type { BrainData, Engine, EngineOptions, ParamDef, WorldId } from "./core";
+import { readStory, type BrainData, type Engine, type EngineOptions, type ParamDef, type WorldId } from "./core";
 import { Hunt, HUNT_PARAMS } from "./hunt";
 import { Life, LIFE_PARAMS } from "./life";
 import { Maze, MAZE_PARAMS } from "./maze";
@@ -13,6 +16,9 @@ export const PARAMS: Record<WorldId, ParamDef[]> = {
   chasse: HUNT_PARAMS,
   equilibre: POLE_PARAMS,
   ecosysteme: LIFE_PARAMS,
+  cachecache: HIDE_PARAMS,
+  village: VILLAGE_PARAMS,
+  football: FOOT_PARAMS,
 };
 
 export function createEngine(world: WorldId, o: EngineOptions): Engine {
@@ -29,6 +35,12 @@ export function createEngine(world: WorldId, o: EngineOptions): Engine {
       return new Pole(o);
     case "ecosysteme":
       return new Life(o);
+    case "cachecache":
+      return new Hide(o);
+    case "village":
+      return new Village(o);
+    case "football":
+      return new Football(o);
   }
 }
 
@@ -36,5 +48,5 @@ export function createEngine(world: WorldId, o: EngineOptions): Engine {
 export function readBrain(raw: unknown, world: WorldId): BrainData | null {
   const b = raw as BrainData | null;
   if (!b || b.v !== 1 || b.world !== world || typeof b.data !== "object" || !b.data) return null;
-  return { ...b, score: Number(b.score) || 0, generation: Math.max(0, Math.floor(Number(b.generation) || 0)), params: b.params && typeof b.params === "object" ? b.params : {} };
+  return { ...b, score: Number(b.score) || 0, generation: Math.max(0, Math.floor(Number(b.generation) || 0)), params: b.params && typeof b.params === "object" ? b.params : {}, story: readStory(b.story) };
 }

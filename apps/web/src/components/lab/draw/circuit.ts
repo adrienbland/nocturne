@@ -1,5 +1,5 @@
 import type { CircuitFrame } from "../sim/circuit";
-import { RAYS } from "../sim/circuit";
+import { CONE_R, RAYS, type Cone } from "../sim/circuit";
 import { TRACK_H, TRACK_W, type Track } from "../sim/track";
 import { at, C, lerp, lerpAngle, lineageColor, ramp, View, type Drawer, type DrawOptions } from "./base";
 
@@ -9,7 +9,7 @@ const NEAR = ramp(["#7CCBA8", "#E8C47A", "#EE8A3A", "#F0707F"]);
 /** A road drawn like a map: contour lines around it, kerbs in the bends, tyre marks that stay. */
 export class CircuitDrawer implements Drawer {
   private view = new View();
-  private track: Track | null = null;
+  private track: (Track & { cones?: Cone[] }) | null = null;
   private road = new Path2D();
   private kerbs: [Path2D, Path2D] = [new Path2D(), new Path2D()];
   private trail: number[] = [];
@@ -100,6 +100,22 @@ export class CircuitDrawer implements Drawer {
     const q = (width - 4) / 10;
     for (let i = 0; i < 10; i++) for (let j = 0; j < 2; j++) ((g.fillStyle = (i + j) % 2 ? "#0E0E10" : "#E6DFD1"), g.fillRect(j * 6 + 8, -width / 2 + 2 + i * q, 6, q));
     g.restore();
+
+    for (const [x, y] of t.cones ?? []) {
+      g.fillStyle = "rgba(0,0,0,.4)";
+      g.beginPath();
+      g.ellipse(x + 2, y + 3, CONE_R * 1.15, CONE_R * 0.8, 0, 0, 7);
+      g.fill();
+      g.fillStyle = C.ember;
+      g.beginPath();
+      g.moveTo(x - CONE_R, y + 2);
+      g.lineTo(x, y - CONE_R * 2);
+      g.lineTo(x + CONE_R, y + 2);
+      g.quadraticCurveTo(x, y + 7, x - CONE_R, y + 2);
+      g.fill();
+      g.fillStyle = C.ivory;
+      g.fillRect(x - CONE_R * 0.52, y - CONE_R * 0.9, CONE_R * 1.04, 3.4);
+    }
 
     // Tyre marks.
     if (!o.mini) {

@@ -69,6 +69,7 @@ export class Life implements Engine {
   readonly dt = 1 / 30;
   readonly series = new Series(1500);
   readonly lineages: number[][] = [];
+  readonly accepted: boolean;
   sceneRev = 1;
   p: Record<string, number>;
   private rng: Rng;
@@ -96,6 +97,7 @@ export class Life implements Engine {
     for (let i = 0; i < 420; i++) this.sprout(this.rng.range(0.4, 1));
     const saved = (o.brain?.data as { pool?: { m: number; h: number; g: number[]; n: number }[] } | undefined)?.pool;
     const pool = Array.isArray(saved) ? saved.filter((q) => q?.g?.length === G && q.g.every((v) => v >= 0 && v <= 1)) : [];
+    this.accepted = !o.brain || pool.length > 0;
     if (pool.length) {
       this.t = o.brain!.generation * YEAR;
       this.nextPoint = this.t;

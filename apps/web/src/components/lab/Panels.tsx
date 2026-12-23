@@ -3,12 +3,12 @@ import { useT, type MessageKey } from "../../i18n";
 import { Meter, SectionTitle } from "../ui";
 import { Curve, type Line } from "./Curve";
 import { Lineages } from "./Lineages";
-import type { WorldId } from "./sim/core";
+import type { Story, WorldId } from "./sim/core";
 import { GENES, type LifeFrame } from "./sim/life";
 import type { Curves, WorkerSource } from "./source";
 
 /** Validated on ink (contrast, colour-blind separation): crimson, sage, ochre, blue. */
-const COLOR = { crimson: "#D7263D", sage: "#4FA884", ochre: "#C98B2E", ivory: "#CFC9BE" };
+const COLOR = { crimson: "#D7263D", sage: "#4FA884", ochre: "#C98B2E", ivory: "#CFC9BE", blue: "#6C8FD6" };
 
 /** The figures of the current picture, five times a second. */
 export function useHud(source: WorkerSource | null) {
@@ -22,7 +22,7 @@ export function useHud(source: WorkerSource | null) {
   return h;
 }
 export function useCurves(source: WorkerSource | null) {
-  const [c, setC] = useState<Curves>({ x: [], y: {}, lineages: [] });
+  const [c, setC] = useState<Curves>({ x: [], y: {}, lineages: [], tree: [] });
   useEffect(() => {
     if (!source) return;
     setC(source.curves);
@@ -36,11 +36,15 @@ const smooth = (v: number[], n: number) => {
   return v.map((x) => (s += (x - s) / n));
 };
 
-export function Learning({ world, source, replay }: { world: WorldId; source: WorkerSource | null; replay: boolean }) {
+/** `story`: the curves a brain that replays brought with it, null when it has none; left out while it learns. */
+export function Learning({ world, source, story }: { world: WorldId; source: WorkerSource | null; story?: Story | null }) {
   const t = useT();
-  const { x, y, lineages } = useCurves(source);
+  const live = useCurves(source);
+  const replay = story !== undefined && world !== "ecosysteme";
+  const { x, y } = replay ? (story ?? { x: [], y: {} }) : live;
+  const lineages = replay ? [] : live.lineages;
   const line = (key: string, color: string, area = false, values = y[key] ?? []): Line => ({ key, label: t(`lab.l.${key}` as MessageKey), color, values, area });
-  const xLabel = t(({ labyrinthe: "lab.x.episode", equilibre: "lab.x.update", ecosysteme: "lab.x.year" } as Record<string, MessageKey>)[world] ?? "lab.x.generation");
+  const xLabel = t(({ labyrinthe: "lab.x.episode", equilibre: "lab.x.update", ecosysteme: "lab.x.year", village: "lab.x.day" } as Record<string, MessageKey>)[world] ?? "lab.x.generation");
   const has = x.length > 1;
   const lines: Line[] = !has
     ? []
@@ -51,27 +55,42 @@ export function Learning({ world, source, replay }: { world: WorldId; source: Wo
         chasse: () => [line("prey", COLOR.sage, false, smooth(y.prey ?? [], 4)), line("hunters", COLOR.crimson, false, smooth(y.hunters ?? [], 4))],
         equilibre: () => [line("longest", COLOR.ivory), line("score", COLOR.crimson, true)],
         ecosysteme: () => [line("grazers", COLOR.ochre), line("hunters", COLOR.crimson, true)],
+        cachecache: () => [line("hiders", COLOR.sage, false, smooth(y.hiders ?? [], 4)), line("seekers", COLOR.crimson, false, smooth(y.seekers ?? [], 4))],
+        village: () => [line("wellbeing", COLOR.crimson, true, smooth(y.wellbeing ?? [], 3))],
+        football: () => [line("taken", COLOR.ivory, false, smooth(y.taken ?? [], 4)), line("goals", COLOR.crimson, true, smooth(y.goals ?? [], 4))],
       }[world]();
   const main = lines.at(-1);
   const summary = main ? t("lab.curveSum", { name: main.label, a: main.values[0]?.toFixed(1) ?? "", b: main.values.at(-1)?.toFixed(1) ?? "" }) : t("lab.curveEmpty");
   return (
     <section>
-      <SectionTitle>{t(world === "ecosysteme" ? "lab.curveLife" : "lab.curve")}</SectionTitle>
+      <SectionTitle>{t(world === "ecosysteme" ? "lab.curveLife" : replay ? "lab.curveStory" : "lab.curve")}</SectionTitle>
       <p className="-mt-2 mb-3 max-w-[64ch] text-[13.5px] leading-relaxed text-ivory-400">{t(`lab.c.${world}` as MessageKey)}</p>
       <Curve
         x={x}
         lines={lines}
         height={260}
         xLabel={xLabel}
-        digits={world === "chasse" || world === "ecosysteme" ? 0 : world === "circuit" || world === "labyrinthe" ? 2 : 1}
-        max={world === "chasse" ? 100 : world === "equilibre" ? 10 : undefined}
+        digits={["chasse", "ecosysteme", "cachecache", "village"].includes(world) ? 0 : world === "circuit" || world === "labyrinthe" ? 2 : 1}
+        max={["chasse", "cachecache", "village"].includes(world) ? 100 : world === "equilibre" ? 10 : undefined}
         summary={summary}
-        empty={t(replay && world !== "ecosysteme" ? "lab.replayCurve" : "lab.curveEmpty")}
+        empty={t(replay ? "lab.replayCurve" : "lab.curveEmpty")}
       />
       {has && world === "ecosysteme" && (
         <div className="mt-5">
           <Curve x={x} lines={[line("plants", COLOR.sage, true)]} height={120} xLabel={xLabel} digits={0} summary={t("lab.l.plants")} empty="" />
           <p className="mt-1 text-[13px] text-ivory-400">{t("lab.l.plants")}</p>
+        </div>
+      )}
+      {has && world === "village" && (
+        <div className="mt-6 grid gap-x-8 gap-y-6 sm:grid-cols-2">
+          <div>
+            <h3 className="mb-1.5 text-[15px] font-semibold text-ivory-100">{t("lab.prices")}</h3>
+            <Curve compact x={x} lines={[line("berryPrice", COLOR.ochre), line("fishPrice", COLOR.blue)]} height={120} xLabel={xLabel} digits={1} summary={t("lab.prices")} empty="" />
+          </div>
+          <div>
+            <h3 className="mb-1.5 text-[15px] font-semibold text-ivory-100">{t("lab.l.faints")}</h3>
+            <Curve compact x={x} lines={[line("faints", COLOR.ivory, true, smooth(y.faints ?? [], 3))]} height={120} xLabel={xLabel} digits={0} summary={t("lab.l.faints")} empty="" />
+          </div>
         </div>
       )}
       {lineages.length > 1 && (

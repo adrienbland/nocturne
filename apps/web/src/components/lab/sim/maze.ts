@@ -1,4 +1,4 @@
-import { clamp, pack, readParams, Rng, Series, type BrainData, type Engine, type EngineOptions, type Frame, type ParamDef, type SimInput } from "./core";
+import { type BrainData, clamp, type Engine, type EngineOptions, type Frame, pack, type ParamDef, readParams, Rng, Series, type SimInput, Tally } from "./core";
 
 /**
  * A lost traveller learns a maze by tabular Q-learning: one value per square and direction,
@@ -12,7 +12,7 @@ export const MAZE_PARAMS: ParamDef[] = [
   { id: "alpha", min: 0.05, max: 1, step: 0.05, value: 0.5 },
   { id: "gamma", min: 0.8, max: 0.995, step: 0.005, value: 0.96 },
   { id: "dreams", min: 0, max: 50, step: 5, value: 5 },
-  { id: "slip", min: 0, max: 0.4, step: 0.05, value: 0 },
+  { id: "slip", min: 0, max: 0.4, step: 0.05, value: 0, rule: true },
 ];
 /** What a square holds. */
 export const T = { free: 0, wall: 1, reward: 2, trap: 3 } as const;
@@ -111,6 +111,8 @@ export class Maze implements Engine {
   readonly dt = 1 / 8;
   readonly series = new Series(2000);
   readonly lineages: number[][] = [];
+  private readonly tally = new Tally();
+  readonly accepted: boolean;
   sceneRev = 1;
   p: Record<string, number>;
   readonly w = MAZE_W;
@@ -155,6 +157,7 @@ export class Maze implements Engine {
     this.next = new Int32Array(n * 4).fill(-1);
     this.gain = new Float32Array(n * 4);
     const saved = o.brain?.data as { q?: number[] } | undefined;
+    this.accepted = !o.brain || (saved?.q?.length === n * 4 && saved.q.every(Number.isFinite));
     if (saved?.q?.length === n * 4 && saved.q.every(Number.isFinite)) {
       this.q = Float32Array.from(saved.q);
       this.episode = o.brain!.generation;
@@ -225,6 +228,7 @@ export class Maze implements Engine {
       this.eventAt = j;
       this.episode += this.replay ? 0 : 1;
       this.recent.push(this.total);
+      this.tally.add(this.total);
       if (this.recent.length > 20) this.recent.shift();
       if (!this.replay) this.series.push(this.episode, { total: Math.max(-2, this.total), average: Math.max(-2, this.average()) });
       this.pause = 2;
@@ -277,6 +281,7 @@ export class Maze implements Engine {
       t: this.t,
       sel: 0,
       hud: {
+        ...this.tally.hud,
         generation: this.episode,
         score: this.average(),
         steps: this.steps,

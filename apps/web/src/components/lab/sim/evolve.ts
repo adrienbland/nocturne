@@ -7,6 +7,8 @@ export interface Genome {
   /** Extra genes (body, rhythm), free meaning. */
   g: Float32Array;
   lineage: number;
+  /** Rank of the parent in the list of the generation before, -1 for a newcomer. */
+  from: number;
 }
 
 export interface EvolveOptions {
@@ -31,7 +33,7 @@ export class Evolution {
     this.nextLineage = from;
   }
   fresh(): Genome {
-    return { w: randomWeights(this.o.sizes, this.rng, this.o.scale), g: new Float32Array(this.o.geneCount ?? 0), lineage: this.nextLineage++ };
+    return { w: randomWeights(this.o.sizes, this.rng, this.o.scale), g: new Float32Array(this.o.geneCount ?? 0), lineage: this.nextLineage++, from: -1 };
   }
   /** First population: new genomes, or children of the ones given. */
   start(n: number, seeds: Genome[] = []): Genome[] {
@@ -54,20 +56,20 @@ export class Evolution {
   next(pop: Genome[], fitness: ArrayLike<number>, n = pop.length): Genome[] {
     const { rng, o } = this;
     const order = pop.map((_, i) => i).sort((a, b) => fitness[b]! - fitness[a]! || a - b);
-    const out = order.slice(0, Math.min(o.elite, n)).map((i) => copy(pop[i]!));
+    const out = order.slice(0, Math.min(o.elite, n)).map((i) => ({ ...copy(pop[i]!), from: i }));
     const pick = () => {
       let best = order.length;
       for (let k = 0; k < 4; k++) best = Math.min(best, rng.int(order.length)); // a rank
-      return pop[order[best]!]!;
+      return order[best]!;
     };
     while (out.length < n) {
       if (rng.next() < 0.03) {
         out.push(this.fresh());
         continue;
       }
-      const a = pick();
-      const c = copy(a);
-      if (rng.next() < 0.25) cross(c, pick(), o.sizes, rng);
+      const from = pick();
+      const c = { ...copy(pop[from]!), from };
+      if (rng.next() < 0.25) cross(c, pop[pick()]!, o.sizes, rng);
       this.mutate(c);
       if (rng.next() < 0.015) c.lineage = this.nextLineage++; // a new family branches off
       out.push(c);
@@ -76,7 +78,7 @@ export class Evolution {
   }
 }
 
-export const copy = (g: Genome): Genome => ({ w: g.w.slice(), g: g.g.slice(), lineage: g.lineage });
+export const copy = (g: Genome): Genome => ({ w: g.w.slice(), g: g.g.slice(), lineage: g.lineage, from: g.from });
 
 /** Whole neurons come from the second parent, so what a neuron learned stays together. */
 function cross(c: Genome, b: Genome, sizes: number[], rng: Rng) {
@@ -87,6 +89,9 @@ function cross(c: Genome, b: Genome, sizes: number[], rng: Rng) {
   }
   for (let i = 0; i < c.g.length; i++) if (rng.next() < 0.5) c.g[i] = b.g[i]!;
 }
+
+/** One generation of the family tree: parent, family and result (in thousandths) of each one, flat. */
+export const treeRow = (pop: Genome[], score: ArrayLike<number>) => pop.flatMap((g, i) => [g.from, g.lineage, Math.round(score[i]! * 1000)]);
 
 export function shares(pop: Genome[]): number[] {
   const m = new Map<number, number>();
@@ -102,6 +107,6 @@ export function readGenomes(raw: unknown, sizes: number[], geneCount = 0): Genom
     if (!r || !Array.isArray(r.w) || r.w.length !== n || !r.w.every((v) => typeof v === "number" && Number.isFinite(v))) return [];
     const g = new Float32Array(geneCount);
     if (Array.isArray(r.g)) r.g.slice(0, geneCount).forEach((v, i) => (g[i] = Number(v) || 0));
-    return [{ w: Float32Array.from(r.w), g, lineage: Number(r.l) || 0 }];
+    return [{ w: Float32Array.from(r.w), g, lineage: Number(r.l) || 0, from: -1 }];
   });
 }

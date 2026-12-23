@@ -1,4 +1,4 @@
-import type { LabBrain, LabBrainFull, LabWorld } from "@nocturne/shared";
+import type { LabBrain, LabBrainFull, LabRecordResult, LabRecords, LabWorld } from "@nocturne/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { api } from "../../lib/api";
@@ -10,6 +10,9 @@ export const brainApi = {
   rename: (id: string, name: string) => api<LabBrain>(`/api/lab/brains/${id}`, { method: "PATCH", body: { name } }),
   remove: (id: string) => api(`/api/lab/brains/${id}`, { method: "DELETE" }),
 };
+
+export const useRecords = () => useQuery({ queryKey: ["lab", "records"], queryFn: () => api<LabRecords>("/api/lab/records") });
+export const sendRecord = (r: { world: LabWorld; score: number; generation: number; seed: number; challenge?: boolean }) => api<LabRecordResult>("/api/lab/records", { body: r });
 
 const mq = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
 /** Less motion asked for, right now. */

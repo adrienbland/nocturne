@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createEngine } from "../apps/web/src/components/lab/sim/index";
 import { BODIES } from "../apps/web/src/components/lab/sim/body";
-import type { EngineOptions, WorldId } from "../apps/web/src/components/lab/sim/core";
+import { storyOf, type EngineOptions, type WorldId } from "../apps/web/src/components/lab/sim/core";
 
 const out = join(dirname(fileURLToPath(import.meta.url)), "../apps/web/src/components/lab/brains");
 const JOBS: Record<string, { world: WorldId; until: number; o: EngineOptions }> = {
@@ -19,6 +19,9 @@ const JOBS: Record<string, { world: WorldId; until: number; o: EngineOptions }> 
   chasse: { world: "chasse", until: 120, o: { seed: 4 } },
   equilibre: { world: "equilibre", until: 70, o: { seed: 1, params: { shoves: 0.5 } } },
   double: { world: "equilibre", until: 450, o: { seed: 2, params: { poles: 2, shoves: 0.1 } } },
+  cachecache: { world: "cachecache", until: 220, o: { seed: 1 } },
+  village: { world: "village", until: 300, o: { seed: 1 } },
+  football: { world: "football", until: 320, o: { seed: 2 } },
   ecosysteme: { world: "ecosysteme", until: 12, o: { seed: 2 } },
 };
 const names = process.argv.slice(2);
@@ -31,7 +34,7 @@ for (const name of names.length ? names : Object.keys(JOBS)) {
     return (h.year ?? h.generation)! >= job.until;
   };
   for (let i = 1; i % 200 || !done(); i++) e.tick();
-  const b = e.save();
+  const b = { ...e.save(), story: storyOf(e.series) };
   writeFileSync(join(out, `${name}.json`), JSON.stringify(b) + "\n");
   console.log(name, "generation", b.generation, "score", b.score);
 }

@@ -6,6 +6,8 @@ export interface Curves {
   x: number[];
   y: Record<string, number[]>;
   lineages: number[][];
+  /** Who descends from whom, for the worlds that evolve one population. */
+  tree: number[][];
 }
 
 /** Two pictures and the moment the second one came: enough to draw a smooth movement between them. */
@@ -74,19 +76,22 @@ export class WorkerSource extends Source {
   private fresh = false;
   private saves = new Map<number, (b: BrainData) => void>();
   private key = 0;
-  curves: Curves = { x: [], y: {}, lineages: [] };
+  curves: Curves = { x: [], y: {}, lineages: [], tree: [] };
   rate = 0;
   private readers = new Set<() => void>();
   onError: (m: string) => void = () => {};
+  /** The number of generations asked for at the start is reached. */
+  onEnd: (b: BrainData) => void = () => {};
   constructor() {
     super();
     this.worker = new Worker(new URL("./sim/worker.ts", import.meta.url), { type: "module" });
     this.worker.onmessage = (e: MessageEvent<FromWorker>) => {
       const m = e.data;
       if (m.t === "frame") ((this.fresh = true), this.push(m.frame, m.scene, performance.now()));
-      else if (m.t === "curve") ((this.curves = { x: m.x, y: m.y, lineages: m.lineages }), this.readers.forEach((r) => r()));
+      else if (m.t === "curve") ((this.curves = { x: m.x, y: m.y, lineages: m.lineages, tree: m.tree ?? [] }), this.readers.forEach((r) => r()));
       else if (m.t === "rate") this.rate = m.value;
       else if (m.t === "saved") (this.saves.get(m.key)?.(m.brain), this.saves.delete(m.key));
+      else if (m.t === "end") this.onEnd(m.brain);
       else this.onError(m.message);
     };
     this.worker.onerror = (e) => this.onError(e.message || "worker");
@@ -99,10 +104,11 @@ export class WorkerSource extends Source {
   private send(m: ToWorker) {
     this.worker.postMessage(m);
   }
-  start(world: WorldId, options: EngineOptions) {
+  start(world: WorldId, options: EngineOptions, until?: number) {
     this.prev = null;
-    this.curves = { x: [], y: {}, lineages: [] };
-    this.send({ t: "init", world, options });
+    this.curves = { x: [], y: {}, lineages: [], tree: [] };
+    this.readers.forEach((r) => r());
+    this.send({ t: "init", world, options, until });
   }
   speed(value: number) {
     if (!value) this.rate = 0;

@@ -1,6 +1,6 @@
 import { BODIES, readBody, settle, type Body } from "./body";
-import { clamp, pack, readParams, Rng, Series, type BrainData, type Engine, type EngineOptions, type Frame, type ParamDef, type SimInput } from "./core";
-import { Evolution, readGenomes, shares, type Genome } from "./evolve";
+import { type BrainData, clamp, type Engine, type EngineOptions, type Frame, pack, type ParamDef, readParams, Rng, Series, type SimInput, Tally } from "./core";
+import { copy, Evolution, readGenomes, shares, treeRow, type Genome } from "./evolve";
 import { Net } from "./nn";
 
 /**
@@ -9,10 +9,11 @@ import { Net } from "./nn";
  */
 
 export const WALKER_PARAMS: ParamDef[] = [
-  { id: "population", min: 12, max: 60, step: 6, value: 36, reset: true },
+  { id: "population", min: 12, max: 60, step: 6, value: 36, reset: true, rule: true },
   { id: "mutation", min: 0.2, max: 2.5, step: 0.1, value: 1 },
-  { id: "strength", min: 0.5, max: 2, step: 0.1, value: 1 },
-  { id: "relief", min: 0, max: 1, step: 0.1, value: 0 },
+  { id: "strength", min: 0.5, max: 2, step: 0.1, value: 1, rule: true },
+  { id: "relief", min: 0, max: 1, step: 0.1, value: 0, rule: true },
+  { id: "ghosts", min: 0, max: 1, step: 1, value: 1, choice: 2 },
   { id: "bodyEvolves", min: 0, max: 1, step: 1, value: 0, choice: 2 },
 ];
 
@@ -28,6 +29,27 @@ export function ground(x: number, relief: number): number {
   return k * (0.22 * Math.sin(x * 0.9) + 0.13 * Math.sin(x * 2.1 + 1) + 0.09 * Math.sin(x * 3.7 + 2) + 0.12);
 }
 
+/** Something put on the way: a step up (h above 0) or a hole. */
+export interface Bump {
+  x: number;
+  w: number;
+  h: number;
+}
+const EDGE = 0.16;
+/** The ground with what was put on it. */
+export function terrain(x: number, relief: number, bumps: readonly Bump[]): number {
+  let y = ground(x, relief);
+  for (const b of bumps) {
+    const k = (b.w / 2 + EDGE - Math.abs(x - b.x)) / EDGE;
+    if (k > 0) y += b.h * (k < 1 ? k : 1);
+  }
+  return y;
+}
+const readBumps = (raw: unknown): Bump[] =>
+  Array.isArray(raw) ? raw.filter((b) => b && [b.x, b.w, b.h].every(Number.isFinite) && b.x > 2 && b.x < 80 && b.w > 0.1 && b.w < 4 && Math.abs(b.h) <= 0.6).slice(0, 20).map((b: Bump) => ({ x: b.x, w: b.w, h: b.h })) : [];
+/** Generations whose best is kept to run again beside the living. */
+const milestone = (g: number) => [1, 3, 6, 10, 16, 25, 40, 60, 90, 130, 180, 250, 350].includes(g) || g % 250 === 0;
+
 export interface WalkerFrame extends Frame {
   /** Nodes of everybody, one creature after the other. */
   x: Float32Array;
@@ -39,6 +61,8 @@ export interface WalkerFrame extends Frame {
   /** Centre of each creature. */
   cx: Float32Array;
   record: number;
+  /** Generation of each ghost: they come after the living in every list. */
+  ghosts: number[];
   relief: number;
 }
 
@@ -47,12 +71,22 @@ export class Walkers implements Engine {
   readonly dt = 1 / 30;
   readonly series = new Series();
   readonly lineages: number[][] = [];
+  readonly tree: number[][] = [];
+  private readonly tally = new Tally();
+  readonly accepted: boolean;
+  bumps: Bump[];
+  /** The best of some generations, oldest first. */
+  private past: { gen: number; g: Genome }[] = [];
+  private ghosts: { gen: number; g: Genome }[] = [];
+  /** The living, without the ghosts. */
+  private living = 0;
   sceneRev = 1;
   p: Record<string, number>;
   readonly body: Body;
   readonly sizes: number[];
   /** Both ends of every link, flat. */
   private links: { bones: Int32Array; muscles: Int32Array };
+  private crew: Genome[] = [];
   private inputs: string[];
   private outputs: string[];
   private rng: Rng;
@@ -88,7 +122,8 @@ export class Walkers implements Engine {
     this.p = readParams(WALKER_PARAMS, { ...o.brain?.params, ...o.params });
     this.rng = new Rng(o.seed);
     this.replay = !!o.replay;
-    const scene = (o.scene ?? o.brain?.scene) as { body?: unknown } | undefined;
+    const scene = (o.scene ?? o.brain?.scene) as { body?: unknown; bumps?: unknown } | undefined;
+    this.bumps = readBumps(scene?.bumps);
     const body = (this.body = settle(readBody(scene?.body) ?? BODIES.quadrupede!));
     this.links = { bones: Int32Array.from(body.bones.flat()), muscles: Int32Array.from(body.muscles.flat()) };
     const N = body.nodes.length;
@@ -99,20 +134,29 @@ export class Walkers implements Engine {
     // Genes: the rhythm, then the shape of the body (two per node).
     this.evo = new Evolution(this.rng, { mutation: this.p.mutation!, elite: 3, scale: 0.55, sizes: this.sizes, geneCount: 1 + 2 * N, geneSigma: 0.25 });
     const sameBody = !o.scene || JSON.stringify((o.brain?.scene as { body?: unknown })?.body) === JSON.stringify(scene?.body);
-    const seeds = sameBody ? readGenomes(o.brain?.data, this.sizes, 1 + 2 * N) : [];
+    const saved = o.brain?.data as { now?: unknown; past?: { gen?: number }[] } | unknown[] | undefined;
+    const seeds = sameBody ? readGenomes(Array.isArray(saved) ? saved : saved?.now, this.sizes, 1 + 2 * N) : [];
+    this.accepted = !o.brain || !sameBody || seeds.length > 0;
     if (seeds.length) {
       this.gen = o.brain!.generation;
       this.best = o.brain!.score;
       this.champion = seeds;
+      if (!Array.isArray(saved) && Array.isArray(saved?.past)) for (const p of saved.past.slice(0, 12)) for (const g of readGenomes([p], this.sizes, 1 + 2 * N)) this.past.push({ gen: Math.floor(Number(p.gen)) || 1, g });
     }
     this.pop = this.replay && seeds.length ? seeds : this.evo.start(this.p.population!, seeds);
     this.begin();
   }
 
   private begin() {
-    const { body, pop } = this;
+    const { body } = this;
     const N = body.nodes.length;
+    // A few bests of the past run again, for real, beside today's.
+    const old = this.p.ghosts! > 0 ? this.past.filter((p) => p.gen < this.gen) : [];
+    this.ghosts = old.length <= 4 ? old : [0, 1, 2, 3].map((k) => old[Math.round((k * (old.length - 1)) / 3)]!);
+    this.living = this.pop.length;
+    const pop = [...this.pop, ...this.ghosts.map((p) => p.g)];
     const n = (this.n = pop.length);
+    this.crew = pop;
     this.nets = pop.map((g) => new Net(this.sizes, g.w));
     this.x = new Float64Array(n * N);
     this.y = new Float64Array(n * N);
@@ -176,7 +220,7 @@ export class Walkers implements Engine {
       if (!this.alive[c]) continue;
       const o = c * N;
       const net = this.nets[c]!;
-      const rhythm = 1.6 + (this.pop[c]!.g[0]! + 1) * 0.9; // beats per second
+      const rhythm = 1.6 + (this.crew[c]!.g[0]! + 1) * 0.9; // beats per second
       const phase = this.t * rhythm * Math.PI * 2;
       const tilt = this.tilt(c);
       const spin = clamp((tilt - this.lean[c]!) / dt, -20, 20);
@@ -188,7 +232,7 @@ export class Walkers implements Engine {
       acts[1] = Math.cos(phase);
       acts[2] = Math.sin(tilt - this.restLean) * 1.5;
       acts[3] = spin / 8;
-      acts[4] = y[o + body.head]! - body.nodes[body.head]![1] - ground(x[o + body.head]!, relief);
+      acts[4] = y[o + body.head]! - body.nodes[body.head]![1] - terrain(x[o + body.head]!, relief, this.bumps);
       acts[5] = mx / N / 3;
       for (let i = 0; i < M; i++) acts[6 + i] = this.m[c * M + i]!;
       for (let i = 0; i < N; i++) acts[6 + M + i] = this.touch[o + i]!;
@@ -203,7 +247,7 @@ export class Walkers implements Engine {
           pull(x, y, ml, M, o, musLen, m, c * M, soft);
           hold(x, y, bl, B, o, boneLen, c * B);
         }
-        land(x, y, vx, vy, px, py, touch, o, N, h, relief);
+        land(x, y, vx, vy, px, py, touch, o, N, h, relief, this.bumps);
       }
       let ok = true;
       for (let i = o; i < o + N; i++) if (!Number.isFinite(x[i]!) || !Number.isFinite(y[i]!)) ok = false;
@@ -211,19 +255,21 @@ export class Walkers implements Engine {
       for (let i = 0; i < N; i++) mid += x[o + i]!;
       this.dist[c] = ok ? mid / N - this.start : -10;
       if (!ok || this.touch[o + body.head]) this.alive[c] = 0;
-      else running++;
+      else if (c < this.living) running++;
     }
     if (!running || this.t >= this.duration) this.endRound();
   }
 
   private endRound() {
-    const { n } = this;
+    const n = this.living;
     const N = this.body.nodes.length;
+    const dist = this.dist.slice(0, n);
     // Distance decides; falling costs a little, and staying alive helps the very first ones.
-    const fit = this.dist.map((d, c) => d - (this.alive[c] ? 0 : 0.6) + (this.alive[c] ? 0.3 : 0));
-    const top = Math.max(0, ...this.dist);
+    const fit = dist.map((d, c) => d - (this.alive[c] ? 0 : 0.6) + (this.alive[c] ? 0.3 : 0));
+    const top = Math.max(0, ...dist);
+    this.tally.add(top);
     if (!this.replay) {
-      const sorted = [...this.dist].sort((a, b) => a - b);
+      const sorted = [...dist].sort((a, b) => a - b);
       this.gen++;
       this.series.push(this.gen, { best: top, median: Math.max(0, sorted[n >> 1]!) });
       this.lineages.push(shares(this.pop));
@@ -231,6 +277,12 @@ export class Walkers implements Engine {
       this.best = Math.max(this.best, top);
       const order = this.pop.map((_, i) => i).sort((a, b) => fit[b]! - fit[a]!);
       this.champion = order.slice(0, 5).map((i) => this.pop[i]!);
+      this.tree.push(treeRow(this.pop, dist));
+      if (this.tree.length > 60) this.tree.shift();
+      if (milestone(this.gen)) {
+        this.past.push({ gen: this.gen, g: copy(this.champion[0]!) });
+        if (this.past.length > 12) this.past.splice(this.past.length >> 1, 1);
+      }
       this.evo.o.mutation = this.p.mutation!;
       this.pop = this.evo.next(this.pop, fit, this.p.population!);
       if (!this.p.bodyEvolves) for (const g of this.pop) g.g.fill(0, 1, 1 + 2 * N);
@@ -241,7 +293,7 @@ export class Walkers implements Engine {
   private selected(): number {
     if (this.picked >= 0 && this.picked < this.n) return this.picked;
     let best = 0;
-    for (let i = 1; i < this.n; i++) if (this.alive[i]! > this.alive[best]! || (this.alive[i] === this.alive[best] && this.dist[i]! > this.dist[best]!)) best = i;
+    for (let i = 1; i < this.living; i++) if (this.alive[i]! > this.alive[best]! || (this.alive[i] === this.alive[best] && this.dist[i]! > this.dist[best]!)) best = i;
     return best;
   }
 
@@ -250,18 +302,18 @@ export class Walkers implements Engine {
     const N = this.body.nodes.length;
     const net = this.nets[sel]!;
     let alive = 0;
-    for (let i = 0; i < this.n; i++) alive += this.alive[i]!;
+    for (let i = 0; i < this.living; i++) alive += this.alive[i]!;
     return {
       epoch: this.epoch,
       t: this.t,
       sel,
-      hud: { generation: this.gen, alive, total: this.n, score: Math.max(0, this.dist[sel]!), best: this.best, left: Math.max(0, this.duration - this.t) },
+      hud: { ...this.tally.hud, generation: this.gen, alive, total: this.living, score: Math.max(0, this.dist[sel]!), best: this.best, left: Math.max(0, this.duration - this.t) },
       net: { sizes: this.sizes, acts: net.acts.slice(), weights: net.w, inputs: this.inputs, outputs: this.outputs },
       x: Float32Array.from(this.x),
       y: Float32Array.from(this.y),
       m: Float32Array.from(this.m),
       alive: this.alive.slice(),
-      lineage: Uint16Array.from(this.pop, (g) => g.lineage),
+      lineage: Uint16Array.from(this.crew, (g) => g.lineage),
       cx: Float32Array.from({ length: this.n }, (_, c) => {
         let s = 0;
         for (let i = 0; i < N; i++) s += this.x[c * N + i]!;
@@ -269,6 +321,7 @@ export class Walkers implements Engine {
       }),
       record: this.best + this.start,
       relief: this.p.relief!,
+      ghosts: this.ghosts.map((p) => p.gen),
     };
   }
 
@@ -277,6 +330,17 @@ export class Walkers implements Engine {
   }
 
   input(m: SimInput) {
+    if (m.type === "bump") {
+      const x = Math.round(m.x! * 10) / 10;
+      const at = this.bumps.findIndex((b) => Math.abs(b.x - x) < b.w / 2 + 0.15);
+      if (at >= 0) this.bumps = this.bumps.filter((_, i) => i !== at);
+      else if (x > 2.4 && x < 80 && this.bumps.length < 20) this.bumps = [...this.bumps, m.value === "hole" ? { x, w: 0.55, h: -0.3 } : { x, w: 0.5, h: 0.22 }];
+      else return;
+      this.sceneRev++;
+      this.best = 0;
+      this.begin();
+      return;
+    }
     if (m.type !== "pick") return;
     const N = this.body.nodes.length;
     let d = 0.6 ** 2;
@@ -289,7 +353,7 @@ export class Walkers implements Engine {
   }
 
   scene() {
-    return { body: this.body };
+    return { body: this.body, bumps: this.bumps };
   }
 
   save(): BrainData {
@@ -300,8 +364,8 @@ export class Walkers implements Engine {
       score: Math.round(this.best * 100) / 100,
       generation: this.gen,
       params: { ...this.p },
-      scene: { body: this.body },
-      data: from.map((g) => ({ w: pack(g.w), g: pack(g.g), l: g.lineage })),
+      scene: { body: this.body, bumps: this.bumps },
+      data: { now: from.map((g) => ({ w: pack(g.w), g: pack(g.g), l: g.lineage })), past: this.past.map((p) => ({ gen: p.gen, w: pack(p.g.w, 2), g: pack(p.g.g), l: p.g.lineage })) },
     };
   }
 }
@@ -354,10 +418,10 @@ function pull(x: A, y: A, ends: Int32Array, n: number, o: number, len: A, m: A, 
 }
 
 /** Contact with the ground, friction, and the speeds that come out of the step. */
-function land(x: A, y: A, vx: A, vy: A, px: A, py: A, touch: Uint8Array, o: number, n: number, h: number, relief: number) {
+function land(x: A, y: A, vx: A, vy: A, px: A, py: A, touch: Uint8Array, o: number, n: number, h: number, relief: number, bumps: readonly Bump[]) {
   const inv = 1 / h;
   for (let i = o; i < o + n; i++) {
-    const g = (relief > 0 ? ground(x[i]!, relief) : 0) + NODE_R;
+    const g = (bumps.length ? terrain(x[i]!, relief, bumps) : relief > 0 ? ground(x[i]!, relief) : 0) + NODE_R;
     let push = 0;
     if (y[i]! < g) {
       push = (g - y[i]!) * inv;

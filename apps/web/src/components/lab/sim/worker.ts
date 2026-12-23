@@ -21,6 +21,9 @@ let curveAt = 0;
 let ticks = 0;
 let rateAt = performance.now();
 let timer = false;
+/** Generation at which a challenge ends; 0 for no end. */
+let until = 0;
+const ended = () => until > 0 && (engine?.series.x.at(-1) ?? 0) >= until;
 
 const channel = new MessageChannel();
 channel.port1.onmessage = () => ((timer = false), loop());
@@ -43,18 +46,18 @@ function curves(force = false) {
   if (!engine || (!force && (engine.series.rev === curveRev || now - curveAt < 220))) return;
   curveRev = engine.series.rev;
   curveAt = now;
-  send({ t: "curve", x: engine.series.x, y: engine.series.y, lineages: engine.lineages });
+  send({ t: "curve", x: engine.series.x, y: engine.series.y, lineages: engine.lineages, tree: engine.tree });
 }
 
 function loop() {
-  if (!engine || speed === 0) return;
+  if (!engine || speed === 0 || ended()) return;
   const now = performance.now();
   let done = 0;
   if (speed === FAST) {
-    while (performance.now() - now < BUDGET) (engine.tick(), done++);
+    while (!ended() && performance.now() - now < BUDGET) (engine.tick(), done++);
   } else {
     owed = Math.min(owed + ((now - last) / 1000) * speed, engine.dt * 400);
-    while (owed >= engine.dt && performance.now() - now < BUDGET) ((owed -= engine.dt), engine.tick(), done++);
+    while (owed >= engine.dt && !ended() && performance.now() - now < BUDGET) ((owed -= engine.dt), engine.tick(), done++);
     if (performance.now() - now >= BUDGET) owed = Math.min(owed, engine.dt * 4); // the machine cannot follow: do not pile up
   }
   last = now;
@@ -65,6 +68,10 @@ function loop() {
     rateAt = now;
   }
   if (done) show();
+  if (ended()) {
+    curves(true);
+    return send({ t: "end", brain: engine.save() });
+  }
   curves();
   soon();
 }
@@ -75,6 +82,7 @@ scope.onmessage = (e: MessageEvent<ToWorker>) => {
     switch (m.t) {
       case "init":
         engine = createEngine(m.world, m.options);
+        until = m.until ?? 0;
         sceneRev = curveRev = -1;
         owed = 0;
         show(true);

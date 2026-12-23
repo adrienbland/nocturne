@@ -10,6 +10,9 @@ const load: Record<string, () => Promise<{ default: unknown }>> = {
   equilibre: () => import("./equilibre.json"),
   double: () => import("./double.json"),
   ecosysteme: () => import("./ecosysteme.json"),
+  cachecache: () => import("./cachecache.json"),
+  village: () => import("./village.json"),
+  football: () => import("./football.json"),
 };
 export const shippedBrain = async (name: string): Promise<BrainData> => (await load[name]!()).default as BrainData;
 /** The one shown on the card of each world. */

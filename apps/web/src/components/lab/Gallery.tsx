@@ -3,15 +3,19 @@ import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { useT, type MessageKey } from "../../i18n";
 import { PageHeader, SectionTitle } from "../ui";
-import { useBrains, useStill } from "./api";
-import { BrainList } from "./Brains";
+import { useBrains, useRecords, useStill } from "./api";
+import { BrainList, scoreText } from "./Brains";
 import { champion } from "./brains";
+import { ChallengeBand } from "./Challenge";
 import { SimCanvas } from "./SimCanvas";
 import type { WorldId } from "./sim/core";
 import { LocalSource } from "./source";
 
 /** Each world has its own window: wide for those that run, square for those that think. */
 const WALL: { world: WorldId; box: string; frame: string; skip: number }[] = [
+  { world: "village", box: "md:col-span-12", frame: "aspect-[4/3] sm:aspect-[21/9]", skip: 18 },
+  { world: "cachecache", box: "md:col-span-6", frame: "aspect-[8/5]", skip: 9 },
+  { world: "football", box: "md:col-span-6", frame: "aspect-[8/5]", skip: 4 },
   { world: "marcheurs", box: "md:col-span-12", frame: "aspect-[4/3] sm:aspect-[21/9]", skip: 6 },
   { world: "circuit", box: "md:col-span-7", frame: "aspect-[5/3]", skip: 7 },
   { world: "labyrinthe", box: "md:col-span-5", frame: "aspect-[5/3] md:aspect-auto md:h-full", skip: 3 },
@@ -40,10 +44,12 @@ function Preview({ world, skip, label }: { world: WorldId; skip: number; label: 
 export function Gallery() {
   const t = useT();
   const brains = useBrains();
+  const best = useRecords().data?.best;
   const name = (w: WorldId) => t(`lab.w.${w}` as MessageKey);
   return (
     <>
       <PageHeader title={t("nav.simulations")} lead={t("lab.simLead")} />
+      <ChallengeBand />
       <ul className="grid grid-cols-1 gap-x-6 gap-y-10 md:grid-cols-12 md:gap-y-12">
         {WALL.map((c) => (
           <li key={c.world} className={`min-w-0 ${c.box}`}>
@@ -56,6 +62,11 @@ export function Gallery() {
                 <span className="text-[13px] text-ivory-500">{t(`lab.by.${c.world}` as MessageKey)}</span>
               </div>
               <p className="mt-1.5 max-w-[52ch] text-[15px] leading-relaxed text-ivory-300">{t(`lab.lead.${c.world}` as MessageKey)}</p>
+              {best?.filter((b) => b.world === c.world).map((b) => (
+                <p key={b.world} className="mt-1.5 text-[13px] text-ivory-400">
+                  {t("lab.record.yours", { s: scoreText(c.world, b.score) })}
+                </p>
+              ))}
             </Link>
           </li>
         ))}

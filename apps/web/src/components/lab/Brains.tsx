@@ -7,11 +7,12 @@ import { MenuButton, useMenu } from "../ContextMenu";
 import { Empty, FlipList, LoadError, Skeleton } from "../ui";
 import { brainApi } from "./api";
 
-const LAPSE: Record<string, MessageKey> = { labyrinthe: "lab.ep", equilibre: "lab.upd", ecosysteme: "lab.yr" };
+const LAPSE: Record<string, MessageKey> = { labyrinthe: "lab.ep", equilibre: "lab.upd", ecosysteme: "lab.yr", village: "lab.day" };
+export const lapse = (world: string) => LAPSE[world] ?? "lab.gen";
 /** "1,8 tour", "24,5 m": the score with its unit. */
 export function scoreText(world: string, v: number) {
   const f = (d: number) => (+v.toFixed(d) || 0).toLocaleString("fr-FR", { maximumFractionDigits: d });
-  return { circuit: `${f(2)} tours`, marcheurs: `${f(1)} m`, labyrinthe: f(2), chasse: `${f(0)} / 100`, equilibre: `${f(1)} s`, ecosysteme: f(0) }[world] ?? f(1);
+  return { circuit: `${f(2)} tours`, marcheurs: `${f(1)} m`, labyrinthe: f(2), chasse: `${f(0)} / 100`, equilibre: `${f(1)} s`, ecosysteme: f(0), cachecache: `${f(0)} / 100`, village: `${f(0)} / 100`, football: f(1) }[world] ?? f(1);
 }
 
 function BrainRow({ b, onRemove, onRename }: { b: LabBrain; onRemove: () => void; onRename: () => void }) {
@@ -25,7 +26,7 @@ function BrainRow({ b, onRemove, onRename }: { b: LabBrain; onRemove: () => void
         <span className="min-w-0">
           <span className="block truncate text-[15px] font-semibold text-ivory-50 group-hover:underline">{b.name}</span>
           <span className="mt-0.5 block text-[13px] text-ivory-400">
-            {t(`lab.w.${b.world}` as MessageKey)}, {t(LAPSE[b.world] ?? "lab.gen", { n: b.generation })}
+            {t(`lab.w.${b.world}` as MessageKey)}, {t(lapse(b.world), { n: b.generation })}
           </span>
         </span>
       </Link>

@@ -50,6 +50,8 @@ export interface DrawOptions {
   /** Seconds since the last picture. */
   dt: number;
   still: boolean;
+  /** Words written in the picture. */
+  words: Record<string, string>;
 }
 
 export interface Drawer {

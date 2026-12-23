@@ -1,6 +1,6 @@
 /** What every simulated world shares: a seeded random generator, the frame sent to the screen, curves. */
 
-export const WORLDS = ["circuit", "marcheurs", "labyrinthe", "chasse", "equilibre", "ecosysteme"] as const;
+export const WORLDS = ["circuit", "marcheurs", "labyrinthe", "chasse", "equilibre", "ecosysteme", "cachecache", "village", "football"] as const;
 export type WorldId = (typeof WORLDS)[number];
 export const isWorld = (s: string): s is WorldId => (WORLDS as readonly string[]).includes(s);
 
@@ -86,6 +86,17 @@ export class Series {
   }
 }
 
+/** What the rounds were worth since the start, for the page to compare two brains whatever the speed. */
+export class Tally {
+  readonly hud = { rounds: 0, sum: 0, against: 0 };
+  /** `against`: what the other side did, in the worlds where two sides meet. */
+  add(v: number, against = 0) {
+    this.hud.rounds++;
+    this.hud.sum += v;
+    this.hud.against += against;
+  }
+}
+
 /** The network of the agent being watched. */
 export interface NetSnap {
   sizes: number[];
@@ -119,6 +130,26 @@ export interface BrainData {
   /** The place it was trained in (track, body, maze…). */
   scene: unknown;
   data: unknown;
+  /** How it learned: its curves, thinned. */
+  story?: Story;
+}
+export interface Story {
+  x: number[];
+  y: Record<string, number[]>;
+}
+/** The curves in at most `n` points, light enough to travel with the brain. */
+export function storyOf(s: Story, n = 90): Story | undefined {
+  if (s.x.length < 2) return undefined;
+  const k = Math.ceil(s.x.length / n);
+  const thin = (a: number[]) => a.filter((_, i) => i % k === 0 || i === a.length - 1);
+  return { x: thin(s.x), y: Object.fromEntries(Object.entries(s.y).map(([name, v]) => [name, thin(v).map((q) => round(q, 2))])) };
+}
+export function readStory(raw: unknown): Story | undefined {
+  const s = raw as Story | undefined;
+  const list = (a: unknown): a is number[] => Array.isArray(a) && a.length <= 400 && a.every((v) => Number.isFinite(v));
+  if (!s || !list(s.x) || s.x.length < 2 || typeof s.y !== "object" || !s.y) return undefined;
+  const y = Object.fromEntries(Object.entries(s.y).filter(([, v]) => list(v) && v.length === s.x.length));
+  return { x: s.x, y };
 }
 
 export interface SimInput {
@@ -143,6 +174,10 @@ export interface Engine {
   /** What does not move (track, maze, rocks, body); sent again when `sceneRev` changes. */
   scene(): unknown;
   readonly sceneRev: number;
+  /** False when the brain given at the start could not be read: the engine then began from zero. */
+  readonly accepted: boolean;
+  /** Who descends from whom, one row per generation (see `treeRow`). */
+  readonly tree?: number[][];
 }
 
 export interface EngineOptions {
@@ -152,6 +187,8 @@ export interface EngineOptions {
   brain?: BrainData;
   /** Only plays the brain, learns nothing. */
   replay?: boolean;
+  /** Another brain for the other side, in the worlds where two sides meet. */
+  rival?: BrainData;
 }
 
 export const round = (v: number, d = 3) => {
@@ -168,6 +205,8 @@ export interface ParamDef {
   step: number;
   value: number;
   reset?: boolean;
+  /** Changes the rules of the place, not the way of learning: fixed in a challenge. */
+  rule?: boolean;
   /** Shown as a choice instead of a slider: number of options. */
   choice?: number;
 }

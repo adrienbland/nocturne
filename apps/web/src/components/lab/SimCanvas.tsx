@@ -1,5 +1,6 @@
-import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import { useEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { createDrawer, type Drawer } from "./draw";
+import { useT } from "../../i18n";
 import type { WorldId } from "./sim/core";
 import { LocalSource, type Source } from "./source";
 
@@ -39,8 +40,10 @@ export function SimCanvas({
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const drawer = useRef<Drawer | null>(null);
-  const live = useRef({ follow, layer, still });
-  live.current = { follow, layer, still };
+  const t = useT();
+  const words = useMemo(() => ({ goal: t("lab.draw.goal"), gen: t("lab.draw.gen") }), [t]);
+  const live = useRef({ follow, layer, still, words });
+  live.current = { follow, layer, still, words };
 
   useEffect(() => {
     const canvas = ref.current;
@@ -77,7 +80,7 @@ export function SimCanvas({
       const dt = last ? Math.min(0.1, (now - last) / 1000) : 0.016;
       last = now;
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      d.draw(g, canvas.width / dpr, canvas.height / dpr, source.prev ?? cur, cur, source.blend(now), { mini, follow: o.follow, layer: o.layer, now, dt, still: o.still });
+      d.draw(g, canvas.width / dpr, canvas.height / dpr, source.prev ?? cur, cur, source.blend(now), { mini, follow: o.follow, layer: o.layer, now, dt, still: o.still, words: o.words });
       shown = cur;
       dirty = false;
       source.drawn();

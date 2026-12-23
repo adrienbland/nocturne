@@ -1,26 +1,34 @@
 import type { LabBrain, LabWorld } from "@nocturne/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { Link, useSearch } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import { useT, type MessageKey } from "../../i18n";
 import { ApiError } from "../../lib/api";
 import { askText, toast } from "../../lib/menu";
+import { MenuButton } from "../ContextMenu";
 import { Icon } from "../Icon";
-import { SectionTitle, Segmented, SwitchRow } from "../ui";
-import { brainApi, useBrains, useStill } from "./api";
+import { SectionTitle, Segmented } from "../ui";
+import { brainApi, sendRecord, useBrains, useRecords, useStill } from "./api";
 import { BodyEditor } from "./BodyEditor";
-import { BrainList, scoreText } from "./Brains";
+import { BrainList, lapse, scoreText } from "./Brains";
 import { champion, shippedBrain } from "./brains";
+import { ChallengeBar, type Outcome } from "./Challenge";
+import { Compare } from "./Compare";
+import { pickFile, readFile, saveFile } from "./files";
 import { LabIcon } from "./LabIcon";
-import { Compass, Genes, Learning, useHud, WhoIsIt } from "./Panels";
+import { Mind, Why } from "./Mind";
 import { NetView } from "./NetView";
+import { Compass, Genes, Learning, useHud, WhoIsIt } from "./Panels";
+import { Settings } from "./Settings";
 import { PARAMS, readBrain } from "./sim";
 import { BODIES, type Body } from "./sim/body";
-import type { BrainData, EngineOptions, WorldId } from "./sim/core";
-import { trackFromStroke } from "./sim/track";
-import { Slider } from "./Slider";
+import { challengeSetup } from "./sim/challenge";
+import { storyOf, type BrainData, type EngineOptions, type WorldId } from "./sim/core";
 import { SimCanvas, type CanvasHandle } from "./SimCanvas";
 import { WorkerSource } from "./source";
+import { TrackPen } from "./TrackPen";
+import { Tree } from "./Tree";
+import { ASPECT, DAB, FOLLOW, HUD, num, SPEEDS, TOOLS, type Tool } from "./worlds";
 
 interface Config {
   seed: number;
@@ -30,62 +38,21 @@ interface Config {
   /** Name of the brain that plays (nothing is learned). */
   replay?: string;
 }
-const SPEEDS = [1, 4, 16, -1] as const;
-const num = (v: number, d = 0) => (+v.toFixed(d) || 0).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
 const defaults = (w: WorldId) => Object.fromEntries(PARAMS[w].map((p) => [p.id, p.value]));
-
-/** The figures under the picture: value, unit, name. */
-const HUD: Record<WorldId, (h: Record<string, number>) => [string, string, MessageKey, Record<string, number>?][]> = {
-  circuit: (h) => [
-    [num(h.generation!), "", "lab.h.generation"],
-    [num(h.score!, 2), "", "lab.h.laps"],
-    [num(h.best!, 2), "", "lab.h.bestLaps"],
-    [num(h.alive!), `/ ${h.total}`, "lab.h.alive"],
-    [h.lap ? num(h.lap, 1) : "–", h.lap ? "s" : "", "lab.h.lap"],
-    [num(h.speed!), "", "lab.h.speed"],
-  ],
-  marcheurs: (h) => [
-    [num(h.generation!), "", "lab.h.generation"],
-    [num(h.score!, 1), "m", "lab.h.meters"],
-    [num(h.best!, 1), "m", "lab.h.record"],
-    [num(h.alive!), `/ ${h.total}`, "lab.h.alive"],
-    [num(h.left!, 1), "s", "lab.h.left"],
-  ],
-  labyrinthe: (h) => [
-    [num(h.generation!), "", "lab.h.episode"],
-    [num(h.score!, 2), "", "lab.h.score"],
-    [h.path ? num(h.path) : "–", "", "lab.h.path"],
-    [h.shortest ? num(h.shortest) : "–", "", "lab.h.shortest"],
-  ],
-  chasse: (h) => [
-    [num(h.generation!), "", "lab.h.generation"],
-    [num(h.caught!), `/ ${h.total}`, "lab.h.caught", { n: h.round! }],
-    [num(h.hunterSkill!), "/ 100", "lab.h.hunterSkill"],
-    [num(h.preySkill!), "/ 100", "lab.h.preySkill"],
-    [num(h.left!, 1), "s", "lab.h.left"],
-  ],
-  equilibre: (h) => [
-    [num(h.generation!), "", "lab.h.update"],
-    [num(h.up!, 1), "s", "lab.h.up"],
-    [num(h.score!, 1), "s", "lab.h.mean"],
-    [num(h.noise! * 100), "%", "lab.h.noise"],
-  ],
-  ecosysteme: (h) => [
-    [num(Math.floor(h.year!) + 1), "", "lab.h.year"],
-    [num(h.grazers!), "", "lab.h.grazers"],
-    [num(h.hunters!), "", "lab.h.hunters"],
-    [num(h.plants!), "", "lab.h.plants"],
-    [num(h.oldest!), "", "lab.h.oldest"],
-  ],
-};
-const ASPECT: Record<WorldId, string> = {
-  circuit: "aspect-[5/3]",
-  marcheurs: "aspect-[5/4] sm:aspect-[2/1]",
-  labyrinthe: "aspect-[5/3]",
-  chasse: "aspect-[5/3]",
-  equilibre: "aspect-[5/4] sm:aspect-[2/1]",
-  ecosysteme: "aspect-[5/3]",
-};
+/** Speed at which learning from nothing is pleasant to watch. */
+const LEARN = 20;
+/** A record says something once the first lucky tries are over. */
+const FROM = 20;
+/** Settings that lay the place out again: what was drawn by hand goes. */
+const LAYOUT = ["rocks", "crates", "posts"];
+const FAMILY: readonly WorldId[] = ["marcheurs", "circuit", "football"];
+const BRUSHES = [
+  ["1", "lab.brush.wall"],
+  ["0", "lab.brush.free"],
+  ["2", "lab.brush.reward"],
+  ["3", "lab.brush.trap"],
+  ["start", "lab.brush.start"],
+] as const;
 
 function Hud({ world, source }: { world: WorldId; source: WorkerSource | null }) {
   const t = useT();
@@ -114,14 +81,47 @@ function Rate({ source, playing }: { source: WorkerSource | null; playing: boole
   return <span className="num text-[13px] text-ivory-500 max-sm:hidden">{r > 0.05 ? t("lab.real", { n: num(r, r < 10 ? 1 : 0) }) : ""}</span>;
 }
 
+/** What the hand holds: one button per tool, on as many lines as it takes. */
+function Hand({ value, options, onChange }: { value: string; options: (readonly [string, string])[]; onChange: (v: string) => void }) {
+  const t = useT();
+  return (
+    <div role="group" aria-label={t("lab.life.mode")} className="flex flex-wrap items-center gap-2">
+      {options.map(([id, label]) => (
+        <button key={id} className={value === id ? "pill-ivory" : "pill-line"} aria-pressed={value === id} onClick={() => onChange(id)}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function World({ world }: { world: WorldId }) {
   const t = useT();
-  const qc = useQueryClient();
-  const still = useStill();
-  const wanted = new URLSearchParams(useSearch()).get("cerveau");
+  const query = new URLSearchParams(useSearch());
   const name = t(`lab.w.${world}` as MessageKey);
+  const compare = query.has("comparer");
+  return (
+    <>
+      <header className="mb-6">
+        <Link href={compare ? `/simulations/${world}` : "/simulations"} className="link inline-flex min-h-10 items-center gap-2 text-sm">
+          <Icon name="back" className="size-4" />
+          {compare ? name : t("lab.back")}
+        </Link>
+        <h1 className="display mt-2 text-[clamp(2.1rem,5vw,3.6rem)]">{compare ? t("lab.vs.title") : query.has("defi") ? t("lab.defi.title", { name }) : name}</h1>
+        <p className="voice mt-3 max-w-[52ch] text-[clamp(1rem,1.4vw,1.15rem)] text-ivory-300">{t(compare ? "lab.vs.lead" : (`lab.lead.${world}` as MessageKey))}</p>
+      </header>
+      {compare ? <Compare world={world} first={query.get("comparer") || undefined} /> : <Stage world={world} name={name} wanted={query.get("cerveau")} daily={query.has("defi")} />}
+    </>
+  );
+}
+
+function Stage({ world, name, wanted, daily }: { world: WorldId; name: string; wanted: string | null; daily: boolean }) {
+  const t = useT();
+  const qc = useQueryClient();
+  const [, go] = useLocation();
+  const still = useStill();
   const [source, setSource] = useState<WorkerSource | null>(null);
-  const [config, setConfig] = useState<Config>(() => ({ seed: 1, params: defaults(world) }));
+  const [config, setConfig] = useState<Config | null>(null);
   const [playing, setPlaying] = useState(!still);
   const [speed, setSpeed] = useState<number>(1);
   const [follow, setFollow] = useState(false);
@@ -129,14 +129,21 @@ export function World({ world }: { world: WorldId }) {
   const [crash, setCrash] = useState("");
   const [drawing, setDrawing] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [brush, setBrush] = useState<string>("1");
-  const [hand, setHand] = useState("watch");
+  const [hand, setHand] = useState(world === "labyrinthe" ? "1" : "watch");
   const [species, setSpecies] = useState("quadrupede");
-  const [ready, setReady] = useState(!wanted);
   const [full, setFull] = useState(false);
+  /** The place was changed by hand since the start. */
+  const [touched, setTouched] = useState(false);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
   const stage = useRef<HTMLDivElement>(null);
   const handle = useRef<CanvasHandle | null>(null);
   const brains = useBrains();
+  const records = useRecords();
+  const daily$ = daily && records.data?.challenge.world === world ? records.data.challenge : null;
+  // The day may turn during a challenge: it goes on with the one it started.
+  const challenge = useRef(daily$);
+  if (daily$ && !challenge.current) challenge.current = daily$;
+  const defi = challenge.current;
 
   useEffect(() => {
     const s = new WorkerSource();
@@ -144,61 +151,137 @@ export function World({ world }: { world: WorldId }) {
     setSource(s);
     return () => s.stop();
   }, []);
-  // A saved brain given in the address plays at once.
+
+  /* ── What plays ── */
+  const begin = useCallback((c: Config, pace: number) => {
+    setConfig(c);
+    setTouched(false);
+    setOutcome(null);
+    setCrash("");
+    setSpeed(pace);
+  }, []);
+  const show = useCallback(
+    (b: BrainData, label: string) => begin({ seed: 1, params: { ...defaults(world), ...b.params }, brain: b, replay: label }, 1),
+    [begin, world],
+  );
+  const watchChampion = useCallback(
+    async (id: string = world) => {
+      const b = id === world ? await champion(world) : await shippedBrain(id);
+      if (world === "marcheurs") setSpecies(id === "bipede" ? "bipede" : "quadrupede");
+      show(b, t("lab.shipped"));
+    },
+    [show, world, t],
+  );
+  const startChallenge = useCallback(
+    (kind = "quadrupede", params: Record<string, number> = {}) => {
+      const c = challenge.current;
+      if (!c) return;
+      const place = challengeSetup(world, c.seed);
+      begin({ seed: c.seed, params: { ...defaults(world), ...params, ...place.params }, scene: world === "marcheurs" ? { ...(place.scene as object), body: BODIES[kind] } : place.scene }, LEARN);
+    },
+    [begin, world],
+  );
+  // Every world starts with something worth watching: the brain asked for, the challenge, else the champion.
+  const wait = daily && records.isLoading;
   useEffect(() => {
-    if (!wanted) return;
+    if (wait) return;
     let on = true;
-    brainApi
-      .get(wanted)
-      .then((b) => {
-        const data = b.world === world ? readBrain(b.data, world) : null;
-        if (on && data) setConfig((c) => ({ ...c, brain: data, params: { ...defaults(world), ...data.params }, scene: undefined, replay: b.name }));
-        else if (on) toast(t("common.error"), { tone: "err" });
-      })
-      .catch(() => on && toast(t("common.error"), { tone: "err" }))
-      .finally(() => on && setReady(true));
+    if (daily) {
+      if (challenge.current) startChallenge();
+      else go(`/simulations/${world}`, { replace: true });
+    } else if (wanted)
+      brainApi
+        .get(wanted)
+        .then((b) => {
+          const data = b.world === world ? readBrain(b.data, world) : null;
+          if (on && data) show(data, b.name);
+          else if (on) throw new Error();
+        })
+        .catch(() => on && (toast(t("common.error"), { tone: "err" }), void watchChampion()));
+    else champion(world).then((b) => on && show(b, t("lab.shipped"))).catch((e: Error) => on && setCrash(e.message));
     return () => void (on = false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wanted, world]);
+  }, [wanted, daily, wait, world]);
+
   useEffect(() => {
-    if (!source || !ready) return;
-    setCrash("");
+    if (!source || !config) return;
     const o: EngineOptions = { seed: config.seed, params: config.params, scene: config.scene, brain: config.brain, replay: !!config.replay };
-    source.start(world, o);
+    source.start(world, o, defi && !config.brain ? defi.generations : undefined);
     // Live settings travel by `set`: only a new `config` object restarts the world.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source, ready, config, world]);
-  useEffect(() => source?.speed(playing ? speed : 0), [source, playing, speed, config]);
+  }, [source, config, world]);
+  useEffect(() => source?.speed(playing && config ? speed : 0), [source, playing, speed, config]);
   useEffect(() => {
     const f = () => setFull(document.fullscreenElement === stage.current);
     document.addEventListener("fullscreenchange", f);
     return () => document.removeEventListener("fullscreenchange", f);
   }, []);
 
-  const params = useRef(config.params);
-  params.current = config.params;
-  const [shown, setShown] = useState(config.params);
-  useEffect(() => setShown(config.params), [config]);
+  /* ── Settings ── */
+  const [shown, setShown] = useState<Record<string, number>>(() => defaults(world));
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
+  useEffect(() => void (config && setShown(config.params)), [config]);
+  /** The place as it is now, with what was drawn in it. */
+  const here = () => (touched ? source?.scene : config?.scene);
+  const restart = (patch: Partial<Config> = {}, pace = speed) => {
+    if (!config) return;
+    begin({ seed: config.seed, params: { ...config.params, ...shown }, scene: here(), ...patch }, pace);
+    setPlaying(true);
+  };
   const change = (id: string, v: number, reset?: boolean) => {
     setShown((p) => ({ ...p, [id]: v }));
-    if (reset) setConfig((c) => ({ ...c, params: { ...c.params, ...shown, [id]: v }, brain: undefined, replay: undefined }));
-    else {
-      params.current[id] = v;
-      source?.set(id, v);
-    }
+    if (!reset) return source?.set(id, v);
+    restart({ params: { ...config?.params, ...shown, [id]: v }, ...(LAYOUT.includes(id) ? { scene: undefined } : {}) }, config?.replay ? LEARN : speed);
   };
-  const restart = (patch: Partial<Config> = {}) => {
-    setConfig((c) => ({ seed: c.seed, params: { ...c.params, ...shown }, scene: c.scene, ...patch }));
-    setPlaying(true);
-  };
-  const watchChampion = async () => {
-    const id = world === "equilibre" && shown.poles === 2 ? "double" : world === "marcheurs" && species === "bipede" ? "bipede" : world;
-    const b = id === world ? await champion(world) : await shippedBrain(id);
-    if (world === "marcheurs" && id === world) setSpecies("quadrupede");
-    setConfig((c) => ({ seed: c.seed, params: { ...defaults(world), ...b.params }, brain: b, replay: t("lab.shipped") }));
-    setPlaying(true);
+  /** Nothing in the head: the place stays if it was drawn by hand, else it is the usual one. */
+  const fromZero = () => {
+    if (defi) return startChallenge(species, shown);
+    if (!config?.replay) return restart({ brain: undefined });
+    const body = world === "marcheurs" ? { body: BODIES[species] ?? (source?.scene as { body?: Body } | null)?.body } : undefined;
+    restart({ seed: 1, params: { ...defaults(world), ...(shown.poles ? { poles: shown.poles } : {}) }, brain: undefined, replay: undefined, scene: touched ? source?.scene : species === "quadrupede" ? undefined : body }, LEARN);
   };
 
+  /* ── Records: only what was learned here from nothing, on the usual place ── */
+  const best = records.data?.best.find((b) => b.world === world)?.score;
+  const usual = !!config && !daily && !touched && config.seed === 1 && !config.brain && !config.scene && world !== "ecosysteme" && PARAMS[world].every((p) => !p.rule || (shown[p.id] ?? p.value) === p.value);
+  useEffect(() => {
+    if (!source || !usual || !playing || !records.data) return;
+    let top = best ?? -Infinity;
+    const i = setInterval(async () => {
+      if ((source.cur?.hud.generation ?? 0) < FROM) return;
+      const b = await source.save();
+      if (b.score <= top || b.generation < FROM) return;
+      top = b.score;
+      const r = await sendRecord({ world, score: b.score, generation: b.generation, seed: 1 }).catch(() => null);
+      if (!r) return;
+      if (r.xp) toast(t("lab.record.xp", { s: scoreText(world, b.score), n: r.xp }));
+      void qc.invalidateQueries({ queryKey: ["lab", "records"] });
+    }, 8000);
+    return () => clearInterval(i);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [source, usual, playing, !records.data, config, world]);
+  useEffect(() => {
+    if (!source) return;
+    source.onEnd = (b) => {
+      const c = challenge.current;
+      if (!c) return;
+      sendRecord({ world, score: b.score, generation: b.generation, seed: c.seed, challenge: true })
+        .then((r) => {
+          setOutcome({ score: b.score, ...r });
+          void qc.invalidateQueries({ queryKey: ["lab", "records"] });
+        })
+        .catch(() => setOutcome({ score: b.score, best: false, previous: null, xp: 0, lost: true }));
+    };
+  }, [source, world, qc]);
+
+  /* ── Brains: keep, send, bring ── */
+  /** The brain as it is now, with the story of how it learned. */
+  const take = async (): Promise<BrainData> => {
+    const b = await source!.save();
+    const story = config?.replay ? config.brain?.story : storyOf(source!.curves);
+    return story ? { ...b, story } : b;
+  };
   const save = async () => {
     const c = handle.current?.canvas;
     let thumb: string | null = null;
@@ -211,7 +294,7 @@ export function World({ world }: { world: WorldId }) {
       thumb = s.toDataURL("image/webp", 0.72);
       if (!thumb.startsWith("data:image/webp")) thumb = s.toDataURL("image/jpeg", 0.7);
     }
-    const data = await source!.save();
+    const data = await take();
     const title = await askText({ title: t("lab.save"), label: t("lab.saveName"), value: `${name}, ${scoreText(world, data.score)}` });
     if (!title?.trim()) return;
     try {
@@ -222,41 +305,66 @@ export function World({ world }: { world: WorldId }) {
       toast(e instanceof ApiError && e.status < 500 ? e.message : t("lab.saveFail"), { tone: "err" });
     }
   };
+  const bring = async () => {
+    const f = await pickFile();
+    if (!f) return;
+    const r = await readFile(f, world);
+    if ("problem" in r) return toast(t(`lab.file.${r.problem}`), { tone: "err" });
+    if (world === "marcheurs") setSpecies("own");
+    show(r.brain, f.name.replace(/\.json$/i, ""));
+    setPlaying(true);
+  };
 
-  /* What a finger or the mouse does in the picture. */
+  /* ── The hand: what a finger or the mouse does in the picture ── */
   const last = useRef<[number, number] | null>(null);
+  const tool: Tool | undefined = defi ? undefined : TOOLS[world]?.find((x) => x.id === hand);
   const onPointer = useCallback(
     (kind: "down" | "move" | "up", x: number, y: number, e: ReactPointerEvent) => {
       if (!source) return;
       const held = kind === "down" || (kind === "move" && e.buttons > 0);
-      if (world === "labyrinthe") {
+      const paint = (step: number, send: (x: number, y: number) => void) => {
         if (!held) return void (last.current = null);
-        // Squares crossed between two moves are painted too.
+        // What is crossed between two moves is painted too.
         const [px, py] = kind === "down" || !last.current ? [x, y] : last.current;
-        const n = Math.max(1, Math.ceil(Math.hypot(x - px, y - py) * 2));
-        for (let i = 1; i <= n; i++) source.input({ type: "paint", x: px + ((x - px) * i) / n, y: py + ((y - py) * i) / n, value: brush === "start" ? "start" : Number(brush) });
+        const d = Math.hypot(x - px, y - py);
+        if (kind === "move" && d < step) return;
+        const n = Math.max(1, Math.ceil(d / step));
+        for (let i = 1; i <= n; i++) send(px + ((x - px) * i) / n, py + ((y - py) * i) / n);
         last.current = [x, y];
-      } else if (world === "equilibre") {
+        setTouched(true);
+      };
+      if (world === "labyrinthe" && !defi) paint(0.5, (px, py) => source.input({ type: "paint", x: px, y: py, value: hand === "start" ? "start" : Number(hand) }));
+      else if (world === "equilibre") {
         const s = source.cur as unknown as { s: Float32Array } | null;
-        if (!s) return;
-        source.input({ type: "hold", value: held ? (x - s.s[0]!) * 5 : 0 });
-      } else if (world === "ecosysteme" && hand === "sow") {
-        if (held && (kind === "down" || !last.current || Math.hypot(x - last.current[0], y - last.current[1]) > 28)) (source.input({ type: "sow", x, y }), (last.current = [x, y]));
-      } else if (kind === "down") source.input({ type: "pick", x, y });
+        if (s && !defi) source.input({ type: "hold", value: held ? (x - s.s[0]!) * 5 : 0 });
+      } else if (tool?.drag) paint(DAB[world] ?? 20, (px, py) => source.input({ type: tool.type, x: px, y: py, value: tool.value }));
+      else if (tool && kind === "down") (source.input({ type: tool.type, x, y, value: tool.value }), setTouched(true));
+      else if (kind === "down") source.input({ type: "pick", x, y });
     },
-    [source, world, brush, hand],
+    [source, world, hand, tool, defi],
   );
 
   const row = "flex flex-wrap items-center gap-x-3 gap-y-3";
   const small = "pill-line";
+  const watch = ["watch", t("lab.life.watch")] as const;
+  const hands = TOOLS[world] && <Hand value={hand} options={[watch, ...TOOLS[world].map((x) => [x.id, t(x.label)] as const)]} onChange={setHand} />;
+  const pick = (k: string) => {
+    if (k === "own") return;
+    setSpecies(k);
+    if (defi) startChallenge(k, shown);
+    else if (config?.replay && (k === "quadrupede" || k === "bipede")) void watchChampion(k === "bipede" ? "bipede" : world);
+    else restart({ scene: { ...(touched ? (source?.scene as object) : {}), body: BODIES[k] }, brain: undefined, replay: undefined }, config?.replay ? LEARN : speed);
+  };
+  const creatures = <Hand value={species} options={[...Object.keys(BODIES), ...(species === "own" ? ["own"] : [])].map((k) => [k, t(`lab.body.${k}` as MessageKey)] as const)} onChange={pick} />;
   const tools: Partial<Record<WorldId, ReactNode>> = {
     circuit: (
       <>
+        {hands}
         <button className={small} onClick={() => (setDrawing(true), setFollow(false))}>
           <LabIcon name="pen" className="size-4" />
           {t("lab.track.draw")}
         </button>
-        <button className={small} onClick={() => source?.input({ type: "track", value: { seed: Math.floor(Math.random() * 1e6) } })}>
+        <button className={small} onClick={() => (source?.input({ type: "track", value: { seed: Math.floor(Math.random() * 1e6) } }), setTouched(true))}>
           <LabIcon name="dice" className="size-4" />
           {t("lab.track.random")}
         </button>
@@ -264,41 +372,19 @@ export function World({ world }: { world: WorldId }) {
     ),
     marcheurs: (
       <>
-        <div className="scrollbar-none max-w-full overflow-x-auto">
-          <Segmented
-            label={t("lab.body")}
-            value={species}
-            options={[...Object.keys(BODIES), ...(species === "own" ? ["own"] : [])].map((k) => [k, t(`lab.body.${k}` as MessageKey)] as const)}
-            onChange={(k) => {
-              if (k === "own") return;
-              setSpecies(k);
-              restart({ scene: { body: BODIES[k] } });
-            }}
-          />
-        </div>
+        {creatures}
         <button className={small} onClick={() => (setPlaying(false), setEditing(true))}>
           <LabIcon name="pen" className="size-4" />
           {t("lab.body.make")}
         </button>
+        <span className="basis-full max-sm:hidden" />
+        {hands}
       </>
     ),
     labyrinthe: (
       <>
-        <div className="scrollbar-none max-w-full overflow-x-auto">
-          <Segmented
-            label={t("lab.brush")}
-            value={brush}
-            options={[
-              ["1", t("lab.brush.wall")],
-              ["0", t("lab.brush.free")],
-              ["2", t("lab.brush.reward")],
-              ["3", t("lab.brush.trap")],
-              ["start", t("lab.brush.start")],
-            ]}
-            onChange={setBrush}
-          />
-        </div>
-        <button className={small} onClick={() => restart({ seed: Math.floor(Math.random() * 1e6), scene: undefined })}>
+        <Hand value={hand} options={BRUSHES.map(([id, k]) => [id, t(k)] as const)} onChange={setHand} />
+        <button className={small} onClick={() => restart({ seed: 2 + Math.floor(Math.random() * 1e6), scene: undefined, brain: undefined, replay: undefined }, LEARN)}>
           <LabIcon name="dice" className="size-4" />
           {t("lab.maze.new")}
         </button>
@@ -319,15 +405,7 @@ export function World({ world }: { world: WorldId }) {
     ),
     ecosysteme: (
       <>
-        <Segmented
-          label={t("lab.life.mode")}
-          value={hand}
-          options={[
-            ["watch", t("lab.life.watch")],
-            ["sow", t("lab.life.sow")],
-          ]}
-          onChange={setHand}
-        />
+        {hands}
         <button className={small} onClick={() => source?.input({ type: "add", value: "grazers" })}>
           {t("lab.life.addGrazers")}
         </button>
@@ -336,24 +414,35 @@ export function World({ world }: { world: WorldId }) {
         </button>
       </>
     ),
+    chasse: hands,
+    football: hands,
+    cachecache: (
+      <>
+        {hands}
+        <button className={small} onClick={() => restart({ seed: 2 + Math.floor(Math.random() * 1e6), scene: { new: true } })}>
+          <LabIcon name="dice" className="size-4" />
+          {t("lab.hide.new")}
+        </button>
+      </>
+    ),
+    village: (
+      <>
+        {hands}
+        <button className={small} onClick={() => (source?.input({ type: "forget" }), setTouched(true))}>
+          {t("lab.maze.forget")}
+        </button>
+      </>
+    ),
   };
-  const help: Partial<Record<WorldId, MessageKey>> = { labyrinthe: "lab.maze.help", equilibre: "lab.pole.help" };
-  const touchable = world === "labyrinthe" || world === "equilibre" || (world === "ecosysteme" && hand === "sow");
+  const help: MessageKey | null = world === "equilibre" ? "lab.pole.help" : world === "labyrinthe" ? "lab.maze.help" : tool ? (`lab.hand.${world}` as MessageKey) : null;
+  const touchable = !defi && (world === "labyrinthe" || world === "equilibre" || !!tool);
   const mine = useMemo(() => (brains.data as LabBrain[] | undefined)?.filter((b) => b.world === (world as LabWorld)), [brains.data, world]);
+  const learning = !!config && !config.replay;
 
   return (
     <>
-      <header className="mb-6">
-        <Link href="/simulations" className="link inline-flex min-h-10 items-center gap-2 text-sm">
-          <Icon name="back" className="size-4" />
-          {t("lab.back")}
-        </Link>
-        <h1 className="display mt-2 text-[clamp(2.1rem,5vw,3.6rem)]">{name}</h1>
-        <p className="voice mt-3 max-w-[52ch] text-[clamp(1rem,1.4vw,1.15rem)] text-ivory-300">{t(`lab.lead.${world}` as MessageKey)}</p>
-      </header>
-
       <div ref={stage} className={full ? "flex h-full flex-col bg-ink-950 p-5" : ""}>
-        <div className={`relative overflow-hidden bg-ink-950 shadow-[inset_0_0_0_1px_rgb(242_237_227/.09)] max-md:-mx-4 md:rounded-lg ${full ? "min-h-0 flex-1" : `${ASPECT[world]} max-h-[70vh] w-auto`}`}>
+        <div className={`relative overflow-hidden bg-ink-950 shadow-[inset_0_0_0_1px_rgb(242_237_227/.09)] max-md:-mx-4 md:rounded-lg ${full ? "min-h-0 flex-1" : `${ASPECT[world]} max-h-[70vh] md:w-full`}`}>
           <SimCanvas
             world={world}
             source={source}
@@ -372,6 +461,7 @@ export function World({ world }: { world: WorldId }) {
               onDone={(stroke) => {
                 setDrawing(false);
                 source?.input({ type: "track", value: { stroke } });
+                setTouched(true);
                 setPlaying(true);
               }}
             />
@@ -380,20 +470,22 @@ export function World({ world }: { world: WorldId }) {
 
         <div className={`${row} mt-4 justify-between`}>
           <div className={row}>
-            <button className="pill-red size-11 px-0" onClick={() => setPlaying(!playing)} aria-label={t(playing ? "lab.pause" : "lab.play")} title={t(playing ? "lab.pause" : "lab.play")}>
+            <button className="pill-ivory size-11 px-0" onClick={() => setPlaying(!playing)} aria-label={t(playing ? "lab.pause" : "lab.play")} title={t(playing ? "lab.pause" : "lab.play")}>
               <LabIcon name={playing ? "pause" : "play"} />
             </button>
-            <button className="pill-line size-10 px-0" onClick={() => (setPlaying(false), source?.step(1))} aria-label={t("lab.step")} title={t("lab.step")}>
+            <button className="pill-line size-10 px-0 max-sm:hidden" onClick={() => (setPlaying(false), source?.step(1))} aria-label={t("lab.step")} title={t("lab.step")}>
               <LabIcon name="step" />
             </button>
-            <button className="pill-line size-10 px-0" onClick={() => restart({ brain: undefined, replay: undefined })} aria-label={t("lab.reset")} title={t("lab.reset")}>
-              <LabIcon name="zero" />
-            </button>
+            {learning && !defi && (
+              <button className="pill-line size-10 px-0" onClick={fromZero} aria-label={t("lab.reset")} title={t("lab.reset")}>
+                <LabIcon name="zero" />
+              </button>
+            )}
             <Segmented className="max-sm:[&_button]:px-2.5" label={t("lab.speed")} value={speed} options={SPEEDS.map((s) => [s, s === -1 ? <span title={t("lab.maxHint")}>{t("lab.max")}</span> : `×${s}`] as const)} onChange={(s) => (setSpeed(s), setPlaying(true))} />
             <Rate source={source} playing={playing} />
           </div>
           <div className={row}>
-            {world === "circuit" && (
+            {FOLLOW.includes(world) && (
               <button className={follow ? "pill-ivory" : "pill-line"} aria-pressed={follow} onClick={() => setFollow(!follow)}>
                 <LabIcon name="eye" className="size-4" />
                 {t("lab.follow")}
@@ -410,16 +502,25 @@ export function World({ world }: { world: WorldId }) {
                 onChange={setLayer}
               />
             )}
-            {world !== "ecosysteme" && !config.replay && (
-              <button className="pill-line" onClick={() => void watchChampion()}>
+            {learning && !defi && (
+              <button className="pill-line" onClick={() => void watchChampion(world === "equilibre" && shown.poles === 2 ? "double" : world === "marcheurs" && species === "bipede" ? "bipede" : world)}>
                 <LabIcon name="crown" className="size-4" />
                 {t("lab.champion")}
               </button>
+            )}
+            {!defi && world !== "ecosysteme" && (
+              <Link href={`/simulations/${world}?comparer=${wanted ?? ""}`} className="pill-line">
+                {t("lab.vs.open")}
+              </Link>
             )}
             <button className="pill-line" onClick={() => void save()}>
               <LabIcon name="save" className="size-4" />
               {t(world === "ecosysteme" ? "lab.saveLife" : "lab.save")}
             </button>
+            <MenuButton
+              label={t("lab.file.menu")}
+              build={() => [{ label: t("lab.file.out"), run: () => void take().then(saveFile) }, !defi && { label: t("lab.file.in"), run: () => void bring() }]}
+            />
             {document.fullscreenEnabled && (
               <button className="pill-line size-10 px-0" onClick={() => void (full ? document.exitFullscreen() : stage.current?.requestFullscreen())} aria-label={t(full ? "lab.fullExit" : "lab.full")} title={t(full ? "lab.fullExit" : "lab.full")}>
                 <LabIcon name={full ? "small" : "full"} />
@@ -427,47 +528,51 @@ export function World({ world }: { world: WorldId }) {
             )}
           </div>
         </div>
-        {tools[world] && (
-          <div className={`${row} mt-3`}>
-            {tools[world]}
-            {help[world] && <p className="text-[13px] text-ivory-400">{t(help[world])}</p>}
-          </div>
-        )}
         {still && !playing && <p className="mt-3 text-[13px] text-ivory-400">{t("lab.motion")}</p>}
         {crash && (
           <p role="alert" className="mt-3 text-sm text-crimson-400">
             {t("lab.crash", { why: crash })}
           </p>
         )}
-        {config.replay && (
-          <div className="panel-quiet mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-3 text-sm text-ivory-200" role="status">
-            <span className="min-w-0">{t("lab.replaying", { name: config.replay })}</span>
+        {config?.replay && (
+          <div className="panel-quiet mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-lg px-4 py-3.5" role="status">
+            <span className="voice min-w-0 text-[17px] text-ivory-100">{t(world === "ecosysteme" ? "lab.replayLife" : "lab.replaying", { name: config.replay, n: config.brain?.generation ?? 0, g: t(lapse(world), { n: config.brain?.generation ?? 0 }) })}</span>
             <span className="flex flex-wrap gap-2">
+              <button className="pill-red" onClick={fromZero}>
+                {t(world === "ecosysteme" ? "lab.lifeZero" : "lab.fromZero")}
+              </button>
               {world !== "ecosysteme" && (
-                <button className="pill-ivory" onClick={() => setConfig((c) => ({ ...c, replay: undefined }))}>
+                <button className="pill-line" onClick={() => begin({ ...config, scene: here(), replay: undefined }, LEARN)}>
                   {t("lab.trainFrom")}
                 </button>
               )}
-              <button className="pill-line" onClick={() => restart({ brain: undefined, replay: undefined })}>
-                {t("lab.fromZero")}
-              </button>
             </span>
           </div>
         )}
-        <div className="mt-6">
+        {defi && <ChallengeBar c={defi} source={source} outcome={outcome} onAgain={() => (startChallenge(species, shown), setPlaying(true))} />}
+        {(defi ? world === "marcheurs" : tools[world]) && (
+          <div className={`${row} mt-4`}>
+            {defi ? creatures : tools[world]}
+            {help && !defi && <p className="text-[13px] text-ivory-400">{t(help)}</p>}
+          </div>
+        )}
+        <div className="mt-6 flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
           <Hud world={world} source={source} />
+          {best !== undefined && !defi && <p className="text-[13px] text-ivory-400">{t("lab.record.yours", { s: scoreText(world, best) })}</p>}
         </div>
       </div>
 
       <div className="mt-12 grid gap-x-12 gap-y-12 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
         <div className="min-w-0">
-          <Learning world={world} source={source} replay={!!config.replay} />
+          <Learning world={world} source={source} story={config?.replay ? (config.brain?.story ?? null) : undefined} />
         </div>
         <div className="min-w-0">
           {world === "labyrinthe" ? (
             <Compass source={source} />
           ) : world === "ecosysteme" ? (
             <WhoIsIt source={source} />
+          ) : world === "village" ? (
+            <Mind source={source} />
           ) : (
             <section>
               <SectionTitle>{t("lab.brain")}</SectionTitle>
@@ -475,6 +580,7 @@ export function World({ world }: { world: WorldId }) {
                 {t("lab.brainLead")} {world !== "equilibre" && t("lab.pick")}
               </p>
               <NetView source={source} label={t("lab.brainLead")} />
+              <Why source={source} />
             </section>
           )}
         </div>
@@ -483,53 +589,20 @@ export function World({ world }: { world: WorldId }) {
             <Genes source={source} />
           </div>
         )}
-        <section className="min-w-0">
-          <SectionTitle>{t("lab.settings")}</SectionTitle>
-          <div className="grid gap-x-10 sm:grid-cols-2">
-            {PARAMS[world].map((p) => {
-              const label = t(`lab.p.${p.id}` as MessageKey);
-              const hint = `${t(`lab.ph.${p.id}` as MessageKey)}${p.reset ? ` (${t("lab.resetNeeded")})` : ""}`;
-              const v = shown[p.id] ?? p.value;
-              if (p.id === "bodyEvolves") return <SwitchRow key={p.id} label={label} hint={hint} checked={v > 0} onChange={(on) => change(p.id, on ? 1 : 0, p.reset)} />;
-              if (p.choice)
-                return (
-                  <div key={p.id} className="py-3">
-                    <p className="mb-2 text-[15px] text-ivory-100">{label}</p>
-                    <Segmented label={label} value={v} options={Array.from({ length: p.choice }, (_, i) => [p.min + i, t(`lab.o.${p.id}${p.min + i}` as MessageKey)] as const)} onChange={(n) => change(p.id, n, p.reset)} />
-                    <p className="mt-2 text-[13px] leading-relaxed text-ivory-400">{hint}</p>
-                  </div>
-                );
-              return (
-                <label key={p.id} className="block py-3">
-                  <span className="flex items-baseline justify-between gap-3 text-[15px] text-ivory-100">
-                    {label}
-                    <span className="num text-ivory-50">{num(v, p.step < 0.01 ? 3 : p.step < 0.1 ? 2 : p.step < 1 ? 1 : 0)}</span>
-                  </span>
-                  <Slider min={p.min} max={p.max} step={p.step} value={v} label={label} onChange={(n) => (p.reset ? setShown((s) => ({ ...s, [p.id]: n })) : change(p.id, n))} onCommit={(n) => p.reset && change(p.id, n, true)} />
-                  <span className="block text-[13px] leading-relaxed text-ivory-400">{hint}</span>
-                </label>
-              );
-            })}
-            <label className="block py-3">
-              <span className="flex items-center justify-between gap-3 text-[15px] text-ivory-100">
-                {t("lab.seed")}
-                <input
-                  className="field num w-28 text-right"
-                  inputMode="numeric"
-                  key={config.seed}
-                  defaultValue={config.seed}
-                  onBlur={(e) => {
-                    const n = Math.max(1, Math.min(999999, Math.floor(Number(e.target.value)) || 1));
-                    e.target.value = String(n);
-                    if (n !== config.seed) restart({ seed: n, brain: undefined, replay: undefined, scene: world === "marcheurs" ? config.scene : undefined });
-                  }}
-                  onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                />
-              </span>
-              <span className="mt-1.5 block text-[13px] leading-relaxed text-ivory-400">{t("lab.seedHint")}</span>
-            </label>
+        {FAMILY.includes(world) && learning && (
+          <div className="min-w-0 lg:col-span-2">
+            <Tree world={world} source={source} />
           </div>
-        </section>
+        )}
+        <Settings
+          world={world}
+          shown={shown}
+          seed={config?.seed ?? 1}
+          fixed={!!defi}
+          onSlide={(id, v) => setShown((s) => ({ ...s, [id]: v }))}
+          onChange={change}
+          onSeed={(n) => restart({ seed: n, brain: undefined, replay: undefined, scene: world === "marcheurs" ? config?.scene : undefined })}
+        />
         <section className="min-w-0">
           <SectionTitle>{t("lab.how")}</SectionTitle>
           <p className="max-w-[60ch] text-[15px] leading-[1.7] text-ivory-200">{t(`lab.how.${world}` as MessageKey)}</p>
@@ -547,63 +620,10 @@ export function World({ world }: { world: WorldId }) {
           onDone={(body) => {
             setEditing(false);
             setSpecies("own");
-            restart({ scene: { body }, brain: undefined, replay: undefined });
+            restart({ scene: { body }, brain: undefined, replay: undefined }, LEARN);
           }}
         />
       )}
     </>
-  );
-}
-
-/** Over the picture: one stroke of the pen becomes a road. */
-function TrackPen({ handle, onCancel, onDone }: { handle: React.RefObject<CanvasHandle | null>; onCancel: () => void; onDone: (stroke: [number, number][]) => void }) {
-  const t = useT();
-  const [pts, setPts] = useState<[number, number][]>([]);
-  const [error, setError] = useState<string>("");
-  const on = useRef(false);
-  const at = (e: ReactPointerEvent): [number, number] => {
-    const r = e.currentTarget.getBoundingClientRect();
-    return [e.clientX - r.left, e.clientY - r.top];
-  };
-  const end = () => {
-    if (!on.current) return;
-    on.current = false;
-    const stroke = pts.map(([x, y]) => handle.current!.drawer!.world(x, y));
-    const r = trackFromStroke(stroke);
-    if ("problem" in r) return (setError(t(`lab.track.${r.problem}` as MessageKey)), setPts([]));
-    onDone(stroke);
-  };
-  return (
-    <div
-      className="absolute inset-0 cursor-crosshair touch-none bg-ink-950/80"
-      onPointerDown={(e) => {
-        if ((e.target as HTMLElement).closest("button")) return;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        on.current = true;
-        setError("");
-        setPts([at(e)]);
-      }}
-      onPointerMove={(e) => {
-        if (!on.current) return;
-        const p = at(e);
-        setPts((l) => (l.length && Math.hypot(p[0] - l.at(-1)![0], p[1] - l.at(-1)![1]) < 4 ? l : [...l, p]));
-      }}
-      onPointerUp={end}
-      onPointerCancel={end}
-    >
-      <svg className="pointer-events-none absolute inset-0 size-full" aria-hidden="true">
-        <polyline points={pts.map((p) => p.join(",")).join(" ")} fill="none" stroke="#3F3F46" strokeWidth="38" strokeLinejoin="round" strokeLinecap="round" />
-        <polyline points={pts.map((p) => p.join(",")).join(" ")} fill="none" stroke="#F2EDE3" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
-        {pts.length > 8 && <line x1={pts[0]![0]} y1={pts[0]![1]} x2={pts.at(-1)![0]} y2={pts.at(-1)![1]} stroke="#D7263D" strokeWidth="2" strokeDasharray="4 7" />}
-      </svg>
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-center justify-between gap-3 p-4">
-        <p className={`voice text-[17px] ${error ? "text-crimson-300" : "text-ivory-100"}`} role="status">
-          {error || (pts.length ? "" : t("lab.track.help"))}
-        </p>
-        <button className="pill-line pointer-events-auto bg-ink-950" onClick={onCancel}>
-          {t("lab.track.cancel")}
-        </button>
-      </div>
-    </div>
   );
 }

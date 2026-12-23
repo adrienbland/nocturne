@@ -1,4 +1,4 @@
-import { clamp, pack, readParams, Rng, Series, wrap, type BrainData, type Engine, type EngineOptions, type Frame, type ParamDef, type SimInput } from "./core";
+import { type BrainData, clamp, type Engine, type EngineOptions, type Frame, pack, type ParamDef, readParams, Rng, Series, type SimInput, Tally, wrap } from "./core";
 import { copy, Evolution, readGenomes, shares, type Genome } from "./evolve";
 import { Net } from "./nn";
 
@@ -12,9 +12,9 @@ export const HUNT_W = 1200;
 export const HUNT_H = 720;
 export const HUNT_PARAMS: ParamDef[] = [
   { id: "mutation", min: 0.2, max: 2.5, step: 0.1, value: 1 },
-  { id: "hunterSpeed", min: 0.7, max: 1.4, step: 0.05, value: 1 },
-  { id: "preySight", min: 0.4, max: 1.6, step: 0.1, value: 1 },
-  { id: "rocks", min: 0, max: 12, step: 1, value: 7, reset: true },
+  { id: "hunterSpeed", min: 0.7, max: 1.4, step: 0.05, value: 1, rule: true },
+  { id: "preySight", min: 0.4, max: 1.6, step: 0.1, value: 1, rule: true },
+  { id: "rocks", min: 0, max: 12, step: 1, value: 7, reset: true, rule: true },
 ];
 const RN = 9;
 export const SIGHT = { hunter: { fov: 1.75, range: 340 }, prey: { fov: 4.7, range: 210 } };
@@ -261,6 +261,8 @@ export class Hunt implements Engine {
   readonly dt = 1 / 30;
   readonly series = new Series();
   readonly lineages: number[][] = [];
+  private readonly tally = new Tally();
+  readonly accepted: boolean;
   sceneRev = 1;
   p: Record<string, number>;
   private rng: Rng;
@@ -297,7 +299,10 @@ export class Hunt implements Engine {
     this.evoP = new Evolution(this.rng, { ...eo }, 0);
     const d = o.brain?.data as { hunters?: unknown; prey?: unknown } | undefined;
     const seedH = readGenomes(d?.hunters, SIZES);
-    const seedP = readGenomes(d?.prey, SIZES);
+    this.accepted = !o.brain || (readGenomes(d?.hunters, SIZES).length > 0 && readGenomes(d?.prey, SIZES).length > 0);
+    // Against another brain: this one hunts, the other runs.
+    const other = readGenomes((o.rival?.data as { prey?: unknown } | undefined)?.prey, SIZES);
+    const seedP = other.length ? other : readGenomes(d?.prey, SIZES);
     if (seedH.length && seedP.length) {
       this.gen = o.brain!.generation;
       this.champH = seedH;
@@ -344,6 +349,7 @@ export class Hunt implements Engine {
     arena.tick();
     if (!arena.over) return;
     const [hs, ps] = this.playing;
+    this.tally.add(ps.reduce((n, _, j) => n + (arena.alive[H + j] ? 0 : 1), 0));
     hs.forEach((g, i) => (this.fitH[g]! += arena.meals[i]! + 0.4 * (1 - Math.min(1, arena.near[i]! / 500))));
     ps.forEach((g, j) => (this.fitP[g]! += arena.alive[H + j] ? 1.15 : arena.lived[H + j]! / ROUND));
     this.group++;
@@ -403,6 +409,7 @@ export class Hunt implements Engine {
       t: arena.t,
       sel,
       hud: {
+        ...this.tally.hud,
         generation: this.gen,
         alive,
         total: P,
@@ -431,6 +438,16 @@ export class Hunt implements Engine {
   }
 
   input(m: SimInput) {
+    if (m.type === "block") {
+      const at = this.rocks.findIndex((r) => Math.hypot(r.x - m.x!, r.y - m.y!) < r.r + 6);
+      const inside = m.x! > 45 && m.y! > 45 && m.x! < HUNT_W - 45 && m.y! < HUNT_H - 45;
+      if (at >= 0) this.rocks = this.rocks.filter((_, i) => i !== at);
+      else if (inside && this.rocks.length < 20) this.rocks = [...this.rocks, { x: Math.round(m.x!), y: Math.round(m.y!), r: 36 }];
+      else return;
+      this.sceneRev++;
+      this.generation();
+      return;
+    }
     if (m.type !== "pick") return;
     let d = 45 ** 2;
     this.picked = -1;

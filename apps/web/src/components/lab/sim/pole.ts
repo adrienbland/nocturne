@@ -1,4 +1,4 @@
-import { clamp, pack, readParams, Rng, Series, type BrainData, type Engine, type EngineOptions, type Frame, type ParamDef, type SimInput } from "./core";
+import { type BrainData, clamp, type Engine, type EngineOptions, type Frame, pack, type ParamDef, readParams, Rng, Series, type SimInput, Tally } from "./core";
 
 /**
  * A cart keeps a pole (or two, one on top of the other) upright. It learns by policy gradient
@@ -7,10 +7,10 @@ import { clamp, pack, readParams, Rng, Series, type BrainData, type Engine, type
  */
 
 export const POLE_PARAMS: ParamDef[] = [
-  { id: "poles", min: 1, max: 2, step: 1, value: 1, reset: true, choice: 2 },
+  { id: "poles", min: 1, max: 2, step: 1, value: 1, reset: true, rule: true, choice: 2 },
   { id: "lr", min: 0.1, max: 4, step: 0.1, value: 1 },
-  { id: "shoves", min: 0, max: 1, step: 0.1, value: 0.2 },
-  { id: "length", min: 0.6, max: 1.6, step: 0.1, value: 1 },
+  { id: "shoves", min: 0, max: 1, step: 0.1, value: 0.2, rule: true },
+  { id: "length", min: 0.6, max: 1.6, step: 0.1, value: 1, rule: true },
 ];
 export const RAIL = 2.4;
 const ENVS = 16;
@@ -196,6 +196,8 @@ export class Pole implements Engine {
   readonly dt = DT;
   readonly series = new Series();
   readonly lineages: number[][] = [];
+  private readonly tally = new Tally();
+  readonly accepted: boolean = true;
   sceneRev = 1;
   p: Record<string, number>;
   private rng: Rng;
@@ -246,7 +248,7 @@ export class Pole implements Engine {
       this.critic.w = Float64Array.from(d.critic);
       this.update = o.brain!.generation;
       this.best = o.brain!.score;
-    }
+    } else if (o.brain) this.accepted = false;
     for (let e = 0; e < ENVS; e++) this.reset(e);
     this.look();
   }
@@ -342,6 +344,7 @@ export class Pole implements Engine {
           this.endV[k * ENVS + e] = critic.forward(this.obs, o);
         }
         this.lasted.push(Math.min(EPISODE, this.age[e]!));
+        if (!e) this.tally.add(this.age[0]!);
         if (this.lasted.length > 32) this.lasted.shift();
         this.reset(e);
       }
@@ -431,7 +434,7 @@ export class Pole implements Engine {
       epoch: 1,
       t: this.t,
       sel: 0,
-      hud: { generation: this.update, score: this.score(), best: this.best, up: this.age[0]!, noise: Math.exp(this.policy.w[this.policy.n - 1]!) },
+      hud: { ...this.tally.hud, generation: this.update, score: this.score(), best: this.best, up: this.age[0]!, noise: Math.exp(this.policy.w[this.policy.n - 1]!) },
       net: {
         sizes,
         acts: this.starActs.slice(0, this.nObs + 2 * HID + 1),

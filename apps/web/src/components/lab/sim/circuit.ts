@@ -1,15 +1,15 @@
-import { clamp, pack, readParams, Rng, Series, type BrainData, type Engine, type EngineOptions, type Frame, type ParamDef, type SimInput } from "./core";
-import { Evolution, readGenomes, shares, type Genome } from "./evolve";
+import { type BrainData, clamp, type Engine, type EngineOptions, type Frame, pack, type ParamDef, readParams, Rng, Series, type SimInput, Tally } from "./core";
+import { Evolution, readGenomes, shares, treeRow, type Genome } from "./evolve";
 import { Net } from "./nn";
 import { buildTrack, Field, generateTrack, trackFromStroke, type Track } from "./track";
 
 /** Cars that only see with a few rays learn to drive a road, by evolution. */
 
 export const CIRCUIT_PARAMS: ParamDef[] = [
-  { id: "population", min: 16, max: 96, step: 8, value: 48, reset: true },
+  { id: "population", min: 16, max: 96, step: 8, value: 48, reset: true, rule: true },
   { id: "mutation", min: 0.2, max: 2.5, step: 0.1, value: 1 },
-  { id: "grip", min: 0.4, max: 1.8, step: 0.1, value: 1 },
-  { id: "duration", min: 10, max: 60, step: 5, value: 25 },
+  { id: "grip", min: 0.4, max: 1.8, step: 0.1, value: 1, rule: true },
+  { id: "duration", min: 10, max: 60, step: 5, value: 25, rule: true },
 ];
 
 export const RAYS = [-1.45, -0.85, -0.4, 0, 0.4, 0.85, 1.45];
@@ -33,11 +33,19 @@ export interface CircuitFrame extends Frame {
   rays: Float32Array;
 }
 
+/** Something left on the road: x, y. */
+export type Cone = [number, number];
+export const CONE_R = 9;
+
 export class Circuit implements Engine {
   readonly world = "circuit" as const;
   readonly dt = 1 / 30;
   readonly series = new Series();
   readonly lineages: number[][] = [];
+  readonly tree: number[][] = [];
+  private readonly tally = new Tally();
+  readonly accepted: boolean;
+  cones: Cone[] = [];
   sceneRev = 0;
   p: Record<string, number>;
   track!: Track;
@@ -72,10 +80,12 @@ export class Circuit implements Engine {
     this.p = readParams(CIRCUIT_PARAMS, { ...o.brain?.params, ...o.params });
     this.rng = new Rng(o.seed);
     this.replay = !!o.replay;
-    const scene = (o.scene ?? o.brain?.scene) as { points?: [number, number][] } | undefined;
+    const scene = (o.scene ?? o.brain?.scene) as { points?: [number, number][]; cones?: unknown } | undefined;
     this.setTrack(scene?.points && scene.points.length >= 4 ? buildTrack(scene.points) : generateTrack(o.seed));
+    if (Array.isArray(scene?.cones)) this.cones = scene.cones.filter((c): c is Cone => Array.isArray(c) && Number.isFinite(c[0]) && Number.isFinite(c[1])).slice(0, 30);
     this.evo = new Evolution(this.rng, { mutation: this.p.mutation!, elite: 3, sizes: SIZES });
     const seeds = readGenomes(o.brain?.data, SIZES);
+    this.accepted = !o.brain || seeds.length > 0;
     if (seeds.length) {
       this.gen = o.brain!.generation;
       this.best = o.scene ? 0 : o.brain!.score;
@@ -130,7 +140,7 @@ export class Circuit implements Engine {
       const a = this.a[i]!;
       let v = this.v[i]!;
       for (let r = 0; r < RAYS.length; r++) {
-        const d = field.ray(x, y, a + RAYS[r]!, RAY_LENGTH);
+        const d = this.see(x, y, a + RAYS[r]!);
         net.acts[r] = 1 - d / RAY_LENGTH;
         if (i === sel) this.rays[r] = d;
       }
@@ -155,7 +165,7 @@ export class Circuit implements Engine {
       this.v[i] = v;
       this.x[i] = nx;
       this.y[i] = ny;
-      if (field.room(nx, ny) < 5) {
+      if (field.room(nx, ny) < 5 || this.cones.some(([cx, cy]) => (cx - nx) ** 2 + (cy - ny) ** 2 < (CONE_R + 5) ** 2)) {
         this.alive[i] = 0;
         continue;
       }
@@ -184,15 +194,34 @@ export class Circuit implements Engine {
     if (!running || this.t >= this.p.duration!) this.endRound();
   }
 
+  /** Free road in a direction: up to the edge, or to a cone. */
+  private see(x: number, y: number, a: number): number {
+    let d = this.field.ray(x, y, a, RAY_LENGTH);
+    if (!this.cones.length) return d;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    const r2 = (CONE_R + 4) ** 2;
+    for (const [cx, cy] of this.cones) {
+      const along = (cx - x) * c + (cy - y) * s;
+      if (along <= 0 || along > d + 13) continue;
+      const off = (cx - x) ** 2 + (cy - y) ** 2 - along * along;
+      if (off < r2) d = Math.min(d, Math.max(0, along - Math.sqrt(r2 - off)));
+    }
+    return d;
+  }
+
   private endRound() {
     const laps = this.dist.map((d) => Math.max(0, d / this.track.length));
     const top = Math.max(...laps);
+    this.tally.add(top);
     if (!this.replay) {
       const sorted = [...laps].sort((a, b) => a - b);
       this.gen++;
       this.series.push(this.gen, { best: top, median: sorted[sorted.length >> 1]! });
       this.lineages.push(shares(this.pop));
       if (this.lineages.length > 400) this.lineages.shift();
+      this.tree.push(treeRow(this.pop, laps));
+      if (this.tree.length > 60) this.tree.shift();
       if (top >= this.best) this.best = top;
       const order = this.pop.map((_, i) => i).sort((a, b) => laps[b]! - laps[a]!);
       this.champion = order.slice(0, 6).map((i) => this.pop[i]!);
@@ -219,6 +248,7 @@ export class Circuit implements Engine {
       t: this.t,
       sel,
       hud: {
+        ...this.tally.hud,
         generation: this.gen,
         alive,
         total: this.n,
@@ -258,7 +288,20 @@ export class Circuit implements Engine {
       const v = m.value as { seed?: number; stroke?: [number, number][] };
       const t = v.stroke ? trackFromStroke(v.stroke) : generateTrack(v.seed ?? 1);
       if ("problem" in t) return;
+      this.cones = [];
       this.setTrack(t);
+      this.best = 0;
+      this.bestLap = 0;
+      this.begin();
+    } else if (m.type === "block") {
+      const x = m.x!;
+      const y = m.y!;
+      const at = this.cones.findIndex(([cx, cy]) => Math.hypot(cx - x, cy - y) < 22);
+      if (at >= 0) this.cones = this.cones.filter((_, i) => i !== at);
+      else if (this.field.room(x, y) > 6 && this.cones.length < 30 && Math.hypot(x - this.track.x[0]!, y - this.track.y[0]!) > 80) this.cones = [...this.cones, [Math.round(x), Math.round(y)]];
+      else return;
+      // The road is no longer the same: neither are its records.
+      this.sceneRev++;
       this.best = 0;
       this.bestLap = 0;
       this.begin();
@@ -266,7 +309,7 @@ export class Circuit implements Engine {
   }
 
   scene() {
-    return this.track;
+    return { ...this.track, cones: this.cones };
   }
 
   save(): BrainData {
@@ -277,7 +320,7 @@ export class Circuit implements Engine {
       score: Math.round(this.best * 100) / 100,
       generation: this.gen,
       params: { ...this.p },
-      scene: { points: this.track.points },
+      scene: { points: this.track.points, cones: this.cones },
       data: from.map((g) => ({ w: pack(g.w), l: g.lineage })),
     };
   }
