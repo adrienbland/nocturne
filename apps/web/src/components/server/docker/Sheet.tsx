@@ -32,7 +32,7 @@ export function ContainerSheet({ c, s, onClose }: { c: Container; s?: ContainerS
     (r, a) => {
       if (a !== "crash") return void toast(t(`server.done.${a}`, { name: c.name }));
       const x = r as { recovered: boolean; ms: number | null };
-      toast(x.recovered ? t("server.done.crash", { s: ((x.ms ?? 0) / 1000).toFixed(1) }) : t("server.done.dead"), { tone: x.recovered ? "ok" : "err", ms: 9000 });
+      toast(x.recovered ? t("server.done.crash", { s: ((x.ms ?? 0) / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 }) }) : t("server.done.dead"), { tone: x.recovered ? "ok" : "err", ms: 9000 });
     },
   );
   const remove = useSend(() => api(`/api/server/docker/containers/${c.name}`, { method: "DELETE" }), ["containers", "docker-storage"], () => (toast(t("dk.removed", { name: c.name })), onClose()));
@@ -150,7 +150,7 @@ function About({ d, s, open }: { d: ContainerDetails; s?: ContainerStats[string]
     <>
       {s && (
         <div className="mb-8 flex flex-wrap gap-x-10 gap-y-4">
-          <Stat size="sm" value={(s.cpu * 100).toFixed(s.cpu < 0.1 ? 1 : 0)} unit="%" label={t("server.c.oneCore")} />
+          <Stat size="sm" value={(s.cpu * 100).toLocaleString(undefined, { maximumFractionDigits: s.cpu < 0.1 ? 1 : 0 })} unit="%" label={t("server.c.oneCore")} />
           <Stat size="sm" value={bytes(s.mem)} label={d.memLimit ? t("server.c.memOf", { n: bytes(d.memLimit) }) : t("server.c.memory")} />
           <Stat size="sm" value={bytes(s.rx + s.tx)} label={t("server.c.net")} />
         </div>

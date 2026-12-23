@@ -158,6 +158,8 @@ export interface ServiceSaved {
   name: string;
   commit: string | null;
   job: Job | null;
+  /** Saved, but the launch asked for with it was refused. */
+  launchError?: string;
 }
 export interface ServiceCommit {
   hash: string;

@@ -325,13 +325,9 @@ function Work({ title, name, draft, dirty, quiet, blocked, create = false, tab, 
   const [leave, setLeave] = useState(false);
   const check = useMutation({ mutationFn: () => api<ServiceCheck>(`${url(name)}/check`, { body: { ...body, base: undefined, ...(create ? { create } : {}) } }), onSuccess: setSeen, onError: say });
   const save = useMutation({
-    mutationFn: async () => {
-      const r = await api<ServiceSaved>(url(name), { method: create ? "POST" : "PUT", body: { ...body, message: draft.message.trim() || undefined, ...(running ? { apply } : {}) } });
-      // Saved whatever happens next: a launch that fails is told apart.
-      if (create && apply) await api("/api/server/stacks", { body: { name, action: "enable" } }).catch(say);
-      return r;
-    },
-    onSuccess: () => (toast(t(create ? "dk.sv.created" : "dk.sv.saved", { name: title })), onSaved()),
+    mutationFn: () => api<ServiceSaved>(url(name), { method: create ? "POST" : "PUT", body: { ...body, message: draft.message.trim() || undefined, ...(create || running ? { apply } : {}) } }),
+    // Saved whatever happens next: a launch that fails is told apart.
+    onSuccess: (r) => (r.launchError ? toast(r.launchError, { tone: "err", ms: 9000 }) : toast(t(create ? "dk.sv.created" : "dk.sv.saved", { name: title })), onSaved()),
     onError: say,
   });
   const close = () => (dirty && !quiet ? setLeave(true) : onClose());

@@ -74,7 +74,9 @@ export const pub = (j, full) => ({ ...j, log: full ? j.log : j.log.trim().split(
 
 const GAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 async function inspectAll() {
-  const ids = (await must(["ps", "-aq", "--no-trunc"])).trim().split("\n").filter(Boolean);
+  // "ps" itself fails when a container goes away while it lists them: asked a second time then.
+  const first = await docker(["ps", "-aq", "--no-trunc"]);
+  const ids = (first.ok ? first.stdout : await must(["ps", "-aq", "--no-trunc"])).trim().split("\n").filter(Boolean);
   if (!ids.length) return [];
   const r = await docker(["inspect", ...ids]);
   // A container removed between the two calls makes inspect fail but still print the others.
@@ -203,7 +205,7 @@ async function details(name) {
     healthLog: c.State.Health?.Log?.at(-1)?.Output?.trim().slice(0, 500) ?? null,
     privileged: !!h.Privileged,
     mounts: (c.Mounts ?? []).map((m) => ({ type: m.Type, source: m.Type === "volume" ? m.Name : m.Source, target: m.Destination, rw: m.RW })),
-    networks: Object.entries(c.NetworkSettings?.Networks ?? {}).map(([n, v]) => ({ name: n, ip: v.IPAddress || null, aliases: [...new Set(v.DNSNames ?? v.Aliases ?? [])].filter((a) => !c.Id.startsWith(a)) })),
+    networks: Object.entries(c.NetworkSettings?.Networks ?? {}).map(([n, v]) => ({ name: n, ip: v.IPAddress || null, aliases: [...new Set(v.DNSNames ?? v.Aliases ?? [])].filter((a) => a !== c.Id.slice(0, 12)) })),
     networkMode: h.NetworkMode,
     limits: { memory: s.memLimit, cpus: (h.NanoCpus ? h.NanoCpus / 1e9 : h.CpuQuota > 0 ? h.CpuQuota / (h.CpuPeriod || 100_000) : 0) || null, pids: h.PidsLimit > 0 ? h.PidsLimit : null },
     machine: { memory: totalmem(), cpus: cpus().length },
@@ -299,7 +301,7 @@ export function links(list) {
       const names = new Set();
       for (const n of nets) {
         const v = o.NetworkSettings?.Networks?.[n];
-        if (v) for (const a of [nameOf(o), label(o, "service"), ...(v.Aliases ?? [])]) if (a && !o.Id.startsWith(a)) names.add(a.toLowerCase());
+        if (v) for (const a of [nameOf(o), label(o, "service"), ...(v.Aliases ?? [])]) if (a && a !== o.Id.slice(0, 12)) names.add(a.toLowerCase());
       }
       if (!names.size) continue;
       const hit = (c.Config.Env ?? []).some((l) => {

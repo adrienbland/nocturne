@@ -33,33 +33,36 @@ export function Bulk({ names, all, admin }: { names: string[] | null; all: Conta
   const go = (action: BulkRun["action"], list: Container[]) => run.mutate({ action, names: list.map((c) => c.name) });
   const target = ask === "stop" ? stop : restart;
   const vital = target.find((c) => VITAL.test(c.name));
+  // The question is outside the bar: inside, it would lie under the phone's tab bar.
   return (
-    <div className="panel sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-20 mx-auto mt-4 flex w-full max-w-3xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 shadow-lift md:bottom-5" role="region" aria-label={t("dk.bulk.start")}>
-      {now ? (
-        <div className="w-full" role="status">
-          <p className="mb-2 flex justify-between gap-4 text-[15px] text-ivory-100">
-            <span className="min-w-0 truncate">{t(`dk.bulk.${now.action}ing`, { name: now.items.find((i) => i.state === "running")?.name ?? "" })}</span>
-            <span className="num shrink-0 text-ivory-400">
-              {now.items.filter((i) => i.state === "done" || i.state === "failed").length} / {now.items.length}
-            </span>
-          </p>
-          <Meter value={now.items.filter((i) => i.state === "done" || i.state === "failed").length / now.items.length} label={t("server.jobs")} tone="ivory" />
-        </div>
-      ) : (
-        <>
-          <span className="mr-auto text-[15px] text-ivory-200">{picked.length ? t(picked.length > 1 ? "dk.bulk.n" : "dk.bulk.one", { n: picked.length }) : t("dk.bulk.choose")}</span>
-          <button className="pill-line" disabled={!admin || !start.length || run.isPending} onClick={() => go("start", start)}>
-            {t("server.do.start")}
-          </button>
-          <button className="pill-line" disabled={!admin || !restart.length || run.isPending} onClick={() => setAsk("restart")}>
-            {t("server.do.restart")}
-          </button>
-          <button className="pill-red" disabled={!admin || !stop.length || run.isPending} onClick={() => setAsk("stop")}>
-            {t("server.do.stop")}
-          </button>
-          {!admin && <p className="w-full text-[13px] text-ivory-500">{t("server.needAdmin")}</p>}
-        </>
-      )}
+    <>
+      <div className="panel sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-20 mx-auto mt-4 flex w-full max-w-3xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 shadow-lift md:bottom-5" role="region" aria-label={t("dk.bulk.start")}>
+        {now ? (
+          <div className="w-full" role="status">
+            <p className="mb-2 flex justify-between gap-4 text-[15px] text-ivory-100">
+              <span className="min-w-0 truncate">{t(`dk.bulk.${now.action}ing`, { name: now.items.find((i) => i.state === "running")?.name ?? "" })}</span>
+              <span className="num shrink-0 text-ivory-400">
+                {now.items.filter((i) => i.state === "done" || i.state === "failed").length} / {now.items.length}
+              </span>
+            </p>
+            <Meter value={now.items.filter((i) => i.state === "done" || i.state === "failed").length / now.items.length} label={t("server.jobs")} tone="ivory" />
+          </div>
+        ) : (
+          <>
+            <span className="mr-auto w-full text-[15px] text-ivory-200 sm:w-auto">{picked.length ? t(picked.length > 1 ? "dk.bulk.n" : "dk.bulk.one", { n: picked.length }) : t("dk.bulk.choose")}</span>
+            <button className="pill-line" disabled={!admin || !start.length || run.isPending} onClick={() => go("start", start)}>
+              {t("server.do.start")}
+            </button>
+            <button className="pill-line" disabled={!admin || !restart.length || run.isPending} onClick={() => setAsk("restart")}>
+              {t("server.do.restart")}
+            </button>
+            <button className="pill-red" disabled={!admin || !stop.length || run.isPending} onClick={() => setAsk("stop")}>
+              {t("server.do.stop")}
+            </button>
+            {!admin && <p className="w-full text-[13px] text-ivory-500">{t("server.needAdmin")}</p>}
+          </>
+        )}
+      </div>
       {ask && (
         <Confirm title={t(ask === "stop" ? "dk.bulk.stopTitle" : "dk.bulk.restartTitle", { n: target.length })} action={t(`server.do.${ask}`)} typed={ask === "stop" ? vital?.name : undefined} onYes={() => go(ask, target)} onClose={() => setAsk(null)}>
           <p className="break-words text-ivory-100">{target.map((c) => c.name).join(", ")}</p>
@@ -67,6 +70,6 @@ export function Bulk({ names, all, admin }: { names: string[] | null; all: Conta
           <Impact names={target.map((c) => c.name)} restart={ask === "restart"} />
         </Confirm>
       )}
-    </div>
+    </>
   );
 }

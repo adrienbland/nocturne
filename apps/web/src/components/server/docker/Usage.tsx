@@ -89,7 +89,7 @@ function Chart({ title, hint, points, from, to, step, hours, show, top, limit }:
   const shown = at === null ? null : real[at]!;
   const last = real.at(-1)!;
   const when = (ms: number) => new Date(ms).toLocaleString(undefined, hours > 24 ? { weekday: "short", day: "numeric", hour: "2-digit", minute: "2-digit" } : { hour: "2-digit", minute: "2-digit" });
-  const tick = (ms: number) => new Date(ms).toLocaleString(undefined, hours > 24 ? { weekday: "short", day: "numeric" } : { hour: "2-digit", minute: "2-digit" });
+  const tick = (ms: number) => new Date(ms).toLocaleString(undefined, hours > 24 ? { weekday: "short", day: "numeric" } : hours === 24 ? { weekday: "short", hour: "2-digit", minute: "2-digit" } : { hour: "2-digit", minute: "2-digit" });
   const pick = (clientX: number) => {
     const q = box.current!.getBoundingClientRect();
     const ms = from + ((clientX - q.left - l) / Math.max(1, W - l - r)) * (to - from);

@@ -14,7 +14,8 @@ export const VITAL = /proxy|adguard|vaultwarden|nextcloud$|portainer|sslh/;
 export const tone = (c: Pick<Container, "state" | "health" | "exitCode" | "name">) =>
   c.state === "restarting" || c.health === "unhealthy" || (c.state === "exited" && c.exitCode !== 0 && !GAME.test(c.name)) ? "bad" : c.state === "running" ? (c.health === "starting" ? "wait" : "on") : "off";
 export const useContainers = () => useQuery({ queryKey: ["containers"], queryFn: () => api<Container[]>("/api/server/containers"), refetchInterval: 10_000, retry: false });
-export const useLinks = (on = true) => useQuery({ queryKey: ["container-links"], queryFn: () => api<ContainerLinks>("/api/server/docker/links"), staleTime: 60_000, retry: false, enabled: on }).data;
+const linksQuery = { queryKey: ["container-links"], queryFn: () => api<ContainerLinks>("/api/server/docker/links"), staleTime: 60_000, retry: false };
+export const useLinks = () => useQuery(linksQuery).data;
 
 export const OWNER: Record<Container["owner"], MessageKey> = {
   portainer: "server.c.by.portainer",
@@ -94,9 +95,11 @@ export function Diff({ text, empty }: { text: string; empty: string }) {
 /** Before a stop: which running containers go down with these, and which lose something they use. */
 export function Impact({ names, restart = false }: { names: string[]; restart?: boolean }) {
   const t = useT();
-  const links = useLinks();
+  const asked = useQuery(linksQuery);
+  const links = asked.data;
   const all = useContainers().data;
-  if (!links || !all) return null;
+  // Never silent: a stop agreed to before the answer must not look like a stop without effect on others.
+  if (!links || !all) return <p className="text-[13.5px] text-ivory-400">{t(asked.isError ? "dk.impact.unknown" : "dk.impact.wait")}</p>;
   const up = new Set(all.filter((c) => c.state === "running" && !names.includes(c.name)).map((c) => c.name));
   const hit = (tied: boolean) =>
     Object.entries(links)

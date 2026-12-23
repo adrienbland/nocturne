@@ -120,7 +120,14 @@ export function Session({ hidden, path = "/api/term", macros = MACROS, tall = "h
       if (sock.readyState === 1) sock.send("\u0000" + JSON.stringify({ resize: { cols: x.cols, rows: x.rows } }));
     });
     ro.observe(host.current!);
-    return () => (ro.disconnect(), sub.dispose(), sock.close(), x.dispose());
+    return () => {
+      // A replaced session closes late: it must not mark the new one as closed.
+      sock.onclose = sock.onmessage = null;
+      ro.disconnect();
+      sub.dispose();
+      sock.close();
+      x.dispose();
+    };
   }, [gen, path]);
 
   useEffect(() => {

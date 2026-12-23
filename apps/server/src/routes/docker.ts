@@ -297,7 +297,16 @@ export function registerDockerRoutes(hub: Hub) {
     return via(reply, async (a) => {
       const r = await a.post<ServiceSaved>("/docker/service-save", { ...req.body, name, create });
       bus.publish({ type: create ? "service.created" : "service.edited", title: create ? `Nouveau service : ${name}.` : `Service ${name} modifié.`, data: { name, commit: r.commit } });
-      return r;
+      if (!create || !req.body.apply) return r;
+      // Launched here rather than by a second request: closing the page in between must not leave it off.
+      audit(req.ip, "stack.enable", name);
+      try {
+        const job = await a.post<Job>("/docker/stack", { name, action: "enable" });
+        bus.publish({ type: "stack.enable", title: `Service ${name} : lancement.`, data: { name, action: "enable" } });
+        return { ...r, job };
+      } catch (e) {
+        return { ...r, launchError: e instanceof Error ? e.message : String(e) };
+      }
     });
   };
   const draft = { schema: { params: params(SERVICE), body: shape(["compose"], DRAFT) } };
