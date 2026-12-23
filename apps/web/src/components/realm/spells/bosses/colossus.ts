@@ -1,7 +1,7 @@
-import { ball, cutLimb, cutPlate, gash, limb, on, shape, type P } from "../ink";
+import { ball, cutLimb, cutPlate, gash, limb, on, shape, thorns, type P } from "../ink";
 import { arc, rivets } from "./cloth";
 import { perch } from "./ground";
-import { GROUND, mix, open, type Draw } from "./types";
+import { mix, open, type Draw } from "./types";
 
 /** A wheel of the machine: teeth, spokes, a hub; it turns as long as it lives. */
 export function cog(g: CanvasRenderingContext2D, x: number, y: number, r: number, teeth: number, a: number, { light = 1, line = "#F2EDE3" }: { light?: number; line?: string } = {}) {
@@ -52,6 +52,7 @@ export const colossus: Draw = (g, m) => {
     cutPlate(g, shape(arc(x + 18, 474 + y * 0.6, 26, 26, 0, 5.5, 8).map(([u, v]) => [u, v])), { box: [x - 10, 446, x + 46, 504], tone: (u, v) => ball(x + 18, 474, 27)(u, v) * light, line, gap: 3.2 });
   };
   leg(520, 0.7, "#9A958D");
+  leg(376, 1, "#F2EDE3");
   g.save();
   g.translate(440, 440 + y);
   g.rotate(lean);
@@ -87,6 +88,11 @@ export const colossus: Draw = (g, m) => {
   cutLimb(g, limb([[556, 262], fe, fh], [32, 26, 27], 6), { light: 0.7, line: "#9A958D" });
   cog(g, fe[0], fe[1], 34, 11, -turn * 1.7, { light: 0.7, line: "#9A958D" });
   cutPlate(g, shape([[fh[0] - 32, fh[1] - 22], [fh[0] + 6, fh[1] - 34], [fh[0] + 44, fh[1] - 14], [fh[0] + 46, fh[1] + 30], [fh[0] + 4, fh[1] + 42], [fh[0] - 34, fh[1] + 24]]), { box: [fh[0] - 38, fh[1] - 38, fh[0] + 50, fh[1] + 46], tone: (u, v) => ball(fh[0] + 6, fh[1], 46)(u, v) * 0.75, line: "#9A958D" });
+  g.strokeStyle = "#0E0E10";
+  g.lineWidth = 3;
+  g.beginPath();
+  for (const v of [-10, 6, 22]) (g.moveTo(fh[0] + 10, fh[1] + v), g.lineTo(fh[0] + 46, fh[1] + v));
+  g.stroke();
 
   // The boiler.
   const trunk = shape([[316, 252], [340, 200], [420, 176], [504, 184], [566, 222], [584, 300], [566, 392], [520, 446], [438, 458], [356, 442], [316, 384], [302, 316]]);
@@ -171,14 +177,16 @@ export const colossus: Draw = (g, m) => {
 
   // The head: a bell with one glass eye.
   g.save();
-  g.translate(486, 190);
-  g.rotate(Math.sin(m.t * 0.4) * 0.04 - m.recoil * 0.25 + m.strike * 0.12);
-  cutLimb(g, limb([[-6, 16], [-2, -14]], [34, 30], 5), { gap: 5.5, line: "#CFC9BE" });
+  // Sunk between the shoulders: it has no neck to turn, so the whole of it turns.
+  g.translate(500, 212);
+  g.rotate(Math.sin(m.t * 0.4) * 0.04 - m.recoil * 0.25 + m.strike * 0.12 + 0.06);
+  g.scale(0.86, 0.86);
   const bell = shape([[-52, -12, 0], [-50, -52], [-28, -86], [12, -94], [48, -72], [62, -34], [66, -8, 0], [8, 2]]);
   cutPlate(g, bell, { box: [-54, -96, 68, 4], tone: ball(12, -40, 60, 58), angle: 0.05, gap: 3.6, rim: 1.9 });
   cutPlate(g, shape([[-58, -18, 0], [70, -14, 0], [72, 4, 0], [-58, 2, 0]]), { box: [-60, -20, 74, 6], tone: (u) => 0.25 + (u + 58) / 180, angle: 1.5, gap: 3.4, rim: 1.4 });
   rivets(g, [[-46, -8], [-24, -7], [-2, -6], [20, -6], [42, -5], [62, -4]], 2.4);
-  if (m.hp >= 0.65) cutPlate(g, shape([[-8, -92, 0], [-2, -122], [8, -92, 0]]), { box: [-10, -124, 10, -90], tone: () => 0.7, angle: 0, gap: 3, rim: 1.2 });
+  // Spikes along the bell, lost one by one.
+  thorns(g, [[-40, -68, 24], [-20, -88, 32], [6, -95, 40], [32, -84, 30], [52, -62, 20]].filter((_, i) => m.hp > [0.2, 0.8, 0, 0.6, 0.4][i]!).map(([u, v, h]) => ({ p: [u!, v!] as P, a: Math.atan2(v! + 30, u! - 6), h: h!, w: 7 })), "#CFC9BE");
   const ex = 32;
   const ey = -46;
   cutPlate(g, shape(arc(ex, ey, 25, 26, 0, 5.6, 9).map(([u, v]) => [u, v])), { box: [ex - 28, ey - 28, ex + 28, ey + 28], tone: ball(ex, ey, 27), gap: 3, rim: 1.6 });
@@ -231,6 +239,7 @@ export const colossus: Draw = (g, m) => {
   const f = (u: number, v: number): [number, number] => [nh[0] + u, nh[1] + v];
   const fist = shape([f(-46, -26), f(-10, -44), f(44, -32), f(62, 4), f(48, 42), f(-6, 50), f(-48, 30)]);
   cutPlate(g, fist, { box: [nh[0] - 52, nh[1] - 48, nh[0] + 66, nh[1] + 54], tone: ball(nh[0] + 8, nh[1] + 2, 60, 54), angle: 0.2, gap: 3.7, rim: 2 });
+  thorns(g, [-16, 4, 24].map((v) => ({ p: [nh[0] + 56, nh[1] + v] as P, a: 0.1, h: 22, w: 7 })), "#CFC9BE");
   g.strokeStyle = "#0E0E10";
   g.lineWidth = 3.4;
   g.beginPath();
@@ -249,7 +258,5 @@ export const colossus: Draw = (g, m) => {
     gash(g, u, v, a, len * (0.4 + 0.6 * o), Math.max(m.recoil, heat * 0.7), "#C4581E", "#FFE2BF");
   });
   g.restore();
-  leg(376, 1, "#F2EDE3");
-  void GROUND;
   return { mouth: [mix(hx, hx + 26, m.strike), hy + y + 6], aim: 0.95, hurt: [hurt[0], hurt[1] + y] };
 };
