@@ -42,6 +42,8 @@ export interface Named {
   m?: number;
 }
 export interface RoomArt {
+  /** Darker or lighter than the others without a lamp (1). */
+  dim?: number;
   /** Changes when the still drawing must be made again. */
   key?(s: Citadel, sky: Sky): string;
   back(g: G, s: Citadel, sky: Sky): void;
