@@ -805,7 +805,7 @@ export const fr = {
   "lab.vs.road": "Un circuit inconnu",
   "lab.vs.wait": "Encore quelques manches pour les départager.",
   "lab.vs.even": "Après {n} manches, ils se valent.",
-  "lab.vs.better": "Après {n} manches, l'avantage va à {name}.",
+  "lab.vs.better": "Après {n} manches, {name} est devant.",
   "lab.vs.chasse": "{a} chasse, {b} fuit",
   "lab.vs.cachecache": "{a} cherche, {b} se cache",
   "lab.vs.known": "Leurs scores à l'entraînement : {a} et {b}.",
@@ -825,6 +825,10 @@ export const fr = {
   "lab.file.world": "Ce cerveau vient d'un autre monde.",
   "lab.curveStory": "Comment il a appris",
   "lab.hand.tree": "Planter un arbre",
+  "lab.points": "{n} points",
+  "lab.file.old": "Ce cerveau vient d'une version où les sens étaient différents : il ne sait plus lire ce monde.",
+  "lab.net.behindX": "Derrière le ballon",
+  "lab.net.behindY": "Axe du tir",
 } as const;
 
 export const en: Record<keyof typeof fr, string> = {
@@ -1633,7 +1637,7 @@ export const en: Record<keyof typeof fr, string> = {
   "lab.vs.road": "An unknown track",
   "lab.vs.wait": "A few more rounds to tell them apart.",
   "lab.vs.even": "After {n} rounds, they are even.",
-  "lab.vs.better": "After {n} rounds, the advantage goes to {name}.",
+  "lab.vs.better": "After {n} rounds, {name} is ahead.",
   "lab.vs.chasse": "{a} hunts, {b} runs",
   "lab.vs.cachecache": "{a} seeks, {b} hides",
   "lab.vs.known": "Their training scores: {a} and {b}.",
@@ -1653,4 +1657,8 @@ export const en: Record<keyof typeof fr, string> = {
   "lab.file.world": "This brain comes from another world.",
   "lab.curveStory": "How it learned",
   "lab.hand.tree": "Plant a tree",
+  "lab.points": "{n} points",
+  "lab.file.old": "This brain comes from a version with other senses: it can no longer read this world.",
+  "lab.net.behindX": "Behind the ball",
+  "lab.net.behindY": "Line of the shot",
 };

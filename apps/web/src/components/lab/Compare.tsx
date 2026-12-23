@@ -47,7 +47,7 @@ function Choice({ label, value, list, onChange, onFile }: { label: string; value
         <select className="field mt-1.5 block h-11 w-full text-[15px]" value={value} onChange={(e) => onChange(e.target.value)}>
           {list.map((e) => (
             <option key={e.id} value={e.id}>
-              {e.name}
+              {e.name[0]?.toUpperCase() + e.name.slice(1)}
             </option>
           ))}
         </select>
@@ -134,10 +134,11 @@ export function Compare({ world, first }: { world: WorldId; first?: string }) {
     setFiles((l) => [...l, e]);
     setIds((v) => (k ? [v[0], e.id] : [e.id, v[1]]));
   };
+  const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   const score = (v: number | null, best: boolean) => (
     <span className={`figure text-[2.6rem] leading-none ${best ? "text-ivory-50" : "etched py-[.06em] text-ivory-300"}`}>{v === null ? "–" : num(v, d)}</span>
   );
-  const caption = (k: 0 | 1) => (duel && !one ? t(`lab.vs.${world as "chasse" | "cachecache"}`, { a: name(k), b: name(k ? 0 : 1) }) : name(k));
+  const caption = (k: 0 | 1) => upper(duel && !one ? t(`lab.vs.${world as "chasse" | "cachecache"}`, { a: name(k), b: name(k ? 0 : 1) }) : name(k));
   const box = `relative overflow-hidden bg-ink-950 shadow-[inset_0_0_0_1px_rgb(242_237_227/.09)] max-md:-mx-4 md:rounded-lg ${ASPECT[world]}`;
 
   return (
@@ -172,12 +173,12 @@ export function Compare({ world, first }: { world: WorldId; first?: string }) {
       </div>
       {one && (
         <div className="mt-4 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-x-6">
-          <span className="min-w-0 text-right text-[15px] text-ivory-200">{name(0)}</span>
+          <span className="min-w-0 text-right text-[15px] text-ivory-200">{caption(0)}</span>
           <span className="flex items-end gap-4">
             {score(a, !far || (a ?? 0) >= (b ?? 0))}
             {score(b, !far || (b ?? 0) >= (a ?? 0))}
           </span>
-          <span className="min-w-0 text-[15px] text-ivory-200">{name(1)}</span>
+          <span className="min-w-0 text-[15px] text-ivory-200">{caption(1)}</span>
         </div>
       )}
       <div className="mt-5 flex flex-wrap items-center gap-3">

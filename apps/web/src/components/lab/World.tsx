@@ -14,7 +14,7 @@ import { BrainList, lapse, scoreText } from "./Brains";
 import { champion, shippedBrain } from "./brains";
 import { ChallengeBar, type Outcome } from "./Challenge";
 import { Compare } from "./Compare";
-import { pickFile, readFile, saveFile } from "./files";
+import { pickFile, readFile, saveFile, works } from "./files";
 import { LabIcon } from "./LabIcon";
 import { Mind, Why } from "./Mind";
 import { NetView } from "./NetView";
@@ -194,6 +194,7 @@ function Stage({ world, name, wanted, daily }: { world: WorldId; name: string; w
         .get(wanted)
         .then((b) => {
           const data = b.world === world ? readBrain(b.data, world) : null;
+          if (data && !works(data)) return on && (toast(t("lab.file.old"), { tone: "err" }), void watchChampion());
           if (on && data) show(data, b.name);
           else if (on) throw new Error();
         })
@@ -247,7 +248,7 @@ function Stage({ world, name, wanted, daily }: { world: WorldId; name: string; w
   const usual = !!config && !daily && !touched && config.seed === 1 && !config.brain && !config.scene && world !== "ecosysteme" && PARAMS[world].every((p) => !p.rule || (shown[p.id] ?? p.value) === p.value);
   useEffect(() => {
     if (!source || !usual || !playing || !records.data) return;
-    let top = best ?? -Infinity;
+    let top = best ?? 0;
     const i = setInterval(async () => {
       if ((source.cur?.hud.generation ?? 0) < FROM) return;
       const b = await source.save();
@@ -468,6 +469,22 @@ function Stage({ world, name, wanted, daily }: { world: WorldId; name: string; w
           )}
         </div>
 
+        {config?.replay && (
+          <div className="panel-quiet mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-lg px-4 py-3.5" role="status">
+            <span className="voice min-w-0 text-[17px] text-ivory-100">{t(world === "ecosysteme" ? "lab.replayLife" : "lab.replaying", { name: config.replay, n: config.brain?.generation ?? 0, g: t(lapse(world), { n: config.brain?.generation ?? 0 }) })}</span>
+            <span className="flex flex-wrap gap-2">
+              <button className="pill-red" onClick={fromZero}>
+                {t(world === "ecosysteme" ? "lab.lifeZero" : "lab.fromZero")}
+              </button>
+              {world !== "ecosysteme" && (
+                <button className="pill-line" onClick={() => begin({ ...config, scene: here(), replay: undefined }, LEARN)}>
+                  {t("lab.trainFrom")}
+                </button>
+              )}
+            </span>
+          </div>
+        )}
+        {defi && <ChallengeBar c={defi} source={source} outcome={outcome} onAgain={() => (startChallenge(species, shown), setPlaying(true))} />}
         <div className={`${row} mt-4 justify-between`}>
           <div className={row}>
             <button className="pill-ivory size-11 px-0" onClick={() => setPlaying(!playing)} aria-label={t(playing ? "lab.pause" : "lab.play")} title={t(playing ? "lab.pause" : "lab.play")}>
@@ -534,22 +551,6 @@ function Stage({ world, name, wanted, daily }: { world: WorldId; name: string; w
             {t("lab.crash", { why: crash })}
           </p>
         )}
-        {config?.replay && (
-          <div className="panel-quiet mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-lg px-4 py-3.5" role="status">
-            <span className="voice min-w-0 text-[17px] text-ivory-100">{t(world === "ecosysteme" ? "lab.replayLife" : "lab.replaying", { name: config.replay, n: config.brain?.generation ?? 0, g: t(lapse(world), { n: config.brain?.generation ?? 0 }) })}</span>
-            <span className="flex flex-wrap gap-2">
-              <button className="pill-red" onClick={fromZero}>
-                {t(world === "ecosysteme" ? "lab.lifeZero" : "lab.fromZero")}
-              </button>
-              {world !== "ecosysteme" && (
-                <button className="pill-line" onClick={() => begin({ ...config, scene: here(), replay: undefined }, LEARN)}>
-                  {t("lab.trainFrom")}
-                </button>
-              )}
-            </span>
-          </div>
-        )}
-        {defi && <ChallengeBar c={defi} source={source} outcome={outcome} onAgain={() => (startChallenge(species, shown), setPlaying(true))} />}
         {(defi ? world === "marcheurs" : tools[world]) && (
           <div className={`${row} mt-4`}>
             {defi ? creatures : tools[world]}

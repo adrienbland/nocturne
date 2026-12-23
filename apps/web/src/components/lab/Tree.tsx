@@ -154,7 +154,7 @@ export function Tree({ world, source }: { world: WorldId; source: WorkerSource |
       {rows.length > 1 && row ? (
         <p className="mt-3 flex min-h-10 flex-wrap items-center gap-x-4 text-[15px] text-ivory-200" aria-live="off">
           <span>
-            {t(row.place[who] === 0 ? "lab.treeBest" : "lab.treeOne", { g: first + col, p: row.place[who]! + 1, n: row.at.length, s: scoreText(world, row.score[who]!) })} {t(roots > 0 ? "lab.treeRoot" : "lab.treeOld", { n: col - Math.max(0, roots), g: first + Math.max(0, roots) })}
+            {t(row.place[who] === 0 ? "lab.treeBest" : "lab.treeOne", { g: first + col, p: row.place[who]! + 1, n: row.at.length, s: world === "football" ? t("lab.points", { n: scoreText(world, row.score[who]!) }) : scoreText(world, row.score[who]!) })} {t(roots > 0 ? "lab.treeRoot" : "lab.treeOld", { n: col - Math.max(0, roots), g: first + Math.max(0, roots) })}
           </span>
           {chosen && (
             <button className="link inline-flex min-h-10 items-center text-sm" onClick={() => setChosen(null)}>

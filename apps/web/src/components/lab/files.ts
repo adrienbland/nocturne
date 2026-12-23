@@ -11,6 +11,13 @@ export function saveFile(b: BrainData) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
+/** Does a real engine take it? The senses of a world may have changed since it was saved. */
+export function works(brain: BrainData): boolean {
+  const e = createEngine(brain.world, { seed: 1, brain, replay: true });
+  e.tick();
+  return e.accepted;
+}
+
 /** Nothing from a file is trusted: its outline, then its weights, are tried on a real engine. */
 export async function readFile(file: File, world: WorldId): Promise<{ brain: BrainData } | { problem: "size" | "shape" | "world" }> {
   if (file.size > 1_000_000) return { problem: "size" };
@@ -19,9 +26,7 @@ export async function readFile(file: File, world: WorldId): Promise<{ brain: Bra
     if (raw?.world !== world) return { problem: typeof raw?.world === "string" ? "world" : "shape" };
     const brain = readBrain(raw, world);
     if (!brain) return { problem: "shape" };
-    const e = createEngine(world, { seed: 1, brain, replay: true });
-    e.tick();
-    return e.accepted ? { brain } : { problem: "shape" };
+    return works(brain) ? { brain } : { problem: "shape" };
   } catch {
     return { problem: "shape" };
   }

@@ -22,7 +22,8 @@ const POP = 24;
 const RUN = 165;
 /** The team of reference runs a little slower: it is an exam, not a wall. */
 const PACE = 0.8;
-const INPUTS = ["ballX", "ballY", "ballVx", "ballVy", "placeX", "placeY", "mateX", "mateY", "rival1X", "rival1Y", "rival2X", "rival2Y", "goalX", "goalY", "postX", "postY", "hasBall", "number"];
+const SLOW = 0.4;
+const INPUTS = ["ballX", "ballY", "ballVx", "ballVy", "placeX", "placeY", "mateX", "mateY", "rival1X", "rival1Y", "rival2X", "rival2Y", "goalX", "goalY", "postX", "postY", "hasBall", "number", "behindX", "behindY"];
 const OUTPUTS = ["forward", "side", "kick"];
 const SIZES = [INPUTS.length, 8, OUTPUTS.length];
 
@@ -72,6 +73,8 @@ class Match {
     readonly posts: readonly Post[],
     readonly p: Record<string, number>,
     private rng: Rng,
+    /** How fast the hand-written team runs. */
+    private pace = PACE,
   ) {
     this.kickoff();
   }
@@ -131,6 +134,12 @@ class Match {
     }
     a[16] = Math.hypot(this.bx - px, this.by - py) < REACH ? 1 : 0;
     a[17] = i & 1 ? -1 : 1;
+    // The place to shoot from: behind the ball, in line with the goal.
+    const lx = (s > 0 ? PITCH.w : 0) - this.bx;
+    const ly = PITCH.h / 2 - this.by;
+    const l = Math.hypot(lx, ly) + 1;
+    a[18] = soft((this.bx - (lx / l) * 22 - px) * s, 60);
+    a[19] = soft((this.by - (ly / l) * 22 - py) * s, 60);
   }
 
   /** The team of reference: the nearest goes behind the ball and shoots, the other guards the goal. */
@@ -158,7 +167,7 @@ class Match {
     const dx = tx - x[i]!;
     const dy = ty - y[i]!;
     const l = Math.max(12, Math.hypot(dx, dy));
-    return [(dx / l) * s * PACE, (dy / l) * s * PACE, -1];
+    return [(dx / l) * s * this.pace, (dy / l) * s * this.pace, -1];
   }
 
   tick(dt: number, keep = false) {
@@ -302,7 +311,7 @@ export class Football implements Engine {
   private picked = -1;
   /** Goals for and against, per match, of the best team against the reference. */
   level: { goals: number; taken: number } = { goals: 0, taken: 0 };
-  private hall: { diff: number; g: Genome }[] = [];
+  private hall: { diff: number; worth: number; g: Genome }[] = [];
   private readonly replay: boolean;
   private rival: Genome | null = null;
 
@@ -318,15 +327,15 @@ export class Football implements Engine {
     this.rival = readGenomes(o.rival?.data, SIZES)[0] ?? null;
     if (seeds.length) {
       this.gen = o.brain!.generation;
-      this.hall = [{ diff: o.brain!.score, g: seeds[0]! }];
+      this.hall = [{ diff: o.brain!.score, worth: o.brain!.score, g: seeds[0]! }];
     }
     this.pop = this.replay && seeds.length ? seeds : this.evo.start(POP, seeds);
     if (seeds.length) this.level = this.measure(seeds[0]!);
     this.deal();
   }
 
-  private match(a: Genome | null, b: Genome | null) {
-    return new Match([a && new Net(SIZES, a.w), b && new Net(SIZES, b.w)], this.posts, this.p, this.rng);
+  private match(a: Genome | null, b: Genome | null, pace = PACE) {
+    return new Match([a && new Net(SIZES, a.w), b && new Net(SIZES, b.w)], this.posts, this.p, this.rng, pace);
   }
   private deal() {
     this.epoch++;
@@ -337,7 +346,9 @@ export class Football implements Engine {
       return;
     }
     if (this.round) {
-      this.matches = this.pop.map((g, a) => ({ m: this.match(g, null), a, b: -1 }));
+      // The real opponent teaches to defend; one that dozes, or does not move at all, teaches to go and score.
+      const pace = this.round === 1 ? PACE : this.gen % 2 ? 0 : SLOW;
+      this.matches = [0, 1].flatMap(() => this.pop.map((g, a) => ({ m: this.match(g, null, pace), a, b: -1 })));
       return;
     }
     const order = this.rng.shuffle(this.pop.map((_, i) => i));
@@ -355,7 +366,7 @@ export class Football implements Engine {
     for (const { m, a, b } of this.matches) {
       // Scoring pays more than conceding costs, or everybody would only defend.
       const field = (m.field / ROUND) * 3;
-      this.fit[a]! += m.goals[0] * 4 - m.goals[1] * 2 + field + (m.near[0] / ROUND) * 0.5;
+      this.fit[a]! += m.goals[0] * 4 - m.goals[1] * 3 + field + (m.near[0] / ROUND) * 0.5;
       if (b >= 0) this.fit[b]! += m.goals[1] * 4 - m.goals[0] * 2 - field + (m.near[1] / ROUND) * 0.5;
     }
     this.round++;
@@ -378,8 +389,8 @@ export class Football implements Engine {
     if (this.lineages.length > 400) this.lineages.shift();
     this.tree.push(treeRow(this.pop, this.fit));
     if (this.tree.length > 60) this.tree.shift();
-    this.hall.push({ diff, g: copy(champ) });
-    this.hall.sort((a, b) => b.diff - a.diff);
+    this.hall.push({ diff, worth: this.worth(champ, diff), g: copy(champ) });
+    this.hall.sort((a, b) => b.worth - a.worth);
     if (this.hall.length > 6) this.hall.length = 6;
     this.evo.o.mutation = this.p.mutation!;
     this.pop = this.evo.next(this.pop, this.fit);
@@ -388,15 +399,19 @@ export class Football implements Engine {
     this.fit.fill(0);
   }
 
-  /** Always the same six matches against the same team. */
-  private measure(g: Genome) {
+  /** A team that only knows how to wait for the opponent is not a champion: it must also score when nobody moves. */
+  private worth(g: Genome, diff: number) {
+    return diff + Math.min(4, this.measure(g, 0, 3).goals) * 0.4;
+  }
+  /** Always the same matches against the same team. */
+  private measure(g: Genome, pace = PACE, n = 6) {
     const out = { goals: 0, taken: 0 };
-    for (let k = 0; k < 6; k++) {
+    for (let k = 0; k < n; k++) {
       const net = new Net(SIZES, g.w);
-      const m = new Match([net, null], this.posts, this.p, new Rng(900 + k));
+      const m = new Match([net, null], this.posts, this.p, new Rng(900 + k), pace);
       while (m.t < ROUND) m.tick(this.dt);
-      out.goals += m.goals[0] / 6;
-      out.taken += m.goals[1] / 6;
+      out.goals += m.goals[0] / n;
+      out.taken += m.goals[1] / n;
     }
     return out;
   }
@@ -450,11 +465,12 @@ export class Football implements Engine {
   /** Another pitch: past results no longer mean the same thing. */
   private changed() {
     this.sceneRev++;
-    this.hall = this.hall.map((h) => {
-      const l = this.measure(h.g);
-      return { diff: l.goals - l.taken, g: h.g };
+    this.hall = this.hall.map(({ g }) => {
+      const l = this.measure(g);
+      const diff = l.goals - l.taken;
+      return { diff, worth: this.worth(g, diff), g };
     });
-    this.hall.sort((a, b) => b.diff - a.diff);
+    this.hall.sort((a, b) => b.worth - a.worth);
     this.fit.fill(0);
     this.round = 0;
     this.deal();
