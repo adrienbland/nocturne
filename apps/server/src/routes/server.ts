@@ -6,6 +6,7 @@ import { INNER, innerToken } from "../lib/inner.js";
 import { getState, setState } from "../lib/state.js";
 import { AgentError } from "../services/agent.js";
 import { type Actions, Automations, fill, okPattern, RULE_ACTIONS, type RuleInput } from "../services/automations.js";
+import { Backups } from "../services/backups.js";
 import { capture, CAPTURE_DEFAULT } from "../services/capture.js";
 import { DISCORD_CHANNELS, type DiscordChannel } from "../services/connections.js";
 import { COLORS } from "../services/discord.js";
@@ -16,6 +17,7 @@ import { search } from "../services/search.js";
 import { SHARE_MAX, Shares } from "../services/shares.js";
 import type { Hub } from "./module.js";
 import { registerV1 } from "./v1.js";
+import { registerWatchRoutes } from "./watch.js";
 
 /**
  * The server area. Seeing the state needs the session; changing the machine, and reading logs
@@ -31,6 +33,7 @@ export function registerServerRoutes(hub: Hub) {
   const games = new Games(db, bus, ptero);
   const eco = new Eco(db, bus, agent);
   const shares = new Shares(db, hub.dataDir);
+  const backups = new Backups(db, bus, agent);
 
   const fail = (reply: FastifyReply, e: unknown) => {
     if (e instanceof AgentError) return reply.code(e.status >= 500 ? 502 : e.status).send({ error: e.message });
@@ -82,20 +85,21 @@ export function registerServerRoutes(hub: Hub) {
       return via(reply, () => act(req.params.name, req.body.action));
     },
   );
+  const crash = async (name: string) => {
+    const r = await agent!.post<{ recovered: boolean; ms: number | null; policy: string }>("/docker/crash", { name });
+    bus.publish({
+      type: r.recovered ? "chaos.recovered" : "chaos.down",
+      level: r.recovered ? "success" : "error",
+      title: r.recovered ? `${name} est revenu en ${(r.ms! / 1000).toFixed(1)} s après une panne provoquée.` : `${name} ne s'est pas relevé de la panne provoquée.`,
+      data: { name, ...r },
+    });
+    return r;
+  };
   /** A real crash on a container made for it, and how long it takes to come back. */
   app.post<{ Params: { name: string } }>("/api/server/containers/:name/crash", { schema: { params: { type: "object", properties: { name: NAME } } } }, async (req, reply) => {
     if (needAdmin(req, reply)) return reply;
     audit(req.ip, "container.crash", req.params.name);
-    return via(reply, async (a) => {
-      const r = await a.post<{ recovered: boolean; ms: number | null; policy: string }>("/docker/crash", { name: req.params.name });
-      bus.publish({
-        type: r.recovered ? "chaos.recovered" : "chaos.down",
-        level: r.recovered ? "success" : "error",
-        title: r.recovered ? `${req.params.name} est revenu en ${(r.ms! / 1000).toFixed(1)} s après une panne provoquée.` : `${req.params.name} ne s'est pas relevé de la panne provoquée.`,
-        data: { name: req.params.name, ...r },
-      });
-      return r;
-    });
+    return via(reply, () => crash(req.params.name));
   });
   app.get("/api/server/docker-disk", (_req, reply) => via(reply, (a) => a.get("/docker/disk")));
   app.post<{ Body: { what: "cache" | "images" } }>(
@@ -210,18 +214,25 @@ export function registerServerRoutes(hub: Hub) {
   /* ── Game servers that stop by themselves ── */
 
   app.get("/api/server/games", async () => ({ rules: games.rules(), seen: Object.fromEntries(games.seen) }));
-  app.put<{ Params: { id: string }; Body: { autoStop: number } }>(
+  const GAME_ID = { schema: { params: { type: "object", properties: { id: { type: "string", pattern: "^[a-z0-9]{8}$" } } } } } as const;
+  app.get<{ Params: { id: string } }>("/api/server/games/:id/backups", GAME_ID, async (req, reply) => via(reply, () => ptero.backups(req.params.id)));
+  app.post<{ Params: { id: string } }>("/api/server/games/:id/backups", GAME_ID, async (req, reply) => {
+    if (needAdmin(req, reply)) return reply;
+    audit(req.ip, "game.backup", req.params.id);
+    return via(reply, async () => (await ptero.backup(req.params.id), { ok: true }));
+  });
+  app.put<{ Params: { id: string }; Body: { autoStop: number; backup?: boolean } }>(
     "/api/server/games/:id",
     {
       schema: {
         params: { type: "object", properties: { id: { type: "string", pattern: "^[a-z0-9]{8}$" } } },
-        body: { type: "object", required: ["autoStop"], additionalProperties: false, properties: { autoStop: { type: "integer", minimum: 0, maximum: 1440 } } },
+        body: { type: "object", required: ["autoStop"], additionalProperties: false, properties: { autoStop: { type: "integer", minimum: 0, maximum: 1440 }, backup: { type: "boolean" } } },
       },
     },
     async (req, reply) => {
       if (needAdmin(req, reply)) return reply;
       audit(req.ip, "game.autostop", `${req.params.id} ${req.body.autoStop}`);
-      games.setRule(req.params.id, { autoStop: req.body.autoStop });
+      games.setRule(req.params.id, { autoStop: req.body.autoStop, backup: req.body.backup ?? false });
       return games.rules();
     },
   );
@@ -265,6 +276,10 @@ export function registerServerRoutes(hub: Hub) {
       await stackAction(need(p.name, "le service"), need(p.do, "l'action"));
     },
     game: async (p) => {
+      if (p.do === "backup") {
+        await ptero.backup(need(p.id, "le serveur de jeu"));
+        return "La copie du monde a commencé.";
+      }
       await ptero.power(need(p.id, "le serveur de jeu"), need(p.do, "l'action") as Signal);
       return p.do === "start" ? "Le serveur démarre." : "Demande envoyée.";
     },
@@ -283,6 +298,21 @@ export function registerServerRoutes(hub: Hub) {
       if (!r.ok) throw new Error(`l'adresse a répondu ${r.status}`);
       return `Envoyé (${r.status}).`;
     },
+    backup: async () => {
+      host();
+      await backups.run();
+      return "La sauvegarde a commencé.";
+    },
+    // Only among the containers labelled for it; one at random when none is named.
+    chaos: async (p) => {
+      host();
+      const able = (await containers()).filter((c) => c.chaos && c.state === "running" && (!p.name || c.name === p.name));
+      const c = able[Math.floor(Math.random() * able.length)];
+      if (!c) throw new Error(p.name ? `${p.name} ne tourne pas, ou n'est pas prêt pour les pannes` : "aucun conteneur n'est prêt pour les pannes (label nocturne.chaos=1)");
+      const r = await crash(c.name);
+      if (!r.recovered) throw new Error(`${c.name} ne s'est pas relevé`);
+      return `${c.name} est revenu en ${(r.ms! / 1000).toFixed(1)} s.`;
+    },
     capture: async (p, e) => `Note « ${(await doCapture(fill(need(p.text, "le texte"), e), "automatisation")).title} ».`,
   };
   const rules = new Automations(db, bus, actions);
@@ -298,18 +328,21 @@ export function registerServerRoutes(hub: Hub) {
       action: { type: "string", enum: [...RULE_ACTIONS] },
       params: { type: "object", maxProperties: 8, additionalProperties: { type: "string", maxLength: 1000 } },
       cooldownS: { type: "integer", minimum: 0, maximum: 604_800 },
+      at: { type: ["string", "null"], pattern: "^([01]\\d|2[0-3]):[0-5]\\d$" },
+      days: { type: ["string", "null"], pattern: "^[1-7]{1,7}$" },
     },
   } as const;
   const bad = (r: RuleInput) => {
     if (!okPattern(r.onType)) return "Ce type d'événement n'existe pas.";
+    if (r.onType === "schedule" && (!r.at || !r.days)) return "Choisis une heure et au moins un jour.";
     if (r.action === "webhook" && !/^https?:\/\/[^\s]+$/.test(r.params.url ?? "")) return "L'adresse doit commencer par http.";
     if (r.action === "container" && !VERB[r.params.do ?? ""]) return "Choisis ce que le conteneur doit faire.";
     if (r.action === "stack" && !["enable", "disable", "update"].includes(r.params.do ?? "")) return "Choisis ce que le service doit faire.";
-    if (r.action === "game" && (!/^[a-z0-9]{8}$/.test(r.params.id ?? "") || !["start", "stop", "restart"].includes(r.params.do ?? ""))) return "Choisis un serveur de jeu et une action.";
+    if (r.action === "game" && (!/^[a-z0-9]{8}$/.test(r.params.id ?? "") || !["start", "stop", "restart", "backup"].includes(r.params.do ?? ""))) return "Choisis un serveur de jeu et une action.";
     return null;
   };
   /** An action that changes the machine never answers a storm of events: one run per minute at most. */
-  const calm = (r: RuleInput): RuleInput => ({ ...r, cooldownS: r.onType !== "manual" && ["container", "stack", "game", "eco"].includes(r.action) ? Math.max(60, r.cooldownS) : r.cooldownS });
+  const calm = (r: RuleInput): RuleInput => ({ ...r, cooldownS: r.onType !== "manual" && ["container", "stack", "game", "eco", "backup", "chaos"].includes(r.action) ? Math.max(60, r.cooldownS) : r.cooldownS });
 
   app.get("/api/server/rules", async () => rules.list());
   app.post<{ Body: RuleInput }>("/api/server/rules", { schema: { body: RULE } }, async (req, reply) => {
@@ -468,6 +501,8 @@ export function registerServerRoutes(hub: Hub) {
   hub.every(1, "containers", watch);
   hub.every(5, "network", watchNet);
   hub.every(1, "eco", () => eco.tick());
+  hub.every(1, "schedule", () => rules.tick());
+  hub.every(1, "backup", () => backups.tick());
   hub.every(1, "games", () => games.tick());
   hub.every(10, "shares", () => shares.clean());
   hub.every(5, "stacks", async () => {
@@ -510,6 +545,7 @@ export function registerServerRoutes(hub: Hub) {
   };
   app.get("/api/server/summary", (_req, reply) => via(reply, quick));
 
+  registerWatchRoutes(hub, { backups, via });
   registerV1(hub, { rules, doCapture, inner });
   /** Another area's own summary, read through its route: null when it fails. */
   async function inner<T>(url: string): Promise<T | null> {

@@ -1,3 +1,4 @@
+import { ping } from "../services/uptime.js";
 import type Database from "better-sqlite3";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { randomUUID } from "node:crypto";
@@ -191,19 +192,7 @@ export function registerOpsRoutes(app: FastifyInstance, config: AppConfig, db: D
   const portals = () => getState<Portal[]>(db, "portals", []);
   app.get("/api/portals", async () => {
     const list = portals();
-    const status = await Promise.all(
-      list.map(async (p) => {
-        const url = p.healthUrl || (/^https?:/.test(p.url) ? p.url : null);
-        if (!url) return { id: p.id, online: null, ms: null };
-        const t = Date.now();
-        try {
-          const r = await fetch(url, { method: "GET", redirect: "manual", signal: AbortSignal.timeout(4000) });
-          return { id: p.id, online: r.status < 500, ms: Date.now() - t };
-        } catch {
-          return { id: p.id, online: false, ms: null };
-        }
-      }),
-    );
+    const status = await Promise.all(list.map(async (p) => ({ id: p.id, ...(await ping(p)) })));
     return list.map((p) => ({ ...p, ...status.find((s) => s.id === p.id) }));
   });
   const PORTAL = {

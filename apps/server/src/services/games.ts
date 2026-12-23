@@ -12,6 +12,8 @@ import type { Ptero, PteroServer } from "./ptero.js";
 export interface GameRule {
   /** Minutes without anybody before it stops; 0: never. */
   autoStop: number;
+  /** Keep a copy of the world each time it stops by itself. */
+  backup?: boolean;
 }
 export interface GameSeen {
   players: number | null;
@@ -50,10 +52,15 @@ export class Games {
     return null;
   }
 
-  async stop(s: { id: string; name: string }) {
+  async stop(s: { id: string; name: string }, backup = false) {
     // Minecraft's own command; another game ignores it. The panel's "stop" saves too.
     await this.ptero.command(s.id, "save-all").catch(() => undefined);
     await this.wait(5000);
+    if (backup) {
+      // Asked before stopping; a refused copy is told, and does not keep the server running.
+      await this.ptero.backup(s.id).catch((e: Error) => this.bus.publish({ type: "game.backup_failed", level: "warn", title: `Pas de copie du monde de ${s.name} : ${e.message}`, data: { server: s.name, id: s.id } }));
+      await this.wait(3000);
+    }
     await this.ptero.power(s.id, "stop");
   }
 
@@ -73,7 +80,7 @@ export class Games {
       if (c && before?.players === 0 && c.online > 0) this.bus.publish({ type: "game.joined", title: `Quelqu'un joue sur ${s.name}.`, data: { server: s.name, id: s.id, players: c.online } });
       const limit = rules[s.id]?.autoStop ?? 0;
       if (limit && emptySince && now.getTime() - Date.parse(emptySince) >= limit * 60_000) {
-        await this.stop(s);
+        await this.stop(s, rules[s.id]?.backup);
         this.seen.delete(s.id);
         this.bus.publish({ type: "game.stopped", title: `${s.name} s'est arrêté : personne depuis ${limit} min.`, data: { server: s.name, id: s.id } });
       }

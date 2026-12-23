@@ -67,5 +67,26 @@ export class Ptero {
     return { state: r.attributes.current_state, uptime: r.attributes.resources.uptime };
   }
   power = (id: string, signal: Signal) => this.call(`/servers/${id}/power`, { method: "POST", body: JSON.stringify({ signal }) });
+  /** The world and its settings, kept by the panel; the oldest goes when the server is full of them. */
+  async backup(id: string) {
+    const list = await this.backups(id);
+    if (list.limit === 0) throw new PteroError("Le panneau n'autorise aucune sauvegarde pour ce serveur : change « Backup Limit » dans Pterodactyl.", 409);
+    if (list.items.length >= list.limit) {
+      const old = list.items.filter((b) => !b.locked).sort((a, b) => a.at.localeCompare(b.at))[0];
+      if (!old) throw new PteroError("Toutes les sauvegardes de ce serveur sont verrouillées.", 409);
+      await this.call(`/servers/${id}/backups/${old.id}`, { method: "DELETE" });
+    }
+    await this.call(`/servers/${id}/backups`, { method: "POST", body: "{}" });
+  }
+  async backups(id: string) {
+    const [s, b] = await Promise.all([
+      this.call<{ attributes: { feature_limits: { backups: number } } }>(`/servers/${id}`),
+      this.call<{ data: { attributes: { uuid: string; name: string; bytes: number; is_locked: boolean; is_successful: boolean; created_at: string; completed_at: string | null } }[] }>(`/servers/${id}/backups`),
+    ]);
+    return {
+      limit: s.attributes.feature_limits.backups,
+      items: b.data.map(({ attributes: a }) => ({ id: a.uuid, name: a.name, bytes: a.bytes, locked: a.is_locked, ok: a.completed_at === null ? null : a.is_successful, at: a.created_at })),
+    };
+  }
   command = (id: string, command: string) => this.call(`/servers/${id}/command`, { method: "POST", body: JSON.stringify({ command }) });
 }
