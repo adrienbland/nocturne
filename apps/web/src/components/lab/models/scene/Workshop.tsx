@@ -1,0 +1,140 @@
+import type { LabHostState, LabRun } from "@nocturne/shared";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useT, type MessageKey } from "../../../../i18n";
+import { calm } from "../../api";
+import { PARTY, Workshop, type Mood, type Spot, type WorkshopInput } from "./workshop";
+
+const HOT = 84; // the same as in lab/finetune.py
+const SPOTS: Spot[] = ["library", "carriers", "model", "teacher", "board", "moon", "test", "heat"];
+
+export function moodOf(run: LabRun | undefined, host: LabHostState | undefined): Mood {
+  if (host?.env.installing) return "setup";
+  if (!run) return "asleep";
+  if (run.installing) return "installing";
+  if (run.status === "failed" || run.status === "stopped") return run.status;
+  if (run.status === "done") return run.installed ? "installed" : "done";
+  return (["downloading", "loading", "before", "training", "after", "saving"] as Mood[]).find((m) => m === run.phase) ?? "loading";
+}
+/** Steps per second, from what the training itself says is left. */
+const pace = (r: LabRun) => (r.status === "running" && r.eta && r.step > 1 ? (r.steps - r.step) / r.eta : 0.4);
+
+/** The live scene of a training, and what each of its parts means under the finger or the pointer. */
+export function WorkshopView({ run, host, rows, title, party, onPartyEnd }: { run?: LabRun; host?: LabHostState; rows?: { train: number; test: number }; title: string; party?: { line: string } | null; onPartyEnd?: () => void }) {
+  const t = useT();
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const scene = useMemo(() => new Workshop(), []);
+  const [spot, setSpot] = useState<Spot | null>(null);
+  const [held, setHeld] = useState<Spot | null>(null);
+  const redraw = useRef(() => {});
+  const mood = moodOf(run, host);
+  const input: WorkshopInput = {
+    mood,
+    name: run?.name ?? "",
+    train: run?.rows.train ?? rows?.train ?? 0,
+    test: run?.rows.test ?? rows?.test ?? 0,
+    step: run?.step ?? 0,
+    steps: run?.steps ?? 0,
+    seen: run?.seen ?? 0,
+    pace: run ? pace(run) : 0,
+    loss: run?.loss ?? [],
+    evalLoss: run?.evalLoss ?? [],
+    change: run?.change ?? null,
+    arch: run?.arch ?? null,
+    temp: host?.gpu?.temp ?? null,
+    paused: run?.paused ?? null,
+    exam: run?.exam ?? false,
+    examDone: run?.examDone ?? 0,
+    examTotal: run?.examTotal ?? 0,
+    kept: run?.kept ?? null,
+    progress: host?.job && host.job.id === run?.id ? host.job.progress : (host?.env.progress ?? 0),
+    words: { error: t("lab.w.error"), test: t("lab.w.testError"), step: t("lab.m.step") },
+    hot: HOT,
+  };
+  scene.set(input);
+  const lit = held ?? spot;
+  scene.lit = lit;
+  useEffect(() => redraw.current());
+
+  useEffect(() => {
+    const c = canvas.current!;
+    const g = c.getContext("2d", { alpha: false })!;
+    let raf = 0;
+    let seen = false;
+    let dpr = 1;
+    const quiet = calm();
+    const size = () => {
+      const r = c.getBoundingClientRect();
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      const [w, h] = [Math.max(1, Math.round(r.width * dpr)), Math.max(1, Math.round(r.height * dpr))];
+      if (c.width !== w || c.height !== h) ((c.width = w), (c.height = h));
+    };
+    const paint = (now: number) => {
+      raf = 0;
+      scene.draw(g, c.width / dpr, c.height / dpr, now, dpr, quiet);
+      if (!quiet && seen && !document.hidden) raf = requestAnimationFrame(paint);
+    };
+    const wake = () => {
+      if (!raf && seen && !document.hidden) raf = requestAnimationFrame(paint);
+    };
+    size();
+    redraw.current = quiet ? wake : () => {};
+    const io = new IntersectionObserver(([e]) => ((seen = !!e?.isIntersecting), wake()));
+    io.observe(c);
+    const ro = new ResizeObserver(() => (size(), wake()));
+    ro.observe(c);
+    document.addEventListener("visibilitychange", wake);
+    // The letters are drawn once the font is there.
+    void document.fonts?.ready.then(wake);
+    return () => (cancelAnimationFrame(raf), io.disconnect(), ro.disconnect(), document.removeEventListener("visibilitychange", wake));
+  }, [scene]);
+
+  useEffect(() => {
+    if (!party) return;
+    if (calm()) return onPartyEnd?.();
+    canvas.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+    scene.celebrate(party.line);
+    const end = setTimeout(() => onPartyEnd?.(), PARTY * 1000);
+    return () => clearTimeout(end);
+    // `party` is a new object for each moment.
+  }, [party, scene]);
+
+  const find = (e: { clientX: number; clientY: number }) => {
+    const r = canvas.current!.getBoundingClientRect();
+    return scene.hit(e.clientX - r.left, e.clientY - r.top);
+  };
+  const say = (s: Spot) =>
+    t(`lab.w.${s}.what` as MessageKey, {
+      n: input.train.toLocaleString("fr-FR"),
+      t: input.test.toLocaleString("fr-FR"),
+      l: input.arch?.layers ?? 24,
+      hot: HOT,
+      pass: input.train ? Math.floor(input.seen / input.train) + 1 : 1,
+    });
+  return (
+    <div>
+      <canvas
+        ref={canvas}
+        role="img"
+        aria-label={`${title}. ${t(`lab.w.mood.${mood}` as MessageKey)}`}
+        className="block h-[470px] w-full touch-pan-y rounded-lg sm:h-[clamp(340px,40vw,460px)]"
+        style={{ cursor: spot ? "help" : undefined }}
+        onPointerMove={(e) => e.pointerType === "mouse" && setSpot(find(e))}
+        onPointerLeave={() => setSpot(null)}
+        onClick={(e) => {
+          const s = find(e);
+          setHeld((h) => (s === h ? null : s));
+        }}
+      />
+      <div className="mt-3 flex flex-wrap gap-x-1 gap-y-0" role="group" aria-label={t("lab.w.what")}>
+        {SPOTS.map((s) => (
+          <button key={s} type="button" aria-pressed={held === s} onClick={() => setHeld((h) => (h === s ? null : s))} onPointerEnter={(e) => e.pointerType === "mouse" && setSpot(s)} onPointerLeave={() => setSpot(null)} className={`min-h-10 rounded-full px-3 text-[13.5px] transition-colors ${lit === s ? "bg-ivory-100/[.09] text-ivory-50" : "text-ivory-400 hover:text-ivory-100"}`}>
+            {t(`lab.w.${s}` as MessageKey)}
+          </button>
+        ))}
+      </div>
+      <p className="mt-1 min-h-[3.2em] max-w-[78ch] px-3 text-[14.5px] leading-relaxed text-ivory-300" aria-live="polite">
+        {lit ? say(lit) : t("lab.w.hint")}
+      </p>
+    </div>
+  );
+}

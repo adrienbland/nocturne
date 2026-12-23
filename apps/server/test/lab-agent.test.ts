@@ -1,5 +1,6 @@
 // The agent's training jobs, with a fake uv, a fake Python and a fake Ollama: no card, no download.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -28,6 +29,8 @@ echo '{"status":"done","phase":"done","step":5,"steps":5,"loss":[{"step":5,"loss
 let usedMb = 7000;
 const loaded = new Set(["big:latest"]);
 const models = new Set(["mine:latest"]);
+const DEV = join(root, "dev");
+const NOTES = join(root, "notes");
 const calls: { path: string; body: any }[] = [];
 const ollama = createServer((req, res) => {
   let raw = "";
@@ -39,6 +42,11 @@ const ollama = createServer((req, res) => {
     if (req.url === "/api/generate" && body.keep_alive === 0) (loaded.delete(body.model), (usedMb = 500));
     if (req.url === "/api/tags") out = { models: [...models].map((name) => ({ name })) };
     if (req.url === "/api/delete") models.delete(`${body.model}:latest`);
+    if (req.url === "/api/chat" && body.stream) {
+      const lp = (token: string, p: number) => ({ token, logprob: Math.log(p) });
+      const parts = [{ message: { content: "Bon" }, logprobs: [{ ...lp("Bon", 0.8), top_logprobs: [lp("Bon", 0.8), lp("Sa", 0.1)] }] }, { message: { content: "jour" } }, { done: true, eval_count: 2, eval_duration: 5e8, done_reason: "stop" }];
+      return void res.end(parts.map((p) => JSON.stringify(p)).join("\n") + "\n");
+    }
     if (req.url === "/api/chat") out = { message: { content: " Bonjour. " } };
     res.setHeader("content-type", "application/json").end(JSON.stringify(out));
   });
@@ -70,9 +78,12 @@ before(async () => {
   lab = await import(new URL("../../../agent/lab.mjs", import.meta.url).href);
   lab.init({
     Bad,
+    DEV,
+    ROOTS: [{ label: "Notes", path: NOTES }],
+    git: async (repo: string, args: string[]) => ({ ok: true, stdout: execFileSync("git", ["-C", join(DEV, repo), ...args], { encoding: "utf8" }) }),
     env: { PATH: process.env.PATH, AGENT_LAB_DIR: SRC, AGENT_LAB_HOME: HOME, AGENT_UV: join(root, "uv"), AGENT_OLLAMA_URL: `http://127.0.0.1:${(ollama.address() as AddressInfo).port}` },
     // No systemd here: the job is started directly. The card is made up, "du" says one byte.
-    run: async (cmd: string) => (cmd === "nvidia-smi" ? { ok: true, stdout: `Carte, 50, ${usedMb}, 8192\n` } : cmd === "du" ? { ok: true, stdout: "1\tx\n" } : { ok: false, stdout: "" }),
+    run: async (cmd: string, args: string[]) => (cmd === "nvidia-smi" ? { ok: true, stdout: args[0]!.startsWith("--query-gpu") ? `Carte, 50, ${usedMb}, 8192, 12\n` : "41, 5000, /usr/bin/ollama\n42, 120, /opt/jeu/jeu, x\n" } : cmd === "du" ? { ok: true, stdout: "1\tx\n" } : { ok: false, stdout: "" }),
   });
 });
 after(async () => {
@@ -151,4 +162,44 @@ test("install, ask, delete: only our own model is ever removed", async () => {
   assert.deepEqual([...models], ["mine:latest"]);
   assert.ok(!existsSync(join(HOME, "runs", id(1))));
   assert.equal(await lab.handle("POST", "/lab/runs/../../x/delete"), undefined);
+});
+
+test("a question answered word by word, with the words it hesitated between", async () => {
+  const p = await post("/lab/play", { model: "mine", prompt: "Salut" });
+  let got: any = { words: [], done: false };
+  const words: any[] = [];
+  while (!got.done) words.push(...(got = await lab.handle("GET", `/lab/play/${p.id}`, { from: String(words.length) })).words);
+  assert.deepEqual(words, [{ t: "Bon", p: 0.8, alt: [["Bon", 0.8], ["Sa", 0.1]] }, { t: "jour" }]);
+  assert.deepEqual([got.error, got.stats.tokens, got.stats.evalMs], [null, 2, 500]);
+  await assert.rejects(post("/lab/play", { model: "../x", prompt: "Salut" }), status(400));
+  await assert.rejects(async () => lab.handle("GET", `/lab/play/${id(9)}`, {}), status(404));
+});
+
+test("the card: who holds its memory, and giving it back", async () => {
+  loaded.add("big:latest");
+  const s = await state();
+  assert.deepEqual(s.gpu.by.map((x: any) => [x.kind, x.name]), [["ollama", "ollama"], ["other", "jeu,x"]]);
+  assert.equal(s.gpu.busy, 0.12);
+  assert.equal(s.ollama.loaded[0].name, "big:latest");
+  await post("/lab/unload");
+  assert.equal((await state()).ollama.loaded.length, 0);
+});
+
+test("own commits and notes are read, and nothing outside the open folder", async () => {
+  const git = (...a: string[]) => execFileSync("git", ["-C", join(DEV, "jeu"), "-c", "commit.gpgsign=false", ...a], { env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" } });
+  mkdirSync(join(DEV, "jeu"), { recursive: true });
+  git("init", "-q");
+  git("config", "user.email", "moi@example.com");
+  git("config", "user.name", "Moi");
+  const commit = (text: string, message: string, ...o: string[]) => (writeFileSync(join(DEV, "jeu", "a.txt"), text), git("add", "."), git("commit", "-q", "-m", message, ...o));
+  commit("un\n", "feat: premier");
+  commit("deux\n", "feat: d'un autre", "--author=Autre <autre@example.com>");
+  const r = await lab.handle("GET", "/lab/commits", {});
+  assert.deepEqual([r.repos, r.commits.map((c: any) => c.message)], [["jeu"], ["feat: premier"]]);
+  assert.match(r.commits[0].patch, /\+un/);
+  mkdirSync(join(NOTES, "Cours"), { recursive: true });
+  writeFileSync(join(NOTES, "Cours", "Suites.md"), "---\ntags: [maths]\n---\nUne suite est une liste.");
+  assert.deepEqual((await lab.handle("GET", "/lab/notes", { root: "Notes", folder: "" })).notes, [{ folder: "Cours", title: "Suites", head: "tags: [maths]", body: "Une suite est une liste." }]);
+  await assert.rejects(lab.handle("GET", "/lab/notes", { root: "Notes", folder: "../home" }), status(400));
+  await assert.rejects(lab.handle("GET", "/lab/notes", { root: "Ailleurs" }), status(404));
 });

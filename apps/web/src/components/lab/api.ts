@@ -12,6 +12,8 @@ export const brainApi = {
 };
 
 const mq = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
+/** Less motion asked for, right now. */
+export const calm = () => !!mq?.matches;
 /** Follows the system setting while the page is open. */
 export const useStill = () =>
   useSyncExternalStore(

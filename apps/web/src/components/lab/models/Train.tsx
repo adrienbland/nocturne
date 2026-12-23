@@ -5,7 +5,7 @@ import { api } from "../../../lib/api";
 import { bytes } from "../../server/admin";
 import { Field, Meter, SectionTitle, Segmented } from "../../ui";
 import { Slider } from "../Slider";
-import { goodSteps, slug, useAct, useDatasets } from "./api";
+import { goodSteps, slug, useAct, useDatasets, useLines } from "./api";
 
 /** What is missing before the first training: one button, with its price. */
 export function Setup({ host, admin }: { host: LabHostState; admin: boolean }) {
@@ -57,6 +57,18 @@ export function Setup({ host, admin }: { host: LabHostState; admin: boolean }) {
   );
 }
 
+/** What stands in the card's memory where this training would go: Ollama steps aside by itself, other programs do not. */
+function roomFor(host: LabHostState, base: string) {
+  const g = host.gpu;
+  const need = host.bases.find((b) => b.id === base)?.vram ?? 0;
+  if (!g || host.job || g.total - g.used >= need) return null;
+  const others = g.by.filter((p) => p.kind === "other");
+  const used = others.reduce((s, p) => s + p.used, 0);
+  const tight = g.total - used < need;
+  const names = tight ? others.map((p) => p.name).join(", ") : host.ollama.loaded.map((m) => m.name.replace(/:latest$/, "")).join(", ") || "Ollama";
+  return { key: tight ? "tight" : "willFree", need: bytes(need), free: bytes(g.total - g.used), used: bytes(used), names };
+}
+
 const RATES = [5e-5, 1e-4, 2e-4, 5e-4] as const;
 
 export function TrainForm({ host, admin, onStarted, onData }: { host: LabHostState; admin: boolean; onStarted: (id: string) => void; onData: () => void }) {
@@ -70,9 +82,10 @@ export function TrainForm({ host, admin, onStarted, onData }: { host: LabHostSta
   const [steps, setSteps] = useState<number | null>(null);
   const [lr, setLr] = useState<number>(2e-4);
   const [rank, setRank] = useState<number>(8);
-  const taken = new Set(host.runs.map((r) => r.name));
+  const lines = useLines();
+  const taken = new Set(lines.data?.lines.map((l) => l.name));
   let auto = slug(data?.name ?? "") || "modele";
-  for (let i = 2, root = auto.slice(0, 36); taken.has(auto); i++) auto = `${root}-${i}`;
+  for (let i = 2, root = auto.slice(0, 28); taken.has(auto); i++) auto = `${root}-${i}`;
   const name = named ?? auto;
   const n = steps ?? goodSteps(data?.train ?? 40);
   const start = useAct(
@@ -90,8 +103,9 @@ export function TrainForm({ host, admin, onStarted, onData }: { host: LabHostSta
       </section>
     );
   const passes = data ? (n * 4) / data.train : 0;
-  const good = /^[a-z0-9][a-z0-9-]{0,39}$/.test(name);
+  const good = /^[a-z0-9][a-z0-9-]{0,31}$/.test(name);
   const why = !admin ? t("lab.m.needAdmin") : host.job ? t("lab.m.busy") : "";
+  const room = roomFor(host, base);
   return (
     <section>
       <SectionTitle>{t("lab.m.new")}</SectionTitle>
@@ -131,7 +145,7 @@ export function TrainForm({ host, admin, onStarted, onData }: { host: LabHostSta
             </select>
           </Field>
           <Field label={t("lab.m.name")}>
-            <input className="field w-full" value={name} maxLength={40} aria-invalid={!good} onChange={(e) => setNamed(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"))} />
+            <input className="field w-full" value={name} maxLength={32} aria-invalid={!good} onChange={(e) => setNamed(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"))} />
           </Field>
           <label className="block">
             <span className="flex items-baseline justify-between gap-3 text-[15px] text-ivory-100">
@@ -152,6 +166,7 @@ export function TrainForm({ host, admin, onStarted, onData }: { host: LabHostSta
             <p className="mt-2 text-[13px] leading-relaxed text-ivory-400">{t("lab.m.rankHint")}</p>
           </div>
           {data && data.test === 0 && <p className="text-sm text-crimson-300">{t("lab.m.noTest")}</p>}
+          {room && <p className="num border-l-2 border-ember-400 pl-3.5 text-[14px] leading-relaxed text-ivory-200">{t(`lab.g.${room.key}` as MessageKey, room)}</p>}
           <div className="flex flex-wrap items-center gap-4">
             <button className="pill-red" disabled={!data || !good || !!why || start.isPending}>
               {t(start.isPending ? "lab.m.starting" : "lab.m.start")}

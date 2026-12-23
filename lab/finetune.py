@@ -22,9 +22,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 MAX_TOKENS = 512  # question and answer together
-MAX_NEW = 160  # length of the answers shown before and after
-SHOWN = 6  # held-out questions answered before and after
-HOT = 87  # °C: above, wait a little between two steps
+MAX_NEW = 160  # longest answer written before and after
+EXAM = 40  # held-out questions answered before and after: they make the score
+HOT, COOL = 84, 74  # °C: the training pauses above the first, and goes on below the second
 
 
 class Stopped(BaseException):
@@ -69,6 +69,71 @@ def gpu_temp():
         return None
 
 
+class Guard:
+    """Pauses the training while the card is too hot, or, at night, while the machine is wanted elsewhere."""
+
+    def __init__(self, st, job):
+        self.st = st
+        self.hot, self.cool = job.get("hot", HOT), job.get("cool", COOL)
+        self.gentle = bool(job.get("gentle"))
+        self.waited = 0.0
+        if self.gentle:
+            os.nice(10)
+
+    def why(self, paused):
+        t = self.st.v["gpuTemp"] = gpu_temp()
+        if t is not None:
+            self.st.v["heat"] = (self.st.v["heat"] + [t])[-120:]
+            if t >= (self.cool if paused == "heat" else self.hot):
+                return "heat"
+        if self.gentle and os.getloadavg()[0] > (os.cpu_count() or 1) * (0.6 if paused == "busy" else 0.85):
+            return "busy"
+        return None
+
+    def check(self):
+        why = self.why(None)
+        if not why:
+            return
+        since = time.monotonic()
+        while why:
+            self.st.set(force=True, paused=why)
+            time.sleep(3)
+            why = self.why(why)
+        self.waited += time.monotonic() - since
+        self.st.set(force=True, paused=None)
+
+
+def changes(model):
+    """How much each layer was changed by its adapters: size of the change over size of the frozen weights."""
+    import torch
+    from peft.tuners.lora import LoraLayer
+
+    keys, deltas = [], []
+    if not hasattr(model, "_frozen_sizes"):
+        model._frozen_sizes = {}  # they never move: measured once
+    frozen = model._frozen_sizes
+    with torch.no_grad():
+        for name, m in model.named_modules():
+            if not isinstance(m, LoraLayer) or ".layers." not in name:
+                continue
+            a = m.lora_A["default"].weight.float()
+            b = m.lora_B["default"].weight.float()
+            # |BA|² without writing the big matrix.
+            deltas.append(((b.T @ b) * (a @ a.T)).sum() * m.scaling["default"] ** 2)
+            keys.append((int(name.split(".layers.", 1)[1].split(".", 1)[0]), "attention" if "self_attn" in name else "memory", name))
+            if name not in frozen:
+                frozen[name] = float(m.get_base_layer().weight.float().pow(2).sum())
+        values = torch.stack(deltas).tolist() if deltas else []
+    sums: dict[tuple[int, str], list[float]] = {}
+    for (layer, kind, name), d in zip(keys, values):
+        part = sums.setdefault((layer, kind), [0.0, 0.0])
+        part[0] += d
+        part[1] += frozen[name]
+    n = 1 + max((k[0] for k in sums), default=-1)
+    of = lambda i, k: round(math.sqrt(max(0.0, sums[i, k][0]) / sums[i, k][1]) * 100, 4) if (i, k) in sums else 0
+    return {k: [of(i, k) for i in range(n)] for k in ("attention", "memory")}
+
+
 def load(job, device, dtype):
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
@@ -110,34 +175,41 @@ def batch_of(rows, pad, device):
     return {"input_ids": ids, "attention_mask": mask, "labels": labels}
 
 
-def answer(model, tok, system, question, end):
+def answers_to(model, tok, system, questions, end, longest, each):
+    """Greedy answers, eight questions at a time; `each` hears about every one of them."""
     import torch
 
-    enc = tok(chat(tok, system, question)[-6000:], add_special_tokens=False, return_tensors="pt").to(model.device)
-    with torch.no_grad(), torch.autocast(model.device.type, dtype=torch.float16, enabled=model.device.type == "cuda"):
-        out = model.generate(**enc, max_new_tokens=MAX_NEW, do_sample=False, temperature=None, top_p=None, top_k=None, repetition_penalty=1.05, eos_token_id=end, pad_token_id=end)
-    return tok.decode(out[0][enc["input_ids"].shape[1] :], skip_special_tokens=True).strip()
+    tok.padding_side = "left"
+    if tok.pad_token_id is None:
+        tok.pad_token_id = end
+    for i in range(0, len(questions), 8):
+        texts = [chat(tok, system, q)[-6000:] for q in questions[i : i + 8]]
+        enc = tok(texts, add_special_tokens=False, return_tensors="pt", padding=True).to(model.device)
+        with torch.no_grad(), torch.autocast(model.device.type, dtype=torch.float16, enabled=model.device.type == "cuda"):
+            out = model.generate(**enc, max_new_tokens=longest, do_sample=False, temperature=None, top_p=None, top_k=None, repetition_penalty=1.05, eos_token_id=end, pad_token_id=tok.pad_token_id)
+        for k, line in enumerate(out):
+            each(i + k, tok.decode(line[enc["input_ids"].shape[1] :], skip_special_tokens=True).strip())
 
 
 def train(folder: Path):
     job = json.loads((folder / "job.json").read_text())
-    st = State(folder / "state.json", status="running", phase="loading", step=0, steps=job["steps"], loss=[], evalLoss=[], eta=None, gpuTemp=gpu_temp(), error=None, answers=[], startedAt=now(), endedAt=None)
+    st = State(folder / "state.json", status="running", phase="loading", step=0, steps=job["steps"], loss=[], evalLoss=[], eta=None, gpuTemp=gpu_temp(), heat=[], paused=None, exam=False, examDone=0, examTotal=0, seen=0, speed=None, arch=None, change=None, reading=None, kept=None, error=None, answers=[], startedAt=now(), endedAt=None)
     try:
         run_training(job, folder, st)
         st.set(status="done", phase="done", eta=None, endedAt=now(), gpuTemp=gpu_temp())
     except Stopped:
-        st.set(status="stopped", eta=None, endedAt=now())
+        st.set(status="stopped", eta=None, paused=None, exam=False, endedAt=now())
     except BaseException as e:
         text = str(e).strip().split("\n")[0][:400] or type(e).__name__
         if "out of memory" in text.lower():
             text = "La carte graphique n'a pas assez de mémoire pour ce modèle avec ces textes."
-        st.set(status="failed", error=text, eta=None, endedAt=now())
+        st.set(status="failed", error=text, eta=None, paused=None, exam=False, endedAt=now())
         raise
 
 
 def run_training(job, folder, st):
     import torch
-    from peft import LoraConfig, get_peft_model
+    from peft import LoraConfig, get_peft_model, get_peft_model_state_dict, set_peft_model_state_dict
 
     if not torch.cuda.is_available():
         raise RuntimeError("Aucune carte graphique utilisable.")
@@ -147,14 +219,26 @@ def run_training(job, folder, st):
     model.config.use_cache = True
     end = tok.convert_tokens_to_ids("<|im_end|>")
     system = job["system"]
-    held = job["test"][:SHOWN]
+    held = job["test"][:EXAM]
+    questions = [r["prompt"] for r in held]
+    lengths = [len(tok(r["answer"], add_special_tokens=False)["input_ids"]) for r in job["train"] + held]
+    longest = min(MAX_NEW, max(16, int(max(lengths) * 1.4) + 4))
+    guard = Guard(st, job)
+    c = model.config
+    st.v["arch"] = {"layers": c.num_hidden_layers, "hidden": c.hidden_size, "heads": c.num_attention_heads, "words": c.vocab_size, "frozen": sum(p.numel() for p in model.parameters()), "added": 0}
 
-    st.set(phase="before")
+    st.set(phase="before", examTotal=len(held), examDone=0)
     model.eval()
-    answers = []
-    for r in held:
-        answers.append({"prompt": r["prompt"], "expected": r["answer"], "before": answer(model, tok, system, r["prompt"], end), "after": None})
-        st.set(answers=answers)
+    answers = [{"prompt": r["prompt"], "expected": r["answer"], "before": "", "after": None} for r in held]
+
+    def told(key):
+        def each(i, text):
+            answers[i][key] = text
+            st.set(answers=answers[: i + 1] if key == "before" else answers, examDone=i + 1, gpuTemp=gpu_temp() if i % 8 == 0 else st.v["gpuTemp"])
+
+        return each
+
+    answers_to(model, tok, system, questions, end, longest, told("before"))
 
     rows = [encode(tok, system, r, end) for r in job["train"]]
     tests = [encode(tok, system, r, end) for r in job["test"][:64]]
@@ -167,7 +251,8 @@ def run_training(job, folder, st):
         base = model.get_base_model()
         (getattr(base, "activation_checkpointing_enable", None) or base.gradient_checkpointing_enable)()
     params = [p for p in model.parameters() if p.requires_grad]
-    opt = torch.optim.AdamW(params, lr=job["lr"], weight_decay=0.01)
+    st.v["arch"]["added"] = sum(p.numel() for p in params)
+    opt = torch.optim.AdamW(params, lr=job["lr"], weight_decay=0.01, fused=True)
     steps = job["steps"]
     warm = max(1, min(20, steps // 10))
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: (s + 1) / warm if s < warm else 0.05 + 0.95 * 0.5 * (1 + math.cos(math.pi * (s - warm) / max(1, steps - warm))))
@@ -177,9 +262,12 @@ def run_training(job, folder, st):
         with torch.autocast("cuda", dtype=torch.float16):
             return model(**batch_of(some, end, "cuda"), use_cache=False).loss
 
+    best = {"loss": math.inf, "step": 0, "weights": None}
+
     def evaluate(step):
         if not tests:
             return
+        st.set(force=True, exam=True)
         model.eval()
         total = weight = 0.0
         with torch.no_grad():
@@ -189,22 +277,29 @@ def run_training(job, folder, st):
                 total += float(loss_on(part)) * n
                 weight += n
         model.train()
-        st.v["evalLoss"].append({"step": step, "loss": round(total / max(1, weight), 4)})
-        st.save(True)
+        got = total / max(1, weight)
+        st.v["evalLoss"].append({"step": step, "loss": round(got, 4)})
+        if step and got < best["loss"]:
+            best.update(loss=got, step=step, weights={k: v.detach().cpu().clone() for k, v in get_peft_model_state_dict(model).items()})
+        st.set(force=True, exam=False)
 
     st.set(phase="training")
     model.train()
     evaluate(0)
     every = max(1, min(50, round(steps / 12)))
     keep = max(1, math.ceil(steps / 300))
+    look = max(1, steps // 60)
     order: list[int] = []
     recent: list[float] = []
     size, split = job["batch"], 1
     started = time.monotonic()
+    window: list[tuple[float, int]] = []  # when, tokens read: the real speed
     for step in range(1, steps + 1):
         while len(order) < size:
             order += random.sample(range(len(rows)), len(rows))
         picked = [rows[i] for i in order[:size]]
+        shown = job["train"][order[0]]
+        st.v["reading"] = {"prompt": shown["prompt"][:140], "answer": shown["answer"][:90]}
         order = order[size:]
         while True:
             try:
@@ -233,23 +328,32 @@ def run_training(job, folder, st):
         recent = (recent + [got])[-keep:]
         if step % keep == 0 or step == steps:
             st.v["loss"].append({"step": step, "loss": round(sum(recent) / len(recent), 4)})
-        if step % 10 == 1:
-            st.v["gpuTemp"] = gpu_temp()
-            while (st.v["gpuTemp"] or 0) >= HOT:
-                time.sleep(4)
-                st.set(force=True, gpuTemp=gpu_temp())
-        st.set(step=step, eta=round((time.monotonic() - started) / step * (steps - step)))
+        at = time.monotonic()
+        window = (window + [(at, sum(len(i) for i, _ in picked))])[-12:]
+        if len(window) > 2:
+            st.v["speed"] = round(sum(n for _, n in window[1:]) / max(1e-3, window[-1][0] - window[0][0]))
+        st.v["seen"] += len(picked)
+        if step % look == 0 or step == steps:
+            st.v["change"] = changes(model)
+        if step % 5 == 1:
+            guard.check()
+            if guard.waited:
+                window = []
+        st.set(step=step, eta=round((time.monotonic() - started - guard.waited) / step * (steps - step)))
         if step % every == 0 or step == steps:
             evaluate(step)
 
-    st.set(phase="after", eta=None)
+    # The last step is not always the best: what the test liked most is what is kept.
+    if best["weights"] and best["step"] != steps:
+        set_peft_model_state_dict(model, best["weights"])
+        st.v["change"] = changes(model)
+    st.set(phase="after", eta=None, speed=None, reading=None, kept=best["step"] or steps, examDone=0)
     model.eval()
     if job["checkpoint"]:
         base = model.get_base_model()
         (getattr(base, "activation_checkpointing_disable", None) or base.gradient_checkpointing_disable)()
-    for a in answers:
-        a["after"] = answer(model, tok, system, a["prompt"], end)
-        st.set(answers=answers)
+    model.config.use_cache = True
+    answers_to(model, tok, system, questions, end, longest, told("after"))
     st.set(phase="saving")
     model.save_pretrained(folder / "adapter")
 

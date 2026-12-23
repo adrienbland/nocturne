@@ -2,11 +2,11 @@
 // One job at a time, from a fixed list of models and with checked numbers. A job runs in its own
 // process, outside the agent's service, and tells where it is in a file: the agent can restart.
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, open, readFile, readdir, rename, rm, statfs, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { cpus, homedir, loadavg } from "node:os";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const GB = 1024 ** 3;
@@ -142,11 +142,28 @@ async function exclusive(fn) {
 const HUB = () => join(HOME, "hf/hub");
 const cached = (b) => existsSync(join(HUB(), `models--${b.hf.replace("/", "--")}`, "snapshots", b.revision, "model.safetensors"));
 async function gpu() {
-  const r = await ctx.run("nvidia-smi", ["--query-gpu=name,temperature.gpu,memory.used,memory.total", "--format=csv,noheader,nounits"], { timeout: 5000 });
+  const r = await ctx.run("nvidia-smi", ["--query-gpu=name,temperature.gpu,memory.used,memory.total,utilization.gpu", "--format=csv,noheader,nounits"], { timeout: 5000 });
   if (!r.ok) return null;
-  const [name, temp, usedMb, total] = r.stdout.trim().split("\n")[0].split(",").map((x) => x.trim());
-  return { name, temp: +temp, used: +usedMb * 1048576, total: +total * 1048576 };
+  const [name, temp, usedMb, total, busy] = r.stdout.trim().split("\n")[0].split(",").map((x) => x.trim());
+  return { name, temp: +temp, used: +usedMb * 1048576, total: +total * 1048576, busy: (+busy || 0) / 100 };
 }
+/** Who holds the card's memory: our own training, Ollama, or another program by its name. */
+async function holders(job) {
+  const r = await ctx.run("nvidia-smi", ["--query-compute-apps=pid,used_memory,process_name", "--format=csv,noheader,nounits"], { timeout: 5000 });
+  if (!r.ok) return [];
+  return r.stdout
+    .trim()
+    .split("\n")
+    .map((l) => l.split(",").map((x) => x.trim()))
+    .filter((c) => c.length >= 3 && +c[0] && !c[2].startsWith("[")) // a program that is ending has no name any more
+    .map(([pid, mb, ...name]) => {
+      const cmd = name.join(",");
+      const kind = +pid === job?.pid || cmd === PYTHON() ? "lab" : /ollama|llama/i.test(cmd) ? "ollama" : "other";
+      return { kind, name: basename(cmd).slice(0, 60), used: (+mb || 0) * 1048576 };
+    });
+}
+/** The energy-saving profile keeps the processor slow: a training then takes several times longer. */
+const saving = () => readFile("/sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference", "utf8").then((t) => t.trim() === "power", () => false);
 async function diskFree() {
   let p = HOME;
   while (!existsSync(p)) p = dirname(p);
@@ -164,6 +181,12 @@ async function ollama(path, body, o = {}) {
   if (!r.ok) throw new ctx.Bad(`Ollama : ${data.error ?? r.status}`, r.status === 404 ? 404 : 502);
   return data;
 }
+/** What Ollama keeps ready, and where: `gpu` is the part of the model on the card. */
+const loadedModels = () =>
+  ollama("/api/ps").then(
+    (r) => ({ up: true, loaded: (r.models ?? []).map((m) => ({ name: m.name, size: m.size ?? 0, gpu: m.size_vram ?? 0, until: m.expires_at ?? null })) }),
+    () => ({ up: false, loaded: [] }),
+  );
 /** Asks Ollama to give the card back, then waits for the memory to be free. */
 async function freeGpu(need) {
   const loaded = await ollama("/api/ps").then((r) => r.models ?? [], () => []);
@@ -211,6 +234,18 @@ async function readRun(id, job) {
     gpuTemp: st?.gpuTemp ?? null,
     error: st?.error ?? null,
     answers: st?.answers ?? [],
+    heat: st?.heat ?? [],
+    paused: mine === "train" ? (st?.paused ?? null) : null,
+    exam: mine === "train" && !!st?.exam,
+    examDone: st?.examDone ?? 0,
+    examTotal: st?.examTotal ?? 0,
+    seen: st?.seen ?? 0,
+    speed: mine === "train" ? (st?.speed ?? null) : null,
+    arch: st?.arch ?? null,
+    change: st?.change ?? null,
+    reading: mine === "train" ? (st?.reading ?? null) : null,
+    kept: st?.kept ?? null,
+    system: spec.system,
     startedAt: st?.startedAt ?? spec.at,
     endedAt: st?.endedAt ?? null,
     installed: !mine ? inOllama(ins) : null,
@@ -224,11 +259,13 @@ async function readRun(id, job) {
 async function state() {
   const job = await currentJob();
   const ids = existsSync(RUNS()) ? (await readdir(RUNS())).filter(okId) : [];
-  const [ready, g, free, ps, info, setup, runs] = await Promise.all([
+  const [ready, g, by, eco, free, ps, info, setup, runs] = await Promise.all([
     envReady(),
     gpu(),
+    holders(job),
+    saving(),
     diskFree(),
-    ollama("/api/ps").then((r) => ({ up: true, loaded: (r.models ?? []).map((m) => m.name) }), () => ({ up: false, loaded: [] })),
+    loadedModels(),
     json(join(HOME, "env.json")),
     json(join(HOME, "setup.json")),
     Promise.all(ids.map((id) => readRun(id, job))),
@@ -255,7 +292,9 @@ async function state() {
       size: info?.size ?? 0,
       ...SETUP,
     },
-    gpu: g,
+    gpu: g && { ...g, by },
+    load: Math.min(1, loadavg()[0] / cpus().length),
+    eco,
     diskFree: free,
     ollama: ps,
     bases: BASES.map((b) => ({ id: b.id, label: b.label, params: b.params, download: b.download, vram: b.vram, licence: b.licence, cached: cached(b) })),
@@ -310,7 +349,8 @@ function train(b) {
   if (!base) throw new ctx.Bad("Ce modèle n'est pas dans la liste.");
   if (!okId(b.id) || typeof b.name !== "string" || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(b.name)) throw new ctx.Bad("Nom invalide.");
   if (!Number.isInteger(b.steps) || !number(b.steps, 5, 5000) || !number(b.lr, 1e-6, 1e-3) || ![4, 8, 16, 32].includes(b.rank)) throw new ctx.Bad("Réglages hors limites.");
-  if (!text(b.system, 2000) || !pairs(b.train, 20_000) || b.train.length < 4 || !pairs(b.test, 20_000)) throw new ctx.Bad("Données invalides.");
+  if (b.gentle !== undefined && typeof b.gentle !== "boolean") throw new ctx.Bad("Réglages hors limites.");
+  if (!text(b.system, 4000) || !pairs(b.train, 20_000) || b.train.length < 4 || !pairs(b.test, 20_000)) throw new ctx.Bad("Données invalides.");
   return exclusive(async () => {
     if (!(await envReady())) throw new ctx.Bad("Installe d'abord les outils d'entraînement.", 409);
     const dir = join(RUNS(), b.id);
@@ -319,7 +359,7 @@ function train(b) {
     await freeGpu(base.vram);
     await mkdir(dir, { recursive: true, mode: 0o700 });
     const pick = (l) => l.map(({ prompt, answer }) => ({ prompt, answer }));
-    await save(join(dir, "job.json"), { id: b.id, name: b.name, base: base.id, hf: base.hf, revision: base.revision, batch: base.batch, checkpoint: base.checkpoint, steps: b.steps, lr: b.lr, rank: b.rank, system: b.system, train: pick(b.train), test: pick(b.test), at: new Date().toISOString() });
+    await save(join(dir, "job.json"), { id: b.id, name: b.name, base: base.id, hf: base.hf, revision: base.revision, batch: base.batch, checkpoint: base.checkpoint, steps: b.steps, lr: b.lr, rank: b.rank, gentle: !!b.gentle, system: b.system, train: pick(b.train), test: pick(b.test), at: new Date().toISOString() });
     await launch({ kind: "train", id: b.id, mark: dir, hub: await size(HUB()) }, PYTHON(), [join(SRC, "finetune.py"), "train", dir], pyEnv(base));
     return { ok: true };
   });
@@ -383,21 +423,177 @@ async function remove(id) {
 async function ask(id, prompt) {
   const { installed } = await known(id);
   if (!installed) throw new ctx.Bad("Installe d'abord ce modèle dans Ollama.", 409);
-  if (!text(prompt, 4000) || !prompt.trim()) throw new ctx.Bad("Question vide.");
+  return chat({ model: installed, prompt, maxTokens: 400 });
+}
+
+/* ── Talking to the models ── */
+
+const okModel = (s) => typeof s === "string" && /^[\w.:/-]{1,120}$/.test(s) && !s.includes("..");
+async function readyToTalk(b) {
+  if (!okModel(b.model)) throw new ctx.Bad("Modèle inconnu.");
+  if (!text(b.prompt, 30_000) || !b.prompt.trim()) throw new ctx.Bad("Question vide.");
+  if (b.system !== undefined && !text(b.system, 8000)) throw new ctx.Bad("Consigne trop longue.");
   if ((await currentJob())?.kind === "train") throw new ctx.Bad("La carte graphique est prise par un entraînement.", 409);
+}
+const question = (b, stream) => ({
+  model: b.model,
+  messages: [...(b.system ? [{ role: "system", content: b.system }] : []), { role: "user", content: b.prompt }],
+  stream,
+  think: false,
+  keep_alive: "10m",
+  options: { num_predict: number(b.maxTokens, 1, 1000) ? Math.round(b.maxTokens) : 400, ...(number(b.temperature, 0, 2) ? { temperature: b.temperature } : {}) },
+});
+/** One whole answer. */
+async function chat(b) {
+  await readyToTalk(b);
   const t = Date.now();
-  const r = await ollama("/api/chat", { model: installed, messages: [{ role: "user", content: prompt }], stream: false, keep_alive: "3m", options: { num_predict: 400 } }, { timeout: 120_000 });
-  return { answer: r.message?.content?.trim() ?? "", ms: Date.now() - t };
+  const r = await ollama("/api/chat", question(b, false), { timeout: number(b.timeout, 500, 300_000) ? b.timeout : 120_000 });
+  return { answer: r.message?.content?.trim() ?? "", ms: Date.now() - t, tokens: r.eval_count ?? 0, evalMs: Math.round((r.eval_duration ?? 0) / 1e6), loadMs: Math.round((r.load_duration ?? 0) / 1e6) };
+}
+
+/**
+ * An answer word by word. Ollama streams to us; the hub comes back to read what is new, and waits
+ * here a moment when there is nothing yet.
+ */
+const plays = new Map();
+async function play(b) {
+  await readyToTalk(b);
+  for (const [k, p] of plays) if (p.done && Date.now() - p.at > 60_000) plays.delete(k);
+  if ([...plays.values()].filter((p) => !p.done).length >= 4) throw new ctx.Bad("Trop de réponses à la fois.", 429);
+  const id = randomUUID();
+  const p = { at: Date.now(), words: [], done: false, error: null, stats: null, stop: new AbortController(), wake: [] };
+  plays.set(id, p);
+  const tell = () => p.wake.splice(0).forEach((f) => f());
+  void (async () => {
+    try {
+      const r = await fetch(`${OLLAMA}/api/chat`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...question(b, true), logprobs: true, top_logprobs: 5 }),
+        signal: AbortSignal.any([p.stop.signal, AbortSignal.timeout(300_000)]),
+      });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? `Ollama ${r.status}`);
+      let rest = "";
+      const dec = new TextDecoder();
+      for await (const part of r.body) {
+        rest += dec.decode(part, { stream: true });
+        const lines = rest.split("\n");
+        rest = lines.pop();
+        for (const l of lines) {
+          if (!l.trim()) continue;
+          const d = JSON.parse(l);
+          if (d.error) throw new Error(d.error);
+          if (d.message?.content || d.logprobs?.length) {
+            const lp = d.logprobs?.[0];
+            const prob = (x) => Math.round(Math.exp(x.logprob) * 1000) / 1000;
+            p.words.push({ t: d.message?.content ?? "", ...(lp ? { p: prob(lp), alt: (lp.top_logprobs ?? []).map((x) => [x.token, prob(x)]) } : {}) });
+          }
+          if (d.done) p.stats = { tokens: d.eval_count ?? p.words.length, evalMs: Math.round((d.eval_duration ?? 0) / 1e6), loadMs: Math.round((d.load_duration ?? 0) / 1e6), promptMs: Math.round((d.prompt_eval_duration ?? 0) / 1e6), cut: d.done_reason === "length" };
+          tell();
+        }
+      }
+    } catch (e) {
+      p.error = p.stop.signal.aborted ? null : e.cause?.code === "ECONNREFUSED" ? "Ollama ne répond pas." : String(e.message).slice(0, 300);
+    } finally {
+      ((p.done = true), (p.at = Date.now()), tell());
+    }
+  })();
+  return { id };
+}
+async function playMore(id, from) {
+  const p = plays.get(id);
+  if (!p) throw new ctx.Bad("Cette réponse n'existe plus.", 404);
+  if (p.words.length <= from && !p.done)
+    await new Promise((r) => {
+      const t = setTimeout(r, 10_000);
+      p.wake.push(() => (clearTimeout(t), r()));
+    });
+  return { words: p.words.slice(from), done: p.done, error: p.error, stats: p.stats };
+}
+
+async function models() {
+  const r = await ollama("/api/tags");
+  return { models: (r.models ?? []).map((m) => ({ name: m.name.replace(/:latest$/, ""), size: m.size ?? 0, params: m.details?.parameter_size ?? "", quant: m.details?.quantization_level ?? "" })).sort((a, b) => a.size - b.size) };
+}
+/** Ollama forgets what it kept ready; it takes it again when asked something. */
+async function unload() {
+  const { loaded } = await loadedModels();
+  for (const m of loaded) await ollama("/api/generate", { model: m.name, keep_alive: 0 }, { timeout: 20_000 });
+  return { ok: true, freed: loaded.reduce((s, m) => s + m.gpu, 0) };
+}
+
+/* ── Reading what the examples are made of ── */
+
+/** The person's own commits (Git's name on this machine), newest first, with the start of what changed. */
+async function commits(q) {
+  const names = (await readdir(ctx.DEV, { withFileTypes: true })).filter((d) => d.isDirectory() && existsSync(join(ctx.DEV, d.name, ".git"))).map((d) => d.name);
+  const wanted = q.repo ? names.filter((n) => n === q.repo) : names;
+  const per = Math.max(20, Math.min(400, Number(q.n) || 150));
+  const out = [];
+  const left = wanted.filter((n) => /^(?!\.{1,2}$)[\w.-]+$/.test(n)).slice(0, 60);
+  // Generated files say nothing of why, and weigh the most.
+  const skip = ["*.lock", "*lock.json", "*lock.yaml", "*.min.*", "*.map", "*.svg", "*.csv", "*.ipynb"].map((g) => `:(exclude,glob)**/${g}`);
+  const read = async () => {
+    for (let repo; (repo = left.shift()); ) {
+      const me = (await ctx.git(repo, ["config", "user.email"])).stdout.trim();
+      if (!me) continue;
+      const r = await ctx.git(repo, ["log", "--no-merges", "--fixed-strings", `--author=<${me}>`, "-n", String(per), "--format=%x1e%H%x1f%aI%x1f%B%x1f", "--patch", "--unified=0", "--no-ext-diff", "--no-textconv", "--no-renames", "--", ".", ...skip], { timeout: 60_000 });
+      for (const part of r.stdout.split("\x1e")) {
+        const [hash, date, message, patch] = part.split("\x1f");
+        if (patch?.trim() && message?.trim()) out.push({ repo, hash, date, message: message.trim(), patch: patch.trim().slice(0, 40_000) });
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, read));
+  // What the hub accepts in one answer stays reasonable.
+  let room = 12_000_000;
+  return { repos: names, commits: out.sort((a, b) => (a.date < b.date ? 1 : -1)).filter((c) => (room -= c.patch.length) > 0) };
+}
+
+/** Markdown notes of one allowed folder: where they are, their tags, the start of their text. */
+async function notes(q) {
+  const root = ctx.ROOTS.find((r) => r.label === q.root);
+  if (!root) throw new ctx.Bad("Ce dossier n'est pas ouvert sur le serveur.", 404);
+  const from = resolve(root.path, q.folder ?? "");
+  if (from !== root.path && !from.startsWith(`${root.path}/`)) throw new ctx.Bad("Dossier invalide.");
+  const out = [];
+  const walk = async (dir, depth) => {
+    if (depth > 7 || out.length >= 3000) return;
+    for (const e of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+      if (e.name.startsWith(".") || e.isSymbolicLink()) continue;
+      if (e.isDirectory()) await walk(join(dir, e.name), depth + 1);
+      else if (e.name.endsWith(".md") && out.length < 3000) {
+        const raw = await readFile(join(dir, e.name), "utf8").catch(() => "");
+        if (raw.length > 200_000) continue;
+        const [, head = "", body = raw] = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(raw) ?? [];
+        out.push({ folder: relative(root.path, dir), title: e.name.slice(0, -3), head: head.slice(0, 1500), body: body.trim().slice(0, 1600) });
+      }
+    }
+  };
+  await walk(from, 0);
+  return { notes: out };
 }
 
 /** The answer, or undefined when the path is not one of ours. */
 export async function handle(method, path, query, readBody) {
   if (!path.startsWith("/lab/")) return undefined;
-  if (method === "GET") return path === "/lab/state" ? state() : undefined;
+  if (method === "GET") {
+    if (path === "/lab/state") return state();
+    if (path === "/lab/ollama") return models();
+    if (path === "/lab/commits") return commits(query);
+    if (path === "/lab/notes") return notes(query);
+    const p = /^\/lab\/play\/([0-9a-f-]{36})$/.exec(path);
+    return p ? playMore(p[1], Math.max(0, Number(query.from) || 0)) : undefined;
+  }
   if (method !== "POST") return undefined;
   if (path === "/lab/setup") return setup();
   if (path === "/lab/stop") return stop();
   if (path === "/lab/train") return train((await readBody()) ?? {});
+  if (path === "/lab/chat") return chat((await readBody()) ?? {});
+  if (path === "/lab/play") return play((await readBody()) ?? {});
+  if (path === "/lab/unload") return unload();
+  const p = /^\/lab\/play\/([0-9a-f-]{36})\/stop$/.exec(path);
+  if (p) return (plays.get(p[1])?.stop.abort(), { ok: true });
   const m = /^\/lab\/runs\/([0-9a-f-]{36})\/(stop|install|uninstall|delete|ask)$/.exec(path);
   if (!m) return undefined;
   if (m[2] === "ask") return ask(m[1], (await readBody())?.prompt);

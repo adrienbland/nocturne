@@ -98,7 +98,7 @@ test("datasets: rows, checks, flashcards, export", async () => {
 
 test("trainings: admin only, validated, followed to their end", async () => {
   const asked: { path: string; body: Record<string, unknown> }[] = [];
-  const run: LabRun = { id: "", name: "essai", base: "qwen2.5-0.5b", status: "running", phase: "training", step: 5, steps: 20, lr: 2e-4, rank: 8, rows: { train: 9, test: 1 }, loss: [{ step: 5, loss: 2 }], evalLoss: [], eta: 10, gpuTemp: 60, error: null, answers: [], startedAt: "", endedAt: null, installed: null, installing: null, installError: null, size: 0 };
+  const run: LabRun = { id: "", name: "essai", base: "qwen2.5-0.5b", status: "running", phase: "training", step: 5, steps: 20, lr: 2e-4, rank: 8, rows: { train: 9, test: 1 }, loss: [{ step: 5, loss: 2 }], evalLoss: [], eta: 10, gpuTemp: 60, error: null, answers: [], startedAt: "", endedAt: null, installed: null, installing: null, installError: null, size: 0, heat: [], paused: null, exam: false, examDone: 0, examTotal: 0, seen: 0, speed: null, arch: null, change: null, reading: null, kept: null, system: "" };
   let runs: LabRun[] = [];
   const real = globalThis.fetch;
   globalThis.fetch = (async (url: string, o?: { method?: string; body?: string }) => {
@@ -126,12 +126,12 @@ test("trainings: admin only, validated, followed to their end", async () => {
     assert.equal(sent.train.length + sent.test.length, 10, "duplicates are left out");
     assert.equal(sent.system, "Réponds court.");
     await call("GET", "/api/lab/models");
-    assert.deepEqual((await call("GET", "/api/lab/summary")).json().training, { name: "essai", progress: 0.25 });
+    assert.deepEqual((await call("GET", "/api/lab/summary")).json().training, { name: "essai-v1", progress: 0.25 });
     runs = [{ ...runs[0]!, status: "done", evalLoss: [{ step: 20, loss: 0.5 }] }];
     await call("GET", "/api/lab/models");
     await call("GET", "/api/lab/models");
     const ev = db.prepare("SELECT type, title FROM hub_events WHERE type LIKE 'lab.%'").all() as { type: string; title: string }[];
-    assert.deepEqual(ev, [{ type: "lab.training_done", title: "L'entraînement « essai » est terminé." }]);
+    assert.deepEqual(ev, [{ type: "lab.training_done", title: "L'entraînement « essai-v1 » est terminé : 0 % à l'examen." }]);
     assert.equal((await call("GET", "/api/lab/summary")).json().training, null);
     assert.equal((await call("POST", `/api/lab/runs/${made.json().id}`, { action: "rm -rf" })).statusCode, 400);
     assert.equal((await call("POST", `/api/lab/runs/${made.json().id}`, { action: "delete" })).statusCode, 200);

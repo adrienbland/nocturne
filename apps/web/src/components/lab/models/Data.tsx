@@ -10,10 +10,11 @@ import { Slider } from "../Slider";
 import { useAct, useDataset, useDatasets, useRows, type DatasetFull, type Only } from "./api";
 
 /** The examples: a question, the wanted answer. */
-export function Data() {
+export function Data({ asked = "" }: { asked?: string }) {
   const t = useT();
   const sets = useDatasets();
-  const [picked, setPicked] = useState("");
+  const [picked, setPicked] = useState(asked);
+  useEffect(() => void (asked && setPicked(asked)), [asked]);
   const id = sets.data?.find((d) => d.id === picked)?.id ?? sets.data?.[0]?.id;
   const full = useDataset(id);
   const make = useAct(
@@ -91,7 +92,7 @@ function Editor({ d }: { d: DatasetFull }) {
       <div className="mt-7 grid gap-x-10 gap-y-7 md:grid-cols-2">
         <div>
           <Field label={t("lab.m.system")} hint={t("common.optional")}>
-            <textarea className="field py-2.5 min-h-[5.5rem] w-full" value={system} maxLength={1000} placeholder={t("lab.m.systemHint")} onChange={(e) => setSystem(e.target.value)} onBlur={() => system !== d.system && change.mutate({ system })} />
+            <textarea className="field py-2.5 min-h-[5.5rem] w-full" value={system} maxLength={4000} placeholder={t("lab.m.systemHint")} onChange={(e) => setSystem(e.target.value)} onBlur={() => system !== d.system && change.mutate({ system })} />
           </Field>
         </div>
         <label className="block">
