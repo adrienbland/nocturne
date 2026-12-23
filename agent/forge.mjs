@@ -592,6 +592,7 @@ export function pump() {
       Object.assign(entry, { state: "building", startedAt: now() });
       save(entry);
       const out = createWriteStream(logFile(entry.id));
+      out.on("error", (e) => console.error("forge log", e.message));
       try {
         await build(job, out);
         Object.assign(entry, { state: "running", error: null, hint: null });
@@ -631,10 +632,12 @@ function stream(cmd, args, o) {
   return new Promise((ok, no) => {
     let n = 0;
     const p = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"], signal: o.signal, timeout: o.timeout, env: { ...ctx.env, AGENT_TOKEN: "" } });
-    const add = (d) => ((n += d.length) < LOG_MAX ? o.out.write(d) : undefined);
+    // Stopped, the program may still speak for a moment: its log is closed by then.
+    let over = false;
+    const add = (d) => (!over && (n += d.length) < LOG_MAX ? o.out.write(d) : undefined);
     p.stdout.on("data", add);
     p.stderr.on("data", add);
-    p.on("error", no);
+    p.on("error", (e) => ((over = true), no(e)));
     p.on("close", (code, sig) => (code === 0 ? ok() : no(new Error(sig ? "La construction a dépassé son temps." : "La construction a échoué."))));
   });
 }
@@ -880,13 +883,26 @@ async function repoFolders(repo) {
   return [...out].sort().slice(0, 200);
 }
 
+/** A port is free until a container takes it: one start at a time from the choice to the launch. */
+let launching = Promise.resolve();
+const oneLaunch = (work) => {
+  const mine = launching.then(work);
+  launching = mine.catch(() => undefined);
+  return mine;
+};
+
 export async function startWorkspace(repo, dir = ".") {
   const path = ownRepo(repo);
   if (dir !== "." && (!okPath(dir) || !existsSync(join(path, dir)))) throw bad("Dossier introuvable dans ce dépôt.", 404);
   if (workspaces.get(repo)?.state === "starting") return { state: "starting" };
-  const all = await owned(WORKSPACE);
-  if (all.some((c) => c.repo === repo && c.state === "running")) return { state: "running" };
-  workspaces.set(repo, { state: "starting", error: null });
+  const me = { state: "starting", error: null };
+  workspaces.set(repo, me);
+  if ((await owned(WORKSPACE)).some((c) => c.repo === repo && c.state === "running")) {
+    if (workspaces.get(repo) === me) workspaces.delete(repo);
+    return { state: "running" };
+  }
+  // Stopped meanwhile: what was being started must not appear afterwards.
+  const wanted = () => workspaces.get(repo) === me;
   const work = (async () => {
     // The image is large: fetched the first time only.
     if (!(await docker(["image", "inspect", S.image], { timeout: 15_000 })).ok) {
@@ -894,72 +910,77 @@ export async function startWorkspace(repo, dir = ".") {
       if (!p.ok) throw new Error("Impossible de télécharger l'image de VS Code.");
     }
     const name = workspaceName(repo);
-    await removeContainer("workspace", name);
-    const port = await freePort(WORKSPACE, all.map((c) => c.port));
-    const t = Date.now();
-    const target = `/work/${repo}`;
-    // Settings and extensions live here, the same for every project, and outlive the container.
-    const home = join(S.dir, "code");
-    mkdirSync(home, { recursive: true, mode: 0o700 });
-    const r = await docker(
-      [
-        "run",
-        "-d",
-        "--name",
-        name,
-        ...Object.entries({ workspace: 1, agent: S.me, id: name, repo, dir, port, started: t, expires: t + WORKSPACE.hours * HOUR }).flatMap(([k, v]) => ["--label", `nocturne.${k}=${v}`]),
-        "--user",
-        `${process.getuid()}:${process.getgid()}`,
-        "--memory",
-        "2g",
-        "--memory-swap",
-        "2g",
-        "--cpus",
-        "2",
-        "--pids-limit",
-        "512",
-        "--cap-drop",
-        "ALL",
-        "--security-opt",
-        "no-new-privileges",
-        "--log-opt",
-        "max-size=5m",
-        "--mount",
-        `type=bind,source=${path},target=${target}`,
-        "--mount",
-        `type=bind,source=${home},target=/data`,
-        "-p",
-        `${S.bind}:${port}:8080`,
-        // Its value comes from this process's environment, so it never shows in the process list.
-        "--env",
-        "PASSWORD",
-        "--env",
-        "HOME=/tmp/home",
-        "--entrypoint",
-        "dumb-init",
-        S.image,
-        "/usr/bin/code-server",
-        "--bind-addr",
-        "0.0.0.0:8080",
-        "--auth",
-        "password",
-        "--disable-telemetry",
-        "--disable-update-check",
-        "--user-data-dir",
-        "/data/user",
-        "--extensions-dir",
-        "/data/extensions",
-        dir === "." ? target : `${target}/${dir}`,
-      ],
-      { timeout: 60_000, env: { PASSWORD: randomBytes(18).toString("base64url") } },
-    );
-    if (!r.ok) throw new Error((r.stderr || "docker run a échoué").trim().slice(0, 400));
-    if (!(await answers(r.stdout.trim(), port, 60_000, null, "/healthz"))) {
+    let port;
+    const r = await oneLaunch(async () => {
+      if (!wanted()) return null;
       await removeContainer("workspace", name);
-      throw new Error("VS Code n'a pas démarré.");
-    }
+      port = await freePort(WORKSPACE, (await owned(WORKSPACE)).map((c) => c.port));
+      const t = Date.now();
+      const target = `/work/${repo}`;
+      // Settings and extensions live here, the same for every project, and outlive the container.
+      const home = join(S.dir, "code");
+      mkdirSync(home, { recursive: true, mode: 0o700 });
+      return docker(
+        [
+          "run",
+          "-d",
+          "--name",
+          name,
+          ...Object.entries({ workspace: 1, agent: S.me, id: name, repo, dir, port, started: t, expires: t + WORKSPACE.hours * HOUR }).flatMap(([k, v]) => ["--label", `nocturne.${k}=${v}`]),
+          "--user",
+          `${process.getuid()}:${process.getgid()}`,
+          "--memory",
+          "2g",
+          "--memory-swap",
+          "2g",
+          "--cpus",
+          "2",
+          "--pids-limit",
+          "512",
+          "--cap-drop",
+          "ALL",
+          "--security-opt",
+          "no-new-privileges",
+          "--log-opt",
+          "max-size=5m",
+          "--mount",
+          `type=bind,source=${path},target=${target}`,
+          "--mount",
+          `type=bind,source=${home},target=/data`,
+          "-p",
+          `${S.bind}:${port}:8080`,
+          // Its value comes from this process's environment, so it never shows in the process list.
+          "--env",
+          "PASSWORD",
+          "--env",
+          "HOME=/tmp/home",
+          "--entrypoint",
+          "dumb-init",
+          S.image,
+          "/usr/bin/code-server",
+          "--bind-addr",
+          "0.0.0.0:8080",
+          "--auth",
+          "password",
+          "--disable-telemetry",
+          "--disable-update-check",
+          "--user-data-dir",
+          "/data/user",
+          "--extensions-dir",
+          "/data/extensions",
+          dir === "." ? target : `${target}/${dir}`,
+        ],
+        { timeout: 60_000, env: { PASSWORD: randomBytes(18).toString("base64url") } },
+      );
+    });
+    if (!r) return;
+    if (!r.ok) throw new Error((r.stderr || "docker run a échoué").trim().slice(0, 400));
+    const up = wanted() && (await answers(r.stdout.trim(), port, 60_000, null, "/healthz"));
+    if (!up || !wanted()) await removeContainer("workspace", r.stdout.trim());
+    if (!wanted()) return;
+    if (!up) throw new Error("VS Code n'a pas démarré.");
     workspaces.delete(repo);
-  })().catch((e) => workspaces.set(repo, { state: "failed", error: String(e.message ?? e).slice(0, 500) }));
+  })().catch((e) => wanted() && workspaces.set(repo, { state: "failed", error: String(e.message ?? e).slice(0, 500) }));
   if (ctx.noTimers) await work;
   return { state: workspaces.get(repo)?.state ?? "running" };
 }
@@ -981,8 +1002,8 @@ async function workspace(repo) {
 
 export async function stopWorkspace(repo) {
   if (typeof repo !== "string" || !/^[\w.-]+$/.test(repo)) throw bad("bad repo");
-  await removeContainer("workspace", workspaceName(repo));
   workspaces.delete(repo);
+  await removeContainer("workspace", workspaceName(repo));
   return { stopped: true };
 }
 

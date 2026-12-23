@@ -112,8 +112,8 @@ export function registerForgeGithubRoutes({ hub, forge, fail, needAgent }: Forge
     async (req, reply) => {
       const { owner, repo, what, id } = req.params;
       if (!Object.hasOwn(ONE, what)) return reply.code(404).send({ error: "Not found." });
-      // A diff shows file contents, like the one of the Git page.
-      return ask(req, reply, what === "diffs", () => agent!.get(`/forge/${ONE[what]}`, { slug: `${owner}/${repo}`, id, ref: req.query.ref }));
+      // A diff shows file contents, like the one of the Git page; a log shows whatever a job printed.
+      return ask(req, reply, what === "diffs" || what === "jobs", () => agent!.get(`/forge/${ONE[what]}`, { slug: `${owner}/${repo}`, id, ref: req.query.ref }));
     },
   );
   app.post<Slug & { Body: Json & { action: (typeof HUB_ACTIONS)[number] } }>(

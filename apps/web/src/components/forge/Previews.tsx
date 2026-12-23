@@ -71,7 +71,7 @@ function PreviewRow({ p, host, head, canBuild, named, onRoot }: { p: ForgePrevie
   const silent = live && live.status === 0;
   const odd = live && (live.status ?? 0) >= 500;
   const menu = (): MenuEntry[] => [
-    { label: t("forge.previewLog"), icon: "note", run: () => setShow("log") },
+    { label: t("forge.previewLog"), icon: "note", disabled: !admin.open, run: () => setShow("log") },
     live && { label: t("forge.previewOutput"), icon: "terminal", disabled: !admin.open, run: () => setShow("output") },
     live && { label: t("forge.phone"), icon: "external", run: () => setShow("phone") },
     live && { label: t("forge.extend"), disabled: !admin.open, children: EXTEND.map((h) => ({ label: t(`forge.extend.${h}` as MessageKey), run: () => extend.mutate(h) })) },
@@ -125,7 +125,7 @@ function PreviewRow({ p, host, head, canBuild, named, onRoot }: { p: ForgePrevie
           </button>
         )}
         {(busy || p.state === "failed") && (
-          <button className="pill-ghost" onClick={() => setShow("log")}>
+          <button className="pill-ghost" disabled={!admin.open} onClick={() => setShow("log")}>
             {t("forge.previewLog")}
           </button>
         )}
@@ -161,7 +161,7 @@ export function Previews({ name, branches, config, dockerfiles }: { name: string
           {t("forge.previewTitle")}
         </h2>
         {config && (
-          <button className="link min-h-10" onClick={() => setSettings(true)}>
+          <button className="link min-h-10" disabled={!admin.open || config.locked} onClick={() => setSettings(true)}>
             {t("forge.previewSettings")}
           </button>
         )}
@@ -189,7 +189,7 @@ export function Previews({ name, branches, config, dockerfiles }: { name: string
       <ul className="mt-4">
         {shown.map((p) => {
           const head = branches.find((b) => b.branch === p.branch);
-          return <PreviewRow key={p.id} p={p} host={q.data!.host} head={head} canBuild={Boolean(config && head)} onRoot={config && head ? () => asRoot.mutate(p.branch) : undefined} />;
+          return <PreviewRow key={p.id} p={p} host={q.data!.host} head={head} canBuild={Boolean(config && head)} onRoot={config && !config.locked && head ? () => asRoot.mutate(p.branch) : undefined} />;
         })}
       </ul>
       {settings && <PreviewSettings name={name} config={config} dockerfiles={dockerfiles} onClose={() => setSettings(false)} />}

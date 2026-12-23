@@ -90,6 +90,7 @@ test("image names, newer versions, images built here", () => {
   assert.equal(store.builtHere({ RepoDigests: [], Created: "2026-01-01T00:00:00Z" }), true);
   assert.equal(store.builtHere({ RepoDigests: ["a@sha256:0"], Created: "2026-01-01T00:00:00Z", Metadata: { LastTagTime: "2026-01-01T00:00:30Z" } }), true);
   assert.equal(store.builtHere({ RepoDigests: ["a@sha256:0"], Created: "2026-01-01T00:00:00Z", Metadata: { LastTagTime: "2026-03-01T00:00:00Z" } }), false);
+  assert.equal(store.builtHere({ RepoDigests: ["a@sha256:0"], Created: "2026-01-01T00:00:00+00:00", Metadata: { LastTagTime: "2026-03-01T00:00:00Z" } }), false, "UTC written as an offset");
 });
 
 test(".env: secrets are made once, never copied to the example nor told apart by value", () => {

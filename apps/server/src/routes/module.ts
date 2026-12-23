@@ -22,6 +22,8 @@ export interface Hub {
   dataDir: string;
   /** Sends the 403 and returns true when the admin mode is closed. */
   needAdmin(req: FastifyRequest, reply: FastifyReply): boolean;
+  /** For an answer that only leaves something out. */
+  isAdmin(req: FastifyRequest): boolean;
   /** Writes to the audit log. */
   audit(ip: string | undefined, action: string, detail?: string): void;
   /** Runs every `minutes` while the server is up (never in tests); failures are logged. */

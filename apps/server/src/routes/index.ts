@@ -105,6 +105,7 @@ export async function registerRoutes(app: FastifyInstance, config: AppConfig, db
     discord,
     connections,
     dataDir: library.dataDir,
+    isAdmin: (req) => isAdmin(db, config, req),
     needAdmin: (req, reply) => {
       if (isAdmin(db, config, req)) return false;
       reply.code(403).send({ error: "Open the admin mode first.", needsAdmin: true });

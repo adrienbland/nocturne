@@ -94,7 +94,8 @@ export function registerForgeRoutes(hub: Hub) {
       branchCount: git?.branchCount ?? 0,
       commits: git?.commits ?? [],
       dockerfiles: git?.dockerfiles ?? [],
-      preview: row.preview,
+      // Its variables may hold secrets
+      preview: row.preview && !hub.isAdmin(req) ? { ...row.preview, buildArgs: {}, env: {}, locked: true } : row.preview,
       journal: (journal?.entries({ limit: 400 }) ?? []).filter((e) => e.projects.some((p) => p.name === name)).slice(0, 12),
       canSummarize: Boolean(chat),
       summary: row.summary && row.summaryAt ? { text: row.summary, at: row.summaryAt } : null,
@@ -311,13 +312,13 @@ export function registerForgeRoutes(hub: Hub) {
   const shots = new Map<string, { mark: string; at: number; png: Promise<Buffer> }>();
   app.get<Id>("/api/forge/previews/:id/shot", { schema: { params: idParams } }, async (req, reply) => {
     if (needAgent(reply)) return;
-    const { host, items } = await forge.previews();
+    const { items } = await forge.previews();
     const live = items.find((p) => p.id === req.params.id)?.live;
     if (!live) return reply.code(404).send({ error: "Cet aperçu n'est pas en ligne." });
     const mark = `${live.port} ${live.startedAt}`;
     let shot = shots.get(req.params.id);
     if (!shot || shot.mark !== mark || Date.now() - shot.at > 10 * 60_000) {
-      const png = agent!.post<{ png: string }>("/shot", { url: `http://${host ?? "127.0.0.1"}:${live.port}/`, width: 1280, height: 800 }).then((r) => Buffer.from(r.png, "base64"));
+      const png = agent!.post<{ png: string }>("/shot", { port: live.port, width: 1280, height: 800 }).then((r) => Buffer.from(r.png, "base64"));
       shot = { mark, at: Date.now(), png };
       if (shots.size > 20) shots.clear();
       shots.set(req.params.id, shot);

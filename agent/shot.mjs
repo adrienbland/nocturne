@@ -8,8 +8,8 @@ let CHROME;
 let HOST;
 export function init(c) {
   ctx = c;
-  // Where previews can be opened from: the same settings as in forge.mjs.
-  HOST = c.env.AGENT_PREVIEW_HOST || c.env.AGENT_PREVIEW_BIND || "127.0.0.1";
+  // Where the previews listen, not the name shown to the user (AGENT_PREVIEW_HOST may point elsewhere).
+  HOST = c.env.AGENT_PREVIEW_BIND || "127.0.0.1";
   if (HOST === "0.0.0.0") HOST = "127.0.0.1";
   CHROME = [c.env.AGENT_CHROME, "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser"].find((p) => p && existsSync(p));
 }

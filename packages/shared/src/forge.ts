@@ -45,6 +45,8 @@ export interface ForgePreviewConfig {
   root?: boolean;
   /** A Discord message when a build ends. */
   notify?: boolean;
+  /** Outside the admin mode the variables are left out: not to be saved like this. */
+  locked?: boolean;
 }
 export interface ForgeProject {
   name: string;

@@ -351,7 +351,7 @@ async function act(b) {
       if (b.deleteBranch && !b.auto) {
         const p = await json(["pr", "view", id(), ...R, "--json", "headRefName,isCrossRepository"]);
         // Someone else's fork is not ours to clean.
-        if (!p.isCrossRepository) await post(`repos/${slug}/git/refs/heads/${ref(p.headRefName)}`, "DELETE").catch(() => undefined);
+        if (!p.isCrossRepository) await post(`repos/${slug}/git/refs/heads/${ref(p.headRefName).split("/").map(encodeURIComponent).join("/")}`, "DELETE").catch(() => undefined);
       }
       return { done: true };
     case "pr-ready":

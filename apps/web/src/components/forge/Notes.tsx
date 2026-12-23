@@ -27,12 +27,20 @@ export function Notes({ detail: d }: { detail: ForgeProjectDetail }) {
 function readmeHtml(text: string, repo: string, path: string) {
   const base = path.includes("/") ? path.slice(0, path.lastIndexOf("/") + 1) : "";
   const clean = (u: string) => new URL(u, `http://x/${base}`).pathname.slice(1);
-  const image = (u: string) => `/api/forge/projects/${repo}/image?path=${encodeURIComponent(decodeURIComponent(clean(u)))}`;
+  // "50%.png" is a file name too
+  const plain = (u: string) => {
+    try {
+      return decodeURIComponent(clean(u));
+    } catch {
+      return clean(u);
+    }
+  };
+  const image = (u: string) => `/api/forge/projects/${repo}/image?path=${encodeURIComponent(plain(u))}`;
   const relative = (u: string) => !/^([a-z][\w+.-]*:|\/\/|#)/i.test(u);
   const md = text
     .replace(/(!\[[^\]]*\]\()\s*<?([^)\s>]+)>?/g, (m, a: string, u: string) => (relative(u) ? a + image(u) : m))
     .replace(/(<img\b[^>]*\ssrc=")([^"]+)"/gi, (m, a: string, u: string) => (relative(u) ? `${a}${image(u)}"` : m))
-    .replace(/(^|[^!])(\[(?:[^[\]]|\[[^\]]*\])*\]\()([^)\s]+)/g, (m, b: string, a: string, u: string) => (relative(u) ? `${b}${a}${location.origin}/code?repo=${repo}&file=${encodeURIComponent(decodeURIComponent(clean(u)))}` : m));
+    .replace(/(^|[^!])(\[(?:[^[\]]|\[[^\]]*\])*\]\()([^)\s]+)/g, (m, b: string, a: string, u: string) => (relative(u) ? `${b}${a}${location.origin}/code?repo=${repo}&file=${encodeURIComponent(plain(u))}` : m));
   return renderMarkdown(md);
 }
 

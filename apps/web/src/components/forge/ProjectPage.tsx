@@ -1,10 +1,11 @@
 import type { ForgeCi, ForgeProjectDetail } from "@nocturne/shared";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { useT } from "../../i18n";
 import { api, ApiError } from "../../lib/api";
 import { Icon } from "../Icon";
+import { useAdmin } from "../server/admin";
 import { Empty, LoadError, Skeleton, Tabs } from "../ui";
 import { Board } from "./Board";
 import { Facts, fk, Strand, useTab, warmth } from "./common";
@@ -19,6 +20,13 @@ const TABS = ["overview", "tasks", "repo", "workshop", "notes"] as const;
 export function ProjectPage({ name }: { name: string }) {
   const t = useT();
   const q = useQuery({ queryKey: fk.project(name), queryFn: () => api<ForgeProjectDetail>(`/api/forge/projects/${encodeURIComponent(name)}`), refetchInterval: 30_000 });
+  const admin = useAdmin();
+  // The variables of the previews come with the admin mode only.
+  const { refetch } = q;
+  const locked = q.data?.preview?.locked;
+  useEffect(() => {
+    if (admin.open && locked) void refetch();
+  }, [admin.open, locked, refetch]);
   const ci = useQuery({ queryKey: fk.ci, queryFn: () => api<Record<string, ForgeCi | null>>("/api/forge/ci"), staleTime: 60_000 });
   const [editing, setEditing] = useState(false);
   const [tab, setTab] = useTab(TABS, "overview");

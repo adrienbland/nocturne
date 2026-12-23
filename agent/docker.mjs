@@ -460,14 +460,7 @@ const readJson = (p, d) => {
     return d;
   }
 };
-const envKeys = (p) =>
-  existsSync(p)
-    ? readFileSync(p, "utf8")
-        .split("\n")
-        .map((l) => /^([A-Z][A-Z0-9_]*)=(.*)$/.exec(l.trim()))
-        .filter(Boolean)
-        .map((m) => [m[1], m[2]])
-    : [];
+const envKeys = (p) => (existsSync(p) ? services.parseEnv(readFileSync(p, "utf8")).map((x) => [x.key, x.value]) : []);
 /** Writes .env from .env.example the first time: "generate:N" becomes a random secret. */
 function prepareEnv(name) {
   const dir = join(STACKS, name);

@@ -611,12 +611,15 @@ test("previews, workspaces and the journal's folder need the admin mode; setting
     ["GET", "/api/forge/git/app/stash?ref=stash@%7B0%7D", undefined],
     ["POST", "/api/forge/github/ada/app", { action: "rerun", id: 1 }],
     ["GET", "/api/forge/github/ada/app/diffs/1", undefined],
+    ["GET", "/api/forge/github/ada/app/jobs/1", undefined],
   ] as const) {
     const r = await closed.call(m, u, b);
     assert.deepEqual([r.statusCode, r.json().needsAdmin], [403, true], `${m} ${u}`);
   }
   assert.equal((await closed.call("PUT", "/api/forge/journal/settings", { ...settings, time: "22:00", excluded: ["old"] })).statusCode, 200);
   assert.ok(!closed.agent.calls.some((c) => c.method === "POST"));
+  closed.db.prepare("UPDATE forge_projects SET preview_json = ? WHERE name = 'app'").run(JSON.stringify(CONFIG));
+  assert.deepEqual((await closed.call("GET", "/api/forge/projects/app")).json().preview, { ...CONFIG, env: {}, locked: true }, "the variables stay out");
 
   const { agent, call, app } = await api({ AUTH_DISABLED: "true" });
   await call("GET", "/api/forge/projects");
@@ -635,6 +638,7 @@ test("previews, workspaces and the journal's folder need the admin mode; setting
   assert.equal((await call("PUT", "/api/forge/projects/app/preview", { config: CONFIG })).statusCode, 200);
   assert.equal((await call("POST", "/api/forge/projects/app/previews", { branch: "feat/x" })).statusCode, 200);
   const sent = JSON.parse(agent.calls.find((c) => c.url === "/forge/preview")!.body);
+  assert.deepEqual((await call("GET", "/api/forge/projects/app")).json().preview, CONFIG);
   assert.deepEqual([sent.repo, sent.branch, sent.config.env], ["app", "feat/x", { A: "1" }]);
   assert.equal((await call("GET", "/api/forge/projects/app/workspace")).json().password, "pw");
   for (const folder of ["../x", "a/../b", ".obsidian", "a/.b"]) assert.equal((await call("PUT", "/api/forge/journal/settings", { ...settings, folder })).statusCode, 400, folder);

@@ -12,7 +12,7 @@ const NAME = /^[\w][\w.:/@-]{0,300}$/;
 export function builtHere(i) {
   const made = Date.parse(i.Created);
   const tagged = Date.parse(i.Metadata?.LastTagTime ?? "");
-  return !i.RepoDigests?.length || /[+-]\d\d:\d\d$/.test(i.Created ?? "") || (Number.isFinite(made) && Number.isFinite(tagged) && Math.abs(tagged - made) < 120_000);
+  return !i.RepoDigests?.length || /[+-](?!00:00)\d\d:\d\d$/.test(i.Created ?? "") || (Number.isFinite(made) && Number.isFinite(tagged) && Math.abs(tagged - made) < 120_000);
 }
 /** What an image id says of itself never changes: asked once. */
 const seen = new Map();

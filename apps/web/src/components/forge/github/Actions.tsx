@@ -305,8 +305,9 @@ function Run({ slug, id }: { slug: string; id: number }) {
 
 function Job({ slug, job, onRerun }: { slug: string; job: GhJob; onRerun: (() => void) | null }) {
   const t = useT();
+  const admin = useAdmin();
   const done = job.status === "completed";
-  const log = useQuery({ queryKey: gk.one(slug, "log", job.id, job.status), queryFn: () => api<GhJobLog>(hubUrl(slug, `jobs/${job.id}`)), enabled: done, staleTime: Infinity, retry: false });
+  const log = useQuery({ queryKey: gk.one(slug, "log", job.id, job.status), queryFn: () => api<GhJobLog>(hubUrl(slug, `jobs/${job.id}`)), enabled: done && admin.open, staleTime: Infinity, retry: false });
   return (
     <section>
       <div className="mb-1 flex min-h-10 items-center gap-3">
@@ -318,6 +319,7 @@ function Job({ slug, job, onRerun }: { slug: string; job: GhJob; onRerun: (() =>
         )}
       </div>
       {!done && <p className="mb-2 text-[13px] text-ivory-400">{t("forge.gh.logLater")}</p>}
+      {done && !admin.open && <p className="mb-2 text-[13px] text-ivory-400">{t("forge.gh.logAdmin")}</p>}
       {log.data?.gone && <p className="mb-2 text-[13px] text-ivory-400">{t("forge.gh.logGone")}</p>}
       {log.isError && <p className="mb-2 text-[13px] text-ivory-300">{log.error.message.split("\n")[0]}</p>}
       <ol>
