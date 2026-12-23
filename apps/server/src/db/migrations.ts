@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import { HUB_SCHEMA } from "./modules/hub.js";
+import { DOCKER_SCHEMA } from "./modules/docker.js";
 import { BUDGET_MORE_SCHEMA, BUDGET_SCHEMA } from "./modules/budget.js";
 import { FORGE_MORE_SCHEMA, FORGE_SCHEMA } from "./modules/forge.js";
 import { LEARN_SCHEMA } from "./modules/learn.js";
@@ -370,6 +371,8 @@ export const MIGRATIONS: readonly string[] = [
   LANG_SCHEMA,
   // Next: the machine over time, availability of the apps, rules at a given hour.
   WATCH_SCHEMA,
+  // Then: what each container uses, newer images.
+  DOCKER_SCHEMA,
 ];
 
 export function migrate(db: Database.Database): void {
