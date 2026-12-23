@@ -270,3 +270,65 @@ html.vined::-webkit-scrollbar {
     display: none;
   }
 }
+
+/* Runes: a gloss under the letters of a title, once a day. */
+.runes {
+  position: absolute;
+  z-index: 5;
+  overflow: visible;
+  pointer-events: none;
+}
+.runes path {
+  fill: none;
+  stroke: #e6dfd1;
+  stroke-linecap: square;
+  stroke-width: 1.5;
+  opacity: 0;
+  animation: rune 0.62s linear both;
+}
+@keyframes rune {
+  0% {
+    opacity: 0;
+    stroke: #f59aa6;
+  }
+  14% {
+    opacity: 1;
+    stroke: #f7f3ec;
+    stroke-width: 2.4;
+  }
+  45% {
+    opacity: 1;
+    stroke: #d7263d;
+    stroke-width: 1.5;
+  }
+  100% {
+    opacity: 0;
+    stroke: #7c1423;
+  }
+}
+
+/* A web in the corner of what is empty. */
+.web {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: block;
+  opacity: 0.8;
+}
+.web canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.web canvas.web-spider {
+  inset: auto;
+  top: 27%;
+  left: 27%;
+  width: 44px;
+  height: 44px;
+}
+.web-small canvas.web-spider {
+  top: 14%;
+  left: 14%;
+}

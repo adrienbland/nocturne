@@ -1,5 +1,5 @@
 import type { RpgStat } from "@nocturne/shared";
-import { Children, useId, useLayoutEffect, useRef, type ComponentPropsWithoutRef, type KeyboardEvent, type ReactNode } from "react";
+import { Children, lazy, Suspense, useId, useLayoutEffect, useRef, type ComponentPropsWithoutRef, type KeyboardEvent, type ReactNode } from "react";
 import { useT } from "../i18n";
 import { reducedMotion } from "../lib/transition";
 import { StatGlyph } from "./StatGlyph";
@@ -334,6 +334,7 @@ function StillWater({ className }: { className: string }) {
   );
 }
 
+const Web = lazy(() => import("./realm/creatures/Web").then((m) => ({ default: m.Web })));
 export function Empty({ children, title, action, compact = false }: { children?: ReactNode; title?: ReactNode; action?: ReactNode; compact?: boolean }) {
   if (compact)
     return (
@@ -347,7 +348,10 @@ export function Empty({ children, title, action, compact = false }: { children?:
       </div>
     );
   return (
-    <div className="px-5 py-10 text-center sm:py-14">
+    <div className="relative px-5 py-10 text-center sm:py-14">
+      <Suspense fallback={null}>
+        <Web />
+      </Suspense>
       <StillWater className="mx-auto h-24 w-60 max-w-full" />
       {title && <p className="title mt-6 text-xl text-ivory-50">{title}</p>}
       {children && <div className={`voice mx-auto max-w-[34ch] text-[17px] text-ivory-300 ${title ? "mt-2" : "mt-6"}`}>{children}</div>}
