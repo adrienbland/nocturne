@@ -65,7 +65,8 @@ export function TerminalView() {
   );
 }
 
-function Session({ hidden }: { hidden: boolean }) {
+/** `path`: the machine's shell by default, or a container's. */
+export function Session({ hidden, path = "/api/term", macros = MACROS, tall = "h-[62vh] min-h-[320px]" }: { hidden: boolean; path?: string; macros?: [string, string][]; tall?: string }) {
   const t = useT();
   const host = useRef<HTMLDivElement>(null);
   const ws = useRef<WebSocket | null>(null);
@@ -107,7 +108,7 @@ function Session({ hidden }: { hidden: boolean }) {
     term.current = x;
     fit.current = f;
     const proto = location.protocol === "https:" ? "wss" : "ws";
-    const sock = new WebSocket(`${proto}://${location.host}/api/term?cols=${x.cols}&rows=${x.rows}`);
+    const sock = new WebSocket(`${proto}://${location.host}${path}?cols=${x.cols}&rows=${x.rows}`);
     ws.current = sock;
     setClosed(false);
     sock.onmessage = (e) => x.write(typeof e.data === "string" ? e.data : "");
@@ -120,7 +121,7 @@ function Session({ hidden }: { hidden: boolean }) {
     });
     ro.observe(host.current!);
     return () => (ro.disconnect(), sub.dispose(), sock.close(), x.dispose());
-  }, [gen]);
+  }, [gen, path]);
 
   useEffect(() => {
     if (!hidden) setTimeout(() => (fit.current?.fit(), term.current?.focus()), 0);
@@ -152,7 +153,7 @@ function Session({ hidden }: { hidden: boolean }) {
   return (
     <div className={hidden ? "hidden" : ""}>
       <div className="mb-2 flex flex-wrap items-center gap-1.5">
-        {MACROS.map(([label, cmd]) => (
+        {macros.map(([label, cmd]) => (
           <button key={label} className="pill-ghost num h-8 px-2.5 text-xs" onClick={() => send(cmd)} disabled={closed}>
             {label}
           </button>
@@ -166,7 +167,7 @@ function Session({ hidden }: { hidden: boolean }) {
           </button>
         )}
       </div>
-      <div ref={host} className="h-[62vh] min-h-[320px] overflow-hidden rounded-xl border border-ink-700 bg-[#09080c] p-2" />
+      <div ref={host} className={`${tall} overflow-hidden rounded-xl border border-ink-700 bg-[#09080c] p-2`} />
       {help && (
         <div className="mt-3 rounded-xl border border-ink-700 bg-ink-900/60 p-4 text-sm">
           <p className="whitespace-pre-wrap text-ivory-200">{help.text}</p>

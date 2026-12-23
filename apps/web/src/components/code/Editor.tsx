@@ -2,6 +2,8 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirro
 import { javascript } from "@codemirror/lang-javascript";
 import { python } from "@codemirror/lang-python";
 import { HighlightStyle, StreamLanguage, bracketMatching, indentOnInput, indentUnit, syntaxHighlighting } from "@codemirror/language";
+import { properties } from "@codemirror/legacy-modes/mode/properties";
+import { yaml } from "@codemirror/legacy-modes/mode/yaml";
 import { powerShell } from "@codemirror/legacy-modes/mode/powershell";
 import { shell } from "@codemirror/legacy-modes/mode/shell";
 import { EditorState, type Extension } from "@codemirror/state";
@@ -50,6 +52,8 @@ export function languageFor(path: string): Extension {
   if (["ts", "tsx"].includes(e)) return javascript({ typescript: true });
   if (["sh", "bash"].includes(e)) return StreamLanguage.define(shell);
   if (["ps1", "psm1", "psd1"].includes(e)) return StreamLanguage.define(powerShell);
+  if (["yaml", "yml"].includes(e)) return StreamLanguage.define(yaml);
+  if (e === "env") return StreamLanguage.define(properties);
   return [];
 }
 
@@ -74,7 +78,7 @@ export function CodeEditor({ path, value, onChange, onRun }: { path: string; val
           closeBrackets(),
           highlightActiveLine(),
           highlightSelectionMatches(),
-          indentUnit.of("    "),
+          indentUnit.of(/\.ya?ml$/.test(path) ? "  " : "    "),
           EditorState.tabSize.of(4),
           keymap.of([
             { key: "Mod-Enter", run: () => (cb.current.onRun(), true), preventDefault: true },
