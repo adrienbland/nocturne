@@ -374,5 +374,6 @@ export interface LibrarySearchHit {
 export * from "./budget.js";
 export * from "./forge.js";
 export * from "./learn.js";
+export * from "./lang.js";
 export * from "./lab.js";
 export * from "./server.js";

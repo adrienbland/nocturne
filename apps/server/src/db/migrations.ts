@@ -4,6 +4,7 @@ import { BUDGET_MORE_SCHEMA, BUDGET_SCHEMA } from "./modules/budget.js";
 import { FORGE_MORE_SCHEMA, FORGE_SCHEMA } from "./modules/forge.js";
 import { LEARN_SCHEMA } from "./modules/learn.js";
 import { LAB_SCHEMA } from "./modules/lab.js";
+import { LANG_SCHEMA } from "./modules/lang.js";
 
 /**
  * Ordered schema migrations. `PRAGMA user_version` stores how many have run.
@@ -364,6 +365,8 @@ export const MIGRATIONS: readonly string[] = [
   BUDGET_MORE_SCHEMA,
   // 22: forge, second step.
   FORGE_MORE_SCHEMA,
+  // 25: languages, second step.
+  LANG_SCHEMA,
 ];
 
 export function migrate(db: Database.Database): void {
