@@ -102,7 +102,14 @@ export function pass(space: string, was: DOMRect | undefined): () => void {
   const now = main.getBoundingClientRect();
   // The browser puts the old picture where the new page is: it goes back to where the eye left it.
   const back = `translate(${was.left - now.left}px, ${was.top - now.top}px)`;
-  const play = (which: "old" | "new", frames: Keyframe[], easing = "linear") => all.push(root.animate(frames, { duration: LONG, easing, fill: "both", pseudoElement: `::view-transition-${which}(page)` }));
+  const play = (which: "old" | "new" | "group", frames: Keyframe[], easing = "linear") => all.push(root.animate(frames, { duration: LONG, easing, fill: "both", pseudoElement: `::view-transition-${which}(page)` }));
+  // Only between the bars: a page that was scrolled does not slide over them.
+  const roof = document.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0;
+  const bar = document.querySelector(".bottombar")?.getBoundingClientRect();
+  const floor = bar?.height ? bar.top : innerHeight;
+  const [l, r, t, b] = [now.left > 40 ? 0 : -60, now.width + 60, Math.max(0, roof) - now.top, floor - now.top];
+  const frame = { clipPath: `polygon(${l}px ${t}px,${r}px ${t}px,${r}px ${b}px,${l}px ${b}px)` };
+  play("group", [frame, frame]);
   if (space === "school") {
     // A leaf turned on its left edge; what it uncovers follows the free edge.
     const angles = [0, 12, 28, 48, 68, 82, 90];
