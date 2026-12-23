@@ -3,6 +3,7 @@ import { HUB_SCHEMA } from "./modules/hub.js";
 import { BUDGET_MORE_SCHEMA, BUDGET_SCHEMA } from "./modules/budget.js";
 import { FORGE_MORE_SCHEMA, FORGE_SCHEMA } from "./modules/forge.js";
 import { LEARN_SCHEMA } from "./modules/learn.js";
+import { WATCH_SCHEMA } from "./modules/watch.js";
 import { LAB_SCHEMA } from "./modules/lab.js";
 import { LANG_SCHEMA } from "./modules/lang.js";
 
@@ -365,8 +366,10 @@ export const MIGRATIONS: readonly string[] = [
   BUDGET_MORE_SCHEMA,
   // 22: forge, second step.
   FORGE_MORE_SCHEMA,
-  // 25: languages, second step.
+  // 23: languages, second step.
   LANG_SCHEMA,
+  // Next: the machine over time, availability of the apps, rules at a given hour.
+  WATCH_SCHEMA,
 ];
 
 export function migrate(db: Database.Database): void {
