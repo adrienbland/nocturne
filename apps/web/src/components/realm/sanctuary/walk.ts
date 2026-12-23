@@ -114,12 +114,14 @@ export interface Walker {
   plan: Step[] | null;
   walk: number;
   run: number;
+  /** Ground covered in a whole cycle of two steps, walking. */
+  stride: number;
   hurry: boolean;
   /** Seconds since the last landing, and how hard it was (0 to 1). */
   landed: number;
   hit: number;
 }
-export const newWalker = (p: Place, y: number, speed = 128): Walker => ({ x: p.x, y, vx: 0, vy: 0, dir: 1, face: 1, floor: p.floor, way: null, u: 0, phase: 0, plan: null, walk: speed, run: speed * 1.85, hurry: false, landed: 9, hit: 0 });
+export const newWalker = (p: Place, y: number, speed = 108, stride = 57): Walker => ({ x: p.x, y, vx: 0, vy: 0, dir: 1, face: 1, floor: p.floor, way: null, u: 0, phase: 0, plan: null, walk: speed, run: speed * 1.85, stride, hurry: false, landed: 9, hit: 0 });
 
 const G = 1150;
 const JUMP = 372;
@@ -165,11 +167,11 @@ export function stepWalker(w: Walker, map: Map2, hands: Hands | null, dt: number
     const stair = way.kind === "stair";
     let go = climb;
     if (!go && stair && want) go = want * Math.sign(way.x1 - way.x0);
-    const top = (stair ? (fast ? 215 : 118) : fast ? 150 : 88) * (w.walk / 128);
+    const top = (stair ? (fast ? 190 : 100) : fast ? 140 : 82) * (w.walk / 108);
     w.vx = toward(w.vx, go * top, 900 * dt); // speed along the way
     w.u += (w.vx * dt) / long;
     if (stair && w.vx) w.face = (Math.sign(w.vx) * Math.sign(way.x1 - way.x0)) as 1 | -1;
-    w.phase += (Math.abs(w.vx) * dt) / (stair ? 15 : 11);
+    w.phase += ((Math.abs(w.vx) * dt) / (stair ? w.stride * 0.9 : w.stride * 0.62)) * Math.PI * 2;
     const out = w.u >= 1 ? "high" : w.u <= 0 ? "low" : null;
     if (out) {
       w.u = out === "high" ? 1 : 0;
@@ -211,7 +213,7 @@ export function stepWalker(w: Walker, map: Map2, hands: Hands | null, dt: number
     w.x += w.vx * dt;
     if (w.x < f.x0) ((w.x = f.x0), (w.vx = 0));
     if (w.x > f.x1) ((w.x = f.x1), (w.vx = 0));
-    w.phase += (Math.abs(w.vx) * dt) / (fast ? 21 : 16.5);
+    w.phase += ((Math.abs(w.vx) * dt) / (fast && Math.abs(w.vx) > w.walk ? w.stride * 1.7 : w.stride)) * Math.PI * 2;
     if (hands?.jump) {
       w.vy = -JUMP;
       w.floor = null;
