@@ -64,7 +64,9 @@ function useFight(boss: BossFight) {
   };
   const edge = (left: number, right: number) => (f: number) => {
     const r = bar.current?.getBoundingClientRect();
-    return r?.width ? { x: r.left + r.width * (left + (right - left) * (1 - f)), y: r.top, h: r.height, left: r.left } : null;
+    // Scrolled under the top bar, it burns out of sight.
+    const roof = document.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0;
+    return r?.width && r.top > roof ? { x: r.left + r.width * (left + (right - left) * (1 - f)), y: r.top, h: r.height, left: r.left } : null;
   };
 
   useLayoutEffect(() => {

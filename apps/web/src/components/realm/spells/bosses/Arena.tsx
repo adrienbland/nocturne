@@ -16,6 +16,8 @@ const off = { x: -99, y: -99 };
 const FLIGHT = 0.86;
 
 export interface ArenaHandle {
+  /** It is in sight: otherwise its bar burns without it. */
+  sees(): boolean;
   /** Where the next blow lands, in the window. */
   hurt(): Spot | null;
   /** The beast takes a blow and answers on its own bar. `edge(f)` is the end of the bar that burns, f from 0 to 1. */
@@ -151,9 +153,12 @@ export const Arena = forwardRef<ArenaHandle, { kind: BeastId; hp: number; rage: 
     const size = () => (ref.current?.clientWidth ?? 600) / W;
     const visible = () => {
       const r = ref.current?.getBoundingClientRect();
-      return !!r && r.bottom > 0 && r.top < innerHeight;
+      // Its head must show under the top bar, or its fire would cross it.
+      const roof = document.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0;
+      return !!r && r.top + r.height * 0.3 > roof && r.top + r.height * 0.6 < innerHeight;
     };
     return {
+      sees: visible,
       hurt: () => (visible() ? spot(marks.current.hurt) : null),
       skip: () => scene.current?.stop(),
       async blow({ from, to, spell, edge, burnt }) {

@@ -44,7 +44,6 @@ export function throwSpell(stat: RpgStat, from: Spot, power: number, prey: (() =
  * stat it was (a deadline, a card), it waits for it: a few hundredths of a second.
  */
 export function Spells() {
-  useEffect(() => void (import.meta.env.DEV && import("./dev").then((m) => m.expose())), []);
   useEffect(() => {
     let waiting: { at: Spot; when: number; stat?: RpgStat; spell?: Cast }[] = [];
     return hear((m) => {
