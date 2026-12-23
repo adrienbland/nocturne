@@ -1,5 +1,6 @@
 import type { FastifyReply } from "fastify";
 import type { ImportPreview, LearnExercise, LearnGrade, LearnLevel, LearnSummary, NewWord, TalkMessage, TypingRunInput, WordSource } from "@nocturne/shared";
+import { Waiting } from "../services/lang-wait.js";
 import { extractWords, talk } from "../services/learn-ai.js";
 import { parseList } from "../services/learn-import.js";
 import { Languages, LearnError, LEVELS, typingPhrases } from "../services/learn-languages.js";
@@ -25,6 +26,7 @@ const wordFields = { term: text(120, 1), translation: text(200, 1), example: tex
 export function registerLearnRoutes(hub: Hub) {
   const { app, db, bus } = hub;
   const langs = new Languages(db);
+  const waiting = new Waiting();
 
   /** Known errors become their status and sentence. */
   const guard = async <T>(reply: FastifyReply, run: () => T | Promise<T>) => {
@@ -100,7 +102,7 @@ export function registerLearnRoutes(hub: Hub) {
     {
       schema: {
         body: object(
-          { code: { type: "string", pattern: "^[a-z]{2,3}$" }, name: text(40, 1), level, why: text(300), minutes: int(5, 15), newPerDay: int(0, 40), starter: { type: "boolean" } },
+          { code: { type: "string", pattern: "^[a-z]{2,3}$" }, name: text(40, 1), level, why: text(300), minutes: int(5, 30), newPerDay: int(0, 40), starter: { type: "boolean" } },
           ["code", "name", "level", "minutes", "newPerDay"],
         ),
       },
@@ -110,7 +112,7 @@ export function registerLearnRoutes(hub: Hub) {
 
   app.patch<{ Params: { id: string }; Body: Partial<{ level: LearnLevel; why: string; minutes: number; newPerDay: number }> }>(
     "/api/learn/languages/:id",
-    { schema: { params: idParams, body: { ...object({ level, why: text(300), minutes: int(5, 15), newPerDay: int(0, 40) }), minProperties: 1 } } },
+    { schema: { params: idParams, body: { ...object({ level, why: text(300), minutes: int(5, 30), newPerDay: int(0, 40) }), minProperties: 1 } } },
     (req, reply) => guard(reply, () => langs.update(req.params.id, req.body)),
   );
 
@@ -236,7 +238,8 @@ export function registerLearnRoutes(hub: Hub) {
     (req, reply) =>
       withChat(reply, (chat) => {
         const l = langs.get(req.params.id);
-        return talk(chat, l.name, l.level, req.body.situation, req.body.messages);
+        const { situation, messages } = req.body;
+        return waiting.ask(JSON.stringify([l.id, l.level, situation, messages]), () => talk(chat, l.name, l.level, situation, messages));
       }),
   );
 }
