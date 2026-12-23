@@ -357,6 +357,7 @@ export const fr = {
   "server.f.event": "événement",
   "server.f.capture": "Noter dans Obsidian : « {title} »",
   "server.f.captured": "Noté dans Obsidian.",
+  "server.kb.open": "Régler le clavier",
 } as const;
 
 export const en: Record<keyof typeof fr, string> = {
@@ -718,4 +719,5 @@ export const en: Record<keyof typeof fr, string> = {
   "server.f.event": "event",
   "server.f.capture": "Note in Obsidian: \"{title}\"",
   "server.f.captured": "Noted in Obsidian.",
+  "server.kb.open": "Set up the keyboard",
 };

@@ -7,6 +7,8 @@ export interface KeyboardInfo {
   available: boolean;
   perKey: boolean;
   zones: number;
+  /** Confirmed by the user, not guessed. */
+  chosen?: boolean;
   reason?: string;
 }
 export interface Picture {

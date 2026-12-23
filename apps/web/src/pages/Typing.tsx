@@ -8,6 +8,7 @@ import { Hands } from "../components/learn/typing/Hands";
 import { KEY, strokesFor, type Stroke } from "../components/learn/typing/keyboard";
 import { activeFingers, Keyboard } from "../components/learn/typing/Keyboard";
 import { currentLesson, freeText, learnedAt, LESSONS, lessonText, random, weakText } from "../components/learn/typing/lessons";
+import { KeyboardSetup } from "../components/server/KeyboardSetup";
 import type { LightMode } from "../components/learn/typing/lights";
 import { KeyTips, lessonName, Path } from "../components/learn/typing/Path";
 import { GOALS, setTyping, touchOnly, useTypingPrefs, type Goal } from "../components/learn/typing/prefs";
@@ -318,6 +319,7 @@ function Options({ failed }: { failed: boolean }) {
   const p = useTypingPrefs();
   const info = useKeyboardInfo();
   const on = info.data?.available;
+  const [setup, setSetup] = useState(false);
   const modes: LightMode[] = ["fingers", "guide", "progress", "off"];
   return (
     <section aria-label={t("typing.options")}>
@@ -341,6 +343,12 @@ function Options({ failed }: { failed: boolean }) {
           ))}
         </div>
       )}
+      {(on || info.data?.reason === "no-access") && (
+        <button className={`mb-3 ${on && !info.data?.chosen ? "pill-red" : "pill-line"}`} onClick={() => setSetup(true)}>
+          {t("server.kb.open")}
+        </button>
+      )}
+      {setup && <KeyboardSetup onClose={() => setSetup(false)} />}
       {on && <p className="mb-3 min-h-9 text-[13px] text-ivory-400">{t(`typing.light.${p.lights}.hint`)}</p>}
       <div className="max-xl:grid max-xl:gap-x-10 max-xl:sm:grid-cols-3">
         <SwitchRow label={t("typing.showLetters")} checked={p.letters} onChange={(letters) => setTyping({ letters })} />
