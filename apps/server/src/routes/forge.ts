@@ -1,21 +1,17 @@
 import type { FastifyReply } from "fastify";
-import type { ForgeBranch, ForgeCommit, ForgeJournal, ForgeJournalSettings, ForgeLink, ForgePreviewConfig, ForgePriority, ForgeProjectDetail, ForgeStatus } from "@nocturne/shared";
-import { localDate } from "../lib/time.js";
-import { AgentError } from "../services/agent.js";
+import type { ForgeBranch, ForgeCommit, ForgeInsight, ForgeLink, ForgePreviewConfig, ForgePriority, ForgeProjectDetail, ForgeStatus, ForgeTaskState } from "@nocturne/shared";
+import { localDate, localDateMinus } from "../lib/time.js";
+import { COLORS } from "../services/discord.js";
 import { Forge } from "../services/forge.js";
-import { ForeignNote, Journal } from "../services/forge-journal.js";
+import { health, minutesFromCommits } from "../services/forge-health.js";
+import { Journal } from "../services/forge-journal.js";
 import { ForgeStore } from "../services/forge-store.js";
+import { registerForgeJournalRoutes } from "./forge-journal.js";
+import { body, forgeKit, nameParams, repoPath, type Id, type Name } from "./forge-kit.js";
+import { registerForgeToolRoutes } from "./forge-tools.js";
 import type { Hub } from "./module.js";
 import { dateSchema, idParams, titleSchema } from "./schemas.js";
 
-const nameParams = {
-  type: "object",
-  required: ["name"],
-  additionalProperties: false,
-  properties: { name: { type: "string", pattern: "^[\\w.-]{1,100}$" } },
-} as const;
-const dateParams = { type: "object", required: ["date"], additionalProperties: false, properties: { date: dateSchema } } as const;
-const body = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", additionalProperties: false, required, properties, minProperties: 1 });
 const vars = {
   type: "object",
   maxProperties: 40,
@@ -23,15 +19,18 @@ const vars = {
   additionalProperties: { type: "string", maxLength: 1000, pattern: "^[^\\r\\n\\u0000]*$" },
 } as const;
 const priority = { type: "integer", minimum: 1, maximum: 3 } as const;
-/** A path inside a repository: no leading slash or dash, no "..". */
-const repoPath = { type: "string", maxLength: 200, pattern: "^(?!-)(?!.*(^|/)\\.\\.(/|$))[\\w.-]+(/[\\w.-]+)*$" } as const;
-
-type Name = { Params: { name: string } };
+/** A day, or null to take it away. */
+const maybeDate = { anyOf: [dateSchema, { type: "null" }] } as const;
+const maybeId = { type: ["string", "null"], maxLength: 64 } as const;
 
 export function registerForgeRoutes(hub: Hub) {
   const { app, db, bus, agent, chat } = hub;
   const store = new ForgeStore(db);
-  const forge = new Forge(store, bus, agent);
+  const forge = new Forge(store, bus, agent, (title, description, good) => {
+    hub.discord.send("git", { title, description: description.slice(0, 500), color: good ? COLORS.sage : COLORS.crimson }).catch((e) => app.log.warn({ err: String(e) }, "forge discord"));
+  });
+  const kit = forgeKit(hub, store, forge);
+  const { fail, needAgent, unknown, patient } = kit;
   const journal = agent && new Journal({ db, store, bus, agent, chat, log: (msg, e) => app.log.warn({ err: String(e) }, msg) });
 
   /** One run at a time: a slow one is not joined by the next. */
@@ -53,26 +52,6 @@ export function registerForgeRoutes(hub: Hub) {
     hub.every(2, "forge watch", alone(() => forge.watch()));
   }
 
-  /** A slow local model must not hold the page: after a while the answer is "still working". */
-  const PATIENCE_MS = 40_000;
-  const patient = async <T>(work: Promise<T>): Promise<T | "pending"> => {
-    let timer: NodeJS.Timeout | undefined;
-    work.catch((e) => app.log.warn({ err: String(e) }, "forge"));
-    try {
-      return await Promise.race([work, new Promise<"pending">((r) => (timer = setTimeout(() => r("pending"), PATIENCE_MS)))]);
-    } finally {
-      clearTimeout(timer);
-    }
-  };
-  const fail = (reply: FastifyReply, e: unknown) => {
-    if (e instanceof ForeignNote) return reply.code(409).send({ error: e.message });
-    if (e instanceof AgentError) return reply.code(e.status >= 500 || e.status === 401 ? 502 : e.status).send({ error: e.message });
-    return reply.code(502).send({ error: "L'agent du serveur ne répond pas." });
-  };
-  const needAgent = (reply: FastifyReply) => (agent ? false : (reply.code(503).send({ error: "Aucun agent du serveur n'est configuré.", noAgent: true }), true));
-  /** Sends the 404 and returns true when Nocturne does not know this project. */
-  const unknown = (reply: FastifyReply, name: string) => (store.project(name) ? false : (reply.code(404).send({ error: "Projet inconnu." }), true));
-
   /* ── Projects ── */
 
   app.get("/api/forge/projects", async () => forge.projects());
@@ -84,18 +63,36 @@ export function registerForgeRoutes(hub: Hub) {
     const found = await forge.one(name);
     const row = store.project(name);
     if (!found || !row) return reply.code(404).send({ error: "Projet inconnu." });
-    const git = found.project.repo
-      ? await agent!.get<{ branches: ForgeBranch[]; branchCount: number; commits: ForgeCommit[]; dockerfiles: string[] }>("/forge/repo", { repo: name }).catch(() => null)
-      : null;
+    const [git, insight] = found.project.repo
+      ? await Promise.all([
+          agent!.get<{ branches: ForgeBranch[]; branchCount: number; commits: ForgeCommit[]; dockerfiles: string[] }>("/forge/repo", { repo: name }).catch(() => null),
+          agent!.get<ForgeInsight>("/forge/insight", { repo: name }).then(
+            (v) => (Array.isArray(v.languages) ? v : null),
+            () => null,
+          ),
+        ])
+      : [null, null];
+    const tasks = store.tasks(name);
+    const today = localDate();
+    const monday = localDateMinus((new Date(`${today}T12:00:00`).getDay() + 6) % 7);
+    const first = `${today.slice(0, 8)}01`;
+    const spent = (from: string) => ({ focus: store.focus(from, today).get(name) ?? 0, commits: minutesFromCommits(git?.commits ?? [], Date.parse(`${from}T00:00:00`)) });
     const detail: ForgeProjectDetail = {
       ...found,
-      tasks: store.tasks(name),
+      tasks,
+      milestones: store.milestones(name),
+      insight,
+      // Without the agent nothing is known: silence is not a problem of the project.
+      health: found.agent ? health({ repo: found.project.repo, containers: found.project.containers, branches: git?.branches ?? [], tasks, insight, outdated: row.outdated }, today) : [],
+      time: { week: spent(monday), month: spent(first), total: store.focus("", "9999").get(name) ?? 0 },
+      outdated: row.outdated,
+      commands: row.commands,
       branches: git?.branches ?? [],
       branchCount: git?.branchCount ?? 0,
       commits: git?.commits ?? [],
       dockerfiles: git?.dockerfiles ?? [],
       preview: row.preview,
-      journal: (journal?.entries(400) ?? []).filter((e) => e.projects.some((p) => p.name === name)).slice(0, 12),
+      journal: (journal?.entries({ limit: 400 }) ?? []).filter((e) => e.projects.some((p) => p.name === name)).slice(0, 12),
       canSummarize: Boolean(chat),
       summary: row.summary && row.summaryAt ? { text: row.summary, at: row.summaryAt } : null,
     };
@@ -145,12 +142,17 @@ export function registerForgeRoutes(hub: Hub) {
 
   /* ── Tasks ── */
 
-  app.post<Name & { Body: { title: string; priority?: ForgePriority } }>(
+  app.post<Name & { Body: { title: string; priority?: ForgePriority; due?: string | null; milestone?: string | null; state?: ForgeTaskState } }>(
     "/api/forge/projects/:name/tasks",
-    { schema: { params: nameParams, body: body({ title: titleSchema, priority }, ["title"]) } },
+    { schema: { params: nameParams, body: body({ title: titleSchema, priority, due: maybeDate, milestone: maybeId, state: { type: "string", enum: ["todo", "doing"] } }, ["title"]) } },
     async (req, reply) => {
       if (unknown(reply, req.params.name)) return;
-      return reply.code(201).send(store.addTask(req.params.name, req.body.title, req.body.priority ?? 2));
+      const { title, priority: p = 2, due, milestone, state } = req.body;
+      if (milestone && !store.milestones(req.params.name).some((m) => m.id === milestone)) return noMilestone(reply);
+      let t = store.addTask(req.params.name, title, p);
+      if (due || milestone) t = store.editTask(t.id, { due, milestone }) as typeof t;
+      if (state === "doing") t = store.moveTask(t.id, "doing")!.task;
+      return reply.code(201).send(t);
     },
   );
   app.put<Name & { Body: { ids: string[] } }>(
@@ -162,15 +164,52 @@ export function registerForgeRoutes(hub: Hub) {
       return store.tasks(req.params.name);
     },
   );
+  const noMilestone = (reply: FastifyReply) => reply.code(404).send({ error: "Jalon introuvable." });
   const noTask = (reply: FastifyReply) => reply.code(404).send({ error: "Tâche introuvable." });
-  app.patch<{ Params: { id: string }; Body: { title?: string; priority?: ForgePriority } }>(
+  app.patch<Id & { Body: { title?: string; priority?: ForgePriority; due?: string | null; notes?: string; milestone?: string | null } }>(
     "/api/forge/tasks/:id",
-    { schema: { params: idParams, body: body({ title: titleSchema, priority }) } },
-    async (req, reply) => store.editTask(req.params.id, req.body) ?? noTask(reply),
+    { schema: { params: idParams, body: body({ title: titleSchema, priority, due: maybeDate, notes: { type: "string", maxLength: 5000 }, milestone: maybeId }) } },
+    async (req, reply) => {
+      const t = store.editTask(req.params.id, req.body);
+      return t === "milestone" ? noMilestone(reply) : (t ?? noTask(reply));
+    },
+  );
+  /** On the board: the column, and the order of the column it lands in. */
+  app.post<Id & { Body: { state: ForgeTaskState; ids?: string[] } }>(
+    "/api/forge/tasks/:id/move",
+    { schema: { params: idParams, body: body({ state: { type: "string", enum: ["todo", "doing", "done"] }, ids: { type: "array", maxItems: 500, items: { type: "string", maxLength: 64 } } }, ["state"]) } },
+    async (req, reply) => {
+      const r = store.moveTask(req.params.id, req.body.state);
+      if (!r) return noTask(reply);
+      if (req.body.ids) store.orderTasks(store.projectOf(req.params.id)!, req.body.ids);
+      return r;
+    },
   );
   app.post<{ Params: { id: string } }>("/api/forge/tasks/:id/toggle", { schema: { params: idParams } }, async (req, reply) => store.toggleTask(req.params.id) ?? noTask(reply));
   app.delete<{ Params: { id: string } }>("/api/forge/tasks/:id", { schema: { params: idParams } }, async (req, reply) =>
     store.deleteTask(req.params.id) ? { deleted: true } : noTask(reply),
+  );
+
+  /* ── Milestones, and time ── */
+
+  app.post<Name & { Body: { title: string; due?: string | null } }>(
+    "/api/forge/projects/:name/milestones",
+    { schema: { params: nameParams, body: body({ title: titleSchema, due: maybeDate }, ["title"]) } },
+    async (req, reply) => (unknown(reply, req.params.name) ? undefined : reply.code(201).send(store.addMilestone(req.params.name, req.body.title, req.body.due ?? null))),
+  );
+  app.patch<Id & { Body: { title?: string; due?: string | null; done?: boolean } }>(
+    "/api/forge/milestones/:id",
+    { schema: { params: idParams, body: body({ title: titleSchema, due: maybeDate, done: { type: "boolean" } }) } },
+    async (req, reply) => store.editMilestone(req.params.id, req.body) ?? noMilestone(reply),
+  );
+  app.delete<Id>("/api/forge/milestones/:id", { schema: { params: idParams } }, async (req, reply) => (store.deleteMilestone(req.params.id) ? { deleted: true } : noMilestone(reply)));
+  app.post<Name & { Body: { session: string } }>(
+    "/api/forge/projects/:name/focus",
+    { schema: { params: nameParams, body: body({ session: { type: "string", minLength: 1, maxLength: 64 } }, ["session"]) } },
+    async (req, reply) => {
+      if (unknown(reply, req.params.name)) return;
+      return store.tieFocus(req.body.session, req.params.name) ? { saved: true } : reply.code(404).send({ error: "Séance introuvable." });
+    },
   );
 
   /* ── Previews: the state is open to read; changing anything needs the admin mode ── */
@@ -203,6 +242,9 @@ export function registerForgeRoutes(hub: Hub) {
                 buildArgs: vars,
                 env: vars,
                 auto: { type: "boolean" },
+                pattern: { type: "string", maxLength: 300, pattern: "^[\\w./*!, -]*$" },
+                root: { type: "boolean" },
+                notify: { type: "boolean" },
               },
             },
           },
@@ -214,7 +256,7 @@ export function registerForgeRoutes(hub: Hub) {
       const { name } = req.params;
       if (unknown(reply, name) || hub.needAdmin(req, reply)) return;
       const c = req.body.config;
-      hub.audit(req.ip, "preview.config", `${name} ${c ? `${c.dockerfile} :${c.port} ${c.memory} Mo${c.auto ? " auto" : ""}` : "removed"}`);
+      hub.audit(req.ip, "preview.config", `${name} ${c ? `${c.dockerfile} :${c.port} ${c.memory} Mo${c.root ? " root" : ""}${c.auto ? " auto" : ""}` : "removed"}`);
       store.setPreview(name, c);
       return { saved: true };
     },
@@ -248,6 +290,38 @@ export function registerForgeRoutes(hub: Hub) {
     }
   });
 
+  app.post<Id & { Body: { hours: number } }>(
+    "/api/forge/previews/:id/extend",
+    { schema: { params: idParams, body: body({ hours: { type: "integer", minimum: 1, maximum: 336 } }, ["hours"]) } },
+    async (req, reply) => {
+      if (needAgent(reply) || hub.needAdmin(req, reply)) return;
+      hub.audit(req.ip, "preview.extend", `${req.params.id} ${req.body.hours} h`);
+      try {
+        return await agent!.post("/forge/preview-extend", { id: req.params.id, hours: req.body.hours });
+      } catch (e) {
+        return fail(reply, e);
+      }
+    },
+  );
+  /** What the container itself says: it may hold more than a build does. */
+  app.get<Id>("/api/forge/previews/:id/output", { schema: { params: idParams } }, async (req, reply) => {
+    if (needAgent(reply) || hub.needAdmin(req, reply)) return;
+    try {
+      return await agent!.get("/forge/preview-output", { id: req.params.id });
+    } catch (e) {
+      return fail(reply, e);
+    }
+  });
+  app.post("/api/forge/previews/clean", async (req, reply) => {
+    if (needAgent(reply) || hub.needAdmin(req, reply)) return;
+    hub.audit(req.ip, "preview.clean");
+    try {
+      return await agent!.post("/forge/preview-clean", {});
+    } catch (e) {
+      return fail(reply, e);
+    }
+  });
+
   /* ── Workspaces: admin mode for all of it, the answer holds the password ── */
 
   app.get<Name>("/api/forge/projects/:name/workspace", { schema: { params: nameParams } }, async (req, reply) => {
@@ -259,94 +333,35 @@ export function registerForgeRoutes(hub: Hub) {
       return fail(reply, e);
     }
   });
-  const workspace = (method: "POST" | "DELETE", action: string, path: string) =>
-    app.route<Name>({
+  const workspace = <B extends object>(method: "POST" | "DELETE", url: string, action: string, path: string, schema?: object) =>
+    app.route<Name & { Body: B | undefined }>({
       method,
-      url: "/api/forge/projects/:name/workspace",
-      schema: { params: nameParams },
+      url: `/api/forge/projects/:name/workspace${url}`,
+      schema: { params: nameParams, ...(schema ? { body: schema } : {}) },
       handler: async (req, reply) => {
         const { name } = req.params;
         if (needAgent(reply) || unknown(reply, name) || hub.needAdmin(req, reply)) return;
-        hub.audit(req.ip, action, name);
+        hub.audit(req.ip, action, [name, ...Object.values(req.body ?? {})].join(" "));
         try {
-          return await agent!.post(path, { repo: name });
+          return await agent!.post(path, { ...(req.body as object | undefined), repo: name });
         } catch (e) {
           return fail(reply, e);
         }
       },
     });
-  workspace("POST", "workspace.start", "/forge/workspace");
-  workspace("DELETE", "workspace.stop", "/forge/workspace-stop");
-
-  /* ── Journal ── */
-
-  app.get("/api/forge/journal", async (_req, reply) => {
-    if (needAgent(reply)) return;
-    const roots = await agent!.get<string[]>("/forge/roots").catch(() => null);
-    const out: ForgeJournal = {
-      agent: Boolean(roots),
-      chat: Boolean(chat),
-      roots: roots ?? [],
-      repos: store.projects().map((p) => p.name),
-      settings: journal!.settings(),
-      lastError: journal!.lastError(),
-      writing: journal!.writing,
-      entries: journal!.entries(),
-    };
-    return out;
-  });
-  app.get<{ Params: { date: string } }>("/api/forge/journal/:date/note", { schema: { params: dateParams } }, async (req, reply) => {
-    if (needAgent(reply)) return;
+  // Without a folder: the whole repository.
+  workspace<{ dir?: string }>("POST", "", "workspace.start", "/forge/workspace", { type: ["object", "null"], additionalProperties: false, properties: { dir: { anyOf: [repoPath, { const: "." }] } } });
+  workspace<{ hours: number }>("POST", "/extend", "workspace.extend", "/forge/workspace-extend", body({ hours: { type: "integer", minimum: 1, maximum: 12 } }, ["hours"]));
+  workspace("DELETE", "", "workspace.stop", "/forge/workspace-stop");
+  app.get<Name>("/api/forge/projects/:name/folders", { schema: { params: nameParams } }, async (req, reply) => {
+    if (needAgent(reply) || unknown(reply, req.params.name)) return;
     try {
-      const text = await journal!.note(req.params.date);
-      return text === null ? reply.code(404).send({ error: "La note n'est plus là." }) : { text };
+      return await agent!.get("/forge/repo-folders", { repo: req.params.name });
     } catch (e) {
       return fail(reply, e);
     }
   });
-  app.post<{ Body: { date?: string } }>(
-    "/api/forge/journal/write",
-    { schema: { body: { type: "object", additionalProperties: false, properties: { date: dateSchema } } } },
-    async (req, reply) => {
-      if (needAgent(reply)) return;
-      const date = req.body.date ?? localDate();
-      if (Number.isNaN(Date.parse(`${date}T00:00:00`)) || date > localDate()) return reply.code(400).send({ error: "Date refusée." });
-      hub.audit(req.ip, "journal.write", date);
-      try {
-        const entry = await patient(journal!.write(date));
-        return entry === "pending" ? reply.code(202).send({ pending: true }) : { entry };
-      } catch (e) {
-        return fail(reply, e);
-      }
-    },
-  );
-  app.put<{ Body: ForgeJournalSettings }>(
-    "/api/forge/journal/settings",
-    {
-      schema: {
-        body: body(
-          {
-            enabled: { type: "boolean" },
-            root: { type: "string", minLength: 1, maxLength: 60 },
-            // No hidden folder, no "..".
-            folder: { type: "string", maxLength: 300, pattern: "^(?!.*(^|/)\\.)[^\\\\\\u0000]*$" },
-            time: { type: "string", pattern: "^([01]\\d|2[0-3]):[0-5]\\d$" },
-            excluded: { type: "array", maxItems: 200, items: { type: "string", maxLength: 100 } },
-          },
-          ["enabled", "root", "folder", "time", "excluded"],
-        ),
-      },
-    },
-    async (req, reply) => {
-      if (needAgent(reply)) return;
-      const now = journal!.settings();
-      // Where it writes on the server is a server setting.
-      if (req.body.root !== now.root || req.body.folder !== now.folder) {
-        if (hub.needAdmin(req, reply)) return;
-        hub.audit(req.ip, "journal.folder", `${req.body.root}:${req.body.folder}`);
-      }
-      journal!.setSettings(req.body);
-      return journal!.settings();
-    },
-  );
+
+  registerForgeToolRoutes(kit);
+  registerForgeJournalRoutes(kit, journal);
 }

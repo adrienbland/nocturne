@@ -39,6 +39,12 @@ export interface ForgePreviewConfig {
   buildArgs: Record<string, string>;
   env: Record<string, string>;
   auto: boolean;
+  /** Which branches build by themselves: "feat/*, !feat/draft-*". Empty: all but the main one. */
+  pattern?: string;
+  /** Lets the image start as root (nginx, postgres…). */
+  root?: boolean;
+  /** A Discord message when a build ends. */
+  notify?: boolean;
 }
 export interface ForgeProject {
   name: string;
@@ -63,17 +69,32 @@ export interface ForgeProjects {
 }
 /** 1 high, 2 normal, 3 low. */
 export type ForgePriority = 1 | 2 | 3;
+export type ForgeTaskState = "todo" | "doing" | "done";
 export interface ForgeTask {
   id: string;
   title: string;
   priority: ForgePriority;
+  state: ForgeTaskState;
   done: boolean;
+  /** Local day. */
+  due: string | null;
+  notes: string;
+  /** Id of a milestone of the same project. */
+  milestone: string | null;
   doneAt: string | null;
   createdAt: string;
 }
 export interface ForgeTaskToggle {
   task: ForgeTask;
   rpg: XpChange | null;
+}
+export interface ForgeMilestone {
+  id: string;
+  title: string;
+  due: string | null;
+  doneAt: string | null;
+  tasks: number;
+  tasksDone: number;
 }
 export interface ForgeBranch {
   branch: string;
@@ -93,10 +114,111 @@ export interface ForgeCommit {
   author: string;
   subject: string;
 }
+/** What the repository is made of, and what is being worked on. */
+export interface ForgeInsight {
+  languages: { name: string; bytes: number }[];
+  files: number;
+  size: number;
+  /** Changed since the last commit first, then the files of the last commits. */
+  recent: { path: string; at: string; committed: boolean }[];
+  packages: { dir: string; name: string; manager: "npm" | "pnpm" | "yarn"; scripts: { name: string; cmd: string }[] }[];
+  stashes: number;
+  remotes: { name: string; url: string }[];
+  readme: boolean;
+}
+export type ForgeHealthId = "gone" | "down" | "late" | "dirty" | "unpushed" | "behind" | "noRemote" | "stale" | "merged" | "stash" | "outdated" | "noReadme";
+/** One thing to look at; `bad` first. */
+export interface ForgeHealth {
+  id: ForgeHealthId;
+  tone: "bad" | "warn" | "note";
+  n: number;
+  /** Names of what is concerned, three at most. */
+  names: string[];
+}
+export interface ForgeOutdated {
+  manager: string;
+  at: string;
+  items: { name: string; current: string | null; wanted: string | null; latest: string; dev: boolean }[];
+}
+/** A command added by hand: a known program and its arguments, in a folder of the repository. */
+export interface ForgeCommand {
+  label: string;
+  dir: string;
+  argv: string[];
+}
+export interface ForgeRun {
+  id: string;
+  repo: string;
+  dir: string;
+  label: string;
+  argv: string[];
+  state: "running" | "done" | "failed" | "stopped";
+  code: number | null;
+  startedAt: string;
+  endedAt: string | null;
+}
+/** Minutes. `focus`: sessions tied to the project; `commits`: a guess from the times of its commits. */
+export interface ForgeTime {
+  week: { focus: number; commits: number };
+  month: { focus: number; commits: number };
+  total: number;
+}
+export interface ForgeNote {
+  path: string;
+  title: string;
+  excerpt: string;
+  /** Chosen by hand, or found by the name of the project. */
+  pinned: boolean;
+}
+export interface ForgeFile {
+  path: string;
+  binary: boolean;
+  text: string | null;
+  sha: string | null;
+}
+export interface ForgejoStatus {
+  url: string | null;
+  /** Whether a token is kept; the token itself never leaves the server. */
+  token: boolean;
+  login: string | null;
+}
+export interface ForgejoRepo {
+  slug: string;
+  name: string;
+  description: string;
+  private: boolean;
+  mirror: boolean;
+  mirrorOf: string | null;
+  mirroredAt: string | null;
+  empty: boolean;
+  size: number;
+  branch: string | null;
+  url: string;
+  updatedAt: string;
+  /** The project of the dev folder that is pushed there. */
+  local: string | null;
+}
+/** One run of the playground, with the files as they were. */
+export interface ForgeCodeRun {
+  id: string;
+  at: string;
+  lang: string;
+  entry: string;
+  stdin: string;
+  exitCode: number | null;
+  ms: number;
+  output: string;
+}
 export interface ForgeProjectDetail {
   agent: boolean;
   project: ForgeProject;
   tasks: ForgeTask[];
+  milestones: ForgeMilestone[];
+  insight: ForgeInsight | null;
+  health: ForgeHealth[];
+  time: ForgeTime;
+  outdated: ForgeOutdated | null;
+  commands: ForgeCommand[];
   branches: ForgeBranch[];
   branchCount: number;
   commits: ForgeCommit[];
@@ -126,11 +248,22 @@ export interface ForgePreview {
   subject: string;
   state: ForgePreviewState;
   error: string | null;
+  /** A failure the page can explain: BuildKit missing, root needed, wrong port. */
+  hint?: "buildkit" | "root" | "port" | null;
   queuedAt: string;
   startedAt: string | null;
   finishedAt: string | null;
   /** What is online now: the previous version while a new one builds, or after it failed. */
-  live: { commit: string; port: number; startedAt: string; expiresAt: string } | null;
+  live: {
+    commit: string;
+    port: number;
+    startedAt: string;
+    expiresAt: string;
+    /** What its first page answers (0: nothing), in how long, and the weight of the image; null until known. */
+    status?: number | null;
+    ms?: number | null;
+    size?: number | null;
+  } | null;
 }
 export interface ForgePreviews {
   /** Address to open; null: the one Nocturne itself is opened with. */
@@ -142,10 +275,22 @@ export interface ForgeWorkspace {
   host: string | null;
   state: "stopped" | "starting" | "running" | "failed";
   port: number | null;
+  /** Folder of the repository it opens on. */
+  dir: string;
   startedAt: string | null;
   expiresAt: string | null;
   error: string | null;
   password: string | null;
+}
+export interface ForgeJournalProject {
+  name: string;
+  title: string;
+  commits: { hash: string; branch: string; subject: string; date: string }[];
+  summary: string | null;
+  /** Tasks finished that day. */
+  tasks?: string[];
+  /** Minutes of focus. */
+  focus?: number;
 }
 export interface ForgeJournalEntry {
   date: string;
@@ -153,7 +298,34 @@ export interface ForgeJournalEntry {
   path: string;
   commits: number;
   writtenAt: string;
-  projects: { name: string; title: string; commits: { hash: string; branch: string; subject: string; date: string }[]; summary: string | null }[];
+  /** Changed by hand: Nocturne no longer rewrites it. */
+  edited: boolean;
+  projects: ForgeJournalProject[];
+}
+/** What would be written, to read and change first. */
+export interface ForgeJournalDraft {
+  /** A day, or a week ("2030-W01"). */
+  key: string;
+  path: string;
+  /** new: no note yet; auto: as Nocturne wrote it; edited: changed by hand; foreign: somebody else's. */
+  state: "new" | "auto" | "edited" | "foreign";
+  /** The note as it is in the vault. */
+  current: string | null;
+  sha: string | null;
+  /** The note as Nocturne would write it now. */
+  text: string;
+  projects: { name: string; title: string; commits: number; tasks: number; focus: number; summary: boolean }[];
+}
+export interface ForgeJournalWeek {
+  /** "2030-W01", from Monday to Sunday. */
+  week: string;
+  from: string;
+  to: string;
+  /** null: no note for this week yet. */
+  path: string | null;
+  summary: string | null;
+  edited: boolean;
+  writtenAt: string | null;
 }
 export interface ForgeJournalSettings {
   enabled: boolean;
@@ -162,6 +334,11 @@ export interface ForgeJournalSettings {
   /** "23:30", local time. */
   time: string;
   excluded: string[];
+  /** Whether the finished tasks and the focus time are told too. */
+  tasks: boolean;
+  focus: boolean;
+  /** A note of the week, on Sunday. */
+  weekly: boolean;
 }
 export interface ForgeJournal {
   agent: boolean;
@@ -174,6 +351,7 @@ export interface ForgeJournal {
   /** The day being written now, when the model takes its time. */
   writing: string | null;
   entries: ForgeJournalEntry[];
+  weeks: ForgeJournalWeek[];
 }
 export interface ForgeSummary {
   /** The 5 most recent. */

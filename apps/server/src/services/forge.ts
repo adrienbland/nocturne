@@ -1,8 +1,9 @@
-import type { ForgeCi, ForgeContainer, ForgePreview, ForgePreviewConfig, ForgePreviews, ForgeProject, ForgeProjects, ForgeRepo, ForgeSummary, ForgeTask } from "@nocturne/shared";
+import type { ForgeCi, ForgeContainer, ForgePreview, ForgePreviewConfig, ForgePreviews, ForgeProject, ForgeProjects, ForgeRepo, ForgeRun, ForgeSummary, ForgeTask } from "@nocturne/shared";
 import { AgentError, type Agent } from "./agent.js";
 import type { Chat } from "./ai.js";
 import type { EventBus } from "./events.js";
 import type { AgentCommit } from "./forge-journal.js";
+import { branchMatches } from "./forge-health.js";
 import { oneParagraph } from "./forge-journal.js";
 import type { ForgeStore, ProjectRow } from "./forge-store.js";
 
@@ -30,6 +31,8 @@ export class Forge {
     private store: ForgeStore,
     private bus: EventBus,
     private agent: Agent | null,
+    /** Told when a build ends, for the projects that asked. */
+    private tell: (title: string, detail: string, good: boolean) => void = () => undefined,
   ) {}
 
   /** What the agent sees, at most `maxAge` old; null when it does not answer. */
@@ -147,7 +150,7 @@ export class Forge {
     }
   }
   startPreview(repo: string, branch: string, config: ForgePreviewConfig) {
-    const { auto: _auto, ...rest } = config;
+    const { auto: _auto, pattern: _pattern, notify: _notify, ...rest } = config;
     return this.agent!.post<{ id: string; state: string }>("/forge/preview", { repo, branch, config: rest });
   }
 
@@ -160,8 +163,10 @@ export class Forge {
       const ended = p.finishedAt && (p.state === "running" || p.state === "failed");
       next[p.id] = ended ? mark : (seen[p.id] ?? "");
       if (!ended || seen[p.id] === mark || Date.now() - Date.parse(p.finishedAt!) > 30 * 60_000) continue;
-      const title = this.store.project(p.repo)?.title ?? p.repo;
+      const row = this.store.project(p.repo);
+      const title = row?.title ?? p.repo;
       const data = { repo: p.repo, branch: p.branch, commit: p.commit, ...(p.live ? { port: p.live.port } : {}), ...(p.error ? { error: p.error } : {}) };
+      if (row?.preview?.notify) this.tell(`Aperçu de ${title} (${p.branch}) ${p.state === "running" ? "en ligne" : "raté"}`, p.error ?? p.subject, p.state === "running");
       if (p.state === "running") this.bus.publish({ type: "preview.ready", source: "forge", level: "success", title: `Aperçu de ${title} (${p.branch}) en ligne.`, data });
       else this.bus.publish({ type: "preview.failed", source: "forge", level: "error", title: `Aperçu de ${title} (${p.branch}) raté.`, data });
     }
@@ -179,7 +184,7 @@ export class Forge {
       for (const h of r?.heads ?? []) {
         const key = `${p.name}/${h.branch}`;
         const mine = items.find((i) => i.repo === p.name && i.branch === h.branch);
-        const wanted = (h.branch !== r!.main && now - Date.parse(h.date) < DAY) || Boolean(mine?.live);
+        const wanted = (branchMatches(p.preview!.pattern, h.branch, r!.main) && now - Date.parse(h.date) < DAY) || Boolean(mine?.live);
         if (!wanted || tried[key] === h.hash || mine?.commit === h.hash) continue;
         try {
           await this.startPreview(p.name, h.branch, p.preview!);
@@ -195,6 +200,24 @@ export class Forge {
   /** Asked by hand: the automatic pass does not build that commit again. */
   markTried(repo: string, branch: string, commit: string) {
     this.store.setState("previews.tried", { ...this.store.state<Record<string, string>>("previews.tried"), [`${repo}/${branch}`]: commit });
+  }
+
+  /* ── Commands ── */
+
+  /** The project's runs, or all of them. The long ones say once that they ended. */
+  async commandRuns(repo?: string): Promise<ForgeRun[]> {
+    const all = await this.agent!.get<ForgeRun[]>("/forge/runs", { repo });
+    const since = this.store.state<string>("runs.told") ?? new Date(Date.now() - 10 * 60_000).toISOString();
+    let last = since;
+    for (const r of all.filter((x) => x.endedAt && x.endedAt > since)) {
+      if (r.endedAt! > last) last = r.endedAt!;
+      if (r.state === "stopped" || Date.parse(r.endedAt!) - Date.parse(r.startedAt) < 20_000) continue;
+      const title = this.store.project(r.repo)?.title ?? r.repo;
+      this.bus.publish({ type: `project.${r.state}`, source: "forge", level: r.state === "done" ? "success" : "error", title: `${title} : « ${r.label} » ${r.state === "done" ? "terminé" : "en échec"}.`, data: { repo: r.repo, code: r.code } });
+    }
+    // Asked for one project only: the others are told at the next full pass.
+    if (!repo && last !== since) this.store.setState("runs.told", last);
+    return all;
   }
 
   /* ── New commits ── */
@@ -229,6 +252,7 @@ export class Forge {
     if (!this.agent) return;
     const heads = await this.agent.get<AgentHeads[]>("/forge/heads");
     this.store.ensure(heads.map((h) => h.repo));
+    await this.commandRuns().catch(() => undefined);
     await this.watchCommits(
       heads.map((h) => h.repo),
       now,
