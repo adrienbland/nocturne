@@ -20,6 +20,8 @@ export interface LangItem {
   /** say: the French of what was heard, and good answers to compare with. */
   heardFrench?: string;
   models?: string[];
+  /** Asked again after a miss: it no longer counts. */
+  again?: boolean;
 }
 export interface LangCheck {
   right: boolean;
@@ -41,7 +43,9 @@ export interface LangRun {
   ref: string;
   title: string;
   position: number;
+  /** Questions, with those asked a second time; `scored` counts the first times only. */
   total: number;
+  scored: number;
   right: number;
   finished: boolean;
   item: LangItem | null;

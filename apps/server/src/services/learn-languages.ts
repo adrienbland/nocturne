@@ -28,6 +28,9 @@ import { awardXp } from "./rpg.service.js";
 
 export const LEVELS: LearnLevel[] = ["A1", "A2", "B1", "B2", "C1", "C2"];
 export const SESSION_XP = 30;
+/** Once a day and a language, whatever was practised first: the reference is the same for all. */
+export const payPractice = (db: Database.Database, l: { id: string; name: string }, today: string) =>
+  awardXp(db, { stat: "arcana", deltaXp: SESSION_XP, source: "learn", label: `Séance de langue : ${l.name}`, ref: `learn-session:${l.id}:${today}` });
 const DECKS: Record<string, Partial<Record<LearnLevel, string>>> = { en: EN_DECK, es: ES_DECK, de: DE_DECK };
 
 interface LanguageRow {
@@ -113,7 +116,7 @@ export function typingPhrases(db: Database.Database): TypingPhrases {
 
 export class LearnError extends Error {
   constructor(
-    readonly status: 400 | 404 | 409,
+    readonly status: 400 | 404 | 409 | 504,
     message: string,
   ) {
     super(message);
@@ -163,7 +166,7 @@ export class Languages {
         KNOWN_DAYS,
       ),
       leeches: this.count("SELECT COUNT(*) n FROM learn_words WHERE language_id = ? AND leech = 1", id),
-      doneToday: this.count("SELECT COUNT(*) n FROM learn_sessions WHERE language_id = ? AND local_date = ? AND finished_at IS NOT NULL", id, today) > 0,
+      doneToday: this.count("SELECT COUNT(*) n FROM learn_sessions WHERE language_id = ? AND local_date = ? AND finished_at IS NOT NULL", id, today) > 0 || this.count("SELECT COUNT(*) n FROM lang_runs WHERE language_id = ? AND local_date = ? AND finished_at IS NOT NULL", id, today) > 0,
       openSession: this.openSession(id, today)?.id ?? null,
     };
   }
@@ -261,6 +264,18 @@ export class Languages {
     return { total, words: rows.map((r) => this.word(r)) };
   }
 
+  /** Forgotten twice or more, the most forgotten first. */
+  hardWords(languageId: string): (LearnWord & { lapses: number })[] {
+    return (
+      this.db
+        .prepare(
+          `SELECT w.*, SUM(c.lapses) lapses FROM learn_words w JOIN learn_cards c ON c.word_id = w.id
+           WHERE w.language_id = ? GROUP BY w.id HAVING SUM(c.lapses) >= 2 OR w.leech = 1 ORDER BY w.leech DESC, lapses DESC, w.term LIMIT 60`,
+        )
+        .all(languageId) as (WordRow & { lapses: number })[]
+    ).map((r) => ({ ...this.word(r), lapses: r.lapses }));
+  }
+
   updateWord(id: string, p: Partial<NewWord> & { resume?: boolean }): LearnWord {
     const w = this.wordRow(id);
     const term = p.term?.trim() ?? w.term;
@@ -294,8 +309,8 @@ export class Languages {
     return { wordId: w.id, direction, recall, hasGap: !!w.gap, exampleWords: !w.example_translation ? 0 : w.example.split(/\s+/).filter(Boolean).length };
   }
 
-  /** Starts today's session, or gives back the one that was left. `extra`: more new words than the daily limit. */
-  start(languageId: string, o: { listening?: boolean; extra?: number; today?: string } = {}): LearnSession {
+  /** Starts today's session, or gives back the one that was left. `extra`: more new words than the daily limit; `minutes`: another length than the usual one. */
+  start(languageId: string, o: { listening?: boolean; extra?: number; minutes?: number; today?: string } = {}): LearnSession {
     const today = o.today ?? localDate();
     const l = this.row(languageId);
     const open = this.openSession(languageId, today);
@@ -315,7 +330,7 @@ export class Languages {
       .sort((a, b) => a.far - b.far)
       .slice(0, this.freshLeft(l, today) + (o.extra ?? 0))
       .map(({ w }) => this.candidate(w, "recognise", 0));
-    const steps = planSession(due, fresh, l.minutes, { listening: o.listening });
+    const steps = planSession(due, fresh, o.minutes ?? l.minutes, { listening: o.listening });
     if (!steps.length) throw new LearnError(409, "Rien à revoir aujourd'hui.");
     const id = randomUUID();
     this.db
@@ -413,9 +428,7 @@ export class Languages {
       this.db
         .prepare("UPDATE learn_sessions SET steps_json = ?, position = ?, answered = answered + 1, correct = correct + ?, missed_json = ?, finished_at = ? WHERE id = ?")
         .run(JSON.stringify(steps), position, o.grade > 1 ? 1 : 0, JSON.stringify([...missed]), done ? new Date().toISOString() : null, id);
-      const rpg = done
-        ? awardXp(this.db, { stat: "arcana", deltaXp: SESSION_XP, source: "learn", label: `Séance de langue : ${l.name}`, ref: `learn-session:${l.id}:${today}` })
-        : null;
+      const rpg = done ? payPractice(this.db, l, today) : null;
       return { session: this.session(this.sessionRow(id)), rpg, language: l.name };
     })();
   }
