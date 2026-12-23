@@ -24,6 +24,8 @@ const useApply = () =>
     ["server-jobs", "docker-updates"],
   );
 const major = (image: string, tag: string) => (/:v?(\d+)/.exec(image)?.[1] ?? "") !== (/^v?(\d+)/.exec(tag)?.[1] ?? "");
+/** One at a time, with a backup before: the data of the others, and what the house stands on (names, addresses, passwords, files). */
+const CARE = /postgres|mysql|mariadb|mongo|influxdb|(^|[-_/])(db|database)([-_:]|$)|adguard|pihole|unbound|nginx-proxy|traefik|caddy|vaultwarden|authelia|authentik|nextcloud|gitea|forgejo|garage|minio|home-?assistant|portainer/i;
 const WHY: Record<string, MessageKey> = { private: "dk.up.private", busy: "dk.up.busy", unreachable: "dk.up.unreachable", untagged: "dk.up.untagged" };
 
 export function UpdatesView() {
@@ -43,7 +45,9 @@ export function UpdatesView() {
   const unsure = items.filter((i) => i.state === "unknown");
   const fine = items.filter((i) => (i.state === "ok" || i.state === "fixed") && !i.newer);
   const local = items.filter((i) => i.state === "local");
-  const all = fresh.filter((i) => i.can);
+  const safe = fresh.filter((i) => i.can);
+  const all = safe.filter((i) => !CARE.test(i.container) && !CARE.test(i.image));
+  const alone = safe.filter((i) => !all.includes(i));
   const n = fresh.length + higher.length;
   // One line per service of the repository, even when several of its containers are behind.
   const jobs = (list: ImageUpdate[]) => list.filter((u, i) => u.owner !== "git" || list.findIndex((x) => x.stack === u.stack) === i);
@@ -62,6 +66,7 @@ export function UpdatesView() {
         )}
         {!admin.open && <span className="text-[13px] text-ivory-500">{t("server.needAdmin")}</span>}
       </div>
+      {alone.length > 0 && all.length > 1 && <p className="-mt-4 mb-8 max-w-[64ch] text-[13.5px] text-ivory-400">{t("dk.up.alone", { names: alone.map((u) => u.container).join(", ") })}</p>}
       {checking && (
         <div className="mb-8 max-w-md" role="status">
           <Meter value={checking.total ? checking.done / checking.total : 0} label={t("dk.up.checking")} tone="ivory" />
