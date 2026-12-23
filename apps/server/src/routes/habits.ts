@@ -9,18 +9,21 @@ import { idParams, statSchema, titleSchema } from "./schemas.js";
 
 const HABIT_XP = 15;
 
+/** SQLite writes its instants in UTC, without saying so. */
+const dayOf = (at: string) => localDate(new Date(/[zZ]$/.test(at) ? at : `${at.replace(" ", "T")}Z`));
+
 /** Active habits with their last-7-days log and current streak. */
 export function listHabits(db: Database.Database): HabitItem[] {
   const habits = db
-    .prepare("SELECT id, name, stat FROM habits WHERE active = 1 ORDER BY created_at ASC")
-    .all() as Array<{ id: string; name: string; stat: RpgStat }>;
+    .prepare("SELECT id, name, stat, created_at FROM habits WHERE active = 1 ORDER BY created_at ASC")
+    .all() as Array<{ id: string; name: string; stat: RpgStat; created_at: string }>;
   const logs = db
     .prepare("SELECT l.habit_id, l.log_date FROM habit_logs l JOIN habits h ON h.id = l.habit_id WHERE h.active = 1 ORDER BY l.log_date ASC")
     .all() as Array<{ habit_id: string; log_date: string }>;
   const weekStart = localDateMinus(6);
-  return habits.map((h) => {
+  return habits.map(({ created_at, ...h }) => {
     const dates = logs.filter((l) => l.habit_id === h.id).map((l) => l.log_date);
-    return { ...h, completedDates: dates.filter((d) => d >= weekStart), streak: countStreak(new Set(dates)) };
+    return { ...h, completedDates: dates.filter((d) => d >= weekStart), streak: countStreak(new Set(dates)), createdOn: dayOf(created_at) };
   });
 }
 
@@ -43,7 +46,7 @@ export function registerHabitRoutes(app: FastifyInstance, db: Database.Database)
       const { name, stat = "vitality" } = req.body;
       const id = randomUUID();
       db.prepare("INSERT INTO habits (id, name, stat) VALUES (?, ?, ?)").run(id, name.trim(), stat);
-      return reply.code(201).send({ id, name: name.trim(), stat, completedDates: [], streak: 0 });
+      return reply.code(201).send({ id, name: name.trim(), stat, completedDates: [], streak: 0, createdOn: localDate() });
     }
   );
 

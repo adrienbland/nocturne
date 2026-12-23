@@ -44,6 +44,20 @@ test("a jump goes up, comes down on the floor it left, and lands with its weight
   assert.ok(w.hit > 0.3);
 });
 
+test("walls hold who jumps at them, and nobody falls out of the world", () => {
+  for (const open of [false, true]) {
+    const house = { floors: floorsOf(open), ways: WAYS };
+    for (const f of house.floors)
+      for (const side of [-1, 1]) {
+        const w = newWalker({ floor: f.id, x: side < 0 ? f.x0 + 20 : f.x1 - 20 }, f.y);
+        for (let i = 0; i < 400; i++) stepWalker(w, house, { ...NO_HANDS, left: side < 0, right: side > 0, jump: i % 60 < 30 }, 1 / 60);
+        for (let i = 0; i < 200; i++) stepWalker(w, house, { ...NO_HANDS }, 1 / 60);
+        // Only the balcony is open, on its left: one lands in the library under it.
+        assert.equal(w.floor, f.id === "gallery" && side < 0 ? "first" : f.id, `${f.id} ${side}`);
+      }
+  }
+});
+
 test("a click means the floor below it", () => {
   assert.equal(floorUnder(map, 700, -60).floor, "ground");
   assert.equal(floorUnder(map, 700, -400).floor, "first");
@@ -79,12 +93,13 @@ test("nothing is invented: no answer is a mute room, no agent a sealed one", () 
 
 test("a plant grows with its streak and withers when forgotten", () => {
   const now = new Date(2031, 4, 20, 10).getTime();
-  const habit = (completedDates: string[], streak: number) => plantOf({ id: "h", name: "Lire", stat: "arcana", completedDates, streak }, now);
+  const habit = (completedDates: string[], streak: number, createdOn = "2030-01-01") => plantOf({ id: "h", name: "Lire", stat: "arcana", completedDates, streak, createdOn }, now);
   assert.equal(habit(["2031-05-19", "2031-05-20"], 12).dry, 0);
   assert.equal(habit(["2031-05-20"], 1).today, true);
   const left = habit(["2031-05-16"], 0).dry;
   assert.ok(left > 0.3 && left < 0.7);
   assert.equal(habit([], 0).dry, 1);
+  assert.equal(habit([], 0, "2031-05-20").dry, 0, "just sown is not dead");
 });
 
 test("the sky follows the date", () => {

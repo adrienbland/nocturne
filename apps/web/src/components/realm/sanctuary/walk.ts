@@ -106,6 +106,8 @@ export interface Walker {
   dir: number;
   face: 1 | -1;
   floor: string | null;
+  /** In the air: the walls it stays between. */
+  walls: [number, number] | null;
   way: string | null;
   /** Where on the way, 0 at the bottom, 1 at the top. */
   u: number;
@@ -121,7 +123,7 @@ export interface Walker {
   landed: number;
   hit: number;
 }
-export const newWalker = (p: Place, y: number, speed = 108, stride = 57): Walker => ({ x: p.x, y, vx: 0, vy: 0, dir: 1, face: 1, floor: p.floor, way: null, u: 0, phase: 0, plan: null, walk: speed, run: speed * 1.85, stride, hurry: false, landed: 9, hit: 0 });
+export const newWalker = (p: Place, y: number, speed = 108, stride = 57): Walker => ({ x: p.x, y, vx: 0, vy: 0, dir: 1, face: 1, floor: p.floor, walls: null, way: null, u: 0, phase: 0, plan: null, walk: speed, run: speed * 1.85, stride, hurry: false, landed: 9, hit: 0 });
 
 const G = 1150;
 const JUMP = 372;
@@ -217,6 +219,7 @@ export function stepWalker(w: Walker, map: Map2, hands: Hands | null, dt: number
     if (hands?.jump) {
       w.vy = -JUMP;
       w.floor = null;
+      w.walls = [f.open ?? f.x0, f.x1];
     } else w.y = f.y;
   } else {
     // In the air: less hold on the way it goes, all of its weight.
@@ -225,7 +228,9 @@ export function stepWalker(w: Walker, map: Map2, hands: Hands | null, dt: number
     // Letting go of the key makes a small jump.
     w.vy += (w.vy < -90 && hands && !hands.jump && !w.plan ? G * 1.9 : G) * dt;
     const y0 = w.y;
-    w.x += w.vx * dt;
+    const ground = map.floors.find((f) => f.id === "ground")!;
+    const [left, right] = w.walls ?? [ground.x0, ground.x1];
+    w.x = Math.min(right, Math.max(left, w.x + w.vx * dt));
     w.y += w.vy * dt;
     if (w.vy >= 0)
       for (const f of map.floors)
@@ -238,8 +243,6 @@ export function stepWalker(w: Walker, map: Map2, hands: Hands | null, dt: number
           told = "land";
           break;
         }
-    const ground = map.floors.find((f) => f.id === "ground")!;
-    w.x = Math.min(ground.x1, Math.max(ground.x0, w.x));
   }
   turn(w, dt);
   return told;

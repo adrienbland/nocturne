@@ -49,6 +49,8 @@ export interface HabitItem {
   stat: RpgStat;
   /** Local dates (YYYY-MM-DD) completed within the last 7 days, oldest first. */
   completedDates: string[];
+  /** Local day it was created. */
+  createdOn: string;
   /** Consecutive local days completed, ending today (or yesterday if today is not done yet). */
   streak: number;
 }

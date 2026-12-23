@@ -53,12 +53,14 @@ export interface Floor {
   y: number;
   x0: number;
   x1: number;
+  /** An open edge: how far to the left one may jump off it. Every other edge is a wall. */
+  open?: number;
 }
 export const FLOORS: Floor[] = [
   { id: "deep", y: 330, x0: 14, x1: 1786 },
   { id: "ground", y: 0, x0: -760, x1: 3000 },
   { id: "first", y: -330, x0: 14, x1: 1786 },
-  { id: "gallery", y: -470, x0: 1012, x1: 1204 },
+  { id: "gallery", y: -470, x0: 1012, x1: 1204, open: 594 },
   { id: "second", y: -640, x0: 114, x1: 1786 },
   { id: "landing", y: -790, x0: 114, x1: 466 },
   { id: "top", y: -940, x0: 114, x1: 466 },

@@ -146,7 +146,8 @@ export function plantOf(h: HabitItem, now: number): Plant {
   const today = h.completedDates.includes(dayOf(new Date(now)));
   const week = new Set(h.completedDates).size;
   // Nothing for two days and it bends; a week without water and it is dead.
-  const last = [...h.completedDates].sort().at(-1);
+  // Never watered: it counts from the day it was sown.
+  const last = [...h.completedDates].sort().at(-1) ?? h.createdOn;
   const since = last ? Math.max(0, daysTo(`${last}T12:00:00`, now) * -1) : 8;
   return { id: h.id, name: h.name, stat: h.stat, streak: h.streak, today, week, dry: h.streak > 0 ? 0 : Math.min(1, Math.max(0, (since - 1) / 6)) };
 }
@@ -242,8 +243,8 @@ export function citadelOf(a: Answers, now = Date.now()): Citadel {
     dungeon: {
       state: a.pot.absent || a.pot.data?.honeypot === null ? "sealed" : stateOf(a.pot, !!pot?.total),
       total: pot?.total ?? 0,
-      today: pot?.sessions.filter((s) => dayOf(new Date(s.at)) === today).length ?? 0,
-      inside: pot?.sessions.filter((s) => s.inside).length ?? 0,
+      today: pot?.today ?? pot?.sessions.filter((s) => dayOf(new Date(s.at)) === today).length ?? 0,
+      inside: pot?.inside ?? pot?.sessions.filter((s) => s.inside).length ?? 0,
       last: pot?.sessions[0]?.ip ?? null,
     },
     roof: { state: "open" },

@@ -75,6 +75,9 @@ export interface Traffic {
 }
 export interface Honeypot {
   total: number;
+  /** Of all of them, not only of the last ones listed. */
+  today?: number;
+  inside?: number;
   sessions: { id: string; ip: string; at: string; tries: number; inside: boolean; commands: string[]; files: string[] }[];
   ips: Count[];
   users: Count[];

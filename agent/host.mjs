@@ -208,7 +208,9 @@ async function honeypot() {
   const list = [...sessions.values()].filter((s) => s.ip).sort((a, b) => b.at.localeCompare(a.at));
   const ips = new Map();
   for (const s of list) bump(ips, s.ip);
-  return { sessions: list.slice(0, 60), total: list.length, ips: top(ips, 12), users: top(users, 12), passwords: top(passwords, 12), commands: top(commands, 12) };
+  const day = new Date().toDateString();
+  const today = list.filter((s) => new Date(s.at).toDateString() === day).length;
+  return { sessions: list.slice(0, 60), total: list.length, today, inside: list.filter((s) => s.inside).length, ips: top(ips, 12), users: top(users, 12), passwords: top(passwords, 12), commands: top(commands, 12) };
 }
 
 /* ── Search in text files (notes, code) under a root ── */
