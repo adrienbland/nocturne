@@ -17,7 +17,7 @@ Rules:
 
 - **Events:** what happened goes through `hub.bus.publish({ type: "area.what", title, level, data })`. Automations and the log follow from there. Titles are shown to the user: French, one sentence.
 - **Sensitive actions** (anything that changes the server) call `hub.needAdmin(req, reply)` first and `hub.audit(...)`.
-- **Look:** ink, ivory and crimson (`tailwind.config.js`, `styles.css`): `pill-*` buttons, `field`, `title`, `display`, `num`; `PageHeader`, `Tabs`, `SectionTitle`, `Empty`, `Skeleton`, `LoadError`, `Field` in `components/ui.tsx`. Flat surfaces, hairlines, no gradients, crimson only for what matters. Everything works at 390 px wide, with the keyboard, and with reduced motion.
-- **Words:** plain, short, no jargon, no exclamation marks. Say what the button does.
+- **Look:** `docs/DESIGN.md` is the reference; the pieces are in `components/ui.tsx` and, for the server, `components/server/kit.tsx`. Crimson only for what matters. Everything works at 390 px wide, with the keyboard, and with reduced motion.
+- **Words:** plain, short, no jargon, no exclamation marks. Say what the button does. Counts are written in the plural (`{n} cartes`): `i18n/one.ts` drops the mark when there is one.
 - **Try it:** `scripts/dev-worktree.sh <n>` runs this checkout on its own ports and data.
 - **Public repository:** no personal data, private address, name of a real bank account or home path in the code, tests or fixtures (`scripts/check-privacy.sh`).

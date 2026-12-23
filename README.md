@@ -1,57 +1,34 @@
 # NOCTURNE
 
-**Self-hosted personal productivity, homelab, Git, Obsidian & dark-fantasy RPG command cockpit.**
+**One self-hosted app for school, money, code, a home server, and the small rituals that keep them going.**
 
-Nocturne combines an offline-first PWA (and optional Tauri desktop app) with a lightweight Fastify + SQLite backend designed to unify your daily focus, study/knowledge vault, Git repositories, server operations, and self-hosted web apps under one cohesive **Ink, Ivory & Crimson** interface.
+An installable web app (React) with a small server (Fastify and SQLite), and a host agent for what touches the machine. Everything stays at home; every integration is optional.
 
----
+## The spaces
 
-## Core Pillars
+* **Today:** contracts of the day, deadlines, focus timer, habits, planning, captures.
+* **School:** timetable, courses, exams, grades, revision cards, quizzes from past papers, vault notes.
+* **Money:** accounts, envelopes, subscriptions, goals, reports, what-if, sharing with others; bank statements or an open-banking connection.
+* **Forge:** Git in full from the browser, GitHub and Forgejo, workflows, pull requests, releases, previews of a branch, workspaces, a code editor, a development journal written from commits.
+* **Server:** pulse and history, containers in full, services described in Git, game servers, network and intrusion alerts, terminal, files, remote desktop, secret links, storage, encrypted backups, quiet nights, rules ("when this happens, do that"), a phone API and widget, a Discord bot with its own server.
+* **Lab:** languages, touch typing with a keyboard lit by finger, small models trained on your own data, simulations where creatures learn.
+* **Character:** all of it earns essence, ranks and relics.
 
-* **Dark-Fantasy RPG Progression:** 4-stat character sheet (*Arcana*, *Forge*, *Dominion*, *Vitality*), Essence (XP), Ranks (*Neophyte → Sovereign*), Daily Contracts (P1–P5), Boss Fights with animated HP bars, floating `+XP` feedback, relics, and optional ambient effects.
-* **Obsidian Vault Bridge & Graph View:** Two-way Markdown/frontmatter sync, automatic `[[wikilinks]]` suggestions, spaced-repetition flashcards (SM-2), and a 60 FPS full-screen force-directed **Graph View** with toggleable layers (notes, Git repos, services, Boss Fights).
-* **Git & GitHub Command Center:** Multi-repo cards, interactive commit/branch graph, side-by-side colored diff viewer, 365-day crimson commit heatmap, in-app staging/committing (with AI-assisted messages), 1-click GitHub forks, and PR/Actions tracking.
-* **Homelab Ops, Terminal & Files:**
-  * Embedded `xterm.js` + `node-pty` server terminal with saved macros and an AI Terminal Co-Pilot.
-  * Dual-pane file manager (local PC ↔ server).
-  * Pterodactyl Client API controls (start/stop/restart/console/stats).
-  * Visual **App Portal Gallery** to launch and embed your self-hosted web apps inside Nocturne (via `CSP frame-ancestors` in PWA or native multi-webview in Tauri).
-  * Remote desktop integration (`noVNC`/`wayvnc` or Guacamole portal + `rustdesk://` handoff).
-* **Context-Aware AI Familiar (`Ctrl+J`):** Routes through any OpenAI-compatible AI gateway and/or local Ollama, reading the active module context (terminal errors, Git diffs, Obsidian notes, server logs).
-* **Discord Webhook Dispatcher:** Rich color-coded embeds for upcoming deadlines, Git activity, server alerts, daily briefings, and RPG milestones.
-
----
-
-## Quick Start
+## Quick start
 
 ```bash
-# 1. Copy example configuration (never commit .env or config.local.json)
-cp .env.example .env
+cp .env.example .env                       # never commit .env or config.local.json
 cp config.example.json config.local.json
-
-# 2. Install dependencies
 pnpm install
-
-# 3. Run in development (Server :4200, Web :4201)
-pnpm dev
+pnpm dev                                   # server :4200, web :4201
 ```
 
-For Docker Compose deployment and reverse proxy setup, see [docs/SETUP.md](docs/SETUP.md).
-
----
+With Docker Compose, a reverse proxy and the host agent: [docs/SETUP.md](docs/SETUP.md).
 
 ## Documentation
 
-* [Architecture & API Map](docs/ARCHITECTURE.md)
-* [Installation & Deployment Guide](docs/SETUP.md)
-* [Privacy & Public Repo Hygiene](docs/PRIVACY.md)
-
----
-
-## Roadmap
-
-* [x] **Phase 0 — Skeleton & Documentation:** Monorepo, shared types, Fastify + SQLite schema, Docker Compose, privacy guard, and docs.
-* [ ] **Phase 1 — Core Cockpit & RPG MVP:** GambitLab-inspired Ink/Ivory/Crimson UI shell, `Ctrl+K`, Pomodoro, P1–P5 Contracts, Deadlines Runway, Habits, 4-stat Radar Chart & Boss Fights.
-* [ ] **Phase 2 — Obsidian Bridge, Graph View, AI & Discord:** Live vault watcher, auto-wikilinks, 60 FPS Graph View, SM-2 Flashcards, AI Familiar (`Ctrl+J`), and Discord Webhooks.
-* [ ] **Phase 3 — Git/GitHub, Terminal, Files & Portals:** Commit/branch graph, forks/PRs, `xterm.js` terminal, dual-pane explorer, Pterodactyl deck, telemetry charts, and embedded App Portals.
-* [ ] **Phase 4 — 2D Sanctum Hall & Tauri Desktop (`.exe`):** Interactive 2D hall, sound/relic polish, and native Tauri desktop build with multi-webview portals.
+* [Installation and deployment](docs/SETUP.md)
+* [Architecture and API](docs/ARCHITECTURE.md); the phone API describes itself at `/api/v1/openapi.json`
+* [Adding to the hub](docs/MODULES.md)
+* [Design](docs/DESIGN.md)
+* [Privacy and public repository hygiene](docs/PRIVACY.md)

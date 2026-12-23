@@ -666,7 +666,7 @@ export const en: Record<keyof typeof fr, string> = {
   "server.h.current": "Active links",
   "server.h.none": "No active links.",
   "server.h.until": "until {d}",
-  "server.h.read1": "opened {n} time(s)",
+  "server.h.read1": "opened {n} times",
   "server.h.readN": "opened {n} times",
   "server.r.gone": "This link is gone",
   "server.r.goneLead": "It has expired, or it was already opened. Ask the person who sent it for a new one.",

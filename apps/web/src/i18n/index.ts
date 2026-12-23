@@ -1,6 +1,7 @@
 import { usePrefs, getPrefs } from "../lib/prefs";
 import { en as baseEn } from "./en";
 import { fr as baseFr } from "./fr";
+import { one } from "./one";
 import * as shell from "./modules/shell";
 import * as budget from "./modules/budget";
 import * as forge from "./modules/forge";
@@ -18,17 +19,26 @@ export type MessageKey = keyof typeof fr;
 const en: Record<MessageKey, string> = { ...baseEn, ...shell.en, ...budget.en, ...forge.en, ...server.en, ...docker.en, ...learn.en, ...lang.en, ...watch.en, ...discord.en, ...lab.en };
 const dicts = { fr, en };
 
-function format(s: string, vars?: Record<string, string | number>): string {
-  return vars ? s.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? `{${k}}`)) : s;
+function format(s: string, vars: Record<string, string | number> | undefined, lang: "fr" | "en"): string {
+  if (!vars) return s;
+  const [first, ...parts] = s.split(/\{(\w+)\}/);
+  let out = first!;
+  for (let i = 0; i < parts.length; i += 2) {
+    const v = String(vars[parts[i]!] ?? `{${parts[i]}}`);
+    const rest = parts[i + 1]!;
+    out += v + (v === "1" || (v === "0" && lang === "fr") ? one(rest, lang) : rest);
+  }
+  return out;
 }
 
 /** Non-reactive translate (for code outside components). */
 export function translate(key: MessageKey, vars?: Record<string, string | number>): string {
-  return format(dicts[getPrefs().lang][key], vars);
+  const { lang } = getPrefs();
+  return format(dicts[lang][key], vars, lang);
 }
 
 /** Reactive hook: re-renders when the language changes. */
 export function useT() {
   const { lang } = usePrefs();
-  return (key: MessageKey, vars?: Record<string, string | number>) => format(dicts[lang][key], vars);
+  return (key: MessageKey, vars?: Record<string, string | number>) => format(dicts[lang][key], vars, lang);
 }
