@@ -2,7 +2,7 @@ import { typing } from "../alive";
 import { INK, IVORY, SAGE } from "../palette";
 import { clamp, easeBack, easeInOut, easeOut, mix } from "../stage";
 import { chooseFigures } from "./figures";
-import { colorOf, halo, signOf, stamp, type Sign } from "./glyphs";
+import { colorOf, halo, lay, mist, signOf, stamp, type Sign, type Stamp } from "./glyphs";
 import { PLATE } from "./layout";
 import { figureLines, local, seedOf, type Local, type Model } from "./model";
 import { angleOf, BAND, drawPlate, font, onArc, RING, type Cam, type PlateRegion } from "./plate";
@@ -72,6 +72,11 @@ export class Sky {
   /** Stars by importance, for the names; and the small first, for the drawing. */
   private rank: number[] = [];
   private order: number[] = [];
+  private lone: number[] = [];
+  private sized = 0;
+  private grow = 1;
+  private cutAt = new Int32Array(0);
+  private cuts: Stamp[] = [];
   private born = new Int32Array(0);
   private bent = new Float32Array(0);
   private cross = new Uint8Array(0);
@@ -162,6 +167,8 @@ export class Sky {
     this.want = new Float32Array(T).fill(1);
     this.lab = new Float32Array(T);
     this.sign = m.stars.map(signOf);
+    this.cutAt = new Int32Array(T).fill(-1);
+    this.cuts = [];
     const now = Date.now() / 1000;
     this.fresh = Float32Array.from(m.stars, (s) => (s.item ? 0.9 : 0.46 + 0.54 * Math.exp(-Math.max(0, now - s.modified) / (75 * DAY))));
     const crowd = clamp((420 / Math.max(1, m.n)) ** 0.28, 0.66, 1.2);
@@ -171,6 +178,7 @@ export class Sky {
     const ids = m.stars.map((_, i) => i);
     this.rank = [...ids].sort((a, b) => Number(m.stars[b]!.hub) - Number(m.stars[a]!.hub) || m.stars[b]!.degree - m.stars[a]!.degree || a - b);
     this.order = [...ids].sort((a, b) => this.r[a]! - this.r[b]! || a - b);
+    this.lone = ids.filter((i) => this.sign[i] === "orphan");
     this.born = new Int32Array(T);
     m.births.forEach((i, k) => (this.born[i] = k));
     const n = m.links.length / 2;
@@ -641,6 +649,7 @@ export class Sky {
     this.h = b.height;
     // Three times the points of a large screen would cost more than they show.
     this.dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(9_000_000 / (b.width * b.height)));
+    this.cutAt.fill(-1);
     for (const c of this.cv) (c.width = Math.round(b.width * this.dpr)), (c.height = Math.round(b.height * this.dpr));
     this.mid = this.middle();
     if (whole) this.cam = this.whole();
@@ -660,11 +669,11 @@ export class Sky {
     clearTimeout(this.meteorTimer);
     this.flicker = this.meteorTimer = 0;
   }
-  /** Orphans flicker five times a second, on the canvas of what lives only; a shooting star now and then. */
+  /** Orphans flicker four times a second, on the canvas of what lives only; a shooting star now and then. */
   private wakeLife() {
     this.sleep();
     if (this.dead || document.hidden || !this.m) return;
-    if (this.life === 2 && this.m.stars.some((s) => s.orphan)) this.flicker = window.setInterval(() => this.wake(2), 200);
+    if (this.life === 2 && this.m.stars.some((s) => s.orphan)) this.flicker = window.setInterval(() => this.twinkle(), 250);
     if (this.life === 2 && this.today.length) {
       const next = (ms: number) => {
         this.meteorTimer = window.setTimeout(() => {
@@ -678,6 +687,29 @@ export class Sky {
         }, ms);
       };
       next(9_000 + Math.random() * 6_000);
+    }
+  }
+
+  /** One step of the flicker: only the orphans in sight are touched, and nothing while something else is looked at. */
+  private twinkle() {
+    if (this.raf || this.hover >= 0 || this.picked >= 0 || this.path || this.meteor || this.cursor !== null || this.opening < 1) return;
+    const g = this.g[2]!;
+    g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    this.orphans(g, performance.now() / 1000, 1, true);
+    g.globalAlpha = 1;
+  }
+  private orphans(g: CanvasRenderingContext2D, now: number, dim: number, alone = false) {
+    const { sx, sy, w, h } = this;
+    const m = this.m!;
+    for (const i of this.lone) {
+      if (this.vis[i]! < 0.02 || sx[i]! < -9 || sy[i]! < -9 || sx[i]! > w + 9 || sy[i]! > h + 9) continue;
+      const s = m.stars[i]!.seed * 40;
+      const f = this.cursor === null ? 1 : clamp(this.grown(i));
+      const mark = stamp("orphan", m.stars[i]!.kind, this.size(i), this.dpr);
+      const { half } = mark;
+      if (alone) g.clearRect(sx[i]! - half - 1, sy[i]! - half - 1, half * 2 + 2, half * 2 + 2);
+      g.globalAlpha = dim * this.vis[i]! * f * (0.5 + 0.26 * Math.sin(now * 0.9 + s) + 0.16 * Math.sin(now * 2.3 + s * 1.7));
+      lay(g, mark, sx[i]!, sy[i]!);
     }
   }
 
@@ -835,8 +867,15 @@ export class Sky {
 
   /** Radius on the screen: the sky opens faster than the stars grow. */
   private size(i: number): number {
-    const z = clamp((this.cam.k / 0.4) ** 0.44, 0.82, 2.5);
-    return this.r[i]! * z;
+    if (this.cam.k !== this.sized) (this.sized = this.cam.k), (this.grow = clamp((this.cam.k / 0.4) ** 0.44, 0.82, 2.5));
+    return this.r[i]! * this.grow;
+  }
+  /** The sign of a star at its size of now; looked for again only when it changes. */
+  private mark(i: number, r: number): Stamp {
+    const q = Math.round(r * 2);
+    if (this.cutAt[i] === q) return this.cuts[i]!;
+    this.cutAt[i] = q;
+    return (this.cuts[i] = stamp(this.sign[i]!, this.m!.stars[i]!.kind, r, this.dpr));
   }
   /** 0 before its birth or the passage of the hand, 1 when it shines; goes past 1 as it lights up. */
   private grown(i: number): number {
@@ -929,7 +968,15 @@ export class Sky {
     g.lineCap = "round";
     const out = (a: number, b: number) => (sx[a]! < 0 && sx[b]! < 0) || (sy[a]! < 0 && sy[b]! < 0) || (sx[a]! > w && sx[b]! > w) || (sy[a]! > h && sy[b]! > h);
     const dragged = this.held?.i ?? -1;
+    // Thousands of threads together must stay a haze behind the stars.
+    const haze = mix(Math.min(1, (1500 / (this.cross.length + 1)) ** 0.75), 1, Math.max(deep, inLocal));
     for (const kind of [1, 2, 0]) {
+      const alpha = mix(kind === 1 ? mix(0.035, 0.09, deep) : kind === 2 ? mix(0.05, 0.1, deep) : mix(0.075, 0.3, deep), 0.24, inLocal) * haze;
+      // Too faint to be seen: not drawn.
+      if (alpha < 0.012) continue;
+      g.globalAlpha = alpha;
+      g.lineWidth = 0.8 + deep * 0.3;
+      let n = 0;
       g.beginPath();
       for (let l = 0; l < this.cross.length; l++) {
         if (this.cross[l] !== kind) continue;
@@ -940,9 +987,9 @@ export class Sky {
         const q = this.bent[l]!;
         if (q && !inLocal) g.quadraticCurveTo((sx[a]! + sx[b]!) / 2 - (sy[b]! - sy[a]!) * q, (sy[a]! + sy[b]!) / 2 + (sx[b]! - sx[a]!) * q, sx[b]!, sy[b]!);
         else g.lineTo(sx[b]!, sy[b]!);
+        // One path of thousands of strokes costs far more than many short ones.
+        if (++n % 200 === 0) (g.stroke(), g.beginPath());
       }
-      g.globalAlpha = mix(kind === 1 ? mix(0.035, 0.09, deep) : kind === 2 ? mix(0.05, 0.1, deep) : mix(0.075, 0.3, deep), 0.24, inLocal);
-      g.lineWidth = 0.8 + deep * 0.3;
       g.stroke();
     }
     if (m.stars.length > m.n) {
@@ -992,7 +1039,6 @@ export class Sky {
 
     // Stars, the small ones first.
     const living = this.flickering();
-    const mist = halo();
     for (const i of this.order) {
       const v = vis[i]!;
       const f = grow ? grow[i]! : 1;
@@ -1005,16 +1051,15 @@ export class Sky {
       if (light > 0.983 && v > 0.5 && !m.stars[i]!.item) {
         const q = r * 4.6 * f;
         g.globalAlpha = v * 0.8;
-        g.drawImage(mist, x - q, y - q, q * 2, q * 2);
+        lay(g, mist(this.dpr), x, y, q);
       }
-      const { c, half } = stamp(this.sign[i]!, m.stars[i]!.kind, r, this.dpr);
-      const z = half * f;
+      const s = this.mark(i, r);
       g.globalAlpha = v * mix(light, 1, inLocal * 0.6) * (this.sign[i] === "orphan" ? 0.8 : 1);
-      g.drawImage(c, x - z, y - z, z * 2, z * 2);
+      lay(g, s, x, y, s.half * f);
     }
 
     // Names: as many as the zoom gives room for.
-    const most = Math.round(mix(0, this.w < 600 ? 34 : 90, clamp((deep - 0.1) * 1.9)) + inLocal * 60);
+    const most = Math.round(mix(0, this.w < 600 ? 34 : 90, clamp((deep - 0.1) * 1.9)) * (this.picked >= 0 || this.path ? 0.3 : 1) + inLocal * 60);
     const placed = moving ? new Map<number, number[]>() : this.place(g, this.rank, most, boxes, (i) => vis[i]! > 0.5 && (deep > 0.34 || inLocal > 0 || m.stars[i]!.hub || m.stars[i]!.degree > 7));
     this.spots = placed;
     const rate = this.life === 0 ? 1 : 0.22;
@@ -1129,22 +1174,15 @@ export class Sky {
     g.clearRect(0, 0, g.canvas.width, g.canvas.height);
     if (!m || this.opening < 1) return;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    const { sx, sy, w, h } = this;
+    const { sx, sy } = this;
     const lit = this.hover >= 0 ? this.hover : this.picked;
     const dim = this.path ? 0.3 : lit >= 0 && !this.around ? 0.45 : 1;
     const put = (i: number, alpha = 1, grow = 1) => {
-      const { c, half } = stamp(this.sign[i]!, m.stars[i]!.kind, this.size(i) * grow, this.dpr);
       g.globalAlpha = alpha;
-      g.drawImage(c, sx[i]! - half, sy[i]! - half, half * 2, half * 2);
+      lay(g, stamp(this.sign[i]!, m.stars[i]!.kind, this.size(i) * grow, this.dpr), sx[i]!, sy[i]!);
     };
 
-    if (this.flickering())
-      for (const i of this.order) {
-        if (this.sign[i] !== "orphan" || this.vis[i]! < 0.02 || sx[i]! < -9 || sy[i]! < -9 || sx[i]! > w + 9 || sy[i]! > h + 9) continue;
-        const s = m.stars[i]!.seed * 40;
-        const f = this.cursor === null ? 1 : clamp(this.grown(i));
-        put(i, dim * this.vis[i]! * f * (0.5 + 0.26 * Math.sin(now * 0.9 + s) + 0.16 * Math.sin(now * 2.3 + s * 1.7)));
-      }
+    if (this.flickering()) this.orphans(g, now, dim);
 
     // Births: a ring that opens around each new star.
     if (this.cursor !== null) {
@@ -1207,7 +1245,7 @@ export class Sky {
     }
     if (this.around && this.hover < 0) return;
     const by = [...near].sort((a, b) => m.stars[b]!.degree - m.stars[a]!.degree);
-    const boxes = [...this.taken, [sx[i]! - 12, sy[i]! - 12, sx[i]! + 12, sy[i]! + 12], ...near.map((o) => [sx[o]! - 4, sy[o]! - 4, sx[o]! + 4, sy[o]! + 4])];
+    const boxes = [...this.taken, [sx[i]! - 5, sy[i]! - 5, sx[i]! + 5, sy[i]! + 5], ...near.map((o) => [sx[o]! - 4, sy[o]! - 4, sx[o]! + 4, sy[o]! + 4])];
     this.call(g, [i, ...by], this.w < 600 ? 14 : 30, boxes);
   }
 

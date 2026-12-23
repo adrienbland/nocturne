@@ -122,32 +122,58 @@ export function drawSign(g: G, sign: Sign, kind: Star["kind"], r: number) {
   }
 }
 
-const stamps = new Map<string, HTMLCanvasElement>();
-/** The sign as a small picture, at a radius rounded to the half pixel. `half` is where its centre is. */
-export function stamp(sign: Sign, kind: Star["kind"], r: number, dpr: number): { c: HTMLCanvasElement; half: number } {
-  const q = Math.max(1, Math.round(r * 2) / 2);
-  const key = `${sign}/${kind}/${q}/${dpr}`;
-  const half = Math.ceil(q * 1.7 + 3);
-  let c = stamps.get(key);
-  if (!c) {
-    if (stamps.size > 900) stamps.clear();
-    c = document.createElement("canvas");
-    c.width = c.height = Math.ceil(half * 2 * dpr);
-    const g = c.getContext("2d")!;
-    g.setTransform(dpr, 0, 0, dpr, half * dpr, half * dpr);
-    drawSign(g, sign, kind, q);
-    stamps.set(key, c);
-  }
-  return { c, half };
+export interface Stamp {
+  c: HTMLCanvasElement;
+  x: number;
+  y: number;
+  w: number;
+  half: number;
 }
+/**
+ * Every sign on one sheet. Two thousand stars taken from one picture are one order to the graphics
+ * card; from as many small pictures they would be two thousand.
+ */
+const SHEET = 2048;
+let sheet: { c: HTMLCanvasElement; g: G; x: number; y: number; row: number } | null = null;
+const stamps = new Map<string, Stamp>();
+function cut(key: string, half: number, dpr: number, draw: (g: G) => void): Stamp {
+  const known = stamps.get(key);
+  if (known) return known;
+  const w = Math.ceil(half * 2 * dpr);
+  if (sheet && sheet.x + w + 2 > SHEET) (sheet.y += sheet.row + 2), (sheet.x = 0), (sheet.row = 0);
+  // Full: another one, and the signs are cut again as they are asked for.
+  if (!sheet || sheet.y + w + 2 > SHEET) {
+    const c = document.createElement("canvas");
+    c.width = c.height = SHEET;
+    sheet = { c, g: c.getContext("2d")!, x: 0, y: 0, row: 0 };
+    stamps.clear();
+  }
+  const s: Stamp = { c: sheet.c, x: sheet.x, y: sheet.y, w, half };
+  sheet.x += w + 2;
+  sheet.row = Math.max(sheet.row, w);
+  sheet.g.save();
+  sheet.g.setTransform(dpr, 0, 0, dpr, s.x + half * dpr, s.y + half * dpr);
+  draw(sheet.g);
+  sheet.g.restore();
+  stamps.set(key, s);
+  return s;
+}
+/** The sign as a small picture, at a radius rounded to the half pixel. `half` is where its centre is. */
+export function stamp(sign: Sign, kind: Star["kind"], r: number, dpr: number): Stamp {
+  const q = Math.max(1, Math.round(r * 2) / 2);
+  return cut(`${sign}/${kind}/${q}/${dpr}`, Math.ceil(q * 1.7 + 3), dpr, (g) => drawSign(g, sign, kind, q));
+}
+/** Moonlight, on the same sheet as the stars. */
+export const mist = (dpr: number): Stamp => cut(`mist/${dpr}`, 24, dpr, (g) => g.drawImage(halo(), -24, -24, 48, 48));
+export const lay = (g: G, s: Stamp, x: number, y: number, half = s.half) => g.drawImage(s.c, s.x, s.y, s.w, s.w, x - half, y - half, half * 2, half * 2);
 
-let mist: HTMLCanvasElement | null = null;
+let light: HTMLCanvasElement | null = null;
 /** Moonlight around what is fresh. */
 export function halo(): HTMLCanvasElement {
-  if (mist) return mist;
-  mist = document.createElement("canvas");
-  mist.width = mist.height = 96;
-  const g = mist.getContext("2d")!;
+  if (light) return light;
+  light = document.createElement("canvas");
+  light.width = light.height = 96;
+  const g = light.getContext("2d")!;
   const f = g.createRadialGradient(48, 48, 0, 48, 48, 48);
   f.addColorStop(0, "rgba(242,237,227,.5)");
   f.addColorStop(0.25, "rgba(242,237,227,.17)");
@@ -155,5 +181,5 @@ export function halo(): HTMLCanvasElement {
   f.addColorStop(1, "rgba(242,237,227,0)");
   g.fillStyle = f;
   g.fillRect(0, 0, 96, 96);
-  return mist;
+  return light;
 }
