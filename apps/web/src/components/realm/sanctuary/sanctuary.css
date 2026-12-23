@@ -15,6 +15,14 @@
   .sanct-title { top: 4.6rem; }
   .sanct-title p + p { text-wrap: balance; }
 }
+/* On the ivory paper the bar of the page is written in ink: the plate starts under it, like a print on a page. */
+:root[data-theme="ivory"] .sanct-bleed { margin-top: -0.75rem; }
+:root[data-theme="ivory"] .sanct { height: clamp(24rem, calc(100dvh - var(--bar-h) - 10rem), 56rem); }
+:root[data-theme="ivory"] .sanct-title { top: 1.25rem; }
+@media (min-width: 768px) {
+  :root[data-theme="ivory"] .sanct { height: clamp(28rem, calc(100dvh - 8.6rem), 60rem); }
+  :root[data-theme="ivory"] .sanct-title { top: 1.75rem; }
+}
 .sanct:focus-visible:not([data-calm])::after { content: ""; position: absolute; inset: 0; z-index: 5; pointer-events: none; box-shadow: inset 0 0 0 2px #f0707f; }
 
 /* Words hung on the drawing: the engine writes their transform. */
