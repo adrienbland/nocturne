@@ -105,6 +105,7 @@ export const fr = {
   "sky.s.all": "Tout voir ({n})",
   "sky.local.title": "Autour de {title}",
   "sky.local.see": "Voir dans le ciel",
+  "sky.local.more": "Voir dans le ciel, avec {n} autres notes",
 } as const;
 export const en: Record<keyof typeof fr, string> = {
   "sky.count": "{n} notes",
@@ -212,4 +213,5 @@ export const en: Record<keyof typeof fr, string> = {
   "sky.s.all": "See all ({n})",
   "sky.local.title": "Around {title}",
   "sky.local.see": "See it in the sky",
+  "sky.local.more": "See in the sky, with {n} other notes",
 };
