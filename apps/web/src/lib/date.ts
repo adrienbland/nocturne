@@ -19,9 +19,9 @@ export function fmtShortDate(iso: string): string {
 export function fmtDateTime(iso: string): string {
   return new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 }
-/** Whole days from now until iso (negative when past). */
+/** Days on the calendar from today until iso (negative when past): tomorrow is 1, whatever the hour. */
 export function daysUntil(iso: string, now = Date.now()): number {
-  return Math.ceil((new Date(iso).getTime() - now) / 86_400_000);
+  return Math.round((new Date(iso).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000);
 }
 export function relativeDays(days: number): string {
   return new Intl.RelativeTimeFormat(locale(), { numeric: "auto" }).format(days, "day");

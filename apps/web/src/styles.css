@@ -646,7 +646,7 @@ select optgroup {
 @layer components {
   .over-moon {
     --m: min(58dvh, 90vw, 42rem);
-    --fs: clamp(3.3rem, 14.2vw, 12.5rem);
+    --fs: clamp(2.5rem, 13vw, 12.5rem);
     /* how far up the moon the word climbs, in its own height */
     --up: 1.2;
     display: grid;

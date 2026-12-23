@@ -34,7 +34,7 @@ export function DeadlineRow({ d }: { d: DeadlineItem }) {
   const menu = useMenu(() => menus.deadline(d), d.title);
   const [title, where] = splitTitle(d.title);
   return (
-    <li className="row group flex items-center gap-3 py-3 sm:gap-4" {...menu}>
+    <li className="row group relative flex items-center gap-3 py-3 sm:gap-4" {...menu}>
       <WaxSeal checked={d.completed} onToggle={() => toggle.mutate(d.id)} label={t(d.completed ? "deadlines.markOpen" : "deadlines.markDone")} />
       {!d.completed && (
         <div className={`flex w-[3.7rem] shrink-0 items-baseline ${urgencyText[u]}`}>
@@ -55,14 +55,16 @@ export function DeadlineRow({ d }: { d: DeadlineItem }) {
             <Icon name="link" className="size-[18px]" />
           </a>
         )}
+        <span className="flex transition-opacity md:absolute md:top-1/2 md:-translate-y-1/2 md:rounded-full md:bg-ink-800 md:shadow-[0_0_0_1px_#2C2C31] md:right-10 md:opacity-0 md:focus-within:opacity-100 md:group-hover:opacity-100">
         <button
-          className="pill-ghost hidden size-9 px-0 text-ivory-400 opacity-0 focus:opacity-100 group-hover:opacity-100 md:inline-flex"
+          className="pill-ghost hidden size-9 px-0 text-ivory-400 md:inline-flex"
           onClick={() => del.mutate(d.id)}
           aria-label={`${t("common.delete")} ${d.title}`}
         >
           <Icon name="trash" className="size-4" />
         </button>
-        <MenuButton build={() => menus.deadline(d)} label={t("menu.more")} className="md:opacity-0 md:focus:opacity-100 md:group-hover:opacity-100" />
+        <MenuButton build={() => menus.deadline(d)} label={t("menu.more")} />
+        </span>
       </div>
     </li>
   );

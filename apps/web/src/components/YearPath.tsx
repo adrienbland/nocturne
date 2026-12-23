@@ -133,7 +133,7 @@ export function YearPath() {
           </div>
         );
         const body = (
-          <ol className="mt-7 grid grid-cols-[minmax(0,1fr)] gap-y-0 sm:grid-cols-[repeat(auto-fill,minmax(9.25rem,1fr))] sm:gap-y-8">
+          <ol className="mt-7 grid grid-cols-[minmax(0,1fr)] gap-y-0 sm:grid-cols-[repeat(auto-fill,minmax(8.4rem,1fr))] sm:gap-y-8">
             {steps.map((s) => (
               <StepItem key={s.unit.id} s={s} ready={readiness(mast.data?.units[s.unit.id])} />
             ))}

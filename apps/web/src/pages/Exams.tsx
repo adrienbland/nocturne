@@ -14,7 +14,7 @@ import { cctlGrades, useGrades } from "../lib/school";
 import { useT, type MessageKey } from "../i18n";
 import { api } from "../lib/api";
 import { getPrefs } from "../lib/prefs";
-import { fmtDateTime } from "../lib/date";
+import { daysUntil, fmtDateTime } from "../lib/date";
 import { actions, useAction, useBosses, useExams, useLibrary } from "../lib/queries";
 import { MenuButton, useMenu } from "../components/ContextMenu";
 import { useRun } from "../components/ItemMenus";
@@ -22,18 +22,10 @@ import { copyText, type MenuEntry } from "../lib/menu";
 import { downloadIcs } from "../lib/ics";
 
 const KINDS: ExamKind[] = ["exam", "cctl", "oral", "project", "other"];
-const DAY = 86_400_000;
 const locale = () => (getPrefs().lang === "fr" ? "fr-FR" : "en-GB");
 const pad = (n: number) => String(n).padStart(2, "0");
 const localDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const localTime = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-const daysUntil = (iso: string) => {
-  const a = new Date(iso);
-  a.setHours(0, 0, 0, 0);
-  const b = new Date();
-  b.setHours(0, 0, 0, 0);
-  return Math.round((a.getTime() - b.getTime()) / DAY);
-};
 
 export function ExamsPage() {
   const t = useT();

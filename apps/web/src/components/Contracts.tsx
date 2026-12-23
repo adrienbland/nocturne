@@ -31,7 +31,7 @@ export function ContractRow({ c }: { c: DailyContract }) {
   const menu = useMenu(() => menus.contract(c), c.title);
   return (
     <li
-      className="row group flex min-h-[3.5rem] items-center gap-3 rounded-[3px] py-2 outline-none focus-visible:bg-ivory-100/[.05]"
+      className="row group relative flex min-h-[3.5rem] items-center gap-3 rounded-[3px] py-2 outline-none focus-visible:bg-ivory-100/[.05]"
       tabIndex={0}
       {...menu}
       onKeyDown={(e) => {
@@ -53,7 +53,7 @@ export function ContractRow({ c }: { c: DailyContract }) {
           {t("contracts.late", { n: c.ageDays })}
         </span>
       )}
-      <span className="flex shrink-0 gap-0.5 opacity-100 transition-opacity md:opacity-0 md:focus-within:opacity-100 md:group-hover:opacity-100">
+      <span className="flex shrink-0 gap-0.5 opacity-100 transition-opacity md:absolute md:top-1/2 md:-translate-y-1/2 md:rounded-full md:bg-ink-800 md:shadow-[0_0_0_1px_#2C2C31] md:right-6 md:opacity-0 md:focus-within:opacity-100 md:group-hover:opacity-100">
         {!c.completed && (
           <button className="pill-ghost size-9 px-0 text-ivory-400" onClick={() => setUi({ focus: true, focusContractId: c.id })} aria-label={t("contracts.focus")} title={t("contracts.focus")}>
             <Hourglass progress={0} className="h-4 w-3.5" />

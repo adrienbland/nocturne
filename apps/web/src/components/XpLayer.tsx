@@ -69,7 +69,7 @@ function Ascension({ change, onDone }: { change: XpChange; onDone: () => void })
   }, [onDone]);
 
   return (
-    <div role="alert" className="fixed inset-0 z-[60] grid place-items-center veil !bg-ink-950/90" onClick={onDone}>
+    <div role="alert" className="fixed inset-0 z-[60] grid place-items-center veil !bg-ink-950/95" onClick={onDone}>
       {ambient && <Embers />}
       <div className="relative px-6 text-center">
         <div className="over-moon [--fs:clamp(8rem,30vmin,17rem)] [--m:min(64vmin,34rem)] [--up:1.3]">

@@ -76,6 +76,24 @@ const pos = (time: string, from: number) => {
 };
 
 /** The day as a graduated rule: what is on is solid, what is ahead is hatched, what is over fades. */
+/** Blocks that overlap share the height, two rows at most; the others keep it whole. */
+function inRows(blocks: DayBlock[]) {
+  const ends = ["", ""];
+  let group: { b: DayBlock; row: number; split: boolean }[] = [];
+  return [...blocks]
+    .sort((a, b) => a.start.localeCompare(b.start) || b.end.localeCompare(a.end))
+    .map((b) => {
+      if (b.start >= ends[0]! && b.start >= ends[1]!) ((group = []), (ends[0] = ends[1] = ""));
+      const row = b.start >= ends[0]! ? 0 : 1;
+      if (b.end > ends[row]!) ends[row] = b.end;
+      const it = { b, row, split: false };
+      group.push(it);
+      if (row) group.forEach((g) => (g.split = true));
+      else it.split = group.some((g) => g.split);
+      return it;
+    });
+}
+
 export function DayRule({ blocks }: { blocks: DayBlock[] }) {
   const t = useT();
   const now = new Date().toTimeString().slice(0, 5);
@@ -96,19 +114,19 @@ export function DayRule({ blocks }: { blocks: DayBlock[] }) {
       </SectionTitle>
       <div className="relative mt-6" role="img" aria-label={`${t("home.ribbon", { a: from })}. ${blocks.map((b) => `${b.start} ${b.title}`).join(", ")}`}>
         <div className="relative h-14 md:h-[4.5rem]">
-          {blocks.map((b) => {
+          {inRows(blocks).map(({ b, row, split }) => {
             const left = pos(b.start, from);
             const width = Math.max(0.8, pos(b.end, from) - left);
             const on = b.start <= now && now < b.end;
             const past = b.end <= now;
             return (
-              <div key={b.id} title={`${b.start} – ${b.end}  ${b.title}`} className={`absolute bottom-0 h-10 md:h-14 ${past ? "opacity-45" : ""}`} style={{ left: `${left}%`, width: `calc(${width}% - 2px)` }}>
+              <div key={b.id} title={`${b.start} – ${b.end}  ${b.title}`} className={`absolute ${split ? `h-[19px] md:h-[27px] ${row ? "bottom-0" : "bottom-[21px] md:bottom-[29px]"}` : "bottom-0 h-10 md:h-14"} ${past ? "opacity-45" : ""}`} style={{ left: `${left}%`, width: `calc(${width}% - 2px)` }}>
                 <div className={`relative h-full overflow-hidden rounded-t-[3px] ${on ? "bg-ivory-100" : "bg-ivory-100/[.06] shadow-[inset_0_2px_0_#CFC9BE]"}`}>
                   {!on && !past && <span className={`hatch absolute inset-0 ${b.kind === "focus" ? "text-crimson-500/60" : "text-ivory-100/20"}`} />}
                 </div>
-                <span className={`absolute inset-x-2.5 top-2 hidden md:block ${on ? "text-ink-950" : "text-ivory-100"}`}>
+                <span className={`absolute hidden md:block ${split ? "inset-x-1.5 top-[3px]" : "inset-x-2.5 top-2"} ${on ? "text-ink-950" : "text-ivory-100"}`}>
                   <span className={`inline-block max-w-full truncate rounded-[2px] px-1 text-[13px] font-semibold leading-5 ${on ? "" : "bg-ink-950/85"}`}>{b.title}</span>
-                  <span className={`num block w-fit rounded-[2px] px-1 text-xs ${on ? "text-ink-700" : "bg-ink-950/85 text-ivory-400"}`}>{b.start}</span>
+                  {!split && <span className={`num block w-fit rounded-[2px] px-1 text-xs ${on ? "text-ink-700" : "bg-ink-950/85 text-ivory-400"}`}>{b.start}</span>}
                 </span>
               </div>
             );

@@ -516,10 +516,10 @@ export function GrimoirePage() {
       ) : (
         <div className="space-y-16 md:space-y-20">
           <section className="grid items-center gap-x-12 gap-y-8 lg:grid-cols-12">
-            <div className="lg:col-span-6">
+            <div className="min-w-0 [container-type:inline-size] lg:col-span-6">
               <p className="voice text-xl text-ivory-300">{t("home.level", { n: p.level })}</p>
               {/* the rank's name fills up on the way to the next level */}
-              <p className="wounded display mt-2 text-[clamp(2.9rem,6vw,5.4rem)] !leading-none" style={{ "--hp": `${Math.round(progress * 100)}%` } as CSSProperties}>
+              <p className="wounded display mt-2 !leading-none" style={{ "--hp": `${Math.round(progress * 100)}%`, fontSize: `min(5.4rem, ${(132 / t(`rank.${p.rank}`).length).toFixed(1)}cqi)` } as CSSProperties}>
                 {t(`rank.${p.rank}`)}
               </p>
               <Meter className="mt-6 h-2.5 max-w-md" value={progress} label={t("home.toNext", { n: p.nextLevelEssence - p.essence, level: p.level + 1 })} />

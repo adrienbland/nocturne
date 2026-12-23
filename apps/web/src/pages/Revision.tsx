@@ -9,6 +9,7 @@ import { StudyRoom, Tile, groupPapers, readiness, useExamRevision, type Paper, t
 import { Empty, Etching, Meter, PageHeader, Skeleton, Tabs } from "../components/ui";
 import { useT, type MessageKey } from "../i18n";
 import { api } from "../lib/api";
+import { daysUntil } from "../lib/date";
 import { useExams, useLibrary } from "../lib/queries";
 
 /**
@@ -24,7 +25,6 @@ interface Scope {
   scope: { partId: string; unitId: string; weight: number }[];
 }
 
-const daysTo = (iso: string) => Math.ceil((new Date(iso).getTime() - Date.now()) / 86_400_000);
 const pct = (x: number | null) => (x === null ? "—" : `${Math.round(x * 100)}`);
 
 export function RevisionPage() {
@@ -61,7 +61,7 @@ export function RevisionPage() {
               options={soon.map((e) => [
                 e.id,
                 <span key={e.id}>
-                  {e.title} <span className="num text-[13px] font-normal text-ivory-400">{t("revp.inDays", { n: Math.max(0, daysTo(e.startsAt)) })}</span>
+                  {e.title} <span className="num text-[13px] font-normal text-ivory-400">{t("revp.inDays", { n: Math.max(0, daysUntil(e.startsAt)) })}</span>
                 </span>,
               ])}
             />
@@ -101,7 +101,7 @@ function ExamRevisionView({ exam }: { exam: ExamItem }) {
   const m = d?.mastery;
   const paperGroups = groupPapers(papers);
   const paperQs = paperGroups.reduce((n, g) => n + g.usable, 0);
-  const days = daysTo(exam.startsAt);
+  const days = daysUntil(exam.startsAt);
   const ready = units.map((u) => readiness(masteries.data?.units[u.id]));
   const known = ready.filter((x): x is number => x !== null);
   const overall = known.length ? ready.reduce<number>((a, x) => a + (x ?? 0), 0) / ready.length : null;

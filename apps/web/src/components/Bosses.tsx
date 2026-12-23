@@ -41,7 +41,7 @@ export function BossCard({ boss, compact = false, lead = false }: { boss: BossFi
   const hp = boss.maxHp ? boss.currentHp / boss.maxHp : 0;
   // The name is cut from its end, letter by letter: solid while it lives, etched where it was hit.
   const cut = boss.defeated ? 0 : hp >= 1 ? boss.title.length : Math.max(1, Math.round(boss.title.length * hp));
-  const size = lead ? "text-[clamp(2rem,6vw,4rem)]" : compact ? "text-[1.35rem]" : "text-[clamp(1.5rem,3vw,1.9rem)]";
+  const size = lead ? "text-[clamp(2rem,6vw,4rem)]" : compact ? "text-[1.35rem]" : "text-2xl md:text-[1.35rem] xl:text-[1.8rem]";
 
   const steps = (
     <ul className={lead ? "grid gap-x-10 sm:grid-cols-2" : ""}>

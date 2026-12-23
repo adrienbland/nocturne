@@ -21,7 +21,7 @@ export function lastSevenDays(): Date[] {
 
 /** Shared column template so the header lines up with the rows. */
 export const habitGrid = (editable: boolean) =>
-  `grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2.5 ${editable ? "sm:grid-cols-[minmax(0,1fr)_minmax(17rem,28rem)_3.5rem_2.5rem]" : "sm:grid-cols-[minmax(0,1fr)_13rem_2.75rem]"}`;
+  `grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2.5 ${editable ? "sm:grid-cols-[minmax(0,1fr)_minmax(17rem,1.5fr)_3.5rem_2.5rem]" : "sm:grid-cols-[minmax(0,1fr)_13rem_2.75rem]"}`;
 
 const dayLabel = (d: Date) => {
   const loc = getPrefs().lang === "fr" ? "fr-FR" : "en-GB";

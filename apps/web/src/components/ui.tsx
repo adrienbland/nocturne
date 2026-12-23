@@ -12,12 +12,10 @@ export const STATS: RpgStat[] = ["arcana", "forge", "dominion", "vitality"];
 
 export function PageHeader({ title, lead, action }: { title: string; lead?: string; action?: ReactNode }) {
   return (
-    <header className="mb-8 md:mb-12">
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-        <h1 className="display min-w-0 break-words text-[clamp(2.4rem,6vw,4.5rem)]">{title}</h1>
-        {action && <div className="flex flex-wrap items-center gap-2 md:pb-1.5">{action}</div>}
-      </div>
-      {lead && <p className="voice mt-4 max-w-[46ch] text-[clamp(1.05rem,1.6vw,1.25rem)] text-ivory-300">{lead}</p>}
+    <header className="mb-8 grid grid-cols-[minmax(0,1fr)] gap-x-6 gap-y-4 md:mb-12 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
+      <h1 className="display min-w-0 break-words text-[clamp(2.4rem,6vw,4.5rem)]">{title}</h1>
+      {lead && <p className="voice max-w-[46ch] text-[clamp(1.05rem,1.6vw,1.25rem)] text-ivory-300 lg:col-span-2 lg:row-start-2">{lead}</p>}
+      {action && <div className="flex flex-wrap items-center gap-2 max-lg:mt-1 lg:col-start-2 lg:row-start-1 lg:pb-1.5">{action}</div>}
     </header>
   );
 }
@@ -32,7 +30,7 @@ export function Tabs<T extends string>({ label, value, options, onChange }: { la
   }, [value]);
   return (
     <div className="mb-7 border-b border-ink-700/80">
-      <nav className="scrollbar-none -mb-px flex gap-5 overflow-x-auto max-md:fade-x max-md:pr-9" aria-label={label}>
+      <nav className="scrollbar-none relative -mb-px flex gap-5 overflow-x-auto max-md:fade-x max-md:pr-9" aria-label={label}>
         {options.map(([id, text]) => {
           const on = id === value;
           return (

@@ -304,8 +304,9 @@ export function ViewerActions({ target, obsidianVault }: { target: ViewerTarget;
   return (
     <div className="flex shrink-0 items-center gap-1">
       {obsidian && (
-        <a className="pill-ghost" href={obsidian}>
-          {t("courses.openObsidian")}
+        <a className="pill-ghost" href={obsidian} aria-label={t("courses.openObsidian")} title={t("courses.openObsidian")}>
+          <Icon name="note" className="size-[18px] xl:hidden" />
+          <span className="hidden xl:inline">{t("courses.openObsidian")}</span>
         </a>
       )}
       {codeLike && (
@@ -313,9 +314,10 @@ export function ViewerActions({ target, obsidianVault }: { target: ViewerTarget;
           className="pill-ghost"
           onClick={() => void import("../pages/Code").then((m) => m.openInEditor(target.root as "courses" | "vault", target.path, target.name, go))}
           title={t("code.openHint")}
+          aria-label={t("code.open")}
         >
           <Icon name="code" className="size-[18px]" />
-          {t("code.open")}
+          <span className="hidden xl:inline">{t("code.open")}</span>
         </button>
       )}
       <a className="pill-ghost size-10 px-0" href={openUrl} target="_blank" rel="noopener" title={t("courses.open")} aria-label={t("courses.open")}>

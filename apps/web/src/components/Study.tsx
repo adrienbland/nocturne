@@ -1,6 +1,6 @@
 import type { LibraryFile } from "@nocturne/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useT } from "../i18n";
 import { api } from "../lib/api";
 import { useUnit } from "../lib/queries";
@@ -87,6 +87,12 @@ export function StudyRoom({
   const box = useRef<HTMLDivElement>(null);
   // Escape in a field leaves the field alone.
   useOverlay(box, () => !document.activeElement?.closest("input, textarea") && onClose());
+  // On a phone the modes are a strip: the one in use is always in sight.
+  const strip = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const on = strip.current?.querySelector<HTMLElement>("[aria-current]");
+    if (on) strip.current!.scrollLeft = on.offsetLeft - (strip.current!.clientWidth - on.offsetWidth) / 2;
+  }, [target.mode]);
   const modes: [string, IconName, string][] =
     target.kind === "unit"
       ? [
@@ -111,7 +117,7 @@ export function StudyRoom({
           {t("study.back")}
         </button>
         <p className="title min-w-0 flex-1 truncate text-base text-ivory-50 sm:text-lg">{target.title}</p>
-        <nav className="scrollbar-none order-last -mx-1 flex w-full gap-1 overflow-x-auto max-sm:fade-x max-sm:pr-9 lg:order-none lg:w-auto" aria-label={t("study.modes")}>
+        <nav ref={strip} className="scrollbar-none relative order-last -mx-1 flex w-full gap-1 overflow-x-auto max-sm:fade-x max-sm:pr-9 lg:order-none lg:w-auto" aria-label={t("study.modes")}>
           {modes.map(([m, icon, label]) => (
             <button
               key={m}
