@@ -3,7 +3,7 @@
 // originals, never over them.
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { createWriteStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { createWriteStream, existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { job, pub, stacksRoot } from "./docker.mjs";
@@ -96,8 +96,11 @@ async function candidates() {
   }
   const store = all.find((c) => c.Name === `/${GARAGE}`)?.Mounts.map((m) => m.Source) ?? [];
   const out = new Map();
-  const add = (id, kind, name, by) => {
-    const x = out.get(id) ?? { id, kind, name, containers: [] };
+  const add = (id, kind, path, by) => {
+    // The same folder reached by a link counts once, under its real name.
+    const name = kind === "folder" ? realpathSync(path) : path;
+    if (kind === "folder") id = `dir:${name}`;
+    const x = out.get(id) ?? { id, kind, name, path: `/data/${slug(id)}`, containers: [] };
     if (by && !x.containers.includes(by)) x.containers.push(by);
     out.set(id, x);
   };
@@ -165,8 +168,7 @@ async function run(b) {
   const lines = [];
   for (const i of items) {
     const c = all.get(i.id);
-    const src = c.kind === "volume" ? c.name : c.name;
-    lines.push({ c, pause: i.pause === true, args: await restic(["backup", "--host", "nocturne", "--tag", "nocturne", "--exclude-caches", "--exclude", "node_modules", `/data/${slug(i.id)}`], [`${src}:/data/${slug(i.id)}:ro`]) });
+    lines.push({ c, pause: i.pause === true, args: await restic(["backup", "--host", "nocturne", "--tag", "nocturne", "--exclude-caches", "--exclude", "node_modules", `/data/${slug(i.id)}`], [`${c.name}:/data/${slug(i.id)}:ro`]) });
   }
   const failed = [];
   const steps = lines.map(({ c, pause, args }) => async (step, add) => {
