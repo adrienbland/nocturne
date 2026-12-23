@@ -14,7 +14,7 @@ import { studyStats } from "./study.js";
 /* ── Secrets ─────────────────────────────────────────────────────── */
 
 /** Secrets of the citadel (pages/Sanctuary.tsx). A new one is one more line here. */
-const SANCTUARY: readonly string[] = [];
+const SANCTUARY: readonly string[] = ["passage", "painting", "bell", "sleeper", "cat", "grave", "moonwell"].map((x) => `sanctuary.${x}`);
 
 /** Every secret a page may tell; any other id is refused. */
 export const SECRETS: readonly string[] = [
