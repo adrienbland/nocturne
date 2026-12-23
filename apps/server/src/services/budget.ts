@@ -144,8 +144,13 @@ export class Budget {
       })();
   }
 
+  private day = { minute: -1, date: "" };
+  /** Asked for every row of an import: worked out once a minute. */
   today() {
-    return localDate(this.now());
+    const now = this.now();
+    const minute = Math.floor(now.getTime() / 60_000);
+    if (minute !== this.day.minute) this.day = { minute, date: localDate(now) };
+    return this.day.date;
   }
   /** Everything computed is remembered until something changes, or the day does. */
   private cached<T>(name: string, make: () => T): T {
@@ -254,10 +259,16 @@ export class Budget {
   }
 
   // ── Operations ──
+  private statements = new Map<string, Database.Statement>();
+  /** For what runs once per row: compiled the first time only. */
+  private prepared(sql: string) {
+    let q = this.statements.get(sql);
+    if (!q) this.statements.set(sql, (q = this.db.prepare(sql)));
+    return q;
+  }
   private insertOp(o: { accountId: string; date: string; cents: number; label: string; raw?: string; note?: string; categoryId?: string | null; source?: BudgetCategorySource | null; kind?: "adjust"; origin?: "import"; transferId?: string }): string {
     const id = randomUUID();
-    this.db
-      .prepare(
+    this.prepared(
         `INSERT INTO budget_ops (id, account_id, date, amount_cents, label, raw_label, note, search, category_id, cat_source, kind, origin, transfer_id, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
@@ -381,8 +392,7 @@ export class Budget {
   private setCategory(ids: string[], categoryId: string | null, source: BudgetCategorySource, confidence: number | null = null) {
     let n = 0;
     for (const part of chunks(ids))
-      n += this.db
-        .prepare(`UPDATE budget_ops SET category_id = ?, cat_source = ?, confidence = ? WHERE id IN (${marks(part.length)}) AND deleted_at IS NULL AND transfer_id IS NULL AND is_split = 0`)
+      n += this.prepared(`UPDATE budget_ops SET category_id = ?, cat_source = ?, confidence = ? WHERE id IN (${marks(part.length)}) AND deleted_at IS NULL AND transfer_id IS NULL AND is_split = 0`)
         .run(categoryId, categoryId && source, confidence, ...part).changes;
     return n;
   }
@@ -839,7 +849,13 @@ export class Budget {
       .map((id) => ({ categoryId: id, spent: this.spent().get(id)?.get(month) ?? 0, average: this.average(id, month) }))
       .filter((o) => o.spent || o.average)
       .sort((a, b) => Math.max(b.spent, b.average) - Math.max(a.spent, a.average));
-    return { month, items, outside, income: this.monthly(month, 1)[0]!.income, goals: this.goals() };
+    return { month, items, outside, income: this.incomeOf(month), goals: this.goals() };
+  }
+  /** A month not over yet is still waiting for its pay: the last full month says what to expect. */
+  private incomeOf(month: string): number {
+    const now = monthOf(this.today());
+    const real = this.monthly(month, 1)[0]!.income;
+    return month < now ? real : Math.max(real, this.monthly(addMonth(now, -1), 1)[0]!.income);
   }
   /** `only`: this month alone, the next ones keep what they had. null removes the envelope from then on. */
   setEnvelope(categoryId: string, b: { month: string; amount?: number | null; carry?: boolean; only?: boolean }) {

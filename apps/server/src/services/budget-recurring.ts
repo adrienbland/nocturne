@@ -125,7 +125,8 @@ export function detect(payments: Payment[], today: string): Detected[] {
     const period = regular(ps);
     if (!period) return false;
     // Groceries every Saturday are a habit, not a subscription: amounts must hold, the more so when frequent.
-    const limit = period === "week" ? 0.05 : period === "year" ? 0.3 : ps[0]!.cents > 0 ? 0.5 : 0.4;
+    // Picked out of a shop's other payments, two alike prove little: the price itself must repeat.
+    const limit = period === "week" ? 0.05 : !anyAmount ? (period === "month" ? 0.15 : 0.02) : period === "year" ? 0.3 : ps[0]!.cents > 0 ? 0.5 : 0.4;
     if (spread(ps) > limit) return false;
     const last = ps[ps.length - 1]!;
     if (daysBetween(last.date, today) > PERIODS[period].max + PERIODS[period].slack) return true; // ended

@@ -275,14 +275,16 @@ const NOISE: RegExp[] = [
   /\b(CARTE|CB|PSC)\b/gi,
   /\b(ID EMETTEUR|EMETTEUR|MDT|RUM|ICS|REF|REFERENCE|NUM|ECH|MOTIF|LIB|MANDAT|ID|N)\s*[/:.°]+\s*\S*/gi,
   /\b(DU\s+|LE\s+)?\d{1,2}[/.-]\d{1,2}([/.-]\d{2,4})?\b/gi,
+  /\b(0?[1-9]|1[0-2])[/.-]20\d{2}\b/g,
   /\b(DU|LE)\s+\d{4,8}\b/gi,
   /[X*]{2,}\d*/gi,
   /\b[X*]\d{3,}\b/gi,
   /\b\d{1,2}H\d{2}\b/gi,
-  /\b[A-Z]*\d[A-Z\d]{5,}\b/gi,
+  /\b[A-Z]*\d[A-Z\d]{4,}\b/gi,
   /\b\d{3,}\b/g,
   /\b\d+[.,]\d{2}\s*(EUR|€)?/gi,
   /(?<=\p{L}\s+)\d{1,2}(?=[\s*]*$)/gu,
+  /\b(REF|REFERENCE)\s*$/gi,
 ];
 const MONTHS = /^(JANVIER|FEVRIER|MARS|AVRIL|MAI|JUIN|JUILLET|AOUT|SEPTEMBRE|OCTOBRE|NOVEMBRE|DECEMBRE|JANV|FEV|AVR|JUIL|SEPT|OCT|NOV|DEC)$/;
 const KEEP_UPPER = new Set(["SNCF", "EDF", "RATP", "CAF", "SFR", "LCL", "BNP", "CIC", "KFC", "IKEA", "TCL", "GMF", "MMA", "SA", "SAS", "UGC", "FDJ", "BP", "TGV", "DAB", "FR", "CPAM", "MGEN", "MAIF", "MACIF", "PEL", "LDD", "USA", "CROUS"]);

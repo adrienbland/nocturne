@@ -1,7 +1,20 @@
-import { PageHeader } from "../components/ui";
-import { useT } from "../i18n";
+import { Route, Switch } from "wouter";
+import { Accounts } from "../components/budget/Accounts";
+import { BankCallback } from "../components/budget/Bank";
+import { Envelopes } from "../components/budget/Envelopes";
+import { Operations } from "../components/budget/Operations";
+import { Overview } from "../components/budget/Overview";
+import { Recurring } from "../components/budget/Recurring";
 
 export function BudgetPage() {
-  const t = useT();
-  return <PageHeader title={t("space.money")} lead={t("budget.soon")} />;
+  return (
+    <Switch>
+      <Route path="/budget/operations" component={Operations} />
+      <Route path="/budget/envelopes" component={Envelopes} />
+      <Route path="/budget/recurring" component={Recurring} />
+      <Route path="/budget/accounts" component={Accounts} />
+      <Route path="/budget/callback" component={BankCallback} />
+      <Route component={Overview} />
+    </Switch>
+  );
 }

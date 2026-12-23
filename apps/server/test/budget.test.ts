@@ -188,6 +188,8 @@ test("recurring: weekly, monthly, quarterly, yearly, with moving dates", () => {
   // Groceries every week are not a subscription; a stopped one is not proposed.
   assert.equal(one(pays(["2026-11-14", "2026-11-21", "2026-11-28", "2026-12-05"], (i) => -5000 - i * 900)), undefined);
   assert.equal(one(pays(monthly("2025-01", 6, 5), -999)), undefined);
+  // Two purchases of about the same amount a year apart, among others in the same shop, prove nothing.
+  assert.equal(one([...pays(["2025-12-05"], -1700), ...pays(["2026-02-11", "2026-05-23", "2026-08-02"], -5200).map((p) => ({ ...p, id: `${p.id}b` })), ...pays(["2026-12-05"], -1791).map((p) => ({ ...p, id: `${p.id}c` }))]), undefined);
   // Two subscriptions of one shop.
   const two = detect([...pays(monthly("2026-07", 5, 3), -299, "STORE"), ...pays(monthly("2026-07", 5, 17), -999, "STORE").map((p) => ({ ...p, id: `${p.id}b` }))].sort((a, b) => (a.date < b.date ? -1 : 1)), today);
   assert.deepEqual(two.map((d) => d.cents), [-999, -299]);
@@ -258,6 +260,9 @@ test("envelopes: amounts hold until changed, one month alone, copy, once-only al
   b.setEnvelope("groceries", { month: "2026-12", amount: null });
   assert.equal(b.envelopes("2026-12").items.length, 0);
   assert.equal(b.envelopes("2026-11").items.length, 1);
+  // December still waits for its pay: November's says what to expect. A past month keeps its own.
+  b.createOperation({ accountId: main, date: "2026-11-28", cents: 150_000, label: "Salaire", categoryId: "salary" });
+  assert.deepEqual(["2026-10", "2026-11", "2026-12", "2027-01"].map((m) => b.envelopes(m).income), [0, 150_000, 150_000, 150_000]);
 });
 
 test("goals: the monthly effort counts this month and the last one", () => {

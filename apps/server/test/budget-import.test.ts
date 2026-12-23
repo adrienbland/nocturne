@@ -109,6 +109,9 @@ test("QIF: French dates, month-first dates when the file proves it, other sectio
 test("labels are cleaned, and keep a stable key from month to month", () => {
   assert.equal(cleanLabel("CARTE 12/11 CARREFOUR CB*1234"), "Carrefour");
   assert.equal(cleanLabel("PRLV SEPA FREE MOBILE ECH/051126 ID EMETTEUR/FR12ZZZ123456 MDT/FM-123 REF/99"), "Free Mobile");
+  assert.equal(cleanLabel("VIR SEPA RECU /DE EXEMPLE SAS /MOTIF SALAIRE 11/2026"), "Exemple SAS Salaire");
+  assert.equal(cleanLabel("PRLV SEPA RESIDENCE EXEMPLE LOYER REF 8811"), "Residence Exemple Loyer");
+  assert.equal(cleanLabel("CARTE 08/11 BOUTIQUE EXEMPLE PAYLI45087"), "Boutique Exemple");
   assert.equal(cleanLabel("VIREMENT"), "Virement");
   assert.equal(cleanLabel("CARTE 03/11/26 MCDONALD'S 7 CB*9876"), "Mcdonald's");
   assert.equal(cleanLabel("Café de la gare"), "Café de la gare");
