@@ -9,9 +9,11 @@ import { get as httpGet } from "node:http";
 import { createServer } from "node:net";
 import { homedir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
+import * as tools from "./forge-tools.mjs";
 
-const PREVIEW = { kind: "preview", from: 4300, to: 4349, max: 6, hours: 48 };
-const WORKSPACE = { kind: "workspace", from: 4350, to: 4359, max: 10, hours: 3 };
+// `hours`: how long it lives. `most`: how far from now it can be put off.
+const PREVIEW = { kind: "preview", from: 4300, to: 4349, max: 6, hours: 48, most: 14 * 24 };
+const WORKSPACE = { kind: "workspace", from: 4350, to: 4359, max: 10, hours: 3, most: 12 };
 const LOG_MAX = 5_000_000;
 const HOUR = 3_600_000;
 
@@ -36,11 +38,19 @@ export function init(c) {
   rmSync(join(S.dir, "tmp"), { recursive: true, force: true });
   previews.clear();
   workspaces.clear();
+  probes.clear();
   queue.length = 0;
+  buildx = null;
+  ends = readState("expiry.json");
+  steps = readState("steps.json");
+  tools.init(c, { dir: S.dir, ownRepo, tail });
   for (const f of readdirSync(join(S.dir, "previews")).filter((x) => x.endsWith(".json"))) {
     try {
       const e = JSON.parse(readFileSync(join(S.dir, "previews", f), "utf8"));
-      if (e.state === "queued" || e.state === "building") Object.assign(e, { state: "failed", error: "L'agent a redémarré pendant la construction.", finishedAt: now() });
+      if (e.state === "queued" || e.state === "building") {
+        Object.assign(e, { state: "failed", error: "L'agent a redémarré pendant la construction.", finishedAt: now() });
+        steps.lost = [...new Set([...(steps.lost ?? []), ...builtSteps(readLog(e.id)).mine])];
+      }
       previews.set(e.id, e);
     } catch {
       /* a broken state file is only a lost line of history */
@@ -48,6 +58,19 @@ export function init(c) {
   }
   if (!c.noTimers) setInterval(() => void reap().catch((e) => console.error("forge reap", e)), 60_000).unref();
 }
+
+/** Small JSON kept next to the previews; anything unreadable starts empty. */
+function readState(name) {
+  try {
+    return JSON.parse(readFileSync(join(S.dir, name), "utf8"));
+  } catch {
+    return {};
+  }
+}
+const writeState = (name, v) => writeFileSync(join(S.dir, name), JSON.stringify(v));
+let ends = {}; // container id → when it stops, once put off
+let steps = {}; // preview id → unnamed images its builds left; "lost": those that could not go yet
+let buildx = null;
 
 function argv(s) {
   if (!s) return null;
@@ -105,13 +128,15 @@ async function mainBranch(name, hs) {
 
 const ACTIVITY_DAYS = 56;
 async function repoState(name) {
-  const [st, hs, remote, unpushed, act] = await Promise.all([
+  const [st, hs, remote, unpushed, act, any] = await Promise.all([
     ctx.git(name, ["status", "--porcelain=v2", "--branch"]),
     heads(name),
     ctx.git(name, ["remote", "get-url", "origin"]),
     ctx.git(name, ["rev-list", "--count", "--branches", "--not", "--remotes"]),
     ctx.git(name, ["log", "--branches", `--since=${ACTIVITY_DAYS}.days`, "--format=%ad", "--date=format-local:%Y-%m-%d"]),
+    ctx.git(name, ["remote"]),
   ]);
+  const remotes = lines(any.stdout);
   const status = st.stdout.split("\n");
   const activity = {};
   for (const d of lines(act.stdout)) activity[d] = (activity[d] ?? 0) + 1;
@@ -121,9 +146,9 @@ async function repoState(name) {
     branch: status.find((l) => l.startsWith("# branch.head "))?.slice(14) ?? null,
     main: await mainBranch(name, hs),
     dirty: status.filter((l) => /^[12u?] /.test(l)).length,
-    ahead: remote.ok ? Number(unpushed.stdout.trim()) || 0 : 0,
+    ahead: remotes.length ? Number(unpushed.stdout.trim()) || 0 : 0,
     behind: Number(/# branch\.ab \+\d+ -(\d+)/.exec(st.stdout)?.[1] ?? 0),
-    hasRemote: remote.ok,
+    hasRemote: remotes.length > 0,
     slug: remote.ok ? slugOf(remote.stdout) : null,
     last: last && { hash: last.hash, subject: last.subject, date: last.date, branch: last.branch },
     activity,
@@ -220,7 +245,8 @@ async function repoDetail(name) {
 
 /* ── The journal's notes: only ours, only by their own name, only inside the root ── */
 
-const NOTE_NAME = /^\d{4}-\d{2}-\d{2}_Journal\.md$/;
+/** A day, or a week ("2030-W01"). */
+const NOTE_NAME = /^\d{4}-(\d{2}-\d{2}|W\d{2})_Journal\.md$/;
 
 /** Written by Nocturne: the frontmatter says "type: journal-dev" and "statut: auto". */
 export function isAutoNote(text) {
@@ -280,12 +306,12 @@ const nameRe = { preview: /^nocturne-preview-[a-z0-9-]+$/, workspace: /^nocturne
 /** Every container that carries the label of this kind. */
 async function owned({ kind }) {
   const f = ["ID", "Names", "State"].map((x) => `{{.${x}}}`);
-  const l = ["id", "repo", "branch", "commit", "port", "expires", "started", "image"].map((x) => `{{.Label "nocturne.${x}"}}`);
+  const l = ["id", "repo", "branch", "commit", "port", "expires", "started", "image", "dir"].map((x) => `{{.Label "nocturne.${x}"}}`);
   const r = await docker(["ps", "-a", "--no-trunc", "--filter", `label=nocturne.${kind}=1`, "--filter", `label=nocturne.agent=${S.me}`, "--format", [...f, ...l].join("\t")], { timeout: 15_000 });
   if (!r.ok) throw bad("Docker ne répond pas.", 502);
   return lines(r.stdout).map((x) => {
-    const [cid, name, state, id, repo, branch, commit, port, expires, started, image] = x.split("\t");
-    return { cid, name, state, id, repo, branch, commit, port: Number(port), expires: Number(expires), started: Number(started), image };
+    const [cid, name, state, id, repo, branch, commit, port, expires, started, image, dir] = x.split("\t");
+    return { cid, name, state, id, repo, branch, commit, port: Number(port), expires: ends[cid] ?? Number(expires), started: Number(started), image, dir: dir || null };
   });
 }
 
@@ -301,7 +327,16 @@ export async function checkOwn(kind, ref) {
 }
 async function removeContainer(kind, ref) {
   const id = await checkOwn(kind, ref);
-  if (id) await docker(["rm", "-f", "-v", id], { timeout: 60_000 });
+  if (!id) return;
+  await docker(["rm", "-f", "-v", id], { timeout: 60_000 });
+  if (ends[id]) (delete ends[id], writeState("expiry.json", ends));
+}
+/** Puts off (or brings closer) the end of one of our containers. */
+async function setEnd(o, c, hours) {
+  if (!between(hours, 1, o.most)) throw bad(`Entre 1 et ${o.most} heures.`);
+  ends[c.cid] = Date.now() + hours * HOUR;
+  writeState("expiry.json", ends);
+  return { expiresAt: iso(ends[c.cid]) };
 }
 async function removeImage(tag) {
   if (!/^nocturne-preview\/[a-z0-9-]+:[a-z0-9-]+$/.test(tag ?? "")) return pruneOurs();
@@ -326,6 +361,53 @@ async function removeSteps(id) {
 async function pruneOurs() {
   const r = await docker(["image", "ls", "-q", "--no-trunc", "--filter", "dangling=true", "--filter", "label=nocturne.preview=1", "--filter", "label=nocturne.repo"], { timeout: 30_000 });
   for (const id of new Set(r.ok ? r.stdout.split("\n").filter(Boolean) : [])) await removeSteps(id);
+}
+
+/**
+ * The unnamed images a build wrote, read in its output: the ones it made itself, and the ones it found in the
+ * cache. The classic builder leaves them behind when it fails, and leaves the first stages when it succeeds.
+ */
+export function builtSteps(log) {
+  const mine = [];
+  const cached = [];
+  let from = false;
+  let found = false;
+  for (const l of log.split("\n")) {
+    const step = /^Step \d+\/\d+ : *(\w+)/i.exec(l);
+    if (step) [from, found] = [/^from$/i.test(step[1]), false];
+    else if (/^ ---> Using cache/.test(l)) found = true;
+    else {
+      const id = /^ ---> ([0-9a-f]{12})\s*$/.exec(l)?.[1];
+      if (id && !from) (found ? cached : mine).push(id);
+    }
+  }
+  return { mine: [...new Set(mine)], cached: [...new Set(cached)] };
+}
+const readLog = (id) => {
+  try {
+    return readFileSync(logFile(id), "utf8");
+  } catch {
+    return "";
+  }
+};
+/** Removes unnamed images, the last built first. Those still used by another build wait for the next pass. */
+async function dropSteps(ids) {
+  const kept = [];
+  for (const id of [...ids].reverse()) {
+    const r = await docker(["image", "inspect", "--format", "{{len .RepoTags}}\t{{len .RepoDigests}}", id], { timeout: 10_000 });
+    if (!r.ok) continue; // already gone
+    if (!/^0\t0/.test(r.stdout)) continue; // it has a name: somebody's image now
+    if (!(await docker(["rmi", "--no-prune", id], { timeout: 60_000 })).ok) kept.unshift(id);
+  }
+  return kept;
+}
+async function forgetSteps(id, gone = steps[id] ?? []) {
+  const left = (steps[id] ?? []).filter((x) => !gone.includes(x));
+  if (left.length) steps[id] = left;
+  else delete steps[id];
+  const lost = await dropSteps(gone);
+  if (lost.length) steps.lost = [...new Set([...(steps.lost ?? []), ...lost])];
+  writeState("steps.json", steps);
 }
 
 const freeOn = (port) =>
@@ -394,8 +476,34 @@ export function checkConfig(c) {
   if (!between(c.memory, 64, 4096)) throw bad("Mémoire : entre 64 et 4096 Mo.");
   if (!okVars(c.buildArgs)) throw bad("Arguments de construction refusés.");
   if (!okVars(c.env)) throw bad("Variables d'environnement refusées.");
-  return { dockerfile: c.dockerfile, context: c.context, port: c.port, memory: c.memory, buildArgs: c.buildArgs ?? {}, env: c.env ?? {} };
+  if (![undefined, true, false].includes(c.root)) throw bad("Réglage refusé.");
+  return { dockerfile: c.dockerfile, context: c.context, port: c.port, memory: c.memory, buildArgs: c.buildArgs ?? {}, env: c.env ?? {}, root: c.root === true };
 }
+
+/** What only BuildKit understands in a Dockerfile: the line and the words, or null. */
+export function needsBuildkit(text) {
+  const src = text.split(/\r?\n/);
+  for (let i = 0; i < src.length; i++) {
+    const at = i + 1;
+    let l = src[i].trim();
+    if (!l || l.startsWith("#")) continue;
+    while (l.endsWith("\\") && i + 1 < src.length) {
+      const next = src[++i].trim();
+      l = l.slice(0, -1) + (next.startsWith("#") ? "\\" : next || "\\");
+    }
+    const [, word = "", rest = ""] = /^(\w+)\s+([\s\S]*)$/.exec(l) ?? [];
+    const flags = /^((--[\w-]+(=\S*)?\s+)*)/.exec(rest)[1].match(/--[\w-]+/g) ?? [];
+    const only = { RUN: ["--mount", "--network", "--security"], COPY: ["--chmod", "--link", "--parents", "--exclude"], ADD: ["--chmod", "--link", "--checksum", "--exclude", "--keep-git-dir"] }[word.toUpperCase()];
+    const f = only && flags.find((x) => only.includes(x));
+    if (f) return { line: at, what: `${word.toUpperCase()} ${f}` };
+    if (only && /(^|\s)<<-?["']?[A-Za-z_]\w*/.test(rest)) return { line: at, what: `${word.toUpperCase()} <<EOF` };
+    if (word.toUpperCase() === "FROM" && /\$\{?(BUILD|TARGET)(PLATFORM|OS|ARCH)/.test(rest)) return { line: at, what: "FROM --platform=$BUILDPLATFORM" };
+  }
+  return null;
+}
+/** An error the page knows how to explain: `hint` says which. */
+const hinted = (hint, msg) => Object.assign(new Error(msg), { hint });
+const WANTS_ROOT = /operation not permitted|permission denied|must be run as root|EACCES|EPERM|\(13: |\(1: |set[gu]id\(|chown\(/i;
 
 export async function listPreviews() {
   const live = await owned(PREVIEW);
@@ -408,12 +516,38 @@ export async function listPreviews() {
     return {
       ...e,
       state: e.state === "running" && !c ? "stopped" : e.state,
-      live: c ? { commit: c.commit, port: c.port, startedAt: iso(c.started), expiresAt: iso(c.expires) } : null,
+      live: c ? { commit: c.commit, port: c.port, startedAt: iso(c.started), expiresAt: iso(c.expires), ...probe(c) } : null,
     };
   });
   return { host: S.host, max: PREVIEW.max, items: items.sort((a, b) => b.queuedAt.localeCompare(a.queuedAt)) };
 }
 const iso = (ms) => new Date(ms || 0).toISOString();
+
+const probes = new Map(); // container id → { at, status, ms, size }
+/** What the page answers and how heavy its image is: the last known, asked again behind the scenes. */
+function probe(c) {
+  const p = probes.get(c.cid) ?? { at: 0, status: null, ms: null, size: null };
+  if (Date.now() - p.at > 20_000) {
+    p.at = Date.now();
+    probes.set(c.cid, p);
+    void look(c, p).catch(() => undefined);
+  }
+  return { status: p.status, ms: p.ms, size: p.size };
+}
+async function look(c, p) {
+  const t = Date.now();
+  const host = S.bind === "0.0.0.0" ? "127.0.0.1" : S.bind;
+  p.status = await new Promise((ok) => {
+    const q = httpGet({ host, port: c.port, path: "/", timeout: 5000 }, (res) => (res.destroy(), ok(res.statusCode)));
+    q.on("error", () => ok(0));
+    q.on("timeout", () => (q.destroy(), ok(0)));
+  });
+  p.ms = p.status ? Date.now() - t : null;
+  if (p.size === null && /^nocturne-preview\//.test(c.image)) {
+    const r = await docker(["image", "inspect", "--format", "{{.Size}}", c.image], { timeout: 10_000 });
+    p.size = r.ok ? Number(r.stdout.trim()) || null : null;
+  }
+}
 
 export async function requestPreview(b) {
   ownRepo(b.repo);
@@ -430,7 +564,7 @@ export async function requestPreview(b) {
   // One place in the queue per branch: the newest commit takes it.
   const waiting = queue.findIndex((j) => j.entry.id === id);
   if (waiting >= 0) queue.splice(waiting, 1);
-  const entry = { id, repo: b.repo, branch: b.branch, commit, subject, state: "queued", error: null, queuedAt: now(), startedAt: null, finishedAt: null };
+  const entry = { id, repo: b.repo, branch: b.branch, commit, subject, state: "queued", error: null, hint: null, queuedAt: now(), startedAt: null, finishedAt: null };
   if (current?.entry.id === id) current.ctl.abort("replaced");
   else writeFileSync(logFile(id), "");
   save(entry);
@@ -456,12 +590,13 @@ export function pump() {
       const out = createWriteStream(logFile(entry.id));
       try {
         await build(job, out);
-        Object.assign(entry, { state: "running", error: null });
+        Object.assign(entry, { state: "running", error: null, hint: null });
       } catch (e) {
-        Object.assign(entry, ctl.signal.aborted ? { state: "stopped", error: null } : { state: "failed", error: String(e.message ?? e).slice(0, 500) });
+        Object.assign(entry, ctl.signal.aborted ? { state: "stopped", error: null } : { state: "failed", error: String(e.message ?? e).slice(0, 500), hint: e.hint ?? null });
         out.write(`\n${ctl.signal.aborted ? "Arrêté." : entry.error}\n`);
       } finally {
         await new Promise((r) => out.end(r));
+        await tidy(entry).catch((e) => console.error("forge tidy", e));
         entry.finishedAt = now();
         // A newer request for the same branch already replaced this line.
         if (previews.get(entry.id) === entry || !queue.some((j) => j.entry.id === entry.id)) save(entry);
@@ -471,6 +606,19 @@ export function pump() {
     }
   })().finally(() => (pumping = null));
   return pumping;
+}
+
+/** After a build: a failed one leaves nothing, a good one only what the version online is made of. */
+async function tidy({ id, state }) {
+  const { mine, cached } = builtSteps(readLog(id));
+  if (state !== "running") {
+    steps.lost = [...new Set([...(steps.lost ?? []), ...mine])];
+    return forgetSteps("lost");
+  }
+  const used = [...cached, ...mine];
+  const old = (steps[id] ?? []).filter((x) => !used.includes(x));
+  steps[id] = [...new Set([...(steps[id] ?? []), ...mine])];
+  await forgetSteps(id, old);
 }
 
 /** Runs a program with its output in the log. Replaceable in tests (ctx.stream). */
@@ -519,6 +667,11 @@ async function build({ entry, config, ctl }, out) {
     const context = inside(config.context, "Dossier");
     const labels = { "nocturne.preview": "1", "nocturne.repo": repo, "nocturne.branch": branch, "nocturne.commit": commit };
     const flags = (o) => Object.entries(o).flatMap(([k, v]) => ["--label", `${k}=${v}`]);
+    const only = needsBuildkit(await readFile(file, "utf8"));
+    if (only) {
+      buildx ??= (await docker(["buildx", "version"], { timeout: 10_000 })).ok;
+      if (!buildx) throw hinted("buildkit", `Ligne ${only.line} du Dockerfile : « ${only.what} » demande BuildKit, que ce serveur n'a pas (paquet docker-buildx).`);
+    }
     alive();
     say("docker build");
     await stream("docker", ["build", "--force-rm", "-t", tag, "-f", file, ...flags(labels), ...Object.entries(config.buildArgs).flatMap(([k, v]) => ["--build-arg", `${k}=${v}`]), context], {
@@ -561,6 +714,8 @@ async function build({ entry, config, ctl }, out) {
           "256",
           "--cap-drop",
           "ALL",
+          // What an image needs to start as root and then leave it (nginx, postgres): still no more than a part of Docker's own defaults.
+          ...(config.root ? ["CHOWN", "SETUID", "SETGID", "DAC_OVERRIDE", "FOWNER", "NET_BIND_SERVICE"].flatMap((x) => ["--cap-add", x]) : []),
           "--security-opt",
           "no-new-privileges",
           "--log-opt",
@@ -577,7 +732,11 @@ async function build({ entry, config, ctl }, out) {
       if (!(await answers(cid, port, 60_000, ctl.signal))) {
         const l = await docker(["logs", "--tail", "60", cid], { timeout: 10_000 });
         out.write(l.stdout + l.stderr);
-        throw new Error(`Rien ne répond sur le port ${config.port} du conteneur.`);
+        if (ctl.signal.aborted) throw new Error("aborted");
+        if (!config.root && WANTS_ROOT.test(l.stdout + l.stderr)) throw hinted("root", "Cette image veut démarrer en root, ce que les aperçus refusent par défaut.");
+        const x = await docker(["image", "inspect", "--format", "{{json .Config.ExposedPorts}}", tag], { timeout: 10_000 });
+        const ports = [...x.stdout.matchAll(/"(\d+)\/tcp"/g)].map((m) => m[1]).filter((n) => Number(n) !== config.port);
+        throw hinted("port", `Rien ne répond sur le port ${config.port} du conteneur.${ports.length ? ` L'image annonce le port ${ports.join(", ")}.` : ""}`);
       }
       alive();
     } catch (e) {
@@ -613,23 +772,57 @@ export async function stopPreview(id) {
     await removeContainer("preview", c.cid);
     await removeImage(c.image);
   }
+  await forgetSteps(id);
   const e = previews.get(id);
-  if (e) save({ ...e, state: "stopped", error: null, finishedAt: now() });
+  if (e) save({ ...e, state: "stopped", error: null, hint: null, finishedAt: now() });
   return { stopped: true };
 }
 
-async function previewLog(id) {
-  if (typeof id !== "string" || !/^[a-z0-9-]{1,80}$/.test(id) || !existsSync(logFile(id))) return { text: "" };
-  // The end is what matters: the last 200 kB.
-  const f = await open(logFile(id));
+/** The end of a file is what matters: its last 200 kB. */
+async function tail(file) {
+  if (!existsSync(file)) return "";
+  const f = await open(file);
   try {
     const { size } = await f.stat();
     const n = Math.min(size, 200_000);
     const { buffer } = await f.read(Buffer.alloc(n), 0, n, size - n);
-    return { text: buffer.toString("utf8") };
+    return buffer.toString("utf8");
   } finally {
     await f.close();
   }
+}
+const okId = (id) => {
+  if (typeof id !== "string" || !/^[a-z0-9-]{1,80}$/.test(id)) throw bad("bad preview");
+  return id;
+};
+const previewLog = async (id) => ({ text: /^[a-z0-9-]{1,80}$/.test(id ?? "") ? await tail(logFile(id)) : "" });
+const livePreview = async (id) => {
+  const c = (await owned(PREVIEW)).find((x) => x.id === okId(id) && x.state === "running");
+  if (!c) throw bad("Cet aperçu n'est pas en ligne.", 404);
+  return c;
+};
+/** What the app itself writes, once online. */
+async function previewOutput(id) {
+  const c = await livePreview(id);
+  const r = await docker(["logs", "--tail", "400", "--timestamps", c.cid], { timeout: 15_000 });
+  // Docker sends the two outputs apart: put back in the order of time.
+  const all = lines(`${r.stdout}\n${r.stderr}`).sort((a, b) => a.slice(0, 30).localeCompare(b.slice(0, 30)));
+  return { text: all.map((l) => l.replace(/^(\S+?)(\.\d+)?Z /, "$1 ")).join("\n").slice(-200_000) };
+}
+/** Forgets what is no longer online, and removes what builds left behind. */
+async function cleanPreviews() {
+  let forgotten = 0;
+  for (const e of (await listPreviews()).items) {
+    if (e.live || e.state === "queued" || e.state === "building") continue;
+    for (const c of (await owned(PREVIEW)).filter((x) => x.id === e.id)) await removeContainer("preview", c.cid);
+    previews.delete(e.id);
+    for (const ext of ["json", "log"]) rmSync(join(S.dir, "previews", `${e.id}.${ext}`), { force: true });
+    await forgetSteps(e.id);
+    forgotten++;
+  }
+  await forgetSteps("lost");
+  await pruneOurs();
+  return { forgotten };
 }
 
 /** Stops what ran past its time, and clears what stopped by itself. */
@@ -647,6 +840,7 @@ export async function reap(at = Date.now()) {
       }
     }
   }
+  if (steps.lost?.length && !current) await forgetSteps("lost");
   for (const c of await owned(WORKSPACE)) if (c.expires <= at || c.state === "exited" || c.state === "dead") await stopWorkspace(c.repo);
 }
 
@@ -661,16 +855,30 @@ async function listWorkspaces() {
     repo: c.repo,
     state: workspaces.get(c.repo)?.state === "starting" ? "starting" : "running",
     port: c.port,
+    dir: c.dir ?? ".",
     startedAt: iso(c.started),
     expiresAt: iso(c.expires),
     error: null,
   }));
-  for (const [repo, w] of workspaces) if (!items.some((i) => i.repo === repo)) items.push({ repo, port: null, startedAt: null, expiresAt: null, ...w });
+  for (const [repo, w] of workspaces) if (!items.some((i) => i.repo === repo)) items.push({ repo, port: null, dir: ".", startedAt: null, expiresAt: null, ...w });
   return { host: S.host, items };
 }
 
-export async function startWorkspace(repo) {
+/** Folders of a repository two levels deep, to choose where VS Code opens. */
+async function repoFolders(repo) {
+  ownRepo(repo);
+  const r = await ctx.git(repo, ["ls-files", "-z"]);
+  const out = new Set();
+  for (const f of r.stdout.split("\0")) {
+    const parts = f.split("/").slice(0, -1);
+    for (let i = 1; i <= Math.min(2, parts.length); i++) out.add(parts.slice(0, i).join("/"));
+  }
+  return [...out].sort().slice(0, 200);
+}
+
+export async function startWorkspace(repo, dir = ".") {
   const path = ownRepo(repo);
+  if (dir !== "." && (!okPath(dir) || !existsSync(join(path, dir)))) throw bad("Dossier introuvable dans ce dépôt.", 404);
   if (workspaces.get(repo)?.state === "starting") return { state: "starting" };
   const all = await owned(WORKSPACE);
   if (all.some((c) => c.repo === repo && c.state === "running")) return { state: "running" };
@@ -686,13 +894,16 @@ export async function startWorkspace(repo) {
     const port = await freePort(WORKSPACE, all.map((c) => c.port));
     const t = Date.now();
     const target = `/work/${repo}`;
+    // Settings and extensions live here, the same for every project, and outlive the container.
+    const home = join(S.dir, "code");
+    mkdirSync(home, { recursive: true, mode: 0o700 });
     const r = await docker(
       [
         "run",
         "-d",
         "--name",
         name,
-        ...Object.entries({ workspace: 1, agent: S.me, id: name, repo, port, started: t, expires: t + WORKSPACE.hours * HOUR }).flatMap(([k, v]) => ["--label", `nocturne.${k}=${v}`]),
+        ...Object.entries({ workspace: 1, agent: S.me, id: name, repo, dir, port, started: t, expires: t + WORKSPACE.hours * HOUR }).flatMap(([k, v]) => ["--label", `nocturne.${k}=${v}`]),
         "--user",
         `${process.getuid()}:${process.getgid()}`,
         "--memory",
@@ -711,6 +922,8 @@ export async function startWorkspace(repo) {
         "max-size=5m",
         "--mount",
         `type=bind,source=${path},target=${target}`,
+        "--mount",
+        `type=bind,source=${home},target=/data`,
         "-p",
         `${S.bind}:${port}:8080`,
         // Its value comes from this process's environment, so it never shows in the process list.
@@ -728,7 +941,11 @@ export async function startWorkspace(repo) {
         "password",
         "--disable-telemetry",
         "--disable-update-check",
-        target,
+        "--user-data-dir",
+        "/data/user",
+        "--extensions-dir",
+        "/data/extensions",
+        dir === "." ? target : `${target}/${dir}`,
       ],
       { timeout: 60_000, env: { PASSWORD: randomBytes(18).toString("base64url") } },
     );
@@ -748,7 +965,7 @@ async function workspace(repo) {
   ownRepo(repo);
   const { host, items } = await listWorkspaces();
   const w = items.find((i) => i.repo === repo);
-  if (!w) return { host, state: "stopped", port: null, startedAt: null, expiresAt: null, error: null, password: null };
+  if (!w) return { host, state: "stopped", port: null, dir: ".", startedAt: null, expiresAt: null, error: null, password: null };
   let password = null;
   if (w.state === "running") {
     const id = await checkOwn("workspace", workspaceName(repo));
@@ -765,12 +982,21 @@ export async function stopWorkspace(repo) {
   return { stopped: true };
 }
 
+async function extendWorkspace(repo, hours) {
+  ownRepo(repo);
+  const c = (await owned(WORKSPACE)).find((x) => x.repo === repo && x.state === "running");
+  if (!c) throw bad("VS Code n'est pas ouvert sur ce projet.", 404);
+  return setEnd(WORKSPACE, c, hours);
+}
+
 /* ── Routes ── */
 
 /** The answer, or undefined when the path is not one of ours. */
 export async function handle(method, path, query, readBody) {
   if (!path.startsWith("/forge/")) return undefined;
   const p = path.slice(7);
+  const t = await tools.handle(method, p, query, readBody);
+  if (t !== undefined) return t;
   if (method === "GET") {
     if (p === "overview") return overview();
     if (p === "commits") return commits(query);
@@ -780,6 +1006,8 @@ export async function handle(method, path, query, readBody) {
     if (p === "note") return readNote(query);
     if (p === "previews") return listPreviews();
     if (p === "preview-log") return previewLog(query.id);
+    if (p === "preview-output") return previewOutput(query.id);
+    if (p === "repo-folders") return repoFolders(query.repo);
     if (p === "workspaces") return listWorkspaces();
     if (p === "workspace") return workspace(query.repo);
   }
@@ -788,7 +1016,10 @@ export async function handle(method, path, query, readBody) {
     if (p === "note") return writeNote(b);
     if (p === "preview") return requestPreview(b);
     if (p === "preview-stop") return stopPreview(b.id);
-    if (p === "workspace") return startWorkspace(b.repo);
+    if (p === "preview-extend") return setEnd(PREVIEW, await livePreview(b.id), b.hours);
+    if (p === "preview-clean") return cleanPreviews();
+    if (p === "workspace") return startWorkspace(b.repo, b.dir);
+    if (p === "workspace-extend") return extendWorkspace(b.repo, b.hours);
     if (p === "workspace-stop") return stopWorkspace(b.repo);
   }
   return undefined;

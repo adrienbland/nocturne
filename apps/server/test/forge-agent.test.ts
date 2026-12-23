@@ -83,7 +83,7 @@ function setup() {
       return ok(
         boxes
           .filter((b) => b.labels[kind] === "1" && a.includes(`label=nocturne.agent=${b.labels["nocturne.agent"]}`))
-          .map((b) => [b.id, b.name, b.state, ...["id", "repo", "branch", "commit", "port", "expires", "started", "image"].map((k) => b.labels[`nocturne.${k}`] ?? "")].join("\t"))
+          .map((b) => [b.id, b.name, b.state, ...["id", "repo", "branch", "commit", "port", "expires", "started", "image", "dir"].map((k) => b.labels[`nocturne.${k}`] ?? "")].join("\t"))
           .join("\n"),
       );
     }
@@ -329,12 +329,24 @@ test("workspace: one folder mounted, as the user, password only in the container
   await s.post("workspace", { repo: "app" });
   const box = s.boxes[0]!;
   const run = box.args.join(" ");
-  assert.equal(box.args.filter((a) => a === "--mount" || a === "-v").length, 1);
+  const mounts = box.args.filter((_a, i) => box.args[i - 1] === "--mount");
+  assert.deepEqual(mounts, [`type=bind,source=${join(s.DEV, "app")},target=/work/app`, `type=bind,source=${join(s.base, "state", "code")},target=/data`], "the project, and the settings kept between runs");
+  assert.ok(!box.args.includes("-v") && run.endsWith("--user-data-dir /data/user --extensions-dir /data/extensions /work/app"));
   assert.ok(run.includes(`type=bind,source=${join(s.DEV, "app")},target=/work/app`));
   assert.ok(run.includes(`--user ${process.getuid!()}:${process.getgid!()}`) && run.includes("--memory 2g"));
   assert.ok(!run.includes("PASSWORD="), "not on the command line");
   assert.equal((await s.get("workspace", { repo: "app" })).password, "from-the-container");
   assert.ok(!JSON.stringify(await s.get("workspaces")).includes("password"));
+
+  // Its end can be put off, up to 12 hours; the choice outlives the agent.
+  await assert.rejects(s.post("workspace-extend", { repo: "app", hours: 13 }), /Entre 1 et 12/);
+  await assert.rejects(s.post("workspace-extend", { repo: "app", hours: "2" }));
+  await s.post("workspace-extend", { repo: "app", hours: 6 });
+  mod.init(s.ctx);
+  const left = Date.parse((await s.get("workspace", { repo: "app" })).expiresAt) - Date.now();
+  assert.ok(left > 5.9 * 3_600_000 && left <= 6 * 3_600_000);
+  await mod.reap(Date.now() + 4 * 3_600_000);
+  assert.equal(s.boxes.length, 1);
 
   const foreign = { id: "f".repeat(64), name: "production", state: "running", labels: {}, image: "db", args: [] };
   // Right name, but not our label.
@@ -347,9 +359,97 @@ test("workspace: one folder mounted, as the user, password only in the container
   await assert.rejects(mod.checkOwn("workspace", lookalike.name), /n'appartient pas/);
   await assert.rejects(mod.checkOwn("preview", box.id), /n'appartient pas/, "a workspace is not a preview");
   await assert.rejects(mod.checkOwn("preview", "production"), /bad container/);
-  await mod.reap(Date.now() + 4 * 3_600_000);
-  assert.deepEqual(s.boxes.map((b) => b.name), ["production", lookalike.name, other.name], "only ours stops after its 3 hours");
+  await mod.reap(Date.now() + 7 * 3_600_000);
+  assert.deepEqual(s.boxes.map((b) => b.name), ["production", lookalike.name, other.name], "only ours stops, at its hour");
   assert.ok(!s.calls.some((c) => c[0] === "rm" && [foreign.id, lookalike.id, other.id].includes(c[c.length - 1]!)));
   assert.ok(!readFileSync(new URL("../../../agent/forge.mjs", import.meta.url), "utf8").includes("shell: true"));
+  await s.close();
+});
+
+test("workspace: opens on a folder of the project, and nowhere else", async () => {
+  const s = setup();
+  s.repo("app");
+  mkdirSync(join(s.DEV, "app", "apps/web"), { recursive: true });
+  s.commit("app", "apps/web/a.ts", "1", "x");
+  assert.deepEqual(await s.get("repo-folders", { repo: "app" }), ["apps", "apps/web"]);
+  for (const dir of ["../x", "/etc", "nope", "-x"]) await assert.rejects(s.post("workspace", { repo: "app", dir }), dir);
+  await s.post("workspace", { repo: "app", dir: "apps/web" });
+  assert.equal(s.boxes[0]!.args.at(-1), "/work/app/apps/web");
+  assert.equal((await s.get("workspace", { repo: "app" })).dir, "apps/web");
+  await s.close();
+});
+
+test("previews: BuildKit and root are explained, root is a setting, what builds leave behind goes", async () => {
+  assert.deepEqual(mod.needsBuildkit("# RUN --mount\nFROM node\nRUN echo --mount\nRUN \\\n  --mount=type=cache,target=/x npm ci"), { line: 4, what: "RUN --mount" });
+  assert.equal(mod.needsBuildkit("FROM a\nCOPY --from=b --chown=1 x y\nRUN cat <a && echo '<<'\nCMD [\"x\"]"), null);
+  assert.equal(mod.needsBuildkit("FROM a\nCOPY --chmod=755 x y").what, "COPY --chmod");
+  assert.equal(mod.needsBuildkit("FROM a\nRUN <<EOF\necho\nEOF").what, "RUN <<EOF");
+  assert.equal(mod.needsBuildkit("FROM --platform=$BUILDPLATFORM a").line, 1);
+
+  const log = [
+    "Step 1/4 : FROM base",
+    " ---> aaaaaaaaaaaa",
+    "Step 2/4 : RUN a",
+    " ---> Using cache",
+    " ---> bbbbbbbbbbbb",
+    "Step 3/4 : RUN b",
+    " ---> Running in dddddddddddd",
+    " ---> cccccccccccc",
+  ].join("\n");
+  assert.deepEqual(mod.builtSteps(log), { mine: ["cccccccccccc"], cached: ["bbbbbbbbbbbb"] });
+
+  const s = setup();
+  s.repo("site");
+  s.commit("site", "Dockerfile", "FROM base\nRUN --mount=type=cache,target=/x true", "Base");
+  const last = async () => (await s.get("previews")).items[0];
+  const plain = s.ctx.run;
+  let steps = new Set(["cccccccccccc"]);
+  s.ctx.run = (async (cmd: string, args: string[], opt: object) => {
+    if (cmd === "docker" && args[0] === "buildx") return { ok: false, code: 1, stdout: "", stderr: "" };
+    if (cmd === "docker" && args[0] === "logs") return { ok: true, code: 0, stdout: "", stderr: "nginx: chown() failed (1: Operation not permitted)" };
+    if (cmd === "docker" && args[1] === "inspect" && steps.has(args.at(-1)!)) return { ok: true, code: 0, stdout: "0\t0", stderr: "" };
+    if (cmd === "docker" && args[0] === "rmi" && args[1] === "--no-prune") return { ok: steps.delete(args[2]!), code: 0, stdout: "", stderr: "" };
+    return plain(cmd, args, opt);
+  }) as typeof plain;
+  mod.init(s.ctx);
+  await s.post("preview", { repo: "site", branch: "main", config: CONFIG });
+  await mod.pump();
+  assert.deepEqual([(await last()).state, (await last()).hint], ["failed", "buildkit"]);
+  assert.match((await last()).error, /Ligne 2 .*RUN --mount/);
+  assert.ok(!s.calls.some((c) => c[0] === "build"), "nothing is built for nothing");
+
+  s.commit("site", "Dockerfile", "FROM base", "Simple");
+  const build = s.ctx.stream;
+  (s.ctx as { stream: unknown }).stream = async (cmd: string, args: string[], o: { signal: AbortSignal; out: { write(t: string): void } }) => (o.out.write(`${log}\n`), build(cmd, args, o));
+  s.o.failBuild = true;
+  await s.post("preview", { repo: "site", branch: "main", config: CONFIG });
+  await mod.pump();
+  assert.equal(steps.size, 0, "a failed build leaves no unnamed image");
+  s.o.failBuild = false;
+  steps = new Set(["cccccccccccc"]);
+  s.o.silent = true;
+  await s.post("preview", { repo: "site", branch: "main", config: CONFIG });
+  await mod.pump();
+  assert.deepEqual([(await last()).hint, steps.size, s.boxes.length], ["root", 0, 0]);
+
+  steps = new Set(["cccccccccccc"]);
+  await s.post("preview", { repo: "site", branch: "main", config: { ...CONFIG, root: true } });
+  await mod.pump();
+  const args = s.boxes[0]!.args.join(" ");
+  assert.ok(args.includes("--cap-drop ALL --cap-add CHOWN") && args.includes("no-new-privileges") && !/SYS_ADMIN|--privileged/.test(args));
+  assert.deepEqual([(await last()).state, steps.size], ["running", 1]);
+
+  // Its end is put off; then stopped, nothing stays, and the list can be cleared.
+  const { id } = await last();
+  await assert.rejects(s.post("preview-extend", { id, hours: 400 }), /Entre 1 et 336/);
+  await s.post("preview-extend", { id, hours: 100 });
+  await mod.reap(Date.now() + 50 * 3_600_000);
+  assert.ok((await last()).live);
+  assert.match((await s.get("preview-output", { id })).text, /chown/);
+  await s.post("preview-stop", { id });
+  assert.equal(steps.size, 0);
+  assert.equal((await s.post("preview-clean", {})).forgotten, 1);
+  assert.deepEqual((await s.get("previews")).items, []);
+  assert.deepEqual(readdirSync(join(s.base, "state", "previews")), []);
   await s.close();
 });
