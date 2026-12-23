@@ -24,6 +24,7 @@ const Stacks = view(() => import("../components/server/Stacks"), "StacksView");
 const Network = view(() => import("../components/server/Network"), "NetworkView");
 const Automations = view(() => import("../components/server/Automations"), "AutomationsView");
 const Keys = view(() => import("../components/server/Automations"), "KeysView");
+const DiscordTab = view(() => import("../components/server/Discord"), "DiscordView");
 const Energy = view(() => import("../components/server/Energy"), "EnergyView");
 const History = view(() => import("../components/server/History"), "HistoryView");
 const Storage = view(() => import("../components/server/Storage"), "StorageView");
@@ -76,6 +77,7 @@ const PAGES: Record<string, Page> = {
     tabs: [
       ["rules", "server.tab.rules", Automations],
       ["keys", "server.tab.keys", Keys],
+      ["discord", "dc.tab", DiscordTab],
     ],
   },
   "/server/log": {

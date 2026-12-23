@@ -12,6 +12,8 @@ export type DiscordChannel = (typeof DISCORD_CHANNELS)[number];
 export interface Connections {
   discord: Partial<Record<DiscordChannel, string>>;
   pterodactyl: { url?: string; key?: string };
+  /** The bot of the user's own Discord server. */
+  bot?: string;
 }
 
 const KEY = "connections";
@@ -54,6 +56,7 @@ export class ConnectionStore {
       if (v) discord[ch] = v;
     }
     return {
+      bot: c.bot ?? e.DISCORD_BOT_TOKEN ?? undefined,
       discord,
       pterodactyl: { url: c.pterodactyl.url ?? e.PTERODACTYL_URL ?? undefined, key: c.pterodactyl.key ?? e.PTERODACTYL_API_KEY ?? undefined },
     };
@@ -69,8 +72,10 @@ export class ConnectionStore {
   }
 
   /** null clears a value; undefined leaves it. */
-  set(patch: { discord?: Partial<Record<DiscordChannel, string | null>>; pterodactyl?: { url?: string | null; key?: string | null } }) {
+  set(patch: { discord?: Partial<Record<DiscordChannel, string | null>>; pterodactyl?: { url?: string | null; key?: string | null }; bot?: string | null }) {
     const c = this.read();
+    if (patch.bot === null) delete c.bot;
+    else if (patch.bot !== undefined) c.bot = patch.bot;
     for (const [ch, v] of Object.entries(patch.discord ?? {})) {
       if (v === null) delete c.discord[ch as DiscordChannel];
       else if (v !== undefined) c.discord[ch as DiscordChannel] = v;

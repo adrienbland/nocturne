@@ -105,3 +105,18 @@ export interface SearchHit {
   /** An address in the app; for a note, its path in the vault. */
   link: string;
 }
+
+/** Nocturne's own Discord server, as Settings shows it. */
+export interface DiscordBotState {
+  token: boolean;
+  /** False on a copy for development, which never speaks to Discord. */
+  live: boolean;
+  invite: string | null;
+  name: string | null;
+  guilds: { id: string; name: string }[];
+  guild: string | null;
+  line: "off" | "connecting" | "on" | "refused";
+  error: string | null;
+  channels: { key: string; name: string; topic: string; group: string; mode: "on" | "silent" | "off"; ready: boolean }[];
+  commands: { name: string; description: string }[];
+}

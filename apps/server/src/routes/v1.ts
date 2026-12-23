@@ -1,8 +1,9 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
-import type { BudgetAccount, BudgetSummary, SearchHit } from "@nocturne/shared";
+import type { BudgetAccount, BudgetSummary, SearchHit, ServerSummary } from "@nocturne/shared";
 import { randomBytes, randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { euroCents } from "../lib/euro-cents.js";
+import { getState } from "../lib/state.js";
 import { localDate } from "../lib/time.js";
 import type { Automations } from "../services/automations.js";
 import { EVENT_TYPE_RE, type EventLevel } from "../services/events.js";
@@ -38,6 +39,8 @@ interface KeyRow {
   last_ip: string | null;
 }
 const shape = (k: KeyRow) => ({ id: k.id, name: k.name, scopes: JSON.parse(k.scopes_json) as Scope[], createdAt: k.created_at, lastUsedAt: k.last_used_at, lastIp: k.last_ip });
+
+export const euros = (n: number) => `${(n / 100).toFixed(2).replace(".", ",")} €`;
 
 interface Tools {
   rules: Automations;
@@ -119,8 +122,7 @@ export function registerV1(hub: Hub, { rules, doCapture, inner, innerPost, share
 
   const quick = () => rules.list().filter((r) => r.enabled && r.onType === "manual");
 
-  app.get("/api/v1/summary", async (req, reply) => {
-    if (!enter(req, reply, "read")) return reply;
+  const summary = async () => {
     const now = new Date();
     const next = db
       .prepare(
@@ -131,7 +133,7 @@ export function registerV1(hub: Hub, { rules, doCapture, inner, innerPost, share
     const deadline = db.prepare("SELECT title, due_at AS at FROM deadlines WHERE completed = 0 AND due_at > ? ORDER BY due_at LIMIT 1").get(now.toISOString()) as
       { title: string; at: string } | undefined;
     const cards = (db.prepare("SELECT COUNT(*) n FROM flashcards WHERE next_review_at <= ?").get(now.toISOString()) as { n: number }).n;
-    const [budget, server] = await Promise.all([inner("/api/budget/summary"), inner("/api/server/summary")]);
+    const [budget, server] = await Promise.all([inner<BudgetSummary>("/api/budget/summary"), inner<ServerSummary>("/api/server/summary")]);
     return {
       date: localDate(now),
       at: now.toISOString(),
@@ -144,7 +146,8 @@ export function registerV1(hub: Hub, { rules, doCapture, inner, innerPost, share
       server,
       actions: quick().map((r) => ({ id: r.id, name: r.name })),
     };
-  });
+  };
+  app.get("/api/v1/summary", async (req, reply) => (enter(req, reply, "read") ? summary() : reply));
   app.get("/api/v1/actions", async (req, reply) => {
     if (!enter(req, reply, "read")) return reply;
     return quick().map((r) => ({ id: r.id, name: r.name }));
@@ -249,7 +252,36 @@ export function registerV1(hub: Hub, { rules, doCapture, inner, innerPost, share
     const [summary, list] = await Promise.all([inner<BudgetSummary>("/api/budget/summary"), accounts()]);
     return { summary, accounts: list.map((a) => ({ name: a.name, kind: a.kind, cents: a.balance })) };
   });
-  app.post<{ Body: { amount: string | number; label: string; account?: string; income?: boolean; note?: string } }>(
+  interface Spend {
+    amount: string;
+    label: string;
+    account?: string;
+    income?: boolean;
+    note?: string;
+  }
+  /** Writes it down and says what is left; throws a sentence with its status when it cannot. */
+  const spend = async (b: Spend) => {
+    const refuse = (status: number, message: string) => Object.assign(new Error(message), { status });
+    const cents = euroCents(b.amount);
+    if (!cents) throw refuse(400, `Montant illisible : « ${b.amount} ».`);
+    const list = await accounts();
+    const want = b.account?.trim().toLowerCase();
+    // No name given: the first current account, the one paid from.
+    const account = want ? list.find((a) => a.name.toLowerCase() === want) : list[0];
+    if (!account) throw refuse(409, want ? `Pas de compte « ${b.account} ». Comptes : ${list.map((a) => a.name).join(", ") || "aucun"}.` : "Crée d'abord un compte dans Argent.");
+    const label = b.label.trim();
+    const r = await innerPost("/api/budget/operations", {
+      accountId: account.id,
+      date: localDate(),
+      cents: b.income ? Math.abs(cents) : -Math.abs(cents),
+      label,
+      ...(b.note ? { note: b.note } : {}),
+    });
+    if (r.status !== 201) throw refuse(502, r.json.error ?? "Dépense refusée.");
+    const left = (await inner<BudgetSummary>("/api/budget/summary"))?.remaining;
+    return { id: r.json.id as string, message: `${euros(Math.abs(cents))} noté, ${label}.${left === undefined ? "" : ` Reste ${euros(left)}.`}` };
+  };
+  app.post<{ Body: Spend }>(
     "/api/v1/expenses",
     {
       schema: {
@@ -269,24 +301,11 @@ export function registerV1(hub: Hub, { rules, doCapture, inner, innerPost, share
     },
     async (req, reply) => {
       if (!enter(req, reply, "budget")) return reply;
-      const cents = euroCents(String(req.body.amount));
-      if (!cents) return reply.code(400).send({ error: `Montant illisible : « ${req.body.amount} ».` });
-      const list = await accounts();
-      const want = req.body.account?.trim().toLowerCase();
-      // No name given: the first current account, the one paid from.
-      const account = want ? list.find((a) => a.name.toLowerCase() === want) : list[0];
-      if (!account) return reply.code(409).send({ error: want ? `Pas de compte « ${req.body.account} ». Comptes : ${list.map((a) => a.name).join(", ") || "aucun"}.` : "Crée d'abord un compte dans Argent." });
-      const r = await innerPost("/api/budget/operations", {
-        accountId: account.id,
-        date: localDate(),
-        cents: req.body.income ? Math.abs(cents) : -Math.abs(cents),
-        label: req.body.label.trim(),
-        ...(req.body.note ? { note: req.body.note } : {}),
-      });
-      if (r.status !== 201) return reply.code(502).send({ error: r.json.error ?? "Dépense refusée." });
-      const left = (await inner<BudgetSummary>("/api/budget/summary"))?.remaining;
-      const eur = (n: number) => `${(n / 100).toFixed(2).replace(".", ",")} €`;
-      return reply.code(201).send({ ok: true, message: `${eur(Math.abs(cents))} noté, ${req.body.label.trim()}.${left === undefined ? "" : ` Reste ${eur(left)}.`}`, id: r.json.id });
+      try {
+        return reply.code(201).send({ ok: true, ...(await spend(req.body)) });
+      } catch (e) {
+        return reply.code((e as { status?: number }).status ?? 502).send({ error: (e as Error).message });
+      }
     },
   );
 
@@ -327,4 +346,11 @@ export function registerV1(hub: Hub, { rules, doCapture, inner, innerPost, share
   });
 
   app.get("/api/v1/openapi.json", async (req) => openapi(`${req.protocol}://${req.host}`));
+  /** For the bot: a text by secret link, from the address the app was last set up from. */
+  const shareText = async (text: string, hours: number) => {
+    const s = seal(Buffer.from(text), { name: "Texte", type: "text/plain" });
+    const made = await shares.add(Readable.from([s.body]), { kind: "text", label: text.slice(0, 40), meta: s.meta, hours, max: null });
+    return `${getState<string>(db, "discord.home", "")}/s/${made.id}#${s.key}`;
+  };
+  return { summary, spend, quick, accounts, shareText };
 }

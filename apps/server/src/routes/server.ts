@@ -11,11 +11,13 @@ import { capture, CAPTURE_DEFAULT } from "../services/capture.js";
 import { DISCORD_CHANNELS, type DiscordChannel } from "../services/connections.js";
 import { COLORS } from "../services/discord.js";
 import { Eco, type EcoSettings } from "../services/eco.js";
+import type { HubEvent } from "../services/events.js";
 import { Games } from "../services/games.js";
 import { Ptero, type Signal } from "../services/ptero.js";
 import { search } from "../services/search.js";
 import { SHARE_MAX, Shares } from "../services/shares.js";
 import type { Hub } from "./module.js";
+import { registerDiscordRoutes } from "./discord.js";
 import { registerV1 } from "./v1.js";
 import { registerWatchRoutes } from "./watch.js";
 
@@ -25,6 +27,8 @@ import { registerWatchRoutes } from "./watch.js";
  */
 
 const NAME = { type: "string", pattern: "^[\\w.-]{1,128}$" } as const;
+/** For an action asked by hand, that answers no event. */
+const NOTHING: HubEvent = { id: 0, at: "", type: "manual", source: "nocturne", title: "", level: "info", data: {} };
 const TIME = { type: "string", pattern: "^([01]\\d|2[0-3]):[0-5]\\d$" } as const;
 
 export function registerServerRoutes(hub: Hub) {
@@ -546,7 +550,7 @@ export function registerServerRoutes(hub: Hub) {
   app.get("/api/server/summary", (_req, reply) => via(reply, quick));
 
   registerWatchRoutes(hub, { backups, via });
-  registerV1(hub, {
+  const v1 = registerV1(hub, {
     rules,
     doCapture,
     inner,
@@ -558,6 +562,35 @@ export function registerServerRoutes(hub: Hub) {
       const r = await app.inject({ method: "POST", url, body, headers: { [INNER]: innerToken } });
       return { status: r.statusCode, json: r.json() };
     },
+  });
+  registerDiscordRoutes(hub, {
+    summary: v1.summary,
+    containers: async () => (agent ? containers() : []),
+    act: async (name, action) => (agent ? act(name, action) : Promise.reject(new Error("l'agent du serveur ne répond pas"))),
+    logs: async (name) => (await agent!.get<{ lines: { text: string }[] }>("/docker/logs", { name, tail: "60" })).lines.map((l) => l.text).join("\n"),
+    quick: () => v1.quick().map((r) => ({ id: r.id, name: r.name })),
+    press: async (id) => {
+      const r = v1.quick().find((x) => x.id === id);
+      if (!r) throw new Error("cette action n'existe plus");
+      return (await rules.press(r)).result;
+    },
+    capture: async (text) => (await doCapture(text, "Discord")).title,
+    spend: async (b) => (await v1.spend(b)).message,
+    accounts: v1.accounts,
+    find: (q) => search(db, agent, q),
+    games: async () => (ptero.configured() ? ptero.servers() : []),
+    power: async (id, signal) => void (await ptero.power(id, signal as Signal)),
+    eco: async (what) => (await actions.eco({ do: what }, NOTHING)) || "Fait.",
+    ecoOn: () => eco.state().paused.length > 0,
+    backup: async () => (await actions.backup({}, NOTHING)) || "Fait.",
+    portals: () => getState<{ id: string; name: string; url: string }[]>(db, "portals", []).filter((p) => /^https?:/.test(p.url)),
+    shot: async (what) => {
+      if (!agent) throw new Error("l'agent du serveur ne répond pas");
+      const r = await agent.post<{ png: string; url: string }>("/shot", typeof what === "number" ? { port: what } : { url: what });
+      return { url: r.url, png: Buffer.from(r.png, "base64") };
+    },
+    share: v1.shareText,
+    audit: (action, detail) => audit("discord", action, detail),
   });
   /** Another area's own summary, read through its route: null when it fails. */
   async function inner<T>(url: string): Promise<T | null> {

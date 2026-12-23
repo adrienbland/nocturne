@@ -50,7 +50,7 @@ export function AdminBar() {
           {t("admin.open")} <span className="num text-ivory-100">{timeLeft(a.left)}</span>
         </span>
         <span className="ml-auto flex items-center gap-1">
-          <select className="field h-10 w-auto border-0 bg-transparent py-0 text-[13px]" aria-label={t("admin.hours")} title={t("admin.hours")} value={hours.isPending ? hours.variables : a.data.hours} onChange={(e) => hours.mutate(Number(e.target.value))}>
+          <select className="field h-10 !w-[5.5rem] border-0 bg-transparent py-0 text-[13px]" aria-label={t("admin.hours")} title={t("admin.hours")} value={hours.isPending ? hours.variables : a.data.hours} onChange={(e) => hours.mutate(Number(e.target.value))}>
             {[1, 12, 24, 168].map((h) => (
               <option key={h} value={h}>
                 {h === 168 ? t("admin.week") : `${h} h`}

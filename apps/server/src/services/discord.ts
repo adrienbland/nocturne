@@ -16,14 +16,18 @@ export interface Embed {
 }
 
 export class Discord {
+  /** The bot, once its server is ready: it then carries everything, in its own channels. */
+  bot: ((ch: DiscordChannel, embed: Embed) => Promise<boolean>) | null = null;
   constructor(private store: ConnectionStore) {}
 
   configured(ch: DiscordChannel) {
+    if (this.bot) return true;
     const d = this.store.get().discord;
     return !!(d[ch] ?? d.default);
   }
 
   async send(ch: DiscordChannel, embed: Embed) {
+    if (this.bot) return this.bot(ch, embed);
     const d = this.store.get().discord;
     const url = d[ch] ?? d.default;
     if (!url) return false;
