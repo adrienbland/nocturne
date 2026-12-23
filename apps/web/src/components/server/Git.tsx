@@ -14,6 +14,7 @@ import { useJobs } from "../lab/models/api";
 import { NewPull } from "../forge/github/Threads";
 import { hubLink } from "../forge/github/shared";
 import { Aside, BranchList, CommitView, gitUrl, Halted, Hunks, useGitState } from "../forge/GitMore";
+import { tell } from "../realm/moments";
 import { LoadError, Skeleton, SwitchRow, Tabs } from "../ui";
 import { useAdmin } from "./admin";
 import { Confirm } from "./kit";
@@ -172,9 +173,10 @@ function RepoView({ repo, file, onBack }: { repo: Repo; file: string | null; onB
       if (b.action === "commit" && idea.current) (void api(`/api/lab/suggestions/${idea.current}`, { body: { verdict: "kept", final: String(b.message) } }).catch(() => undefined), (idea.current = null));
       setOutput(r.output.trim() ? { text: r.output.trim(), bad: false } : null);
       if (r.rpg) emitXp(r.rpg);
+      if (b.action === "push") tell({ kind: "machine", what: "push", good: true });
       if (b.action === "commit" || b.action === "amend") (setMessage(""), setAmend(false), setShown(null));
     },
-    onError: (e) => setOutput({ text: e instanceof ApiError ? e.message : String(e), bad: true }),
+    onError: (e) => (tell({ kind: "machine", what: "git", good: false }), setOutput({ text: e instanceof ApiError ? e.message : String(e), bad: true })),
     onSettled: () => qc.invalidateQueries({ queryKey: ["git"] }),
   });
   // One command at a time: Git locks the repository. A chain stops at its first failure.

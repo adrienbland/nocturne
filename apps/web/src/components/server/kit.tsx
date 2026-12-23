@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useT, type MessageKey } from "../../i18n";
 import { api, ApiError } from "../../lib/api";
 import { toast } from "../../lib/menu";
+import { tell } from "../realm/moments";
 import { Dialog } from "../ui";
 
 /** What the server pages share: dates, colours of state, mutations that say what went wrong, jobs. */
@@ -17,9 +18,10 @@ export function useSend<V = void, R = unknown>(run: (v: V) => Promise<R>, keys: 
     mutationFn: run,
     onSuccess: (r, v) => {
       for (const k of keys) void qc.invalidateQueries({ queryKey: [k] });
+      tell({ kind: "machine", what: keys[0] ?? "", good: true });
       done?.(r, v);
     },
-    onError: (e) => (say(e), failed?.()),
+    onError: (e) => (say(e), tell({ kind: "machine", what: keys[0] ?? "", good: false }), failed?.()),
   });
 }
 
