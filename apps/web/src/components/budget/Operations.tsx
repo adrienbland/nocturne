@@ -405,7 +405,7 @@ function Row({
           <span className="block truncate text-[13px] text-ivory-500">
             {[account, o.note].filter(Boolean).join(", ")}
             {o.tags.map((x) => (
-              <span key={x} className="ml-2 text-ivory-300 first:ml-0">
+              <span key={x} className={`text-ivory-300 ${account || o.note ? "ml-2" : "mr-2"}`}>
                 #{x}
               </span>
             ))}

@@ -371,7 +371,7 @@ export const fr = {
   "budget.reportLost": "Dépensé de plus que les entrées",
   "budget.rate": "{n} des entrées n'ont pas été dépensées.",
   "budget.rateOver": "Les dépenses dépassent les entrées de {n}.",
-  "budget.rateBefore": "Avant, c'était {n}.",
+  "budget.rateBefore": "Sur la période d'avant, tu en avais gardé {n}.",
   "budget.reportNow": "Période",
   "budget.reportThen": "Avant",
   "budget.reportGap": "Écart",
@@ -682,6 +682,7 @@ export const fr = {
   "budget.meIn": "toi",
   "budget.sharedBack": "{amount} à récupérer",
   "budget.sharedMine": "ta part : {amount}",
+  "budget.rateBeforeOver": "Sur la période d'avant, elles les dépassaient de {n}.",
 } as const;
 
 export const en: Record<keyof typeof fr, string> = {
@@ -1057,7 +1058,7 @@ export const en: Record<keyof typeof fr, string> = {
   "budget.reportLost": "Spent beyond the income",
   "budget.rate": "{n} of the income was not spent.",
   "budget.rateOver": "Spending went {n} beyond the income.",
-  "budget.rateBefore": "It was {n} before.",
+  "budget.rateBefore": "Over the period before, you kept {n}.",
   "budget.reportNow": "Period",
   "budget.reportThen": "Before",
   "budget.reportGap": "Change",
@@ -1368,4 +1369,5 @@ export const en: Record<keyof typeof fr, string> = {
   "budget.meIn": "you",
   "budget.sharedBack": "{amount} to get back",
   "budget.sharedMine": "your part: {amount}",
+  "budget.rateBeforeOver": "Over the period before, it went {n} beyond.",
 };

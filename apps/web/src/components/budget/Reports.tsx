@@ -162,7 +162,7 @@ function Result({ r, compared }: { r: BudgetReport; compared: boolean }) {
       </p>
       {r.savingsRate !== null && (
         <p className="voice mt-4 max-w-[46ch] text-[17px] text-ivory-300">
-          {r.savingsRate >= 0 ? t("budget.rate", { n: fmtPercent(r.savingsRate) }) : t("budget.rateOver", { n: fmtPercent(-r.savingsRate) })} {compared && r.previousRate !== null && t("budget.rateBefore", { n: fmtPercent(r.previousRate) })}
+          {r.savingsRate >= 0 ? t("budget.rate", { n: fmtPercent(r.savingsRate) }) : t("budget.rateOver", { n: fmtPercent(-r.savingsRate) })} {compared && r.previousRate !== null && t(r.previousRate >= 0 ? "budget.rateBefore" : "budget.rateBeforeOver", { n: fmtPercent(Math.abs(r.previousRate)) })}
         </p>
       )}
       <table className="mt-8 w-full max-w-2xl text-[15px]">
