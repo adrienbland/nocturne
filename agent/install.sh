@@ -18,6 +18,14 @@ AGENT_DEV_ROOT=$HOME/dev
 # File explorer roots, "Label=/path;…", and the disks of the server's pulse.
 AGENT_FILE_ROOTS=Dev=$HOME/dev
 AGENT_DISKS=Système=/
+# Services described in Git, one folder each (compose.yaml, nocturne.json).
+AGENT_STACKS_ROOT=$HOME/dev/homelab-stacks
+# Previews and workspaces: the address they listen on (your VPN's to open them elsewhere) and the name shown in links.
+AGENT_PREVIEW_BIND=127.0.0.1
+#AGENT_PREVIEW_HOST=
+#AGENT_WORKSPACE_IMAGE=codercom/code-server:latest
+# A command run after a note is written in the vault, as a JSON array.
+#AGENT_VAULT_SCAN=["docker","exec","nextcloud","php","occ","files:scan","--all"]
 CONF
   echo "Wrote $CONF: add the same AGENT_TOKEN to Nocturne's .env."
 fi

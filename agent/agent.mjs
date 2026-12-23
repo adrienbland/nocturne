@@ -157,7 +157,7 @@ async function repos() {
   return Promise.all(names.map(repoSummary));
 }
 function repoPath(name) {
-  if (typeof name !== "string" || !/^[\w.-]+$/.test(name)) throw new Bad("bad repo");
+  if (typeof name !== "string" || !/^(?!\.{1,2}$)[\w.-]+$/.test(name)) throw new Bad("bad repo");
   const p = join(DEV, name);
   if (!existsSync(join(p, ".git"))) throw new Bad("not a repo", 404);
   return p;
@@ -181,7 +181,8 @@ async function repoSummary(name) {
     dirty,
     ahead: ab ? +ab[1] : 0,
     behind: ab ? +ab[2] : 0,
-    remote: remote.ok ? remote.stdout.trim() : null,
+    // A token written in the address stays on this machine.
+    remote: remote.ok ? remote.stdout.trim().replace(/^(\w+:\/\/)[^/@]+@/, "$1") : null,
     last: hash ? { hash, subject, author, date } : null,
   };
 }
