@@ -3,7 +3,7 @@ import type { ImportPreview, LearnExercise, LearnGrade, LearnLevel, LearnSummary
 import { extractWords, talk } from "../services/learn-ai.js";
 import { parseList } from "../services/learn-import.js";
 import { Languages, LearnError, LEVELS, typingPhrases } from "../services/learn-languages.js";
-import { badRun, saveRun, setFingers, typingOverview, typingSummary } from "../services/learn-typing.js";
+import { badRun, saveRun, setFingers, TYPING_MODES, typingOverview, typingSummary } from "../services/learn-typing.js";
 import type { Hub } from "./module.js";
 import { idParams } from "./schemas.js";
 
@@ -52,7 +52,7 @@ export function registerLearnRoutes(hub: Hub) {
       schema: {
         body: object(
           {
-            mode: { type: "string", enum: ["course", "text", "code", "weak"] },
+            mode: { type: "string", enum: [...TYPING_MODES] },
             lesson: { type: "string", pattern: "^[a-z0-9-]{1,40}$" },
             lang: { type: "string", pattern: "^[a-z]{2,10}$" },
             goal: { type: "string", pattern: "^[a-z0-9-]{1,40}$" },
@@ -75,7 +75,9 @@ export function registerLearnRoutes(hub: Hub) {
       if (r.record && r.run.mode !== "course")
         bus.publish({
           type: "learn.typing_record",
-          title: `Record de frappe : ${Math.round(r.run.wpm)} mots par minute, ${Math.round(r.run.accuracy)} % de précision.`,
+          title: ["perfect", "survival"].includes(r.run.mode)
+            ? `Record de frappe : ${req.body.chars} caractères ${r.run.mode === "perfect" ? "sans une faute" : "en survie"}.`
+            : `Record de frappe : ${Math.round(r.run.wpm)} mots par minute, ${Math.round(r.run.accuracy)} % de précision.`,
           level: "success",
           data: { wpm: r.run.wpm, previous: r.previousBest, mode: r.run.mode, goal: r.run.goal },
         });

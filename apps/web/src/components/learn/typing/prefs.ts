@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
+import type { Finger } from "./keyboard";
 import type { LightMode } from "./lights";
+import type { Game } from "./plans";
 import type { CodeLang } from "./snippets";
 
 /** Typing choices of this device. */
@@ -9,7 +11,17 @@ export interface TypingPrefs {
   hands: boolean;
   lights: LightMode;
   textLang: "fr" | "en";
-  textKind: "words" | "sentences" | "cards";
+  textKind: "words" | "sentences" | "cards" | "own";
+  /** The student's own text, pasted. */
+  own: string;
+  /** What "weak spots" works on: the measured ones, or one finger. */
+  finger: Finger | "all";
+  game: Game;
+  /** Rhythm: keys per minute. */
+  tempo: number;
+  sound: boolean;
+  /** Guided session, in minutes. */
+  minutes: 5 | 10 | 15;
   goal: Goal;
   code: CodeLang;
 }
@@ -27,6 +39,12 @@ let state: TypingPrefs = {
   lights: touchOnly() ? "off" : "fingers",
   textLang: "fr",
   textKind: "sentences",
+  own: "",
+  finger: "all",
+  game: "perfect",
+  tempo: 120,
+  sound: true,
+  minutes: 10,
   goal: "60s",
   code: "js",
 };

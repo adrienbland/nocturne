@@ -4,6 +4,7 @@ import { accuracy, backspace, backspaceWord, curve, finished, newRun, rightChars
 import { canType, COLOURS, FINGERS, fingerOf, HOME, KEY, KEYS, strokesFor, WIDTH, zoneOf } from "../../web/src/components/learn/typing/keyboard.js";
 import { currentLesson, freeText, learnedAt, LESSONS, lessonText, random, weaknesses, weakText } from "../../web/src/components/learn/typing/lessons.js";
 import { LightSender, picture } from "../../web/src/components/learn/typing/lights.js";
+import { fingerText, GAMES, LETTERS_KNOWN, makePlan, onBeat, ownText, sessionSteps, spoken, stepSpec, survival, weakestFinger } from "../../web/src/components/learn/typing/plans.js";
 import { SNIPPETS } from "../../web/src/components/learn/typing/snippets.js";
 import { EN_SENTENCES, EN_WORDS, FR_SENTENCES, FR_WORDS } from "../../web/src/components/learn/typing/words.js";
 import { openDatabase } from "../src/db/database.js";
@@ -231,4 +232,74 @@ test("runs: records, lessons, XP once a day, key statistics added up", () => {
   const s = typingSummary(db, day2);
   assert.equal(s.bestWpm, 41);
   assert.equal(s.runsToday, 5);
+});
+
+const SRC = { keys: [], pairs: [], bests: [] };
+
+test("games: every one gives a text that can be typed, in both languages", () => {
+  for (const game of GAMES)
+    for (const lang of ["fr", "en"] as const)
+      for (let seed = 1; seed < 20; seed++) {
+        const p = makePlan({ kind: "game", game, lang }, seed, SRC);
+        assert.ok(canType(p.text) && p.text.length > 60 && !/ {2}/.test(p.text), `${game} ${lang}`);
+        for (const s of p.says ?? []) assert.equal([...p.text].slice(s.at, s.at + s.text.length).join(""), s.text);
+      }
+  assert.equal(makePlan({ kind: "game", game: "dictation", lang: "fr" }, 3, SRC).says!.length, 4);
+  assert.equal(spoken("Qu'est-ce que c'est ? Rien - ou presque."), "qu'est-ce que c'est rien ou presque");
+  // The ghost runs at one's record on a real length, never at a sprint of 15 seconds.
+  const best = (goal: string, wpm: number) => ({ mode: "text" as const, lang: "fr", goal, wpm, score: wpm, accuracy: 95, date: "2026-01-01" });
+  assert.equal(makePlan({ kind: "game", game: "ghost", lang: "fr" }, 1, { ...SRC, bests: [best("15s", 60), best("60s", 41)] }).pace, 41);
+});
+
+test("survival gives less and less time; the beat is counted either side", () => {
+  assert.equal(survival(0), 12_000);
+  assert.ok(survival(1) - survival(0) > survival(201) - survival(200));
+  assert.equal(onBeat([0, 510, 990, 1250], 500), 75);
+  assert.equal(onBeat([], 500), 0);
+});
+
+test("one finger: its letters come up more than in ordinary words", () => {
+  const share = (s: string, f: string) => [...s].filter((c) => fingerOf(c) === f).length / s.length;
+  const plain = freeText(FR_WORDS, null, 300, random(1));
+  for (const f of FINGERS.filter((x) => x[1] !== "t")) {
+    const text = fingerText(f, FR_WORDS, 60, random(4));
+    assert.equal(text.split(" ").length, 60, f);
+    assert.ok(share(text, f) > share(plain, f) * 1.2, f);
+  }
+});
+
+test("one's own text: made typable, cut at a word", () => {
+  assert.equal(ownText("L’œuvre…\n\n  “oui” – 你好 non"), 'L\'oeuvre... "oui" - non');
+  const long = ownText("mot ".repeat(2000));
+  assert.ok(long.length <= 2000 && long.endsWith("mot"));
+});
+
+test("session: lessons until the letters are known, then a bit of everything", () => {
+  for (const m of [5, 10, 15] as const) {
+    assert.ok(sessionSteps(m, 3, true).every((s) => s === "lesson" || s === "review"));
+    assert.equal(sessionSteps(m, 0, true)[0], "lesson");
+    assert.ok(sessionSteps(m, LETTERS_KNOWN, true).includes("sentences"));
+  }
+  assert.ok(!sessionSteps(15, LETTERS_KNOWN, false).includes("dictation"));
+  const o = { keys: [], code: "js" as const, tempo: 120 };
+  for (let current = 0; current < LESSONS.length; current++)
+    for (let seed = 0; seed < 5; seed++) {
+      const r = stepSpec("review", { ...o, current, passed: current, seed });
+      assert.ok(r.kind === "lesson" && r.index >= 0 && (current === 0 || r.index < current));
+    }
+  assert.equal(stepSpec("lesson", { ...o, current: LESSONS.length - 1, passed: LESSONS.length, seed: 1 }).kind, "weak");
+  assert.equal(weakestFinger([{ key: "e", hits: 30, misses: 9, ms: 0, timed: 0 }, { key: "j", hits: 50, misses: 1, ms: 0, timed: 0 }]), "lm");
+});
+
+test("the records of the games won by length count characters", () => {
+  const db = openDatabase(":memory:");
+  const run = (chars: number, durationMs: number) => saveRun(db, { mode: "perfect", goal: "perfect", lang: "fr", typed: chars + 1, correct: chars, chars, durationMs, curve: [], keys: [], pairs: [] });
+  assert.equal(run(80, 20_000).previousBest, null);
+  // Faster but shorter: no record.
+  assert.equal(run(40, 5_000).record, false);
+  const r = run(120, 60_000);
+  assert.equal(r.previousBest, 80);
+  assert.equal(r.record, true);
+  assert.equal(typingOverview(db).bests[0]!.score, 120);
+  assert.equal(typingSummary(db).bestWpm, null);
 });

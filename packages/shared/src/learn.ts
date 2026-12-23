@@ -2,7 +2,7 @@
 
 /* ── Typing ── */
 
-export type TypingMode = "course" | "text" | "code" | "weak";
+export type TypingMode = "course" | "text" | "code" | "weak" | "finger" | "perfect" | "survival" | "ghost" | "blind" | "dictation" | "rhythm";
 /** Per character typed: how often right, how often missed, and the time of the right ones. */
 export interface KeyStat {
   /** The expected character ("e", "{") or, for a pair, the two of them ("es"). */
@@ -69,6 +69,8 @@ export interface TypingBest {
   lang: string | null;
   goal: string;
   wpm: number;
+  /** What the record is about: right characters for "perfect" and "survival", words per minute otherwise. */
+  score: number;
   accuracy: number;
   date: string;
 }
@@ -89,7 +91,7 @@ export interface TypingOverview {
 }
 export interface TypingRunResult {
   run: TypingRun;
-  /** The best of this mode and length before this run. */
+  /** The best score of this mode and length before this run (see TypingBest). */
   previousBest: number | null;
   record: boolean;
   /** The lesson was passed for the first time. */

@@ -11,6 +11,10 @@ export const PASS_ACCURACY = 95;
 /** Below this, speed is noise: no record. */
 export const RECORD_ACCURACY = 90;
 export const TYPING_XP = 20;
+export const TYPING_MODES: readonly TypingMode[] = ["course", "text", "code", "weak", "finger", "perfect", "survival", "ghost", "blind", "dictation", "rhythm"];
+/** Two games are won by going far, not fast: their score is the number of right characters. */
+const byLength = (mode: TypingMode) => mode === "perfect" || mode === "survival";
+const SCORE = "CASE WHEN mode IN ('perfect', 'survival') THEN ROUND(wpm * duration_ms / 12000.0) ELSE wpm END";
 
 const round1 = (x: number) => Math.round(x * 10) / 10;
 
@@ -75,7 +79,7 @@ export function saveRun(db: Database.Database, r: TypingRunInput, now = new Date
   return db.transaction(() => {
     const previousBest = (
       db
-        .prepare("SELECT MAX(wpm) b FROM typing_runs WHERE mode = ? AND goal = ? AND lang IS ? AND lesson IS ? AND accuracy >= ?")
+        .prepare(`SELECT MAX(${SCORE}) b FROM typing_runs WHERE mode = ? AND goal = ? AND lang IS ? AND lesson IS ? AND accuracy >= ?`)
         .get(r.mode, r.goal, r.lang ?? null, r.lesson ?? null, RECORD_ACCURACY) as { b: number | null }
     ).b;
     db.prepare(
@@ -100,7 +104,8 @@ export function saveRun(db: Database.Database, r: TypingRunInput, now = new Date
     }
     const rpg = awardXp(db, { stat: "vitality", deltaXp: TYPING_XP, source: "typing", label: "Entraînement de frappe du jour", ref: `typing:${date}` });
     const run = toRun(db.prepare("SELECT * FROM typing_runs WHERE id = ?").get(id) as Row);
-    return { run, previousBest, record: previousBest !== null && m.accuracy >= RECORD_ACCURACY && m.wpm > previousBest, passed, rpg };
+    const score = byLength(r.mode) ? r.chars : m.wpm;
+    return { run, previousBest, record: previousBest !== null && m.accuracy >= RECORD_ACCURACY && score > previousBest, passed, rpg };
   })();
 }
 
@@ -140,7 +145,7 @@ export function typingOverview(db: Database.Database, now = new Date()): TypingO
     // SQLite gives the other columns of the line that holds the maximum.
     bests: db
       .prepare(
-        "SELECT mode, lang, goal, MAX(wpm) wpm, accuracy, local_date date FROM typing_runs WHERE mode <> 'course' AND accuracy >= ? GROUP BY mode, lang, goal ORDER BY mode, wpm DESC",
+        `SELECT mode, lang, goal, wpm, MAX(${SCORE}) score, accuracy, local_date date FROM typing_runs WHERE mode <> 'course' AND accuracy >= ? GROUP BY mode, lang, goal ORDER BY mode, score DESC`,
       )
       .all(RECORD_ACCURACY) as TypingBest[],
     keys: keyStats("key"),
@@ -153,7 +158,8 @@ export function typingOverview(db: Database.Database, now = new Date()): TypingO
 /** For the home page: course drills only count while there is nothing else. */
 export function typingSummary(db: Database.Database, now = new Date()) {
   const real = db.prepare("SELECT 1 FROM typing_runs WHERE mode <> 'course' LIMIT 1").get() ? "mode <> 'course'" : "1";
-  const best = db.prepare(`SELECT MAX(wpm) v FROM typing_runs WHERE ${real} AND accuracy >= ?`).get(RECORD_ACCURACY) as { v: number | null };
+  // A few keys without a mistake say nothing of the speed.
+  const best = db.prepare(`SELECT MAX(wpm) v FROM typing_runs WHERE ${real} AND mode <> 'perfect' AND accuracy >= ?`).get(RECORD_ACCURACY) as { v: number | null };
   const avg = db.prepare(`SELECT AVG(wpm) v FROM typing_runs WHERE ${real} AND local_date >= ?`).get(localDateMinus(6, now)) as { v: number | null };
   const runs = db.prepare("SELECT COUNT(*) n FROM typing_runs WHERE local_date = ?").get(localDate(now)) as { n: number };
   return { bestWpm: best.v, avgWpm7d: avg.v === null ? null : round1(avg.v), runsToday: runs.n };

@@ -5,10 +5,11 @@ import { useT } from "../../../i18n";
 import { Empty, SectionTitle, Stat } from "../../ui";
 import { LineChart } from "../charts";
 import { byFinger } from "./advice";
-import { COLOURS, FINGERS, KEY, strokesFor } from "./keyboard";
+import { COLOURS, FINGERS, KEY, strokesFor, type Finger } from "./keyboard";
 import { Keyboard, type Tint } from "./Keyboard";
 import { weaknesses } from "./lessons";
 import { lessonName } from "./Path";
+import { GAMES, type Game } from "./plans";
 import { keyName } from "./Results";
 import { CODE_LANGS, type CodeLang } from "./snippets";
 
@@ -55,7 +56,7 @@ export function Stats({ data, onWeak }: { data: TypingOverview; onWeak?: () => v
   const weak = weaknesses(data.keys).slice(0, 5);
   const pairs = weaknesses(data.pairs, 3).slice(0, 5);
   const slowest = Math.max(1, ...fingers.map((f) => f.latency ?? 0));
-  const best = Math.max(0, ...data.bests.map((b) => b.wpm));
+  const best = Math.max(0, ...data.bests.filter((b) => b.mode !== "perfect").map((b) => b.wpm));
   const last = data.days[data.days.length - 1]!;
   return (
     <div className="space-y-14">
@@ -178,7 +179,7 @@ export function Stats({ data, onWeak }: { data: TypingOverview; onWeak?: () => v
               {data.bests.map((b) => (
                 <li key={`${b.mode}${b.lang}${b.goal}`} className="row num flex h-11 items-center gap-4 text-sm">
                   <span className="min-w-0 flex-1 truncate text-ivory-200">{runName(b, t)}</span>
-                  <span className="text-ivory-50">{t("typing.wpmN", { n: Math.round(b.wpm) })}</span>
+                  <span className="text-ivory-50">{b.score === b.wpm ? t("typing.wpmN", { n: Math.round(b.wpm) }) : t("typing.charsN", { n: b.score })}</span>
                   <span className="w-12 text-right text-ivory-400">{Math.floor(b.accuracy)} %</span>
                 </li>
               ))}
@@ -209,6 +210,10 @@ function runName(r: { mode: string; lang: string | null; goal: string; lesson?: 
   if (r.mode === "course") return t("typing.runCourse", { l: lessonName(r.lesson ?? "", t) });
   const goal = r.goal.endsWith("w") ? t("typing.wordsN", { n: r.goal.slice(0, -1) }) : r.goal.endsWith("s") ? `${r.goal.slice(0, -1)} s` : "";
   if (r.mode === "code") return t("typing.runCode", { l: CODE_LANGS[r.lang as CodeLang] ?? "" });
+  const f = /^([lr][prmi])-/.exec(r.goal);
+  if (r.mode === "finger" && f) return t("typing.runFinger", { f: t(`typing.finger.${f[1] as Finger}`) });
+  if ((GAMES as readonly string[]).includes(r.mode)) return `${t(`typing.game.${r.mode as Game}`)}${r.goal.startsWith("rhythm-") ? `, ${r.goal.slice(7)}` : ""}${r.lang === "en" ? ` (${t("typing.english")})` : ""}`;
+  if (r.goal === "own") return t("typing.own");
   if (r.mode === "weak") return `${t("typing.tab.weak")}, ${goal}`;
   return `${t(r.lang === "en" ? "typing.english" : "typing.french")}, ${goal}`;
 }

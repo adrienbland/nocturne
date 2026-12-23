@@ -17,6 +17,9 @@ export interface Finished {
   accuracy: number;
   consistency: number;
   curve: number[];
+  /** Right characters, and how long it took. */
+  chars: number;
+  ms: number;
 }
 export const keyName = (k: string, t: ReturnType<typeof useT>) => [...k].map((c) => (c === " " ? t("typing.space") : c === "\n" ? t("typing.enter") : c)).join("");
 
@@ -27,7 +30,9 @@ export function Results({
   saveFailed,
   onRetrySave,
   course,
-  onNextLesson,
+  headline,
+  ask,
+  next,
   onAgain,
 }: {
   result: Finished;
@@ -35,8 +40,12 @@ export function Results({
   saveFailed: boolean;
   onRetrySave: () => void;
   course: boolean;
-  /** The lesson after this one, once this one is passed. */
-  onNextLesson: (() => void) | null;
+  /** Says how it went, instead of the usual comparison with the record. */
+  headline?: string;
+  /** Whether to ask about the fingers. */
+  ask: boolean;
+  /** What comes after this exercise. */
+  next: { label: string; run: () => void } | null;
   onAgain: () => void;
 }) {
   const t = useT();
@@ -75,7 +84,9 @@ export function Results({
   return (
     <section aria-label={t("typing.result")} className="animate-sheet-in">
       <p className="voice text-[clamp(1.2rem,2vw,1.6rem)] text-ivory-100">
-        {saved?.record
+        {headline
+          ? headline
+          : saved?.record
           ? t("typing.recordLine", { n: Math.round(result.wpm - before!) || 1 })
           : course
             ? t(pass ? (saved?.passed ? "typing.passedNew" : "typing.passedAgain") : "typing.notPassed", { n: Math.floor(result.accuracy) })
@@ -109,8 +120,8 @@ export function Results({
       </div>
       <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-4 border-t border-ink-700 pt-6">
         <div className="min-w-0 flex-1 basis-80">
-          <p className="mb-2.5 text-[15px] text-ivory-100">{t("typing.fingersAsk")}</p>
-          <Choice
+          {ask && <p className="mb-2.5 text-[15px] text-ivory-100">{t("typing.fingersAsk")}</p>}
+          {ask && <Choice
             label={t("typing.fingersAsk")}
             value={fingers ?? -1}
             options={[
@@ -119,18 +130,18 @@ export function Results({
               [0, t("typing.fingersNo")],
             ]}
             onChange={(v) => saved && v >= 0 && answer.mutate(v as 0 | 1 | 2)}
-          />
-          <p className="mt-3 max-w-[60ch] text-sm leading-relaxed text-ivory-300" role="status">
+          />}
+          <p className="mt-3 max-w-[60ch] first:mt-0 text-sm leading-relaxed text-ivory-300" role="status">
             {t(`typing.advice.${advice.key}`, { finger: advice.finger ? t(`typing.finger.${advice.finger}`) : "" })}
           </p>
         </div>
         <div className="flex gap-2">
-          {onNextLesson && (
-            <button ref={main} className="pill-red" onClick={onNextLesson}>
-              {t("typing.nextLesson")}
+          {next && (
+            <button ref={main} className="pill-red" onClick={next.run}>
+              {next.label}
             </button>
           )}
-          <button ref={onNextLesson ? undefined : main} className={onNextLesson ? "pill-line" : "pill-red"} onClick={onAgain}>
+          <button ref={next ? undefined : main} className={next ? "pill-line" : "pill-red"} onClick={onAgain}>
             {t("typing.again")}
           </button>
         </div>

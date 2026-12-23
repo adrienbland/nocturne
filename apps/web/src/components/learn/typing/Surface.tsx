@@ -16,6 +16,22 @@ interface Props {
   code: boolean;
   /** Seconds; null: until the end of the text. */
   seconds: number | null;
+  /** Milliseconds allowed once so many characters are right: the clock is refilled as one types. */
+  limit?: (right: number) => number;
+  /** A second caret that moves on at this speed, in words per minute. */
+  pace?: number;
+  /** A tick every so many milliseconds, from the first key on. */
+  beat?: number;
+  sound?: boolean;
+  /** The letters to come are dots: the text is heard, not read. */
+  masked?: boolean;
+  /** Mistakes are only told at the end, and nothing says which finger comes next. */
+  blind?: boolean;
+  /** The first mistake ends the run. */
+  perfect?: boolean;
+  /** Where the caret is, after every key. */
+  onAt?: (at: number) => void;
+  onReplay?: () => void;
   stopOnError: boolean;
   onFinish: (run: Run, durationMs: number) => void;
   onRestart: () => void;
@@ -26,11 +42,11 @@ interface Props {
 }
 
 /** One word (or one space, or one line end): drawn again only when its own letters change. */
-const Word = memo(function Word({ chars, start, typed, blocked, code }: { chars: string; start: number; typed: string; blocked: boolean; code: boolean }) {
+const Word = memo(function Word({ chars, start, typed, blocked, code, masked, blind }: { chars: string; start: number; typed: string; blocked: boolean; code: boolean; masked: boolean; blind: boolean }) {
   const marks = [...typed];
   const spans = [...chars].map((c, i) => {
     const t = marks[i];
-    const wrong = t !== undefined && t !== c;
+    const wrong = !blind && t !== undefined && t !== c;
     const held = blocked && i === marks.length;
     return (
       <span
@@ -44,7 +60,7 @@ const Word = memo(function Word({ chars, start, typed, blocked, code }: { chars:
               : ""
         }
       >
-        {c === "\n" ? <span className="text-[.7em] opacity-50">↵{"\n"}</span> : c}
+        {c === "\n" ? <span className="text-[.7em] opacity-50">↵{"\n"}</span> : masked && t === undefined && !held && c !== " " ? "·" : c}
       </span>
     );
   });
@@ -54,7 +70,7 @@ const Word = memo(function Word({ chars, start, typed, blocked, code }: { chars:
 /** Always something to delete, or some browsers send no event for Backspace. */
 const FILL = "xx xx";
 
-export const Surface = forwardRef<SurfaceHandle, Props>(function Surface({ text, code, seconds, stopOnError, onFinish, onRestart, onNext, onKeys, onOtherLayout }, ref) {
+export const Surface = forwardRef<SurfaceHandle, Props>(function Surface({ text, code, seconds, limit, pace, beat, sound, masked = false, blind = false, perfect = false, onAt, onReplay, stopOnError, onFinish, onRestart, onNext, onKeys, onOtherLayout }, ref) {
   const t = useT();
   const run = useRef<Run>(newRun(text));
   const [, draw] = useState(0);
@@ -64,15 +80,16 @@ export const Surface = forwardRef<SurfaceHandle, Props>(function Surface({ text,
   const [focused, setFocused] = useState(false);
   const [pending, setPending] = useState("");
   const [refused, setRefused] = useState(false);
-  const [clock, setClock] = useState({ left: seconds, wpm: 0, accuracy: 100 });
+  const [clock, setClock] = useState({ left: limit ? Math.ceil(limit(0) / 1000) : seconds, wpm: 0, accuracy: 100 });
   const [top, setTop] = useState(0);
   const pausedAt = useRef<number | null>(null);
   const done = useRef(false);
   const lastCode = useRef("");
   const odd = useRef(0);
   const down = useRef(new Set<string>());
-  const props = useRef({ onFinish, onRestart, onNext, onKeys, onOtherLayout, stopOnError });
-  props.current = { onFinish, onRestart, onNext, onKeys, onOtherLayout, stopOnError };
+  const ghost = useRef<HTMLSpanElement>(null);
+  const props = useRef({ onFinish, onRestart, onNext, onKeys, onOtherLayout, onAt, onReplay, stopOnError, limit });
+  props.current = { onFinish, onRestart, onNext, onKeys, onOtherLayout, onAt, onReplay, stopOnError, limit };
 
   useImperativeHandle(ref, () => ({ focus: () => field.current?.focus({ preventScroll: true }) }));
 
@@ -86,11 +103,13 @@ export const Surface = forwardRef<SurfaceHandle, Props>(function Surface({ text,
     return out;
   }, [text]);
 
+  const hidden = masked || blind;
   const announce = useCallback(() => {
     const r = run.current;
     const want = r.target[r.typed.length];
-    props.current.onNext(want === undefined ? null : (strokesFor(want)[0] ?? null));
-  }, []);
+    props.current.onNext(want === undefined || hidden ? null : (strokesFor(want)[0] ?? null));
+    props.current.onAt?.(r.typed.length);
+  }, [hidden]);
 
   const finish = useCallback((ms: number) => {
     if (done.current) return;
@@ -114,9 +133,9 @@ export const Surface = forwardRef<SurfaceHandle, Props>(function Surface({ text,
       setRefused(false);
       draw((n) => n + 1);
       announce();
-      if (finished(r) && r.startedAt !== null) finish(Math.max(1000, now - r.startedAt));
+      if ((finished(r) || (perfect && r.strokes > r.right)) && r.startedAt !== null) finish(Math.max(1000, now - r.startedAt));
     },
-    [announce, finish],
+    [announce, finish, perfect],
   );
 
   const write = useCallback(
@@ -179,29 +198,35 @@ export const Surface = forwardRef<SurfaceHandle, Props>(function Surface({ text,
       const r = run.current;
       if (r.startedAt === null || done.current || pausedAt.current !== null) return;
       const ms = performance.now() - r.startedAt;
-      if (seconds !== null && ms >= seconds * 1000) return finish(seconds * 1000);
-      setClock({ left: seconds === null ? null : Math.ceil(seconds - ms / 1000), wpm: ms > 1500 ? wpm(rightChars(r), ms) : 0, accuracy: accuracy(r) });
+      const allowed = props.current.limit?.(rightChars(r)) ?? (seconds === null ? null : seconds * 1000);
+      if (allowed !== null && ms >= allowed) return finish(seconds === null ? ms : allowed);
+      setClock({ left: allowed === null ? null : Math.ceil((allowed - ms) / 1000), wpm: ms > 1500 ? wpm(rightChars(r), ms) : 0, accuracy: accuracy(r) });
     }, 250);
     return () => clearInterval(id);
   }, [seconds, finish]);
 
   const at = run.current.typed.length;
-  const placeCaret = useCallback(() => {
+  /** Puts a mark before the character `i`; gives the top of its line. */
+  const place = useCallback((mark: HTMLElement | null, i: number): number | null => {
     const box = inner.current;
-    const mark = caret.current;
-    if (!box || !mark) return;
-    const i = run.current.typed.length;
+    if (!box || !mark) return null;
     const here = box.querySelector<HTMLElement>(`[data-i="${i}"]`);
     const el = here ?? box.querySelector<HTMLElement>(`[data-i="${i - 1}"]`);
-    if (!el) return;
+    if (!el) return null;
     const b = box.getBoundingClientRect();
     const r = el.getClientRects()[0] ?? el.getBoundingClientRect();
     const line = parseFloat(getComputedStyle(box).lineHeight);
     const y = Math.round((r.top + r.height / 2 - b.top) / line - 0.5) * line;
     mark.style.transform = `translate(${(here ? r.left : r.right) - b.left}px, ${y}px)`;
+    return y;
+  }, []);
+  const placeCaret = useCallback(() => {
+    const y = place(caret.current, run.current.typed.length);
+    if (y === null) return;
+    const line = parseFloat(getComputedStyle(inner.current!).lineHeight);
     // Prose shows three lines, the current one in the middle once the first is done.
     if (!code) setTop(Math.max(0, y - line));
-  }, [code]);
+  }, [code, place]);
   useLayoutEffect(placeCaret, [placeCaret, at, text]);
   useEffect(() => {
     const o = new ResizeObserver(placeCaret);
@@ -210,16 +235,56 @@ export const Surface = forwardRef<SurfaceHandle, Props>(function Surface({ text,
     return () => o.disconnect();
   }, [placeCaret]);
 
-  const want = run.current.target[at];
+  // The ghost and the beat follow the clock, not the keys, and draw without React.
+  useEffect(() => {
+    if (!pace) return;
+    place(ghost.current, 0);
+    const id = setInterval(() => {
+      const r = run.current;
+      if (r.startedAt === null || done.current || pausedAt.current !== null) return;
+      place(ghost.current, Math.min(r.target.length - 1, Math.floor(((performance.now() - r.startedAt) / 60_000) * pace * 5)));
+    }, 100);
+    return () => clearInterval(id);
+  }, [pace, place]);
+  const pulse = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!beat) return;
+    let audio: AudioContext | null = null;
+    let last = -1;
+    const id = setInterval(() => {
+      const r = run.current;
+      if (r.startedAt === null || done.current || pausedAt.current !== null) return;
+      const n = Math.floor((performance.now() - r.startedAt) / beat);
+      if (n <= last) return;
+      last = n;
+      pulse.current?.animate([{ opacity: 1, transform: "scale(1.35)" }, { opacity: 0.3, transform: "scale(1)" }], { duration: Math.min(260, beat * 0.8), easing: "ease-out" });
+      if (!sound) return;
+      audio ??= new AudioContext();
+      const [o, g] = [audio.createOscillator(), audio.createGain()];
+      o.frequency.value = n % 4 ? 660 : 990;
+      g.gain.setValueAtTime(0.08, audio.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + 0.05);
+      o.connect(g).connect(audio.destination);
+      o.start();
+      o.stop(audio.currentTime + 0.06);
+    }, 15);
+    return () => {
+      clearInterval(id);
+      void audio?.close();
+    };
+  }, [beat, sound]);
+
+  const want = hidden ? undefined : run.current.target[at];
   const finger = want === undefined ? undefined : strokesFor(want)[0]?.finger;
   const started = run.current.startedAt !== null;
   const typed = run.current.typed;
   return (
     <div>
       <div className="num mb-2 flex h-6 items-baseline gap-5 text-sm text-ivory-400" aria-live="off">
-        <span className="min-w-14 text-ivory-100">{seconds !== null ? `${clock.left ?? seconds} s` : `${Math.round((100 * at) / Math.max(1, run.current.target.length))} %`}</span>
+        <span className="min-w-14 text-ivory-100">{clock.left !== null ? `${clock.left} s` : `${Math.round((100 * at) / Math.max(1, run.current.target.length))} %`}</span>
         <span className={`transition-opacity ${started ? "" : "opacity-0"}`}>{t("typing.wpmN", { n: Math.round(clock.wpm) })}</span>
-        <span className={`transition-opacity ${started ? "" : "opacity-0"}`}>{t("typing.accN", { n: Math.floor(clock.accuracy) })}</span>
+        <span className={`transition-opacity ${started && !blind ? "" : "opacity-0"}`}>{t("typing.accN", { n: Math.floor(clock.accuracy) })}</span>
+        {beat && <span ref={pulse} aria-hidden="true" className="size-3 self-center rounded-full bg-crimson-500 opacity-30" />}
         <span className="ml-auto truncate text-ivory-500" role="status">
           {refused ? t("typing.pasteRefused") : ""}
         </span>
@@ -242,9 +307,14 @@ export const Surface = forwardRef<SurfaceHandle, Props>(function Surface({ text,
                   typed={at <= w.start ? "" : typed.slice(w.start, w.start + n).join("")}
                   blocked={run.current.blocked && at >= w.start && at < w.start + n}
                   code={code}
+                  masked={masked}
+                  blind={blind}
                 />
               );
             })}
+            {pace && <span ref={ghost} aria-hidden="true" className="pointer-events-none absolute left-0 top-0 flex w-0 items-center" style={{ height: "var(--line)", transition: "transform 100ms linear" }}>
+              <span className="absolute h-[1.35em] w-[3px] -translate-x-[2px] rounded-full bg-ivory-100/40" />
+            </span>}
             <span
               ref={caret}
               aria-hidden="true"
@@ -277,6 +347,7 @@ export const Surface = forwardRef<SurfaceHandle, Props>(function Surface({ text,
           onContextMenu={(e) => e.stopPropagation()}
           onKeyDown={(e) => {
             if (e.key === "Tab" && !e.shiftKey && !e.ctrlKey && !e.altKey) return e.preventDefault(), props.current.onRestart();
+            if (e.key === "Enter" && e.ctrlKey && props.current.onReplay) return e.preventDefault(), props.current.onReplay();
             if (e.key === "Escape") return e.currentTarget.blur();
             // A key held down is one stroke.
             if (e.repeat && e.key.length === 1) return e.preventDefault();
@@ -295,7 +366,7 @@ export const Surface = forwardRef<SurfaceHandle, Props>(function Surface({ text,
           </div>
         )}
       </div>
-      <p className="mt-2 h-5 truncate text-[13px] text-ivory-500">{t("typing.keysHelp")}</p>
+      <p className="mt-2 h-5 truncate text-[13px] text-ivory-500">{t(onReplay ? "typing.keysHelpDictation" : "typing.keysHelp")}</p>
     </div>
   );
 });
