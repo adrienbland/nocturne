@@ -1,0 +1,246 @@
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { sound } from "../../../../lib/sound";
+import { life, typing, useLife } from "../../alive";
+import type { Spot } from "../../moments";
+import { easeIn, easeInOut, easeOut } from "../../stage";
+import { breathe, burnEdge, dissolve } from "./breath";
+import { BEASTS, H, W, mix, type BeastId, type Marks, type Mood } from "./index";
+
+/** The plate has a little sky above and a little ground below what the beasts are drawn in. */
+const SKY = 12;
+const TALL = H + SKY + 8;
+/** Seconds the spell takes from the seal to the beast. */
+const FLIGHT = 0.86;
+
+export interface ArenaHandle {
+  /** Where the next blow lands, in the window. */
+  hurt(): Spot | null;
+  /** The beast takes a blow and answers on its own bar. `edge(f)` is the end of the bar that burns, f from 0 to 1. */
+  blow(o: { from: number; to: number; spell: boolean; edge: (f: number) => { x: number; y: number; h: number } | null; burnt: (f: number) => void }): Promise<void>;
+  /** Its last one. */
+  slay(o: { from: number; spell: boolean; burnt: (f: number) => void }): Promise<void>;
+  /** Straight to the end of what is playing. */
+  skip(): void;
+}
+
+/** The page feels it, by a hair. */
+const tremble = (k: number) =>
+  document.getElementById("main")?.animate?.([0, 1, -0.8, 0.6, -0.4, 0.2, 0].map((d) => ({ transform: `translate(${d * 1.6 * k}px, ${-d * 1.1 * k}px)` })), { duration: 300 });
+
+/**
+ * A boss, engraved. At rest it is one still picture that a style breathes through; it is only drawn
+ * again while something happens to it, or when it stirs, now and then, if one is there to see it.
+ */
+export const Arena = forwardRef<ArenaHandle, { kind: BeastId; hp: number; rage: boolean; label: string; lead?: boolean; className?: string }>(function Arena({ kind, hp, rage, label, lead = false, className = "" }, handle) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const alive = useLife();
+  const [seen, setSeen] = useState(false);
+  const beast = BEASTS[kind];
+  const mood = useRef<Mood>({ t: 0.6, hp, rage: rage ? 1 : 0, recoil: 0, strike: 0 });
+  const marks = useRef<Marks>({ mouth: [700, 300], aim: 0.8, hurt: [450, 330] });
+  const scene = useRef<{ stop: () => void } | null>(null);
+  const cost = useRef(0);
+  const gone = useRef(false);
+
+  const paint = () => {
+    const c = ref.current;
+    if (!c || !c.width || gone.current) return;
+    const t0 = performance.now();
+    const g = c.getContext("2d")!;
+    const k = c.width / W;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, c.width, c.height);
+    // Drawn looking right, shown looking left: towards the words, and the moon.
+    g.setTransform(-k, 0, 0, k, c.width, SKY * k);
+    marks.current = beast.draw(g, mood.current);
+    cost.current = performance.now() - t0;
+  };
+  const spot = (p: [number, number]): Spot | null => {
+    const c = ref.current;
+    if (!c) return null;
+    const r = c.getBoundingClientRect();
+    return r.width ? { x: r.right - (p[0] / W) * r.width, y: r.top + ((p[1] + SKY) / TALL) * r.height } : null;
+  };
+
+  /** Runs `step` every frame until `dur` seconds have gone; the drawing itself is halved when it is dear. */
+  const run = (dur: number, step: (t: number) => void, fps = 60) =>
+    new Promise<void>((done) => {
+      scene.current?.stop();
+      let raf = 0;
+      let last = performance.now();
+      let drawn = 0;
+      const start = last;
+      const end = () => {
+        cancelAnimationFrame(raf);
+        if (scene.current === me) scene.current = null;
+        done();
+      };
+      const me = { stop: end };
+      scene.current = me;
+      const tick = (now: number) => {
+        const t = (now - start) / 1000;
+        mood.current.t += Math.min(0.05, (now - last) / 1000);
+        last = now;
+        step(Math.min(t, dur));
+        if (now - drawn >= Math.max(1000 / fps, cost.current > 11 ? 32 : 0) - 2 || t >= dur) {
+          drawn = now;
+          paint();
+        }
+        if (t >= dur || !ref.current) return end();
+        raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+    });
+
+  // The size it is shown at, and whether it is in sight.
+  useLayoutEffect(() => {
+    const c = ref.current!;
+    const fit = () => {
+      const w = Math.round(c.clientWidth * Math.min(2, devicePixelRatio || 1));
+      if (!w || w === c.width) return;
+      c.width = w;
+      c.height = Math.round((w * TALL) / W);
+      paint();
+    };
+    const size = new ResizeObserver(fit);
+    const sight = new IntersectionObserver(([e]) => {
+      setSeen(e!.isIntersecting);
+      if (e!.isIntersecting) (size.observe(c), fit());
+    }, { rootMargin: "120px" });
+    sight.observe(c);
+    return () => {
+      size.disconnect();
+      sight.disconnect();
+      scene.current?.stop();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (scene.current) return;
+    mood.current.hp = hp;
+    mood.current.rage = rage ? 1 : 0;
+    paint();
+  }, [hp, rage, kind]);
+
+  // Now and then it stirs: a breath truly drawn, a head that turns. Not for an empty chair.
+  useEffect(() => {
+    if (!lead || alive < 2 || !seen || hp <= 0) return;
+    let id = 0;
+    let here = performance.now();
+    const awake = () => void (here = performance.now());
+    addEventListener("pointermove", awake, { passive: true });
+    addEventListener("keydown", awake, { passive: true });
+    const stir = () => {
+      const idle = performance.now() - here;
+      if (!document.hidden && !typing() && !scene.current && idle < 45_000) {
+        const turn = 0.05 + Math.random() * 0.08;
+        const snarl = rage && Math.random() < 0.5 ? 0.28 : 0;
+        void run(2.6, (t) => {
+          const f = Math.sin((t / 2.6) * Math.PI) ** 2;
+          mood.current.recoil = f * turn;
+          mood.current.strike = f * snarl;
+        }, 24);
+      }
+      id = window.setTimeout(stir, 17_000 + Math.random() * 12_000);
+    };
+    id = window.setTimeout(stir, 5000);
+    return () => {
+      clearTimeout(id);
+      removeEventListener("pointermove", awake);
+      removeEventListener("keydown", awake);
+    };
+  }, [lead, alive, seen, hp <= 0, rage]);
+
+  useImperativeHandle(handle, () => {
+    const size = () => (ref.current?.clientWidth ?? 600) / W;
+    const visible = () => {
+      const r = ref.current?.getBoundingClientRect();
+      return !!r && r.bottom > 0 && r.top < innerHeight;
+    };
+    return {
+      hurt: () => (visible() ? spot(marks.current.hurt) : null),
+      skip: () => scene.current?.stop(),
+      async blow({ from, to, spell, edge, burnt }) {
+        const m = mood.current;
+        if (life() < 1 || document.hidden || !visible()) {
+          m.hp = to;
+          burnt(1);
+          return paint();
+        }
+        const hit = spell ? FLIGHT : 0.05;
+        const draw = hit + 0.5;
+        const fire = draw + 0.4;
+        const long = 0.85;
+        const end = fire + long + 0.5;
+        let struck = false;
+        let blown = false;
+        let lit = 0;
+        await run(end, (t) => {
+          if (t >= hit && !struck) ((struck = true), tremble(1));
+          m.hp = mix(from, to, easeOut((t - hit) / 0.16));
+          const u = t - hit;
+          m.recoil = u < 0 ? 0 : u < 0.1 ? easeOut(u / 0.1) : 1 - easeInOut((u - 0.16) / 0.48);
+          m.strike = t < draw ? 0 : t < fire + long ? easeInOut((t - draw) / 0.42) : 1 - easeInOut((t - fire - long) / 0.5);
+          if (t >= fire && !blown) {
+            blown = true;
+            lit = performance.now();
+            sound.play("breath");
+            const eaten = (f: number) => easeIn(Math.min(1, f * 1.04)) * 0.35 + 0.65 * Math.min(1, f * 1.04);
+            breathe(beast.breath, () => spot(marks.current.mouth) ?? { x: -99, y: -99 }, (f) => {
+              const e = edge(eaten(f));
+              return e ? { x: e.x, y: e.y + e.h * 0.4 } : { x: -99, y: -99 };
+            }, long, size());
+            burnEdge(beast.breath, () => (scene.current && m.strike > 0.5 ? edge(eaten((performance.now() - lit) / 1000 / long)) : null));
+          }
+          if (blown) burnt(easeIn(Math.min(1, (t - fire) / long)) * 0.35 + 0.65 * Math.min(1, (t - fire) / long));
+        });
+        m.hp = to;
+        m.recoil = m.strike = 0;
+        burnt(1);
+        paint();
+      },
+      async slay({ from, spell, burnt }) {
+        const m = mood.current;
+        if (life() < 1 || document.hidden || !visible()) return burnt(1);
+        const hit = spell ? FLIGHT : 0.05;
+        let struck = false;
+        let cut = false;
+        await run(hit + 0.42, (t) => {
+          if (t >= hit && !struck) ((struck = true), tremble(1.8), sound.play("slain"));
+          m.hp = mix(from, 0, easeOut((t - hit) / 0.2));
+          m.recoil = t < hit ? 0 : easeOut((t - hit) / 0.16);
+          burnt(Math.max(0, (t - hit) / 0.42));
+        });
+        const c = ref.current;
+        if (!c) return;
+        // The picture is handed to the embers; the plate under it is empty.
+        await new Promise<void>((done) => {
+          const at = marks.current.hurt;
+          const pic = document.createElement("canvas");
+          pic.width = c.width;
+          pic.height = c.height;
+          pic.getContext("2d")!.drawImage(c, 0, 0);
+          gone.current = true;
+          const end = () => {
+            if (cut) return;
+            cut = true;
+            scene.current = null;
+            stop();
+            done();
+          };
+          const stop = dissolve(pic, () => (cut ? null : (c.isConnected ? c.getBoundingClientRect() : null)), { x: 1 - at[0] / W, y: (at[1] + SKY) / TALL }, 1.65, beast.breath, () => setTimeout(end, 260));
+          c.getContext("2d")!.setTransform(1, 0, 0, 1, 0, 0);
+          c.getContext("2d")!.clearRect(0, 0, c.width, c.height);
+          scene.current = { stop: end };
+          setTimeout(end, 2600);
+        });
+      },
+    };
+  }, [kind]);
+
+  return (
+    <div className={`beast ${alive === 2 && seen && hp > 0 ? "beast-breathes" : ""} ${rage ? "beast-rages" : ""} ${className}`}>
+      <canvas ref={ref} role="img" aria-label={label} style={{ aspectRatio: `${W} / ${TALL}` }} />
+    </div>
+  );
+});

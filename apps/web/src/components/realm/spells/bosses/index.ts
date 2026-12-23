@@ -1,7 +1,7 @@
-import type { RpgStat } from "@nocturne/shared";
 import { colossus } from "./colossus";
 import { hydra } from "./hydra";
 import { knight } from "./knight";
+import type { BeastId } from "./kinds";
 import { lich } from "./lich";
 import { strigoi } from "./strigoi";
 import { GROUND, type Draw } from "./types";
@@ -9,8 +9,8 @@ import { wyrm } from "./wyrm";
 import { wyvern } from "./wyvern";
 
 export * from "./types";
+export * from "./kinds";
 
-export type BeastId = "wyvern" | "hydra" | "wyrm" | "lich" | "knight" | "colossus" | "strigoi";
 /** What it blows on the bar when it is hurt. */
 export type Breath = "fire" | "soul" | "slag" | "tide" | "bats";
 /** What is left of it, on the wall. */
@@ -43,18 +43,3 @@ export const BEASTS: Record<BeastId, Beast> = {
   colossus: { draw: colossus, breath: "slag", trophy: "cog" },
   strigoi: { draw: strigoi, breath: "bats", trophy: "ring" },
 };
-
-/** The horrors a stat calls: study has its undead reader, the forge its machine. */
-const CALLS: Record<RpgStat, BeastId[]> = {
-  arcana: ["lich", "wyrm", "hydra"],
-  forge: ["colossus", "wyvern"],
-  dominion: ["knight", "hydra", "wyvern"],
-  vitality: ["strigoi", "wyrm"],
-};
-/** Always the same one for the same boss. */
-export function beastOf(id: string, stat: RpgStat): BeastId {
-  let h = 2166136261;
-  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
-  const list = CALLS[stat] ?? CALLS.forge;
-  return list[(h >>> 7) % list.length]!;
-}
