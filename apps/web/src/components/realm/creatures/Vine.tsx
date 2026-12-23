@@ -99,7 +99,8 @@ function Bar() {
       return r.from + (r.to - r.from) * fraction();
     };
     const draw = () => {
-      if (!solid || !etched) return;
+      // A canvas without a size yet cannot be drawn, and saying so stops the page.
+      if (!solid?.width || !solid.height || !etched?.width || !etched.height) return;
       const y = head();
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.clearRect(0, 0, c.width, c.height);

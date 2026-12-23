@@ -198,7 +198,8 @@ function Topbar() {
     { label: t("nav.settings"), icon: "settings", run: () => document.querySelector<HTMLAnchorElement>("[data-go-settings]")?.click() },
   ];
   return (
-    <div className="topbar sticky top-0 z-10 pt-safe">
+    // Over a scene that fills the window, the bar is of the night too, whatever the theme.
+    <div className={`topbar ${loc.startsWith("/constellation") ? "night" : ""} sticky top-0 z-10 pt-safe`}>
       {/* clear at the top of the page, ink once it covers something */}
       <span className={`absolute inset-0 bg-ink-950/[.96] shadow-[0_1px_0_rgb(242_237_227/.08)] transition-opacity duration-200 ${scrolled ? "opacity-100" : "opacity-0"}`} aria-hidden="true" />
       <div className="relative mx-auto flex h-14 max-w-[1280px] items-center gap-1 px-4 md:h-16 md:gap-1.5 md:px-10">

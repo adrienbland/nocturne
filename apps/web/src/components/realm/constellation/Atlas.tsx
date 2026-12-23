@@ -334,7 +334,7 @@ export function Atlas() {
           e.stopPropagation();
           others(false, e.clientX, e.clientY);
         }}
-        className={`group/sky touch-none select-none overflow-hidden outline-none focus-visible:shadow-[inset_0_0_0_2px_#F0707F] ${full ? "night fixed inset-0 z-30 bg-ink-950" : "night fixed inset-x-0 bottom-[var(--bar-h)] top-0 md:bottom-0 md:left-[var(--sidebar-w)]"}`}
+        className={`group/sky touch-none select-none overflow-hidden outline-none focus-visible:shadow-[inset_0_0_0_2px_#F0707F] ${full ? "night fixed inset-0 z-30 bg-ink-950" : "night [[data-theme=ivory]_&]:bg-ink-950 fixed inset-x-0 bottom-[var(--bar-h)] top-0 md:bottom-0 md:left-[var(--sidebar-w)]"}`}
       >
         <div
           className="pointer-events-none absolute inset-0 z-[1] bg-[linear-gradient(rgb(14_14_16/.97),rgb(14_14_16/.9)_8.4rem,transparent_11.5rem)] md:bg-[linear-gradient(rgb(14_14_16/.94),rgb(14_14_16/.55)_4.5rem,transparent_11rem),linear-gradient(0deg,rgb(14_14_16/.96),rgb(14_14_16/.6)_4.5rem,transparent_8rem)] opacity-0 transition-opacity duration-300 group-data-[near=true]/sky:opacity-100"
