@@ -740,20 +740,24 @@ export class Engine {
     };
     const by = this.by && head(this.by);
     if (by) at(this.anchors.who, by[0], by[1]);
-    if (th) {
-      // Two prompts side by side: that of the thing goes up a step.
-      let y = this.floorY(th.floor) - th.h;
-      const [a, b] = [this.anchors.thing, this.anchors.who];
-      if (a && b && by && Math.abs(th.x - by[0]) * cam.z < (a.offsetWidth + b.offsetWidth) / 2 + 6 && Math.abs(y - by[1]) * cam.z < b.offsetHeight + 6) y = by[1] - (b.offsetHeight + 6) / cam.z;
-      at(a, th.x, y);
+    // The prompt of the thing goes up a step when another word stands in its place.
+    const a = this.anchors.thing;
+    let up = th ? this.floorY(th.floor) - th.h : 0;
+    const giveWay = (el: HTMLElement | null, x: number, y: number) => {
+      if (th && a && el && Math.abs(th.x - x) * cam.z < (a.offsetWidth + el.offsetWidth) / 2 + 6 && up > y - (el.offsetHeight + 6) / cam.z && up - a.offsetHeight / cam.z < y) up = y - (el.offsetHeight + 6) / cam.z;
+    };
+    if (by) giveWay(this.anchors.who, by[0], by[1]);
+    for (const [id, el] of this.anchors.speech) {
+      const p = id !== "hero" && head(id);
+      if (p) giveWay(el, p[0], p[1]);
     }
+    if (th) at(a, th.x, up);
     for (const [id, el] of this.anchors.speech) {
       const p = head(id);
       if (!p) continue;
-      // What the hero says goes over the prompt of the thing, never across it.
-      const over = id === "hero" && th ? this.floorY(th.floor) - th.h : null;
-      const tall = (this.anchors.thing?.offsetHeight ?? 0) / cam.z;
-      if (over !== null && p[1] > over - tall && p[1] - el.offsetHeight / cam.z < over) p[1] = over - tall - 6 / cam.z;
+      // What the hero says goes over that prompt, never across it.
+      const tall = (a?.offsetHeight ?? 0) / cam.z;
+      if (id === "hero" && th && p[1] > up - tall && p[1] - el.offsetHeight / cam.z < up) p[1] = up - tall - 6 / cam.z;
       at(el, p[0], p[1]);
       // A name steps aside for a voice.
       const n = this.named;
