@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useT } from "../i18n";
 import { clock } from "../lib/date";
 import { usePrefs } from "../lib/prefs";
-import { actions, useAction, useActiveFocus, useContracts } from "../lib/queries";
+import { actions, qk, queryClient, useAction, useActiveFocus, useContracts } from "../lib/queries";
 import { sfx, sound } from "../lib/sound";
 import { setUi, useUi } from "../lib/ui";
 import { Sheet } from "./Overlay";
@@ -18,13 +18,14 @@ const Vigil = lazy(() => import("./realm/spells/vigil/Vigil").then((m) => ({ def
 
 /** Remaining ms of the running session, ticking every second; auto-claims when it reaches zero. */
 let notifiedFocus: string | null = null;
+/** Several clocks run at once (the bar, the home page): only one asks for the reward, and asks again if it failed. */
+let claiming: string | null = null;
 
 export function useFocusClock() {
   const t = useT();
   const { data: session } = useActiveFocus();
   const [now, setNow] = useState(Date.now());
   const complete = useAction(actions.completeFocus);
-  const claimed = useRef<string | null>(null);
 
   useEffect(() => {
     if (!session) return;
@@ -36,9 +37,14 @@ export function useFocusClock() {
   const total = session ? session.minutes * 60_000 : 1;
 
   useEffect(() => {
-    if (session && remaining <= 0 && claimed.current !== session.id && !complete.isPending) {
-      claimed.current = session.id;
-      complete.mutate(session.id);
+    if (session && remaining <= 0 && claiming !== session.id) {
+      const id = (claiming = session.id);
+      complete.mutateAsync(id).catch(() =>
+        setTimeout(() => {
+          if (claiming === id) claiming = null;
+          void queryClient.invalidateQueries({ queryKey: qk.focus });
+        }, 5000),
+      );
       // Several components run this clock: one notification per session.
       if (notifiedFocus !== session.id) {
         notifiedFocus = session.id;
@@ -105,7 +111,7 @@ export function FocusPanel({ compact = false, presetContractId }: { compact?: bo
         <RunningFocus session={session} remaining={remaining} progress={progress} />
       ) : (
         <div className={shown ? "mt-5" : ""}>
-          <StartFocus presetContractId={presetContractId} minutes={minutes} setMinutes={setMinutes} />
+          <StartFocus inSheet={compact} presetContractId={presetContractId} minutes={minutes} setMinutes={setMinutes} />
         </div>
       )}
     </div>
@@ -159,7 +165,7 @@ function RunningFocus({ session, remaining, progress }: { session: FocusSession;
   );
 }
 
-function StartFocus({ presetContractId, minutes, setMinutes }: { presetContractId?: string; minutes: number; setMinutes: (m: number) => void }) {
+function StartFocus({ inSheet, presetContractId, minutes, setMinutes }: { inSheet: boolean; presetContractId?: string; minutes: number; setMinutes: (m: number) => void }) {
   const t = useT();
   const { focusMinutes } = usePrefs();
   const { data: contracts } = useContracts();
@@ -181,7 +187,7 @@ function StartFocus({ presetContractId, minutes, setMinutes }: { presetContractI
             sound.play("hourglass");
             tell({ kind: "focus", state: "start", stat: chosen?.stat ?? stat });
             // The time to see the glass turned over and the candle lit, then the sheet goes by itself.
-            setTimeout(() => setUi({ focus: false }), life() > 0 ? 2200 : 0);
+            if (inSheet) setTimeout(() => setUi({ focus: false, focusContractId: undefined }), life() > 0 ? 2200 : 0);
           },
         });
       }}

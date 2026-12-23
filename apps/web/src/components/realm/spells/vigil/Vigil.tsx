@@ -78,6 +78,7 @@ export function Vigil({ state, className = "" }: { state: VigilState; className?
     /** Landed since the whole was last drawn. */
     let fresh: { i: number; y: number; n: number }[] = [];
     let whole = 0;
+    let tilted = false;
 
     const dot = (h: CanvasRenderingContext2D, r: { i: number; y: number; n: number }) => {
       const s = rnd(r.n * 3.3);
@@ -192,8 +193,9 @@ export function Vigil({ state, className = "" }: { state: VigilState; className?
       const turn = turned < 0 ? 1 : Math.min(1, (now - turned) / 900);
       if (runs) release(p, now, flows);
       const smoking = snuffed > 0 && now - snuffed < 7200;
-      if (turn < 1 || smoking || !runs || !flows || now - whole > 980) {
+      if (turn < 1 || tilted || smoking || !runs || !flows || now - whole > 980) {
         whole = now;
+        tilted = turn < 1;
         fresh = [];
         paintWhole(p, runs, flows, turn, now);
       }
@@ -305,7 +307,7 @@ export function Vigil({ state, className = "" }: { state: VigilState; className?
       paint();
       schedule();
     };
-    const size = new ResizeObserver(() => build() && loop());
+    const size = new ResizeObserver(() => seen && !document.hidden && build() && loop());
     const sight = new IntersectionObserver(([e]) => {
       seen = e!.isIntersecting;
       last = performance.now();
@@ -314,7 +316,7 @@ export function Vigil({ state, className = "" }: { state: VigilState; className?
     });
     size.observe(c);
     sight.observe(c);
-    const wake = () => document.hidden || loop();
+    const wake = () => void (seen && !document.hidden && (build(), loop()));
     const pass = (e: PointerEvent) => {
       if (!seen || state.kind !== "running" || !k) return;
       const now = performance.now();

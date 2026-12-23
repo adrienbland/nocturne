@@ -1189,9 +1189,13 @@ select optgroup {
 /* Less motion: the words stay the time to be read, without moving. */
 @media (prefers-reduced-motion: reduce) {
   .essence,
-  .new-level {
+  .new-level,
+  .new-level-moon {
     animation: none;
   }
+}
+:root[data-ambient="off"] :is(.essence, .new-level, .new-level-moon) {
+  animation: none;
 }
 
 /* A new rank: the one staged moment. */
@@ -1252,7 +1256,7 @@ select optgroup {
   position: relative;
   z-index: 2;
   margin-top: calc(var(--fs) * -0.42);
-  --fs: clamp(2.4rem, calc(82vw / var(--n) * 1.22), min(8.6rem, 16dvh));
+  --fs: clamp(1.5rem, calc(82vw / var(--n) * 1.22), min(8.6rem, 16dvh));
   font-size: var(--fs);
   color: #f7f3ec;
   white-space: nowrap;

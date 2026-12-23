@@ -136,7 +136,7 @@ function ExamCard({ exam: e, lead, onEdit }: { exam: ExamItem; lead: boolean; on
     const all = lib.data?.groups.flatMap((g) => g.units) ?? [];
     return e.unitIds.map((id) => all.find((u) => u.id === id) ?? ({ id, label: id, title: "" } as LibraryUnitSummary));
   }, [lib.data, e.unitIds]);
-  const hp = boss ? Math.round(((boss.maxHp - boss.currentHp) / boss.maxHp) * 100) : null;
+  const hp = boss ? Math.round(((boss.maxHp - boss.currentHp) / (boss.maxHp || 1)) * 100) : null;
   const run = useRun();
   const [, go] = useLocation();
   const summary = () => [e.title, fmtDateTime(e.startsAt), e.room ? `${t("exams.room")} ${e.room}` : "", e.notes ?? ""].filter(Boolean).join("\n");
@@ -183,7 +183,7 @@ function ExamCard({ exam: e, lead, onEdit }: { exam: ExamItem; lead: boolean; on
           <ul className="mt-3 grid gap-x-8 sm:grid-cols-2">
             {boss.subtasks.map((s) => (
               <li key={s.id} className="flex min-h-11 items-center gap-3">
-                <WaxSeal size="sm" checked={s.done} label={s.title} onToggle={() => toggle.mutate({ id: boss.id, sub: s.id })} />
+                <WaxSeal size="sm" checked={s.done} label={s.title} disabled={toggle.isPending} onToggle={() => toggle.mutate({ id: boss.id, sub: s.id })} />
                 <span className={`min-w-0 break-words text-[15px] ${s.done ? "text-ivory-500 line-through decoration-crimson-700" : "text-ivory-100"}`}>{s.title}</span>
               </li>
             ))}

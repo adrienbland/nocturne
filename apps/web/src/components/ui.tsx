@@ -1,7 +1,7 @@
 import type { RpgStat } from "@nocturne/shared";
 import { Children, lazy, Suspense, useId, useLayoutEffect, useRef, type ComponentPropsWithoutRef, type KeyboardEvent, type ReactNode } from "react";
 import { useT } from "../i18n";
-import { reducedMotion } from "../lib/transition";
+import { calmMotion } from "../lib/transition";
 import { StatGlyph } from "./StatGlyph";
 
 export { Sheet as Dialog } from "./Overlay";
@@ -235,7 +235,7 @@ export function FlipList({ as: Tag = "ul", children, ...rest }: { as?: "ul" | "o
   useLayoutEffect(() => {
     if (!box.current) return;
     const now = new Map<Element, number>();
-    const still = first.current || reducedMotion();
+    const still = first.current || calmMotion();
     for (const el of box.current.children) {
       const y = (el as HTMLElement).offsetTop;
       now.set(el, y);

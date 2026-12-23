@@ -81,15 +81,19 @@ function useFight(boss: BossFight) {
     else {
       // No beast here (the home page, or scrolled away): the bar burns by itself when the spell lands.
       const start = performance.now() + (flown ? 800 : 60);
+      let on = true;
       const step = () => {
+        if (!on) return;
         const f = Math.max(0, (performance.now() - start) / 520);
         burn(hp, was.hp, f);
         if (f < 1 && ghost.current) requestAnimationFrame(step);
       };
       step();
       void import("./realm/spells/bosses/breath").then((m) =>
-        setTimeout(() => m.burnEdge("fire", () => (performance.now() < start + 520 ? edge(hp, was.hp)(Math.max(0, (performance.now() - start) / 520)) : null)), Math.max(0, start - performance.now())),
+        setTimeout(() => on && m.burnEdge("fire", () => (on && performance.now() < start + 520 ? edge(hp, was.hp)(Math.max(0, (performance.now() - start) / 520)) : null)), Math.max(0, start - performance.now())),
       );
+      // Another blow, or another page: this fire is out.
+      return () => void (on = false);
     }
   }, [boss.id, hp]);
 
@@ -171,6 +175,7 @@ function Fight({ boss: real, compact, lead }: { boss: BossFight; compact: boolea
         release?.();
       }
       await qc.invalidateQueries();
+      setDying(false);
     },
   });
   // The staged moment gives way to a key or a click.

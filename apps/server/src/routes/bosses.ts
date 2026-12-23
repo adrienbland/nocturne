@@ -15,6 +15,9 @@ interface BossSubtask {
   done: boolean;
 }
 
+/** What its steps are worth together; a boss without any keeps the figure it was given. */
+const hpOf = (steps: BossSubtask[], none: number) => steps.reduce((n, s) => n + s.damage, 0) || none;
+
 const ENRAGE_MS = 3 * 86_400_000;
 
 interface BossRow {
@@ -70,11 +73,13 @@ export function toggleBossStep(db: Database.Database, row: StepRow, subId: strin
   if (!target) return null;
   target.done = done ?? !target.done;
   const totalDamage = subtasks.filter((s) => s.done).reduce((sum, s) => sum + s.damage, 0);
-  const currentHp = Math.max(0, row.max_hp - totalDamage);
+  const maxHp = hpOf(subtasks, row.max_hp);
+  const currentHp = Math.max(0, maxHp - totalDamage);
   const defeated = currentHp === 0;
 
   const result = db.transaction(() => {
-    db.prepare("UPDATE boss_fights SET current_hp = ?, defeated = ?, subtasks_json = ? WHERE id = ?").run(
+    db.prepare("UPDATE boss_fights SET max_hp = ?, current_hp = ?, defeated = ?, subtasks_json = ? WHERE id = ?").run(
+      maxHp,
       currentHp,
       defeated ? 1 : 0,
       JSON.stringify(subtasks),
@@ -86,14 +91,14 @@ export function toggleBossStep(db: Database.Database, row: StepRow, subId: strin
     const bonus = defeated
       ? awardXp(db, { stat: row.stat, deltaXp: DEFEAT_BONUS_XP, source: "boss_defeated", label: row.title, ref: defeatRef })
       : revokeXp(db, defeatRef);
-    return bonus ?? hit;
+    // One change for whoever reads it: a level passed by the blow is not hidden by the bonus after it.
+    return hit && bonus ? { ...bonus, deltaXp: hit.deltaXp + bonus.deltaXp, leveledUp: hit.leveledUp || bonus.leveledUp, previousRank: hit.previousRank } : (bonus ?? hit);
   })();
 
   return { id: row.id, currentHp, defeated, subtasks, rpg: result };
 }
 
-/** Ticks the alive bosses' steps with this exact title ("Réviser Prosit 3"), once. */
-/** Ticks a step by its title, on the bosses named (an exam's), or on every boss when none is given. */
+/** Ticks a step by its exact title ("Réviser Prosit 3"), once, on the bosses named (an exam's), or on every boss when none is given. */
 export function strikeBossSteps(db: Database.Database, title: string, bosses?: string[]) {
   const rows = (db.prepare("SELECT id, title, max_hp, stat, defeated, subtasks_json FROM boss_fights WHERE defeated = 0").all() as StepRow[]).filter(
     (r) => !bosses || bosses.includes(r.title),
@@ -142,7 +147,7 @@ export function registerBossRoutes(app: FastifyInstance, db: Database.Database) 
       if (dueAt && Number.isNaN(Date.parse(dueAt))) return reply.code(400).send({ error: "dueAt must be an ISO date." });
 
       const subtasks: BossSubtask[] = raw.map((s) => ({ id: randomUUID(), title: s.title.trim(), damage: s.damage ?? 25, done: false }));
-      const maxHp = subtasks.reduce((acc, s) => acc + s.damage, 0) || 100;
+      const maxHp = hpOf(subtasks, 100);
       const id = randomUUID();
 
       db.prepare(`INSERT INTO boss_fights (id, title, max_hp, current_hp, stat, due_at, subtasks_json) VALUES (?, ?, ?, ?, ?, ?, ?)`).run(
@@ -209,10 +214,11 @@ export function registerBossRoutes(app: FastifyInstance, db: Database.Database) 
       const sub: BossSubtask = { id: randomUUID(), title: req.body.title.trim(), damage: req.body.damage ?? 25, done: false };
 
       const rpg = db.transaction(() => {
-        db.prepare("UPDATE boss_fights SET max_hp = max_hp + ?, current_hp = current_hp + ?, defeated = 0, subtasks_json = ? WHERE id = ?").run(
-          sub.damage,
-          sub.damage,
-          JSON.stringify([...boss.subtasks, sub]),
+        const steps = [...boss.subtasks, sub];
+        db.prepare("UPDATE boss_fights SET max_hp = ?, current_hp = ?, defeated = 0, subtasks_json = ? WHERE id = ?").run(
+          hpOf(steps, 0),
+          hpOf(steps.filter((s) => !s.done), 0),
+          JSON.stringify(steps),
           id,
         );
         return boss.defeated ? revokeXp(db, `boss:${id}:defeat`) : null;

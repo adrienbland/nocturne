@@ -37,7 +37,7 @@ export function SealMark({ className = "size-7", hot = false }: { className?: st
 }
 
 /** A seal still hot whose row went to another list: the one that appears there takes it over. */
-let moved = 0;
+let moved = { label: "", when: -1e9 };
 
 /**
  * Checkbox drawn as a wax seal: an empty ring when open, a crimson seal stamped in when done, which
@@ -53,11 +53,11 @@ export function WaxSeal({ checked, onToggle, label, disabled, size = "md", stat 
     cooling.current = window.setTimeout(() => ((cooling.current = 0), setFresh(false)), 4200);
   };
   useEffect(() => {
-    if (checked && performance.now() - moved < 400) ((moved = 0), heat());
+    if (checked && moved.label === label && performance.now() - moved.when < 400) ((moved.when = -1e9), heat());
     return () => {
       if (!cooling.current) return;
       clearTimeout(cooling.current);
-      moved = performance.now();
+      moved = { label, when: performance.now() };
     };
   }, []);
   const dim = size === "sm" ? "size-6" : "size-7";
@@ -85,9 +85,9 @@ export function WaxSeal({ checked, onToggle, label, disabled, size = "md", stat 
       }}
       className="group/seal relative -m-2 grid size-11 shrink-0 place-items-center rounded-full disabled:opacity-60"
     >
-      {fresh && checked && <span className={`absolute ${dim} animate-ripple rounded-full border-2 border-crimson-500`} aria-hidden="true" />}
+      {fresh && checked && alive > 0 && <span className={`absolute ${dim} animate-ripple rounded-full border-2 border-crimson-500`} aria-hidden="true" />}
       {checked ? (
-        <span className={`${dim} ${fresh ? "animate-stamp" : "-rotate-[10deg]"}`}>
+        <span className={`${dim} ${fresh && alive > 0 ? "animate-stamp" : "-rotate-[10deg]"}`}>
           <SealMark className="size-full" hot={fresh && alive > 0} />
         </span>
       ) : (

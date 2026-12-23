@@ -198,6 +198,8 @@ const SOUNDS: Record<SoundName, (k: Desk) => void> = {
 };
 
 const last = new Map<SoundName, number>();
+/** An open mixer keeps the processor awake, even silent: it sleeps once the longest sound has died. */
+let sleep = 0;
 export const sound = {
   play(name: SoundName) {
     if (!getPrefs().sound || typeof AudioContext === "undefined" || document.hidden) return;
@@ -209,6 +211,8 @@ export const sound = {
       const k = open();
       if (k.ctx.state === "suspended") void k.ctx.resume().catch(() => undefined);
       SOUNDS[name](k);
+      clearTimeout(sleep);
+      sleep = window.setTimeout(() => void k.ctx.suspend().catch(() => undefined), 9000);
     } catch {
       // No device to play it: the app goes on in silence.
     }

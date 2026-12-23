@@ -1,3 +1,4 @@
+import { afterwards } from "../components/realm/spells/hold";
 import { QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   BossFight,
@@ -44,7 +45,8 @@ export const useToday = () => useQuery({ queryKey: qk.today, queryFn: () => api<
 export const useContracts = () => useQuery({ queryKey: qk.contracts, queryFn: () => api<DailyContract[]>("/api/contracts") });
 export const useHistory = () => useQuery({ queryKey: qk.history, queryFn: () => api<DailyContract[]>("/api/contracts/history?limit=50") });
 export const useDeadlines = () => useQuery({ queryKey: qk.deadlines, queryFn: () => api<DeadlineItem[]>("/api/deadlines") });
-export const useBosses = () => useQuery({ queryKey: qk.bosses, queryFn: () => api<BossFight[]>("/api/bosses") });
+/** Asked once the last embers are out: a boss that dies on the page is not taken away in the middle. */
+export const useBosses = () => useQuery({ queryKey: qk.bosses, queryFn: () => new Promise<void>((go) => afterwards(go)).then(() => api<BossFight[]>("/api/bosses")) });
 export const useHabits = () => useQuery({ queryKey: qk.habits, queryFn: () => api<HabitItem[]>("/api/habits") });
 export const useRpg = () => useQuery({ queryKey: qk.rpg, queryFn: () => api<RpgProfile>("/api/rpg") });
 export const useEvents = () => useQuery({ queryKey: qk.events, queryFn: () => api<RpgEvent[]>("/api/rpg/events?limit=40") });

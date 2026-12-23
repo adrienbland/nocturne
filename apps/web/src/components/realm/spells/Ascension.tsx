@@ -16,11 +16,16 @@ export function Ascension({ change, onDone }: { change: XpChange; onDone: () => 
   const box = useRef<HTMLDivElement>(null);
   const go = useRef<HTMLButtonElement>(null);
   useOverlay(box, onDone);
-  useEffect(() => go.current?.focus({ preventScroll: true }), []);
+  // Whoever was typing or clicking when it came must not dismiss it unseen: the button waits until it shows.
+  const born = useRef(performance.now());
+  useEffect(() => {
+    const id = setTimeout(() => go.current?.focus({ preventScroll: true }), alive ? 2450 : 400);
+    return () => clearTimeout(id);
+  }, []);
   const rank = t(`rank.${change.newRank}`);
   const n = change.profile.level;
   return (
-    <div ref={box} role="dialog" aria-modal="true" aria-label={t("spells.rankSaid", { rank, n })} tabIndex={-1} className={`ascension ${alive ? "ascension-lives" : ""}`} onClick={onDone}>
+    <div ref={box} role="dialog" aria-modal="true" aria-label={t("spells.rankSaid", { rank, n })} tabIndex={-1} className={`ascension ${alive ? "ascension-lives" : ""}`} onClick={() => performance.now() - born.current > 700 && onDone()}>
       {alive > 0 && <EmberRain />}
       <div className="ascension-scene">
         <p className="ascension-call title">{t("spells.ascend")}</p>

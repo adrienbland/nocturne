@@ -4,6 +4,8 @@ import { useT } from "../i18n";
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 /** Open overlays, the last one on top: only it answers the keyboard. */
 const open: object[] = [];
+/** How the page scrolled before the first of them: given back by the last one, in whatever order they close. */
+let overflow = "";
 
 /** Close on Escape, keep Tab inside, give the focus back, stop the page behind from scrolling. */
 export function useOverlay(box: RefObject<HTMLElement | null>, onClose: () => void) {
@@ -11,6 +13,7 @@ export function useOverlay(box: RefObject<HTMLElement | null>, onClose: () => vo
   close.current = onClose;
   useEffect(() => {
     const me = {};
+    if (!open.length) overflow = document.body.style.overflow;
     open.push(me);
     const before = document.activeElement as HTMLElement | null;
     // A field with autoFocus already has it; otherwise the panel takes it, so Tab starts inside.
@@ -29,12 +32,11 @@ export function useOverlay(box: RefObject<HTMLElement | null>, onClose: () => vo
       else if (!e.shiftKey && at === last) (e.preventDefault(), first.focus());
     };
     window.addEventListener("keydown", key);
-    const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
       open.splice(open.indexOf(me), 1);
       window.removeEventListener("keydown", key);
-      document.body.style.overflow = overflow;
+      if (!open.length) document.body.style.overflow = overflow;
       // Only when nothing else took it meanwhile (the palette opened right after, for instance).
       if (!document.activeElement || document.activeElement === document.body) before?.focus?.({ preventScroll: true });
     };

@@ -1,14 +1,17 @@
 import { useEffect } from "react";
 import { flushSync } from "react-dom";
 import { useRouter } from "wouter";
+import { getPrefs } from "./prefs";
 import { pass, passageTo } from "../components/realm/spells/passages";
 
 export const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** Less movement, asked by the system or by the "Calme" setting. */
+export const calmMotion = () => reducedMotion() || getPrefs().life === 0;
 
 let last = 0;
 /** Runs a change of the page inside a view transition; at once where the browser has none. `passage`: the space it enters, in its own manner. */
 export function withTransition(change: () => void, passage?: string) {
-  if (!document.startViewTransition || reducedMotion() || document.hidden) return change();
+  if (!document.startViewTransition || calmMotion() || document.hidden) return change();
   const root = document.documentElement;
   root.classList.add("vt");
   root.classList.toggle("vt-passage", !!passage);

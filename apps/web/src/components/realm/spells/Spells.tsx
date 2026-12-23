@@ -48,7 +48,8 @@ export function Spells() {
     let waiting: { at: Spot; when: number; stat?: RpgStat; spell?: Cast }[] = [];
     return hear((m) => {
       const now = performance.now();
-      waiting = waiting.filter((w) => now - w.when < 2500);
+      // A spell already thrown waits longer for its answer: a slow server must not make it fly twice.
+      waiting = waiting.filter((w) => now - w.when < (w.spell ? 8000 : 2500));
       if (m.kind === "stamp") {
         const at = m.at ?? lastPlace();
         if (m.undone) return void (uncast(m.stat, at, gaugeSpot()), takePrey());

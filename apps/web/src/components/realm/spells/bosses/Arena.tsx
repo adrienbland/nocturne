@@ -122,6 +122,7 @@ export const Arena = forwardRef<ArenaHandle, { kind: BeastId; hp: number; rage: 
 
   useEffect(() => {
     if (scene.current) return;
+    if (hp > 0) ((gone.current = false), (mood.current.recoil = mood.current.strike = 0));
     mood.current.hp = hp;
     mood.current.rage = rage ? 1 : 0;
     paint();
@@ -133,6 +134,7 @@ export const Arena = forwardRef<ArenaHandle, { kind: BeastId; hp: number; rage: 
   useEffect(() => {
     if (!lead || !lives) return;
     let id = 0;
+    let mine: { stop: () => void } | null = null;
     const stir = () => {
       if (!document.hidden && !typing() && !scene.current && !away(30_000)) {
         const turn = 0.05 + Math.random() * 0.08;
@@ -142,11 +144,18 @@ export const Arena = forwardRef<ArenaHandle, { kind: BeastId; hp: number; rage: 
           mood.current.recoil = f * turn;
           mood.current.strike = f * snarl;
         }, 15);
+        mine = scene.current;
       }
       id = window.setTimeout(stir, 40_000 + Math.random() * 30_000);
     };
     id = window.setTimeout(stir, 6000);
-    return () => clearTimeout(id);
+    return () => {
+      clearTimeout(id);
+      if (!mine || scene.current !== mine) return;
+      mine.stop();
+      mood.current.recoil = mood.current.strike = 0;
+      paint();
+    };
   }, [lead, lives, rage]);
 
   useImperativeHandle(handle, () => {

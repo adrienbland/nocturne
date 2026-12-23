@@ -40,6 +40,30 @@ test("toggling a contract cannot farm XP", async () => {
   assert.equal((await app.inject({ url: "/api/rpg", headers: auth })).json().stats.arcana, 0);
 });
 
+test("a boss made without steps falls with the steps it is given", async () => {
+  const { app, auth } = await setup();
+  const post = async (url: string, payload?: object) => (await app.inject({ method: "POST", url, headers: auth, payload })).json();
+  const b = await post("/api/bosses", { title: "Vide" });
+  assert.equal(b.maxHp, 100);
+  const one = await post(`/api/bosses/${b.id}/subtasks`, { title: "a", damage: 10 });
+  assert.deepEqual([one.maxHp, one.currentHp], [10, 10]);
+  const end = await post(`/api/bosses/${b.id}/subtasks/${one.subtasks[0].id}/toggle`);
+  assert.equal(end.defeated, true);
+  assert.equal(end.rpg.deltaXp, 180);
+  const again = await post(`/api/bosses/${b.id}/subtasks`, { title: "b", damage: 15 });
+  assert.deepEqual([again.maxHp, again.currentHp, again.defeated], [25, 15, false]);
+});
+
+test("the last blow of a boss tells the level it passes, even when the bonus comes after it", async () => {
+  const { app, auth } = await setup();
+  const post = async (url: string, payload?: object) => (await app.inject({ method: "POST", url, headers: auth, payload })).json();
+  const b = await post("/api/bosses", { title: "Cinq", subtasks: [1, 2, 3, 4, 5].map((n) => ({ title: String(n) })) });
+  let end;
+  for (const s of b.subtasks) end = await post(`/api/bosses/${b.id}/subtasks/${s.id}/toggle`);
+  // The fifth blow alone reaches level 2 (150); the bonus changes nothing to it.
+  assert.deepEqual([end.defeated, end.rpg.deltaXp, end.rpg.leveledUp, end.rpg.profile.level], [true, 180, true, 2]);
+});
+
 test("boss defeat bonus is paid once and revoked on revive", async () => {
   const { app, auth } = await setup();
   const b = (
