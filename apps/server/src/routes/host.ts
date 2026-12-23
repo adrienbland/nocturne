@@ -159,7 +159,7 @@ export function registerHostRoutes(app: FastifyInstance, config: AppConfig, db: 
           const hash = /\[[^\]]* ([0-9a-f]{7,40})\]/.exec(out.output)?.[1] ?? `${Date.now()}`;
           rpg = awardXp(db, { stat: "forge", deltaXp: 15, source: "git", label: `Commit dans ${repo}`, ref: `commit:${repo}:${hash}` });
         }
-        if (req.body.action === "push")
+        if (req.body.action === "push" && !discord.bot)
           discord
             .send("git", {
               title: `Push sur ${repo}`,

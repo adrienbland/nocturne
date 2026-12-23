@@ -39,7 +39,9 @@ export function GitHubView() {
   });
   const repos = useQuery({ queryKey: ["gh", "repos"], queryFn: () => api<GhRepo[]>("/api/github/repos"), retry: false, staleTime: 120_000 });
   // "/github?repo=owner/name": straight to a repository.
-  const open = new URLSearchParams(useSearch()).get("repo");
+  const asked = new URLSearchParams(useSearch()).get("repo");
+  // The name alone is enough for one of yours.
+  const open = asked && !asked.includes("/") ? (repos.data?.find((r) => r.name === asked)?.nameWithOwner ?? (repos.data ? asked : null)) : asked;
   const [words, setWords] = useState("");
   const shown = (repos.data ?? []).filter((r) => words.toLowerCase().split(/\s+/).every((w) => r.nameWithOwner.toLowerCase().includes(w)));
   const act = useMutation({
