@@ -1,22 +1,33 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
+import type { BudgetAccount, BudgetSummary, SearchHit } from "@nocturne/shared";
 import { randomBytes, randomUUID } from "node:crypto";
+import { Readable } from "node:stream";
+import { euroCents } from "../lib/euro-cents.js";
 import { localDate } from "../lib/time.js";
 import type { Automations } from "../services/automations.js";
 import { EVENT_TYPE_RE, type EventLevel } from "../services/events.js";
+import type { Shares } from "../services/shares.js";
+import { seal } from "../services/seal.js";
 import { studyStats } from "../services/study.js";
 import { sha256 } from "./auth.js";
 import type { Hub } from "./module.js";
+import { openapi } from "./v1-doc.js";
 
 /**
  * /api/v1: the door for the phone and for other programs. One key each, with only the rights it
  * needs; a key is shown once, kept hashed, and can be removed alone.
- *   read      GET  /api/v1/summary, /api/v1/actions
+ *   read      GET  /api/v1/summary, /api/v1/actions, /api/v1/events
  *   actions   POST /api/v1/actions/<id>      a quick action prepared in Automations
  *   capture   POST /api/v1/capture           { text, title? }
  *   events    POST /api/v1/events            { type, title, level?, data? }
+ *   server    GET  /api/v1/containers, POST /api/v1/containers/<name> { action }
+ *   budget    GET  /api/v1/budget, POST /api/v1/expenses { amount, label, account?, income? }
+ *   search    GET  /api/v1/search?q=
+ *   share     POST /api/v1/share             { text } or a file as the body; gives back a secret link
+ * The same list, readable by programs: GET /api/v1/openapi.json.
  */
 
-export const SCOPES = ["read", "actions", "capture", "events"] as const;
+export const SCOPES = ["read", "actions", "capture", "events", "server", "budget", "search", "share"] as const;
 export type Scope = (typeof SCOPES)[number];
 interface KeyRow {
   id: string;
@@ -32,9 +43,15 @@ interface Tools {
   rules: Automations;
   doCapture(text: string, source: string, title?: string): Promise<{ path: string; title: string }>;
   inner<T>(url: string): Promise<T | null>;
+  /** A write on another area's route: its answer, whatever the status. */
+  innerPost(url: string, body: object): Promise<{ status: number; json: { error?: string } & Record<string, unknown> }>;
+  shares: Shares;
+  containers(): Promise<{ name: string; state: string; health: string | null; image: string }[]>;
+  act(name: string, action: string): Promise<{ name: string; state: string }>;
+  find(q: string): Promise<SearchHit[]>;
 }
 
-export function registerV1(hub: Hub, { rules, doCapture, inner }: Tools) {
+export function registerV1(hub: Hub, { rules, doCapture, inner, innerPost, shares, containers, act, find }: Tools) {
   const { app, db, bus, needAdmin, audit } = hub;
 
   /* ── The keys ── */
@@ -182,4 +199,132 @@ export function registerV1(hub: Hub, { rules, doCapture, inner }: Tools) {
       return { id: bus.publish({ type: req.body.type, title: req.body.title, level: req.body.level, data: req.body.data, source: `key:${k.name}`.slice(0, 80) }).id };
     },
   );
+
+  app.get<{ Querystring: { since?: string; type?: string } }>("/api/v1/events", async (req, reply) => {
+    if (!enter(req, reply, "read")) return reply;
+    const since = Number(req.query.since ?? 0) || 0;
+    // Newest first, without the raw data: a phone wants the sentence.
+    return bus
+      .list({ type: String(req.query.type ?? "").slice(0, 80), limit: 50 })
+      .filter((e) => e.id > since)
+      .map(({ id, at, type, level, title }) => ({ id, at, type, level, title }));
+  });
+
+  /* ── The server ── */
+
+  app.get("/api/v1/containers", async (req, reply) => {
+    if (!enter(req, reply, "server")) return reply;
+    try {
+      return (await containers()).map(({ name, state, health, image }) => ({ name, state, health, image }));
+    } catch (e) {
+      return reply.code(502).send({ error: (e as Error).message });
+    }
+  });
+  app.post<{ Params: { name: string }; Body: { action: string } }>(
+    "/api/v1/containers/:name",
+    {
+      schema: {
+        params: { type: "object", properties: { name: { type: "string", pattern: "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$" } } },
+        body: { type: "object", required: ["action"], additionalProperties: false, properties: { action: { type: "string", enum: ["start", "stop", "restart"] } } },
+      },
+    },
+    async (req, reply) => {
+      const k = enter(req, reply, "server");
+      if (!k) return reply;
+      audit(req.ip, `container.${req.body.action}`, `${req.params.name} (${k.name})`);
+      try {
+        const c = await act(req.params.name, req.body.action);
+        return { ok: true, message: `${c.name} : ${c.state === "running" ? "en marche" : "arrêté"}`, state: c.state };
+      } catch (e) {
+        return reply.code(502).send({ ok: false, error: (e as Error).message });
+      }
+    },
+  );
+
+  /* ── Money ── */
+
+  const accounts = async () => ((await inner<BudgetAccount[]>("/api/budget/accounts")) ?? []).filter((a) => !a.archived);
+  app.get("/api/v1/budget", async (req, reply) => {
+    if (!enter(req, reply, "budget")) return reply;
+    const [summary, list] = await Promise.all([inner<BudgetSummary>("/api/budget/summary"), accounts()]);
+    return { summary, accounts: list.map((a) => ({ name: a.name, kind: a.kind, cents: a.balance })) };
+  });
+  app.post<{ Body: { amount: string | number; label: string; account?: string; income?: boolean; note?: string } }>(
+    "/api/v1/expenses",
+    {
+      schema: {
+        body: {
+          type: "object",
+          required: ["amount", "label"],
+          additionalProperties: false,
+          properties: {
+            amount: { type: "string", minLength: 1, maxLength: 20 },
+            label: { type: "string", minLength: 1, maxLength: 200, pattern: "\\S" },
+            account: { type: "string", maxLength: 80 },
+            income: { type: "boolean" },
+            note: { type: "string", maxLength: 500 },
+          },
+        },
+      },
+    },
+    async (req, reply) => {
+      if (!enter(req, reply, "budget")) return reply;
+      const cents = euroCents(String(req.body.amount));
+      if (!cents) return reply.code(400).send({ error: `Montant illisible : « ${req.body.amount} ».` });
+      const list = await accounts();
+      const want = req.body.account?.trim().toLowerCase();
+      // No name given: the first current account, the one paid from.
+      const account = want ? list.find((a) => a.name.toLowerCase() === want) : list[0];
+      if (!account) return reply.code(409).send({ error: want ? `Pas de compte « ${req.body.account} ». Comptes : ${list.map((a) => a.name).join(", ") || "aucun"}.` : "Crée d'abord un compte dans Argent." });
+      const r = await innerPost("/api/budget/operations", {
+        accountId: account.id,
+        date: localDate(),
+        cents: req.body.income ? Math.abs(cents) : -Math.abs(cents),
+        label: req.body.label.trim(),
+        ...(req.body.note ? { note: req.body.note } : {}),
+      });
+      if (r.status !== 201) return reply.code(502).send({ error: r.json.error ?? "Dépense refusée." });
+      const left = (await inner<BudgetSummary>("/api/budget/summary"))?.remaining;
+      const eur = (n: number) => `${(n / 100).toFixed(2).replace(".", ",")} €`;
+      return reply.code(201).send({ ok: true, message: `${eur(Math.abs(cents))} noté, ${req.body.label.trim()}.${left === undefined ? "" : ` Reste ${eur(left)}.`}`, id: r.json.id });
+    },
+  );
+
+  /* ── Searching, sharing ── */
+
+  app.get<{ Querystring: { q?: string } }>("/api/v1/search", async (req, reply) => {
+    if (!enter(req, reply, "search")) return reply;
+    return find(String(req.query.q ?? "").slice(0, 100));
+  });
+
+  /** Encrypted here, as the browser does it: the key goes back in the link and is not kept. */
+  void app.register(async (own) => {
+    own.addContentTypeParser("*", { parseAs: "buffer" }, (_req, body, done) => done(null, body));
+    own.post<{ Querystring: { name?: string; hours?: string; max?: string }; Body: { text?: string } | Buffer | undefined }>(
+      "/api/v1/share",
+      {
+        bodyLimit: 50 * 1024 * 1024,
+        // The key is checked before the file is read.
+        onRequest: async (req, reply) => {
+          if (!enter(req, reply, "share")) return reply;
+        },
+      },
+      async (req, reply) => {
+        const q = req.query;
+        const hours = Number(q.hours ?? 24);
+        const max = q.max ? Number(q.max) : null;
+        if (!(hours > 0 && hours <= 24 * 30) || (max !== null && !(Number.isInteger(max) && max > 0 && max <= 1000))) return reply.code(400).send({ error: "hours: 1 to 720; max: 1 to 1000." });
+        const file = Buffer.isBuffer(req.body) || typeof req.body === "string" ? Buffer.from(req.body) : null;
+        const text = file ? null : (req.body as { text?: unknown } | undefined)?.text;
+        if (!file?.length && !(typeof text === "string" && text.trim())) return reply.code(400).send({ error: 'Send a file, or { "text": "…" }.' });
+        const name = (q.name ?? "").slice(0, 200) || (file ? "Fichier" : "Texte");
+        const s = seal(file ?? Buffer.from(text as string), { name, type: file ? String(req.headers["content-type"] ?? "application/octet-stream").slice(0, 100) : "text/plain" });
+        const made = await shares.add(Readable.from([s.body]), { kind: file ? "file" : "text", label: name, meta: s.meta, hours, max });
+        const link = `${req.protocol}://${req.host}/s/${made.id}#${s.key}`;
+        return reply.code(201).send({ ok: true, link, message: link, expiresAt: made.expiresAt });
+      },
+    );
+  });
+
+  app.get("/api/v1/openapi.json", async (req) => openapi(`${req.protocol}://${req.host}`));
 }

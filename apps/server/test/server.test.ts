@@ -129,6 +129,42 @@ test("API keys, quick actions, capture, events and shares through the real app",
   assert.equal((await as("DELETE", `/api/server/keys/${(await as("GET", "/api/server/keys")).json()[1].id}`)).json().deleted, true);
   assert.equal((await as("POST", "/api/v1/events", { type: "deploy.done", title: "x" }, hook)).statusCode, 401);
 
+  // The wider rights: containers, money, search and sharing, each closed to the keys that lack it.
+  const wide = (await as("POST", "/api/server/keys", { name: "Large", scopes: ["server", "budget", "search", "share"] })).json().token as string;
+  for (const url of ["/api/v1/containers", "/api/v1/budget", "/api/v1/search?q=web"]) assert.equal((await as("GET", url, undefined, phone)).statusCode, 403, url);
+  assert.equal((await as("POST", "/api/v1/expenses", { amount: "3", label: "Pain" }, phone)).statusCode, 403);
+  assert.equal((await as("POST", "/api/v1/share", { text: "x" }, phone)).statusCode, 403);
+  assert.equal((await as("GET", "/api/v1/summary", undefined, wide)).statusCode, 403);
+  assert.equal((await as("GET", "/api/v1/containers", undefined, wide)).json().length, 3);
+  assert.equal((await as("POST", "/api/v1/containers/web", { action: "pause" }, wide)).statusCode, 400);
+  assert.equal((await as("POST", "/api/v1/containers/web", { action: "stop" }, wide)).json().ok, true);
+  assert.equal(host.state.web, "exited");
+  assert.equal(db.prepare("SELECT detail FROM audit_log WHERE action = 'container.stop' ORDER BY rowid DESC").pluck().get(), "web (Large)");
+
+  assert.equal((await as("POST", "/api/v1/expenses", { amount: "3", label: "Pain" }, wide)).statusCode, 409, "no account yet");
+  await as("POST", "/api/budget/accounts", { name: "Courant", kind: "current", openingCents: 10_000 });
+  const spent = await as("POST", "/api/v1/expenses", { amount: "4,50 €", label: "Kebab" }, wide);
+  assert.equal(spent.statusCode, 201);
+  assert.match(spent.json().message, /^4,50 € noté, Kebab\./);
+  assert.equal((await as("GET", "/api/v1/budget", undefined, wide)).json().accounts[0].cents, 9_550);
+  assert.equal((await as("POST", "/api/v1/expenses", { amount: "beaucoup", label: "?" }, wide)).statusCode, 400);
+  assert.equal((await as("POST", "/api/v1/expenses", { amount: 2, label: "Prime", income: true, account: "courant" }, wide)).statusCode, 201);
+  assert.equal((await as("GET", "/api/v1/budget", undefined, wide)).json().accounts[0].cents, 9_750);
+  assert.ok((await as("GET", "/api/v1/search?q=web", undefined, wide)).json().length);
+
+  // What the phone shares can be opened by the page of the browser, and only with the key of the link.
+  const sent = await app.inject({ method: "POST", url: "/api/v1/share?name=photo.jpg&max=1", body: Buffer.from([1, 2, 3]), headers: { authorization: `Bearer ${wide}`, "content-type": "image/jpeg" } });
+  assert.equal(sent.statusCode, 201);
+  const [, id, k] = /\/s\/([\w-]+)#([\w-]+)$/.exec(sent.json().link)!;
+  const key = await crypto.subtle.importKey("raw", Buffer.from(k!, "base64url"), "AES-GCM", false, ["decrypt"]);
+  const unbox = async (b: Buffer) => Buffer.from(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b.subarray(0, 12) }, key, b.subarray(12)));
+  const about = (await app.inject({ method: "GET", url: `/api/public/shares/${id}` })).json();
+  assert.deepEqual(JSON.parse((await unbox(Buffer.from(about.meta, "base64url"))).toString()), { name: "photo.jpg", type: "image/jpeg" });
+  assert.deepEqual(await unbox((await app.inject({ method: "POST", url: `/api/public/shares/${id}` })).rawPayload), Buffer.from([1, 2, 3]));
+  assert.equal((await as("POST", "/api/v1/share", { text: "Bonjour" }, wide)).statusCode, 201);
+  const doc = (await app.inject({ method: "GET", url: "/api/v1/openapi.json" })).json();
+  assert.ok(doc.paths["/api/v1/expenses"].post);
+
   // A share read once, without any session, then gone.
   const bytes = Buffer.from([0, 1, 2, 250, 251]);
   const share = (

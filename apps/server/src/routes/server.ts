@@ -546,7 +546,19 @@ export function registerServerRoutes(hub: Hub) {
   app.get("/api/server/summary", (_req, reply) => via(reply, quick));
 
   registerWatchRoutes(hub, { backups, via });
-  registerV1(hub, { rules, doCapture, inner });
+  registerV1(hub, {
+    rules,
+    doCapture,
+    inner,
+    shares,
+    act: async (name, action) => (agent ? act(name, action) : Promise.reject(new Error("Agent injoignable."))),
+    containers: async () => (agent ? containers() : []),
+    find: (q) => search(db, agent, q),
+    innerPost: async (url, body) => {
+      const r = await app.inject({ method: "POST", url, body, headers: { [INNER]: innerToken } });
+      return { status: r.statusCode, json: r.json() };
+    },
+  });
   /** Another area's own summary, read through its route: null when it fails. */
   async function inner<T>(url: string): Promise<T | null> {
     const r = await app.inject({ method: "GET", url, headers: { [INNER]: innerToken } }).catch(() => null);
