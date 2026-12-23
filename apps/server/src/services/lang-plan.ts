@@ -76,7 +76,7 @@ export function levelOdds(answers: { level: string; right: boolean }[]): number[
   for (const a of answers) {
     const q = FOUND.indexOf(a.level as LearnLevel);
     odds.forEach((_, l) => {
-      const p = l >= q ? 0.93 : l === q - 1 ? 0.5 : 0.35;
+      const p = l > q ? 0.96 : l === q ? 0.88 : l === q - 1 ? 0.5 : 0.35;
       odds[l]! *= a.right ? p : 1 - p;
     });
   }
