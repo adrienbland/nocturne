@@ -98,7 +98,8 @@ export function Dial({ here, citadel, sky, onGo, onClose }: { here: RoomId; cita
         aria-label={t("sanctuary.rooms")}
         className="relative aspect-square w-[min(23rem,92%)]"
         onKeyDown={(e) => {
-          const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+          // The dial covers the scene: Tab goes round it, like the arrows.
+          const d = e.key === "ArrowRight" || e.key === "ArrowDown" || (e.key === "Tab" && !e.shiftKey) ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" || e.key === "Tab" ? -1 : 0;
           if (d) (e.preventDefault(), e.stopPropagation(), turn(d));
         }}
       >
@@ -151,12 +152,12 @@ export function Dial({ here, citadel, sky, onGo, onClose }: { here: RoomId; cita
 /** The only place where amounts are said, and only while the book is open. */
 export function Ledger({ s, onPage, onClose }: { s: Citadel["treasury"]; onPage: () => void; onClose: () => void }) {
   const t = useT();
-  const box = useLeave(onClose, false);
-  const euros = (c: number | null) => (c === null ? "" : new Intl.NumberFormat(getPrefs().lang === "fr" ? "fr-FR" : "en-GB", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(Math.floor(c / 100)));
+  const box = useLeave(onClose);
+  const euros = (c: number | null) => (c === null ? "–" : new Intl.NumberFormat(getPrefs().lang === "fr" ? "fr-FR" : "en-GB", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(Math.trunc(c / 100) || 0));
   const rows: [string, string][] = [
     [t("sanctuary.ledger.left"), euros(s.purse)],
     [t("sanctuary.ledger.day"), euros(s.perDay)],
-    [t("sanctuary.ledger.days"), String(s.days ?? "")],
+    [t("sanctuary.ledger.days"), String(s.days ?? "–")],
   ];
   return (
     <div ref={box} role="group" aria-label={t("sanctuary.ledger")} className="sanct-page absolute bottom-4 left-1/2 z-[4] grid w-[min(35rem,calc(100%-1.5rem))] -translate-x-1/2 px-6 py-4 max-md:bottom-[4.4rem] sm:grid-cols-[1fr_1.15fr] sm:gap-x-12">
@@ -166,7 +167,7 @@ export function Ledger({ s, onPage, onClose }: { s: Citadel["treasury"]; onPage:
           <button className="sanct-ink h-10 rounded-full px-4 text-sm font-semibold max-md:h-11" onClick={onPage}>
             {t("sanctuary.ledger.page")}
           </button>
-          <button className="h-10 rounded-full px-3 text-sm font-semibold underline-offset-4 hover:underline max-md:h-11" onClick={onClose}>
+          <button data-first className="h-10 rounded-full px-3 text-sm font-semibold underline-offset-4 hover:underline max-md:h-11" onClick={onClose}>
             {t("sanctuary.ledger.shut")}
           </button>
         </div>

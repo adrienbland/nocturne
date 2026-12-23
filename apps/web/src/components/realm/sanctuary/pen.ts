@@ -12,7 +12,7 @@ export type Plate = ImageBitmap | HTMLCanvasElement;
 export type Easel = OffscreenCanvas | HTMLCanvasElement;
 /** Something to draw on. `pen`: strokes, kept by the processor, which cuts them three times faster than a graphics card. */
 export function easel(w: number, h: number, pen = false): { c: Easel; g: G } {
-  const c = typeof OffscreenCanvas === "function" ? new OffscreenCanvas(Math.max(1, Math.ceil(w)), Math.max(1, Math.ceil(h))) : Object.assign(document.createElement("canvas"), { width: Math.ceil(w), height: Math.ceil(h) });
+  const c = typeof OffscreenCanvas === "function" ? new OffscreenCanvas(Math.max(1, Math.ceil(w)), Math.max(1, Math.ceil(h))) : Object.assign(document.createElement("canvas"), { width: Math.max(1, Math.ceil(w)), height: Math.max(1, Math.ceil(h)) });
   return { c, g: c.getContext("2d", { willReadFrequently: pen }) as unknown as G };
 }
 /** Takes the picture off its easel, which is left blank. */

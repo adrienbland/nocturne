@@ -251,8 +251,15 @@ function turn(w: Walker, dt: number) {
   w.dir = toward(w.dir, w.face, dt * 9);
 }
 
+/** A place one can stand on: beside someone at the end of a floor, there may be no floor left. */
+export function onFloor(map: Map2, p: Place): Place {
+  const f = map.floors.find((v) => v.id === p.floor);
+  return f ? { floor: p.floor, x: Math.min(f.x1, Math.max(f.x0, p.x)) } : p;
+}
+
 /** Sends a body somewhere. False when it cannot be reached. */
-export function send(w: Walker, map: Map2, to: Place, hurry = false): boolean {
+export function send(w: Walker, map: Map2, goal: Place, hurry = false): boolean {
+  const to = onFloor(map, goal);
   let from: Place | null = w.floor ? { floor: w.floor, x: w.x } : null;
   let first: Step[] = [];
   if (w.way) {

@@ -84,7 +84,7 @@ export interface Citadel {
   hall: { state: RoomState; open: number; done: number; focus: { ends: number; minutes: number } | null };
   library: { state: RoomState; shelves: Shelf[]; due: number; inbox: number; exam: { title: string; at: string; days: number } | null; exams: number };
   forge: { state: RoomState; blades: Blade[]; commits: number; busy: { what: "build" | "run"; name: string } | null; broken: string | null; tasks: number };
-  tower: { state: RoomState; lamps: Lamp[]; temp: number | null; cpu: number | null; mem: number | null; alerts: number; down: string[] };
+  tower: { state: RoomState; lamps: Lamp[]; temp: number | null; /** 0 to 1, like the memory. */ cpu: number | null; mem: number | null; alerts: number; down: string[] };
   treasury: { state: RoomState; chests: Chest[]; attention: number; days: number | null; purse: number | null; perDay: number | null };
   garden: { state: RoomState; plants: Plant[] };
   laboratory: { state: RoomState; brains: number; training: { name: string; progress: number } | null; records: number };
@@ -129,7 +129,12 @@ export interface Answers {
 
 const DAY = 86_400_000;
 const dayOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const daysTo = (iso: string, now: number) => Math.round((new Date(iso).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / DAY);
+/** A day without an hour is a day here, not in Greenwich. */
+const local = (iso: string) => new Date(iso.length === 10 ? `${iso}T00:00:00` : iso);
+const daysTo = (iso: string, now: number) => Math.round((local(iso).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / DAY);
+
+/** One is still in an exam that has begun; without an hour, it lasts the day. */
+const over = (e: ExamItem, now: number) => (e.startsAt.length === 10 ? daysTo(e.startsAt, now) < 0 : Date.parse(e.startsAt) + (e.durationMin ?? 240) * 60_000 < now);
 
 /** `open` with something inside, `bare` without; sealed and mute as the answer says. */
 function stateOf(a: Answer<unknown>, full: boolean, ready = true): RoomState {
@@ -157,7 +162,7 @@ export function citadelOf(a: Answers, now = Date.now()): Citadel {
   const contracts = a.contracts.data ?? [];
   const lib = a.library.data;
   const units = lib?.groups.flatMap((g) => g.units).filter((u) => u.fileCount + u.noteCount > 0 || u.number !== null) ?? [];
-  const next = (a.exams.data ?? []).filter((e) => Date.parse(e.startsAt) > now).sort((x, y) => x.startsAt.localeCompare(y.startsAt));
+  const next = (a.exams.data ?? []).filter((e) => !over(e, now)).sort((x, y) => x.startsAt.localeCompare(y.startsAt));
   const due = a.due.data?.totalDue ?? 0;
   const libFull = units.length > 0 || due > 0 || next.length > 0;
 

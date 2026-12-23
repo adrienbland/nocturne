@@ -179,7 +179,7 @@ export const fr = {
   "sanctuary.at.relic": "Relique",
   "sanctuary.at.potToday": "{n} intrusions aujourd'hui, {m} en tout",
   "sanctuary.at.pot": "{n} intrusions en tout",
-  "sanctuary.at.inside": "{n} sont allés jusqu'au bout du piège",
+  "sanctuary.at.inside": "{n} visiteurs sont allés jusqu'au bout du piège",
 
   /* The ledger: amounts only there. */
   "sanctuary.ledger": "Le grand livre",
@@ -229,7 +229,7 @@ export const fr = {
   "sanctuary.say.reply.jailer": "Qu'il essaie.\nJ'ai encore une clé libre.\nPersonne ne sort.",
   "sanctuary.say.reply.stargazer": "C'était dans les astres.\nVu d'en haut, c'est petit.\nChut. Elle se lève.",
 
-  "sanctuary.say.steward.open": "{W} {s|contrat attend|contrats attendent} encore ta signature.\nLe tableau en montre {w}. Il ne juge pas. Moi, un peu.\nIl te reste {w} {s|promesse|promesses} avant minuit.",
+  "sanctuary.say.steward.open": "{W} {s|contrat attend|contrats attendent} encore ta signature.\nLe tableau en montre {w}. Il ne juge pas. Moi, un peu.\nIl te reste {f} {s|promesse|promesses} avant minuit.",
   "sanctuary.say.steward.done": "Tout est tenu. J'ai presque souri.\nLe tableau est propre. Va dormir, ou recommence.\n{W} {s|sceau|sceaux} aujourd'hui. La cire commence à manquer.",
   "sanctuary.say.steward.none": "Le tableau est vide. C'est reposant, et suspect.\nAucun contrat aujourd'hui. Promets quelque chose.\nRien à signer. Le balai s'ennuie moins que toi.",
   "sanctuary.say.steward.focus": "Le sablier coule. Je balaie sans bruit.\nTu es en veillée. Que fais-tu debout ?\nUn grain à la fois. Retourne t'asseoir.",
@@ -242,7 +242,7 @@ export const fr = {
   "sanctuary.say.librarian.clear": "Aucune carte due. Tu peux lire pour le plaisir.\nLes bougies sont éteintes. Rien à revoir.\nTout est su. Jusqu'à demain.",
   "sanctuary.say.librarian.exam": "{name} : {n} {s|jour|jours} dans le sablier.\nLe sable ne remonte pas. {name}, {n} {s|jour|jours}.\nIl reste {n} {s|jour|jours} avant {name}. Je dis ça doucement.",
   "sanctuary.say.librarian.examToday": "{name}, c'est aujourd'hui. Prends un stylo de rechange.\nLe sablier est vide. {name} t'attend.",
-  "sanctuary.say.librarian.inbox": "{W} {s|document traîne|documents traînent} par terre. Range-{s|le|les}.\nLa pile à ranger penche. {W}, pour l'instant.\n{W} {s|feuille|feuilles} sans rayon. C'est ainsi que naissent les ruines.",
+  "sanctuary.say.librarian.inbox": "{W} {s|document traîne|documents traînent} par terre. Range-{s|le|les}.\nLa pile à ranger penche. {W}, pour l'instant.\n{F} {s|feuille|feuilles} sans rayon. C'est ainsi que naissent les ruines.",
   "sanctuary.say.librarian.sealed": "Pas un livre. Dépose un cours, et j'allume.\nLes rayons sont vides. J'époussette par principe.",
   "sanctuary.say.librarian.idle": "Chut.\nUn livre dépasse, là-haut. Il fait ça tout seul.\nOn emprunte, on rend. Sinon le chat s'en occupe.\nLe silence est rangé à la lettre S.\nJ'ai lu la fin. Tu ne vas pas aimer.",
 
@@ -251,15 +251,15 @@ export const fr = {
   "sanctuary.say.smith.broken": "{name} a cassé à la trempe. Regarde les éclats.\nLa lame de {name} n'a pas tenu. Reforge.\n{name} a échoué. Le métal, lui, ne ment pas.",
   "sanctuary.say.smith.dirty": "{F} {s|lame reste|lames restent} au feu. {name} d'abord.\n{name} n'est pas fini. Valide, ou jette.\nOn ne laisse pas {name} au feu toute la nuit.",
   "sanctuary.say.smith.ahead": "{name} est prête. Il faudrait la livrer.\n{name} a son ruban. Pousse.",
-  "sanctuary.say.smith.commits": "{W} {s|coup|coups} de marteau aujourd'hui. Le foyer tient.\n{W} {s|commit|commits}. Ça chauffe honnêtement.\nBon feu. {W} {s|bûche|bûches} depuis ce matin.",
+  "sanctuary.say.smith.commits": "{W} {s|coup|coups} de marteau aujourd'hui. Le foyer tient.\n{W} {s|commit|commits}. Ça chauffe honnêtement.\nBon feu. {F} {s|bûche|bûches} depuis ce matin.",
   "sanctuary.say.smith.cold": "Pas un commit. Le foyer dort sous la cendre.\nLe feu ne prend pas tout seul.\nJ'ai les mains froides. Devine pourquoi.",
   "sanctuary.say.smith.sealed": "Pas de fer, pas de forge. Relie l'agent.\nJ'ai l'enclume. Il manque tout le reste.",
   "sanctuary.say.smith.idle": "Frappe court, frappe juste.\nUne bonne lame se relit deux fois.\nLe marteau a toujours raison. L'enclume, non.\nJ'ai forgé la grille de la crypte. De l'intérieur.",
 
   "sanctuary.say.watchman.down": "{name} est tombé.\nPlus de lumière chez {name}. J'ai sonné.\n{name} ne répond plus. Je monte voir.",
-  "sanctuary.say.watchman.alert": "{W} {s|alerte|alertes}. Lève la tête.\nLa balise est rouge. {W} {s|fois|fois}.\nQuelque chose cloche. {W} {s|chose|choses}, même.",
+  "sanctuary.say.watchman.alert": "{F} {s|alerte|alertes}. Lève la tête.\nLa balise est rouge. {F} fois.\nQuelque chose cloche. {F} {s|chose|choses}, même.",
   "sanctuary.say.watchman.hot": "{n} degrés. On pourrait cuire un œuf.\nLe mercure monte : {n} °C. Ouvre une fenêtre.",
-  "sanctuary.say.watchman.fine": "{n} lanternes, toutes calmes.\nRien à signaler. C'est ce que je préfère dire.\n{n} {s|lumière|lumières}. Je les connais par leur nom.",
+  "sanctuary.say.watchman.fine": "{n} {s|lanterne, bien calme|lanternes, toutes calmes}.\nRien à signaler. C'est ce que je préfère dire.\n{n} {s|lumière. Je la connais par son nom|lumières. Je les connais par leur nom}.",
   "sanctuary.say.watchman.sealed": "Je veille sur une tour vide. Installe l'agent.\nPas une lanterne. Je regarde le noir, il me regarde.",
   "sanctuary.say.watchman.idle": "La nuit est claire. Trop.\nJ'ai vu passer une chauve-souris. Deux fois la même.\nQui va là ? Ah. Toi.\nJe ne dors pas. Je cligne lentement.",
 
@@ -279,15 +279,15 @@ export const fr = {
   "sanctuary.say.gardener.idle": "Les roses mordent. C'est leur façon.\nDoucement, tu marches sur la nuit.\nNe te penche pas trop sur le puits.\nUn peu chaque jour. Le reste est de la terre.",
 
   "sanctuary.say.alchemist.training": "{name} apprend. {n} %. Ne tape pas sur la vitre.\nÇa bout à {n} %. {name} commence à comprendre.\n{name} tombe, se relève, tombe mieux.",
-  "sanctuary.say.alchemist.brains": "{W} {s|cerveau|cerveaux} en bocal. Ils rêvent.\nCelui du fond pense plus vite que moi.\nIls ont {w} {s|voix|voix}. Je n'en écoute qu'une.",
+  "sanctuary.say.alchemist.brains": "{W} {s|cerveau|cerveaux} en bocal. {s|Il rêve|Ils rêvent}.\nCelui du fond pense plus vite que moi.\n{s|Il a|Ils ont} {f} voix. {s|Je ne l'écoute pas toujours|Je n'en écoute qu'une}.",
   "sanctuary.say.alchemist.none": "Les bocaux sont vides. Donne-moi une tête à remplir.\nRien n'a encore appris ici. Moi compris.",
-  "sanctuary.say.alchemist.records": "{W} {s|coupe|coupes} sur l'étagère. Méritées, je crois.\nUn record est tombé. Personne n'a eu mal.",
+  "sanctuary.say.alchemist.records": "{F} {s|coupe|coupes} sur l'étagère. {s|Méritée|Méritées}, je crois.\nUn record est tombé. Personne n'a eu mal.",
   "sanctuary.say.alchemist.sealed": "Tout est sous bâche. Reviens avec du feu.",
   "sanctuary.say.alchemist.idle": "Ne bois pas ça.\nSi c'est vert, c'est normal.\nL'automate a bougé. Il ne devrait pas.\nUne erreur, bien notée, c'est un résultat.",
 
-  "sanctuary.say.scribe.due": "{name} : {n} {s|mot|mots} à revoir.\nTon {name} rouille. {n} {s|mot|mots}.\n{n} {s|mot|mots} en {name} pendent au rouleau.",
+  "sanctuary.say.scribe.due": "{name} : {n} {s|mot|mots} à revoir.\nTon {name} rouille. {n} {s|mot|mots}.\n{n} {s|mot|mots} en {name} {s|pend|pendent} au rouleau.",
   "sanctuary.say.scribe.done": "Bonne leçon. L'encre sèche.\nLangue travaillée. La mienne est tachée.",
-  "sanctuary.say.scribe.runs": "{W} {s|feuille sèche|feuilles sèchent} déjà.\nLa presse a servi {w} {s|fois|fois} aujourd'hui.",
+  "sanctuary.say.scribe.runs": "{F} {s|feuille sèche|feuilles sèchent} déjà.\nLa presse a servi {f} fois aujourd'hui.",
   "sanctuary.say.scribe.wpm": "{n} mots par minute. Ma plume est jalouse.\nTon record : {n}. Le mien se compte par jour.",
   "sanctuary.say.scribe.none": "Page blanche. Choisis une langue.\nLa presse attend des doigts.",
   "sanctuary.say.scribe.sealed": "Les pupitres sont vides. Choisis une langue.",
@@ -300,8 +300,8 @@ export const fr = {
   "sanctuary.say.keeper.relics": "{F} {s|relique|reliques} dans les niches. Ne souffle pas dessus.\nLes niches se remplissent. {F}, déjà.",
   "sanctuary.say.keeper.idle": "Marche doucement. Le roi a le sommeil fin.\nLe trône est libre. Il l'est pour une raison.\nLe Grimoire tourne ses pages quand tu pars.\nIci, on ne ferme pas les portes. On les retient.",
 
-  "sanctuary.say.jailer.today": "{W} {s|visiteur a goûté|visiteurs ont goûté} au miel aujourd'hui.\n{W} {s|mouche|mouches} dans le pot. La journée est jeune.\nEncore {w}. Ils ne lisent jamais l'étiquette.",
-  "sanctuary.say.jailer.inside": "{W} {s|est allé|sont allés} jusqu'au fond. Je les garde au frais.\nDerrière les barreaux, ça tape des commandes.",
+  "sanctuary.say.jailer.today": "{W} {s|visiteur a goûté|visiteurs ont goûté} au miel aujourd'hui.\n{F} {s|mouche|mouches} dans le pot. La journée est jeune.\nEncore {w}. {s|Il n'a pas lu|Ils ne lisent jamais} l'étiquette.",
+  "sanctuary.say.jailer.inside": "{W} {s|est allé|sont allés} jusqu'au fond. Je {s|le|les} garde au frais.\nDerrière les barreaux, ça tape des commandes.",
   "sanctuary.say.jailer.calm": "Personne aujourd'hui. Le miel fige.\nLe piège est posé. Il a tout son temps.",
   "sanctuary.say.jailer.sealed": "Pas de pot, pas de mouches. Pose le piège.",
   "sanctuary.say.jailer.idle": "Ne mets pas la main dans le pot.\nLes clés, c'est pour le bruit.\nJ'ai perdu un prisonnier une fois. Il est revenu.\nIl fait bon, en bas. On s'habitue.",
@@ -566,7 +566,7 @@ export const en: Record<keyof typeof fr, string> = {
   "sanctuary.say.watchman.down": "{name} is down.\nNo light at {name}. I rang.\n{name} no longer answers. I am going up.",
   "sanctuary.say.watchman.alert": "{W} {s|alert|alerts}. Look up.\nThe beacon is red. {W} {s|time|times}.\nSomething is wrong. {W} {s|thing|things}, even.",
   "sanctuary.say.watchman.hot": "{n} degrees. One could fry an egg.\nThe mercury climbs: {n} °C. Open a window.",
-  "sanctuary.say.watchman.fine": "{n} {s|lantern|lanterns}, all quiet.\nNothing to report. My favourite words.\n{n} {s|light|lights}. I know them by name.",
+  "sanctuary.say.watchman.fine": "{n} {s|lantern|lanterns}, all quiet.\nNothing to report. My favourite words.\n{n} {s|light|lights}. I know {s|it|them} by name.",
   "sanctuary.say.watchman.sealed": "I guard an empty tower. Install the agent.\nNot one lantern. I look at the dark, it looks at me.",
   "sanctuary.say.watchman.idle": "A clear night. Too clear.\nI saw a bat go by. Twice the same one.\nWho goes there? Ah. You.\nI am not asleep. I blink slowly.",
 
@@ -586,7 +586,7 @@ export const en: Record<keyof typeof fr, string> = {
   "sanctuary.say.gardener.idle": "Roses bite. It is their way.\nGently, you are treading on the night.\nDo not lean too far over the well.\nA little every day. The rest is soil.",
 
   "sanctuary.say.alchemist.training": "{name} is learning. {n}%. Do not tap the glass.\nIt boils at {n}%. {name} begins to understand.\n{name} falls, gets up, falls better.",
-  "sanctuary.say.alchemist.brains": "{W} {s|brain|brains} in jars. They dream.\nThe one at the back thinks faster than I do.\nThey have {w} {s|voice|voices}. I listen to one.",
+  "sanctuary.say.alchemist.brains": "{W} {s|brain in a jar. It dreams|brains in jars. They dream}.\nThe one at the back thinks faster than I do.\n{s|It has|They have} {w} {s|voice|voices}. {s|I do not always listen|I listen to one}.",
   "sanctuary.say.alchemist.none": "The jars are empty. Give me a head to fill.\nNothing has learned here yet. Myself included.",
   "sanctuary.say.alchemist.records": "{W} {s|cup|cups} on the shelf. Deserved, I think.\nA record fell. Nobody was hurt.",
   "sanctuary.say.alchemist.sealed": "Everything is under sheets. Come back with fire.",

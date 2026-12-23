@@ -151,6 +151,8 @@ export function Stage({ citadel, engine: out, walk, onBroken }: { citadel: Citad
             say("hero", now.current.t("sanctuary.word.book"), true);
             return secret("passage");
           case "painting":
+            // Where time does not run, nobody can hold its gaze: looking is enough.
+            if (now.current.life < 2) return host.stared();
             return say("hero", now.current.t("sanctuary.word.paintingLook"), true);
           case "sleeper":
             e.awake = Math.min(1, e.awake + 1);
@@ -202,7 +204,7 @@ export function Stage({ citadel, engine: out, walk, onBroken }: { citadel: Citad
     document.addEventListener("visibilitychange", tab);
     const undo = import.meta.env.DEV ? expose(e) : null;
     setEngine(e);
-    void document.fonts?.ready.then(() => e.wake());
+    void document.fonts?.ready.then(() => e.redraw());
     const all = clocks.current;
     return () => {
       if (e.cost.n || e.life === 0) left = { floor: e.hero.floor ?? "ground", x: e.hero.x };
@@ -222,20 +224,19 @@ export function Stage({ citadel, engine: out, walk, onBroken }: { citadel: Citad
   useEffect(() => {
     if (!engine) return;
     engine.open.ledger = plate === "ledger";
-    engine.wake();
-    if (life === 0) engine.still();
+    engine.redraw();
   }, [engine, plate, life]);
   // Without movement nothing follows by itself: new words are put in their place with one more picture.
   useEffect(() => {
-    if (life === 0) engine?.still();
+    if (engine) engine.noticed = noticed;
+    if (life < 2) engine?.redraw();
   }, [engine, life, zoom, thing, named, who, said, noticed]);
   const wear = (d: Dress) => {
     setDress(d);
     keep(d);
     if (!engine) return;
     engine.dress = d;
-    engine.wake();
-    if (life === 0) engine.still();
+    engine.redraw();
   };
   // A secret keeps quiet: its word only comes to who stays a moment.
   useEffect(() => {
@@ -262,6 +263,13 @@ export function Stage({ citadel, engine: out, walk, onBroken }: { citadel: Citad
     root.current!.dataset.calm = "";
     root.current!.focus({ preventScroll: true });
   };
+  // A word that had the keyboard may vanish when one walks away: the scene takes it back.
+  const inner = useRef<Element | null>(null);
+  useEffect(() => {
+    if (!inner.current || inner.current.isConnected) return;
+    inner.current = null;
+    if (document.activeElement === document.body || document.activeElement === root.current) hold();
+  });
   const go = (id: RoomId) => {
     setPlate(null);
     sent.current = now.current.zoom === "all";
@@ -301,6 +309,7 @@ export function Stage({ citadel, engine: out, walk, onBroken }: { citadel: Citad
       if (e.repeat) return;
       const to = DIGITS[e.code];
       const key = e.key.toLowerCase();
+      if (now.current.plate === "dial" && !to && key !== "r") return; // what it hides does not answer
       const run = to
         ? () => go(to)
         : e.code === "KeyE" || (e.key === "Enter" && !button)
@@ -399,6 +408,7 @@ export function Stage({ citadel, engine: out, walk, onBroken }: { citadel: Citad
     <div
       ref={root}
       tabIndex={0}
+      onFocus={(e) => e.target !== e.currentTarget && (inner.current = e.target)}
       onBlur={(e) => e.target === e.currentTarget && delete e.currentTarget.dataset.calm}
       role="region"
       aria-label={t("sanctuary.scene", { place: t(`sanctuary.room.${place}`) })}

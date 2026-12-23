@@ -49,7 +49,7 @@ export function topics(id: SoulId, s: Citadel, sky: Sky): Topic[] {
       say(s.tower.down.length, "down", s.tower.down.length, s.tower.down[0]);
       say(!s.tower.down.length && s.tower.alerts, "alert", s.tower.alerts);
       say((s.tower.temp ?? 0) >= 75, "hot", Math.round(s.tower.temp ?? 0));
-      say(!s.tower.down.length && !s.tower.alerts && s.tower.lamps.length, "fine", s.tower.lamps.filter((l) => l.on).length);
+      say(!s.tower.down.length && !s.tower.alerts && s.tower.lamps.some((l) => l.on), "fine", s.tower.lamps.filter((l) => l.on).length);
       break;
     case "treasurer": {
       if (shut("treasury")) return [{ key: "treasurer.sealed" }];
@@ -97,7 +97,7 @@ export function topics(id: SoulId, s: Citadel, sky: Sky): Topic[] {
       say(f?.enraged, "rage", f?.left, f?.title);
       say(f && !f.enraged, "foe", f?.left, f?.title);
       say(!f, "none");
-      say(s.crypt.slain.length, "slain", s.crypt.slain.length, s.crypt.slain.at(-1)?.title);
+      say(s.crypt.slain.length, "slain", s.crypt.slain.length, s.crypt.slain[0]?.title);
       say(s.crypt.relics.length, "relics", s.crypt.relics.length);
       break;
     }

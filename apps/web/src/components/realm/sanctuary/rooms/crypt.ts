@@ -1,7 +1,7 @@
 import { BLOODY, COOL, WARM, type Named, type RoomArt } from "../art";
 import { flicker, halo } from "../light";
 import { backWall, banner, bone, candelabra, candelabraTips, candleStick, chain, cobweb, column, newel, sconce, skirting, skull, stair, vault } from "../parts";
-import { arch, clamp, disc, dry, easel, fill, hatch, masonry, poly, rect, rng, shade, stroke, T, within, type G, type Plate } from "../pen";
+import { arch, burn, clamp, disc, dry, easel, fill, hatch, masonry, poly, rect, rng, shade, stroke, T, within, type G, type Plate } from "../pen";
 import { WAYS } from "../world";
 import { ART as RELICS } from "../../secrets/art";
 import type { Piece } from "../../secrets/art/kit";
@@ -163,7 +163,7 @@ let posesOf = "";
 let cutAt = -9;
 function shadow(foe: Foe, t: number): Plate | null {
   const key = `${foe.id}|${foe.hp}|${foe.enraged}`;
-  if (key !== posesOf) ((posesOf = key), (poses = []), (cutAt = -9));
+  if (key !== posesOf) (poses.forEach(burn), (posesOf = key), (poses = []), (cutAt = -9));
   if (poses.length < POSES && Math.abs(t - cutAt) > 0.4) {
     cutAt = t;
     poses.push(cut(foe, 3 + poses.length * BEAT));

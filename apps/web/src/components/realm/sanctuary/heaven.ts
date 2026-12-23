@@ -402,6 +402,7 @@ export class Heaven {
       this.strips.set(kind, dry(s));
     }
     const r = rng(21);
+    for (const k of this.clouds) burn(k.c);
     this.clouds = Array.from({ length: 7 }, (_, i) => {
       const w = 260 + r() * 320;
       const h = 34 + r() * 44;
@@ -443,6 +444,7 @@ export class Heaven {
 
     const m = this.moonAt(v, sky);
     const id = `${Math.round(m.R)}|${sky.phase.toFixed(3)}|${v.dpr}`;
+    if (this.face?.id !== id) burn(this.face?.c);
     if (this.face?.id !== id) this.face = { c: moonFace(Math.round(m.R), sky.phase, v.dpr), id };
     if (sky.moon > 0.02) halo(g, m.x, m.y, m.R * 4.4, [0.8, 0.85, 1], 0.55 * sky.moon);
     g.globalAlpha = lerp(1, 0.3, sky.day) * (sky.weather === "rain" ? 0.5 : 1);
@@ -475,13 +477,24 @@ export class Heaven {
     this.weather(g, v, sky, t, 0);
   }
 
+  /** The pictures it keeps are outside the memory the browser counts: they are given back by hand. */
+  drop() {
+    for (const p of [...this.strips.values(), ...this.clouds.map((k) => k.c), this.face?.c, ...(this.plates?.c ?? [])]) burn(p);
+    this.strips.clear();
+    this.clouds = [];
+    this.face = this.plates = null;
+    this.key = "";
+  }
+
   private plates: { id: string; c: Plate[] } | null = null;
   private starry(w: number, h: number, dpr: number) {
     const id = `${w}|${h}|${dpr}`;
     if (this.plates?.id === id) return this.plates.c;
     const c = [0, 1, 2].map((n) => {
-      const { c: q, g } = easel(w * dpr, h * dpr);
-      g.scale(dpr, dpr);
+      // Three plates as large as a 4K screen would weigh a hundred megabytes.
+      const fine = Math.min(dpr, 3000 / w);
+      const { c: q, g } = easel(w * fine, h * fine);
+      g.scale(fine, fine);
       g.fillStyle = "#e9e6de";
       this.stars.forEach((s, i) => {
         if ((s.m > 0.4 ? 1 + (i % 2) : 0) !== n) return;
@@ -501,6 +514,7 @@ export class Heaven {
       });
       return dry(q);
     });
+    this.plates?.c.forEach(burn);
     this.plates = { id, c };
     return c;
   }

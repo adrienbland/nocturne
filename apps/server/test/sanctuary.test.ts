@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { SECRETS } from "../src/services/relics.js";
+import { one } from "../../web/src/i18n/one.js";
 import { en, fr } from "../../web/src/i18n/modules/sanctuary.js";
 import { feastOf, skyOf } from "../../web/src/components/realm/sanctuary/season.js";
 import { citadelOf, plantOf, type Answers } from "../../web/src/components/realm/sanctuary/state.js";
@@ -58,6 +59,16 @@ test("walls hold who jumps at them, and nobody falls out of the world", () => {
   }
 });
 
+test("a place beside someone at the end of a floor is still on the floor", () => {
+  for (const f of FLOORS)
+    for (const x of [f.x0 - 46, f.x1 + 46]) {
+      const w = newWalker({ floor: f.id, x: (f.x0 + f.x1) / 2 }, f.y);
+      assert.ok(send(w, map, { floor: f.id, x }));
+      for (let i = 0; i < 3600 && w.plan; i++) stepWalker(w, map, null, 1 / 60);
+      assert.equal(w.plan, null, `${f.id} ${x}: it walks against the wall for ever`);
+    }
+});
+
 test("a click means the floor below it", () => {
   assert.equal(floorUnder(map, 700, -60).floor, "ground");
   assert.equal(floorUnder(map, 700, -400).floor, "first");
@@ -100,6 +111,35 @@ test("a plant grows with its streak and withers when forgotten", () => {
   assert.ok(left > 0.3 && left < 0.7);
   assert.equal(habit([], 0).dry, 1);
   assert.equal(habit([], 0, "2031-05-20").dry, 0, "just sown is not dead");
+});
+
+test("an exam stays until it is over, and one without an hour lasts its day", () => {
+  const now = new Date(2031, 4, 20, 10).getTime();
+  const at = (startsAt: string, durationMin: number | null = null) => citadelOf({ ...none, relics: [], exams: { data: [{ id: "e", title: "Analyse", startsAt, durationMin }] } } as unknown as Answers, now).library.exam?.days;
+  const iso = (h: number) => new Date(2031, 4, 20, h).toISOString();
+  assert.equal(at("2031-05-20"), 0);
+  assert.equal(at("2031-05-21"), 1);
+  assert.equal(at("2031-05-19"), undefined);
+  assert.equal(at(iso(9), 120), 0);
+  assert.equal(at(iso(7), 120), undefined);
+});
+
+test("the keeper names the last one that fell", () => {
+  const s = busy();
+  Object.assign(s.crypt, { slain: [{ title: "Hier" }, { title: "Avant-hier" }] }); // the server gives the newest first
+  assert.equal(topics("keeper", s, skyOf(new Date(2031, 3, 2, 21))).find((t) => t.key === "keeper.slain")!.name, "Hier");
+});
+
+test("one is not many, and a word keeps its gender", () => {
+  const say = (key: string, n: number, lang: "fr" | "en" = "fr") => ((lang === "fr" ? fr : en) as Record<string, string>)[`sanctuary.say.${key}`]!.split("\n").map((l) => fillLine(l, { n, name: "X" }, lang)).join(" ");
+  assert.match(say("watchman.alert", 1), /^Une alerte\. .* Une fois\. .* Une chose, même\.$/);
+  assert.match(say("alchemist.brains", 1), /Un cerveau en bocal\. Il rêve\..*Il a une voix\./);
+  assert.match(say("alchemist.brains", 3), /Trois cerveaux en bocal\. Ils rêvent\..*Ils ont trois voix\. Je n'en écoute qu'une\./);
+  assert.match(say("alchemist.brains", 1, "en"), /One brain in a jar\. It dreams\./);
+  assert.match(say("watchman.fine", 1), /1 lanterne, bien calme\..*Je la connais/);
+  assert.equal(one(" visiteurs sont allés jusqu'au bout", "fr"), " visiteur est allé jusqu'au bout");
+  assert.equal(one(" break-ins today, ", "en"), " break-in today, ");
+  assert.equal(one(" held-out questions.", "en"), " held-out question.");
 });
 
 test("the sky follows the date", () => {

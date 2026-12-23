@@ -13,7 +13,7 @@ import { bell, cellSheet, drawDoor, HATCHES, wellSheets, massSheets, outsideGlow
 import { ART } from "./rooms";
 import { skyOf, type Sky } from "./season";
 import type { Citadel } from "./state";
-import { floorUnder, newWalker, NO_HANDS, send, stepWalker, type Hands, type Map2 } from "./walk";
+import { floorUnder, newWalker, NO_HANDS, onFloor, send, stepWalker, type Hands, type Map2 } from "./walk";
 import { CELL, CITADEL, DOORS, floorsOf, room, ROOMS, THINGS, WAYS, whereIs, WORLD, type Box, type RoomId, type Thing } from "./world";
 
 export type Hold = "none" | "lantern" | "book" | "staff" | "raven";
@@ -63,6 +63,8 @@ export class Engine {
   life: Life = 2;
   open = { cell: false, ledger: false };
   awake = 0;
+  /** The page has shown the word of a quiet thing: the key is now for it. */
+  noticed = false;
   /** Development: a fixed hour, a fixed camera. */
   frozen: Date | null = null;
   shot: { x: number; y: number; z: number } | null = null;
@@ -131,9 +133,16 @@ export class Engine {
 
   set(s: Citadel) {
     this.s = s;
-    this.wake();
+    this.sense(); // what is in reach may have another name, or another number
+    this.redraw();
+  }
+  /** Something else than time has changed the picture. */
+  redraw() {
+    if (this.life === 0) this.still();
+    else this.wake();
   }
   resize(w: number, h: number) {
+    if (w <= 0 || h <= 0) return; // folded away: nothing to draw on
     const dpr = Math.min(w < 760 ? 2 : 2, window.devicePixelRatio || 1);
     if (w === this.w && h === this.h && dpr === this.dpr) return;
     this.w = w;
@@ -159,8 +168,11 @@ export class Engine {
     cancelAnimationFrame(this.raf);
     this.raf = 0;
     this.visible = false;
+    this.w = 0; // no late caller draws again what has just been thrown away
     this.sheets.drop();
     this.living.drop();
+    this.heaven.drop();
+    this.light.canvas.width = this.light.canvas.height = 0;
   }
   get zoom() {
     return this.zoomed;
@@ -211,8 +223,9 @@ export class Engine {
     send(this.hero, this.map(), p, hurry);
     this.wake();
   }
-  put(floor: string, x: number) {
+  put(floor: string, to: number) {
     const h = this.hero;
+    const { x } = onFloor(this.map(), { floor, x: to });
     h.floor = floor;
     h.way = null;
     h.plan = null;
@@ -266,7 +279,7 @@ export class Engine {
   /** The key that acts: what is near, else who is near, else the cat. */
   act() {
     this.quiet = 0;
-    if (this.thing && !this.thing.quiet) return void this.host.use(this.thing);
+    if (this.thing && (!this.thing.quiet || this.noticed)) return void this.host.use(this.thing);
     if (this.close) return void this.talkTo(this.close);
     if (this.thing) return void this.host.use(this.thing);
     if (this.nearCat()) this.pet();
@@ -318,6 +331,7 @@ export class Engine {
   /* ── The loop ── */
 
   wake() {
+    if (this.life === 1) this.quiet = 0; // it stops by itself: whoever wakes it wants to see something move
     if (this.raf || !this.visible || this.life === 0 || !this.w || document.hidden) return;
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.tick);
@@ -468,7 +482,7 @@ export class Engine {
     const art = p && p !== "west" && p !== "east" && p !== "cell" ? ART[p] : null;
     const list = this.s && art?.named && this.s[p as RoomId].state === "open" ? art.named(this.s) : [];
     const n = list.filter((q) => Math.abs(q.x - h.x) < q.r && q.y > h.y - 190 && q.y <= h.y + 4).sort((a, b) => Math.hypot(a.x - h.x, (a.y - h.y + 60) * 0.6) - Math.hypot(b.x - h.x, (b.y - h.y + 60) * 0.6))[0] ?? null;
-    if (n?.name !== this.named?.name || n?.x !== this.named?.x) this.host.named(n);
+    if (n?.name !== this.named?.name || n?.x !== this.named?.x || n?.say !== this.named?.say || n?.n !== this.named?.n || n?.m !== this.named?.m) this.host.named(n);
     this.named = n;
   }
 

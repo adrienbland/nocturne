@@ -200,7 +200,7 @@ export const tower: RoomArt = {
   live(g, s, f) {
     if (s.tower.state !== "open" && s.tower.state !== "bare") return;
     // Idle, it breathes; at full load, it runs.
-    const v = s.tower.state === "open" && s.tower.cpu !== null ? 0.16 + s.tower.cpu * 0.03 : 0.1;
+    const v = s.tower.state === "open" && s.tower.cpu !== null ? 0.16 + s.tower.cpu * 3 : 0.1;
     for (const [x, y, r, n, k, a] of WHEELS) gear(g, x, y, r, n, a + f.t * v * k, r > 20 ? T.brass : "#6d6a74", r > 20 ? T.brassLit : T.ironLit);
     if (s.tower.temp !== null) {
       const y = mercuryY(s.tower.temp);
@@ -258,7 +258,7 @@ export const tower: RoomArt = {
   named(s): Named[] {
     return [
       ...hang(s.tower.lamps).map((h) => ({ x: h.x, y: h.y - 4, r: 15, name: h.lamp.name, say: h.lamp.bad ? "lampBad" : h.lamp.on ? "lampOn" : "lampOff" })),
-      ...(s.tower.cpu !== null ? [{ x: 252, y: -756, r: 40, name: "", say: "engine", n: Math.round(s.tower.cpu), m: Math.round(s.tower.mem ?? 0) }] : []),
+      ...(s.tower.cpu !== null ? [{ x: 252, y: -756, r: 40, name: "", say: "engine", n: Math.round(s.tower.cpu * 100), m: Math.round((s.tower.mem ?? 0) * 100) }] : []),
       ...(s.tower.temp !== null ? [{ x: 372, y: -778, r: 26, name: "", say: "mercury", n: Math.round(s.tower.temp) }] : []),
     ];
   },

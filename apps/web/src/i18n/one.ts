@@ -9,7 +9,7 @@ const KEEP = {
 /** Between a noun and what goes with it: "commits non poussés". */
 const LINK = new Set(["non", "pas", "encore", "déjà", "bien", "mal", "et", "ou", "trop", "été", "not", "been"]);
 /** English adjectives come first and do not change. */
-const BEFORE = new Set("new more unread uncommitted incomplete right open late old other real small".split(" "));
+const BEFORE = new Set("new more unread uncommitted incomplete right open late old other real small held-out".split(" "));
 const VERBS: Record<"fr" | "en", [RegExp, string][]> = {
   fr: [
     [/^ ne sont(?= )/, " n'est"],
@@ -49,7 +49,8 @@ export function one(rest: string, lang: "fr" | "en"): string {
       out += verb[1];
       left = left.replace(verb[0], "");
     }
-    const m = /^([ \u00a0\u202f])([\p{L}]+)(?![\p{L}'’])/u.exec(left);
+    // An English word may be made of two, and the mark is on the last: "break-ins".
+    const m = (lang === "en" ? /^([ \u00a0\u202f])([\p{L}]+(?:-[\p{L}]+)*)(?![\p{L}'’])/u : /^([ \u00a0\u202f])([\p{L}]+)(?![\p{L}'’])/u).exec(left);
     if (!m) break;
     const [all, gap, word] = m;
     const low = word.toLowerCase();
