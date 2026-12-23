@@ -36,12 +36,17 @@ function fakeHost() {
       return list().find((c) => c.name === b.name);
     }
     if (path === "/fs/write") return ((files[b.path!] = b.text!), { saved: true });
+    if (path === "/power") machine.profile = b.profile!;
     return { ok: true };
   };
+  const busy = new Set<string>();
+  const machine = { profile: "balanced" };
   const get = (path: string): unknown => {
     if (path.startsWith("/docker/containers")) return list();
     if (path.startsWith("/fs/list")) return { items: Object.keys(files).map((p) => ({ name: p.split("/").pop() })) };
     if (path.startsWith("/metrics")) return { cpu: { use: 0.1, temp: temp.now }, mem: { total: 100, free: 50, available: 60 }, gpu: null, disks: [{ label: "Root", size: 100, used: 40 }] };
+    if (path.startsWith("/docker/stats")) return Object.fromEntries(Object.keys(state).map((n) => [n, { cpu: busy.has(n) ? 1.2 : 0.01 }]));
+    if (path === "/power") return { battery: null, onMains: true, profile: machine.profile, profiles: ["performance", "balanced", "power-saver"] };
     if (path.startsWith("/search")) return [{ path: "Notes/Docker.md", title: "Docker", excerpt: "un conteneur" }];
     return {};
   };
@@ -60,7 +65,7 @@ function fakeHost() {
       }
     });
   });
-  return { state, files, calls, temp, agent, srv };
+  return { state, files, calls, temp, busy, machine, agent, srv };
 }
 
 test("API keys, quick actions, capture, events and shares through the real app", async () => {
@@ -227,14 +232,28 @@ test("quiet mode: sleeps at night, wakes what it froze and only that, respects a
   assert.equal(h.state.heavy, "running");
   await eco.tick(at(1));
   assert.deepEqual([h.state.heavy, h.state.app, eco.state().paused], ["paused", "running", ["heavy"]]);
+  assert.equal(h.machine.profile, "power-saver", "the machine rests too");
   await eco.wake(true, at(3));
   await eco.tick(at(3, 1));
   assert.equal(h.state.heavy, "running", "left alone after a manual wake");
+  assert.equal(h.machine.profile, "balanced", "and gets its profile back");
   await eco.tick(at(8));
   await eco.tick(at(1));
   assert.equal(h.state.heavy, "paused", "the next night counts again");
   await eco.tick(at(7));
   assert.deepEqual([h.state.heavy, h.state.web], ["running", "paused"]);
+
+  // At work when the night begins: it finishes first, then sleeps like the others.
+  h.busy.add("heavy");
+  await eco.tick(at(2));
+  assert.deepEqual([h.state.heavy, eco.state().waiting, eco.state().why], ["running", ["heavy"], "night"]);
+  await eco.tick(at(2, 1));
+  h.busy.clear();
+  h.machine.profile = "performance"; // changed by hand during the night: kept in the morning
+  await eco.tick(at(2, 2));
+  assert.deepEqual([h.state.heavy, eco.state().waiting], ["paused", []]);
+  await eco.tick(at(8));
+  assert.deepEqual([h.state.heavy, h.machine.profile, eco.state().why], ["running", "performance", null]);
 
   h.temp.now = 90;
   await eco.tick(at(12));

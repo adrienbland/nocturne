@@ -178,6 +178,7 @@ export function registerServerRoutes(hub: Hub) {
             night: { type: "object", required: ["on", "from", "to"], additionalProperties: false, properties: { on: { type: "boolean" }, from: TIME, to: TIME } },
             heat: { type: "object", required: ["on", "above"], additionalProperties: false, properties: { on: { type: "boolean" }, above: { type: "integer", minimum: 60, maximum: 100 } } },
             containers: { type: "array", maxItems: 60, items: NAME },
+            saver: { type: "boolean" },
           },
         },
       },
@@ -185,7 +186,7 @@ export function registerServerRoutes(hub: Hub) {
     async (req, reply) => {
       if (needAdmin(req, reply)) return reply;
       audit(req.ip, "eco.settings");
-      eco.save(req.body);
+      eco.save({ ...eco.settings(), ...req.body });
       return via(reply, ecoView);
     },
   );
@@ -581,7 +582,7 @@ export function registerServerRoutes(hub: Hub) {
     games: async () => (ptero.configured() ? ptero.servers() : []),
     power: async (id, signal) => void (await ptero.power(id, signal as Signal)),
     eco: async (what) => (await actions.eco({ do: what }, NOTHING)) || "Fait.",
-    ecoOn: () => eco.state().paused.length > 0,
+    ecoOn: () => eco.state().why !== null,
     backup: async () => (await actions.backup({}, NOTHING)) || "Fait.",
     portals: () => getState<{ id: string; name: string; url: string }[]>(db, "portals", []).filter((p) => /^https?:/.test(p.url)),
     shot: async (what) => {

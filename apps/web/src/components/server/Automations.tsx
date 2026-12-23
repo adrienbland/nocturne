@@ -403,7 +403,7 @@ function Editor({ draft, busy, onClose, onSave, onDrop }: { draft: Draft; busy: 
 
 /* ── Phone and keys ─────────────────────────────────────── */
 
-type Scope = "read" | "actions" | "capture" | "events";
+type Scope = "read" | "actions" | "capture" | "events" | "server" | "budget" | "search" | "share";
 interface Key {
   id: string;
   name: string;
@@ -416,6 +416,10 @@ const SCOPES: [Scope, MessageKey][] = [
   ["read", "server.k.read"],
   ["actions", "server.k.actions"],
   ["capture", "server.k.capture"],
+  ["server", "watch.k.server"],
+  ["budget", "watch.k.budget"],
+  ["search", "watch.k.search"],
+  ["share", "watch.k.share"],
   ["events", "server.k.events"],
 ];
 
@@ -426,7 +430,7 @@ export function KeysView() {
   const q = useQuery({ queryKey: ["api-keys"], queryFn: () => api<Key[]>("/api/server/keys") });
   const rules = useRules().data?.filter((r) => r.onType === "manual" && r.enabled) ?? [];
   const [name, setName] = useState<string | null>(null);
-  const [scopes, setScopes] = useState<Scope[]>(["read", "actions", "capture"]);
+  const [scopes, setScopes] = useState<Scope[]>(["read", "actions", "capture", "budget", "share"]);
   const [fresh, setFresh] = useState<string | null>(null);
   const [gone, setGone] = useState<Key | null>(null);
   const add = useSend((b: { name: string; scopes: Scope[] }) => api<Key & { token: string }>("/api/server/keys", { body: b }), ["api-keys"], (k) => (setFresh(k.token), setName(null)));
@@ -490,6 +494,8 @@ export function KeysView() {
             <dl className="mt-3 text-sm">
               {[
                 [t("server.k.capture"), `${base}/api/v1/capture`, `{ "text": … }`],
+                [t("watch.k.spend"), `${base}/api/v1/expenses`, `{ "amount": "4,50", "label": … }`],
+                [t("watch.k.share"), `${base}/api/v1/share`, t("watch.k.file")],
                 ...rules.map((r) => [r.name, `${base}/api/v1/actions/${r.id}`, ""]),
               ].map(([label, url, body]) => (
                 <div key={url} className="row flex items-center gap-3 py-2">
@@ -503,7 +509,19 @@ export function KeysView() {
                 </div>
               ))}
             </dl>
-            <p className="mt-3 font-mono text-xs text-ivory-500">Authorization: Bearer {token.slice(0, 8)}…</p>
+            <p className="mt-3 flex items-center gap-3 font-mono text-xs text-ivory-500">
+              Authorization: Bearer {token.slice(0, 8)}…
+              {fresh && (
+                <button className="link font-sans" onClick={() => copy(`Bearer ${fresh}`)}>
+                  {t("server.copy")}
+                </button>
+              )}
+            </p>
+            <p className="mt-3 text-[13px]">
+              <a className="link" href="/api/v1/openapi.json" target="_blank" rel="noopener">
+                {t("watch.k.doc")}
+              </a>
+            </p>
           </Step>
         </ol>
       </section>
@@ -573,48 +591,155 @@ function CaptureFolder() {
   );
 }
 
-/** The home screen widget, for the free app Scriptable (iPhone): next class, money left, server, cards. */
+/**
+ * The home screen widget, for the free app Scriptable (iPhone). Small: the day in short. Medium:
+ * the server beside it and the quick actions as buttons. Lock screen: one line. A button opens
+ * the script, which runs the action and says how it went.
+ */
 const widget = (base: string, token: string) => `// Nocturne, widget pour Scriptable
 const BASE = ${JSON.stringify(base)};
 const KEY = ${JSON.stringify(token)};
-const ink = new Color("#0E0E10"), ivory = new Color("#F2EDE3"), dim = new Color("#9A958D"), crimson = new Color("#D7263D");
-const w = new ListWidget();
-w.backgroundColor = ink;
-w.setPadding(14, 14, 12, 14);
-w.url = BASE;
-const line = (s, size, color, bold) => {
-  const x = w.addText(s);
+const C = { ink: new Color("#0E0E10"), panel: new Color("#1D1D21"), ivory: new Color("#F2EDE3"), dim: new Color("#9A958D"), crimson: new Color("#D7263D"), sage: new Color("#4FA884") };
+const call = async (path, method = "GET", body) => {
+  const r = new Request(BASE + "/api/v1/" + path);
+  r.method = method;
+  r.headers = { Authorization: "Bearer " + KEY, ...(body ? { "Content-Type": "application/json" } : {}) };
+  if (body) r.body = JSON.stringify(body);
+  r.timeoutInterval = 15;
+  const j = await r.loadJSON();
+  if (j.error) throw new Error(j.error);
+  return j;
+};
+const say = async (title, message) => {
+  const a = new Alert();
+  a.title = title;
+  a.message = message;
+  a.addAction("OK");
+  await a.present();
+};
+const ask = async (title, fields) => {
+  const a = new Alert();
+  a.title = title;
+  for (const f of fields) a.addTextField(f);
+  a.addAction("OK");
+  a.addCancelAction("Annuler");
+  return (await a.present()) === 0 ? fields.map((_, i) => a.textFieldValue(i)) : null;
+};
+const line = (box, s, size, color, bold) => {
+  const x = box.addText(s);
   x.font = bold ? Font.blackSystemFont(size) : Font.systemFont(size);
   x.textColor = color;
   x.lineLimit = 1;
   x.minimumScaleFactor = 0.7;
   return x;
 };
-try {
-  const r = new Request(BASE + "/api/v1/summary");
-  r.headers = { Authorization: "Bearer " + KEY };
-  r.timeoutInterval = 12;
-  const d = await r.loadJSON();
-  if (d.error) throw new Error(d.error);
-  const soon = d.next && new Date(d.next.at);
-  if (soon) {
-    const today = soon.toDateString() === new Date().toDateString();
-    line(soon.toLocaleString("fr-FR", today ? { hour: "2-digit", minute: "2-digit" } : { weekday: "short", day: "numeric" }), 26, ivory, true);
-    line(d.next.title, 13, dim);
-  } else line("Rien de prévu", 18, ivory, true);
-  w.addSpacer();
-  if (d.budget) line(Math.round(d.budget.remaining / 100) + " € pour " + d.budget.daysLeft + " j", 14, ivory, true);
-  if (d.cards) line(d.cards + " carte" + (d.cards > 1 ? "s" : "") + " à revoir", 12, dim);
-  if (d.server) {
-    const bad = d.server.containers.unhealthy + d.server.containers.stopped;
-    line(bad ? bad + " conteneur" + (bad > 1 ? "s" : "") + " en panne" : "Serveur en ordre", 12, bad ? crimson : dim);
-  }
-} catch (e) {
-  line("Nocturne", 18, ivory, true);
-  line(String(e.message || e), 12, crimson);
+const hour = (iso) => {
+  const d = new Date(iso);
+  const today = d.toDateString() === new Date().toDateString();
+  return d.toLocaleString("fr-FR", today ? { hour: "2-digit", minute: "2-digit" } : { weekday: "short", day: "numeric" });
+};
+const bad = (d) => (d.server ? d.server.containers.unhealthy + d.server.containers.stopped : 0);
+const health = (d) => (!d.server ? "Serveur muet" : bad(d) ? bad(d) + " en panne" : "Serveur en ordre");
+
+function day(box, d) {
+  if (d.next) {
+    line(box, hour(d.next.at), 26, C.ivory, true);
+    line(box, d.next.title, 13, C.dim);
+  } else line(box, "Rien de prévu", 18, C.ivory, true);
+  box.addSpacer();
+  if (d.budget) line(box, Math.round(d.budget.remaining / 100) + " € pour " + d.budget.daysLeft + " j", 14, C.ivory, true);
+  if (d.cards) line(box, d.cards + " carte" + (d.cards > 1 ? "s" : "") + " à revoir", 12, C.dim);
 }
-w.refreshAfterDate = new Date(Date.now() + 15 * 60000);
-Script.setWidget(w);
-if (!config.runsInWidget) await w.presentSmall();
+function gauge(box, name, v) {
+  const r = box.addStack();
+  r.centerAlignContent();
+  const n = r.addStack();
+  n.size = new Size(38, 0);
+  line(n, name, 11, C.dim);
+  n.addSpacer();
+  const ctx = new DrawContext();
+  ctx.size = new Size(180, 12);
+  ctx.opaque = false;
+  ctx.respectScreenScale = true;
+  const bar = (w, c) => {
+    const p = new Path();
+    p.addRoundedRect(new Rect(0, 0, w, 12), 6, 6);
+    ctx.addPath(p);
+    ctx.setFillColor(c);
+    ctx.fillPath();
+  };
+  bar(180, C.panel);
+  bar(Math.max(12, 180 * v), v > 0.9 ? C.crimson : C.ivory);
+  r.addImage(ctx.getImage()).imageSize = new Size(90, 6);
+}
+
+const todo = args.queryParameters;
+if (todo.action) {
+  try {
+    await say("Nocturne", (await call("actions/" + encodeURIComponent(todo.action), "POST")).message);
+  } catch (e) {
+    await say("Raté", String(e.message || e));
+  }
+} else if (todo.do === "depense") {
+  const v = await ask("Dépense", ["Montant", "Où, ou quoi"]);
+  if (v) await call("expenses", "POST", { amount: v[0], label: v[1] || "Sans nom" }).then((j) => say("Noté", j.message), (e) => say("Raté", String(e.message || e)));
+} else if (todo.do === "note") {
+  const v = await ask("Note", ["Ta note"]);
+  if (v && v[0]) await call("capture", "POST", { text: v[0] }).then((j) => say("Gardée", j.message), (e) => say("Raté", String(e.message || e)));
+} else {
+  const w = new ListWidget();
+  const family = config.widgetFamily || "medium";
+  const lock = family.startsWith("accessory");
+  if (!lock) {
+    w.backgroundColor = C.ink;
+    w.setPadding(14, 14, 12, 14);
+    w.url = BASE;
+  }
+  try {
+    const d = await call("summary");
+    if (lock) {
+      line(w, d.next ? hour(d.next.at) + " " + d.next.title : "Rien de prévu", 13, Color.white(), true);
+      line(w, health(d), 12, Color.white());
+    } else if (family === "small") {
+      day(w, d);
+      line(w, health(d), 12, bad(d) || !d.server ? C.crimson : C.dim);
+    } else {
+      const cols = w.addStack();
+      const left = cols.addStack();
+      left.layoutVertically();
+      left.size = new Size(140, 0);
+      day(left, d);
+      cols.addSpacer();
+      const right = cols.addStack();
+      right.layoutVertically();
+      right.spacing = 5;
+      line(right, health(d), 13, bad(d) || !d.server ? C.crimson : C.sage, true);
+      if (d.server) {
+        gauge(right, "Proc", d.server.cpu || 0);
+        gauge(right, "Mém", d.server.mem);
+        for (const x of d.server.disks.slice(0, family === "large" ? 4 : 1)) gauge(right, x.label.slice(0, 5), x.use);
+      }
+      w.addSpacer();
+      const row = w.addStack();
+      row.spacing = 6;
+      const here = URLScheme.forRunningScript();
+      const buttons = [["Dépense", "do=depense"], ["Note", "do=note"], ...d.actions.map((a) => [a.name, "action=" + encodeURIComponent(a.id)])];
+      for (const [name, q] of buttons.slice(0, 4)) {
+        const b = row.addStack();
+        b.backgroundColor = C.panel;
+        b.cornerRadius = 11;
+        b.setPadding(6, 9, 6, 9);
+        b.url = here + (here.includes("?") ? "&" : "?") + q;
+        line(b, name, 12, C.ivory);
+      }
+    }
+  } catch (e) {
+    line(w, "Nocturne", 18, C.ivory, true);
+    line(w, String(e.message || e), 12, C.crimson);
+  }
+  w.refreshAfterDate = new Date(Date.now() + 15 * 60000);
+  Script.setWidget(w);
+  if (!config.runsInWidget) await w.presentMedium();
+}
 Script.complete();
 `;

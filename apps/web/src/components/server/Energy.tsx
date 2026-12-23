@@ -12,11 +12,15 @@ interface Settings {
   night: { on: boolean; from: string; to: string };
   heat: { on: boolean; above: number };
   containers: string[];
+  saver?: boolean;
 }
+/** Used by hand, in the evening: nobody misses them at night. What serves the others (network, passwords, databases, downloads) is never proposed. */
+const RESTS = /radarr|sonarr|prowlarr|lidarr|bazarr|flaresolverr|jellyseerr|overseerr|jellyfin|plex|romm|stirling|homarr|dashdot|guacamole|guacd|teambuilder|jarvis|it-tools|excalidraw|calibre|kavita|komga/i;
+const NEVER = /_db|-db|postgres|mysql|maria|redis/i;
 interface EcoData {
   power: Power | null;
   settings: Settings;
-  state: { paused: string[]; why: "night" | "heat" | "manual" | null; since: string | null };
+  state: { paused: string[]; why: "night" | "heat" | "manual" | null; since: string | null; waiting: string[] };
 }
 
 /** Battery, power profile, and the quiet mode that freezes heavy containers at night or when it is hot. */
@@ -39,6 +43,8 @@ export function EnergyView() {
   const { power: p, state } = q.data;
   const set = (n: Settings) => (setS(n), save.mutate(n));
   const names = (all ?? []).filter((c) => c.owner !== "game" && !c.self).map((c) => c.name).sort();
+  const proposed = names.filter((n) => RESTS.test(n) && !NEVER.test(n));
+  const asleep = state.why !== null;
   const b = p?.battery;
   const PROFILE: Record<string, MessageKey> = { performance: "server.w.performance", balanced: "server.w.balanced", "power-saver": "server.w.saver" };
   return (
@@ -76,16 +82,17 @@ export function EnergyView() {
       <section>
         <SectionTitle
           action={
-            <button className={state.paused.length ? "pill-red" : "pill-line"} disabled={!admin.open || now.isPending || (!state.paused.length && !s.containers.length)} onClick={() => now.mutate(state.paused.length ? "wake" : "sleep")}>
-              {t(state.paused.length ? "server.q.wake" : "server.q.sleep")}
+            <button className={asleep ? "pill-red" : "pill-line"} disabled={!admin.open || now.isPending || (!asleep && !s.containers.length)} onClick={() => now.mutate(asleep ? "wake" : "sleep")}>
+              {t(asleep ? "server.q.wake" : "server.q.sleep")}
             </button>
           }
         >
           {t("server.q.title")}
         </SectionTitle>
         <p className="voice mb-4 text-lg text-ivory-200">
-          {state.paused.length ? t(state.why === "heat" ? "server.q.nowHeat" : state.why === "night" ? "server.q.nowNight" : "server.q.nowManual", { n: state.paused.length, t: ago(state.since) }) : t("server.q.lead")}
+          {asleep ? t(state.why === "heat" ? "server.q.nowHeat" : state.why === "night" ? "server.q.nowNight" : "server.q.nowManual", { n: state.paused.length, t: ago(state.since) }) : t("server.q.lead")}
         </p>
+        {!!state.waiting?.length && <p className="mb-4 text-sm text-ember-400">{t("watch.q.waiting", { names: state.waiting.join(", ") })}</p>}
         <SwitchRow label={t("server.q.night")} hint={t("server.q.nightHint")} checked={s.night.on} disabled={!admin.open} onChange={(on) => set({ ...s, night: { ...s.night, on } })} />
         {s.night.on && (
           <p className="flex items-center gap-3 pb-4 text-sm text-ivory-300">
@@ -109,6 +116,7 @@ export function EnergyView() {
             onKeyUp={() => save.mutate(s)}
           />
         )}
+        {!!p?.profiles.includes("power-saver") && <SwitchRow label={t("watch.q.saver")} hint={t("watch.q.saverHint")} checked={s.saver ?? true} disabled={!admin.open} onChange={(saver) => set({ ...s, saver })} />}
         <div className="row pt-4">
           <p className="mb-3 text-[15px] text-ivory-100">{t("server.q.who")}</p>
           <div className="flex flex-wrap gap-2">
@@ -121,6 +129,11 @@ export function EnergyView() {
                 </button>
               );
             })}
+            {!s.containers.length && !picking && proposed.length > 0 && (
+              <button className="pill-red h-9 px-3 text-[13px]" disabled={!admin.open} onClick={() => set({ ...s, containers: proposed, night: { ...s.night, on: true } })}>
+                {t("watch.q.propose", { n: proposed.length })}
+              </button>
+            )}
             <button className="pill-ghost h-8 px-3 text-[13px]" disabled={!admin.open} onClick={() => setPicking(!picking)} aria-expanded={picking}>
               {picking ? <Icon name="check" className="size-4" /> : null}
               {t(picking ? "server.q.done" : "server.q.choose")}

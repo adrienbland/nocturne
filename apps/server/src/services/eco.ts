@@ -12,8 +12,12 @@ export interface EcoSettings {
   night: { on: boolean; from: string; to: string };
   heat: { on: boolean; above: number };
   containers: string[];
+  /** While it sleeps, the machine itself saves power; its profile comes back with the containers. */
+  saver?: boolean;
 }
-export const ECO_DEFAULT: EcoSettings = { night: { on: false, from: "01:00", to: "07:30" }, heat: { on: false, above: 85 }, containers: [] };
+export const ECO_DEFAULT: EcoSettings = { night: { on: false, from: "01:00", to: "07:30" }, heat: { on: false, above: 85 }, containers: [], saver: true };
+/** Above this share of a core a container is working for someone: left alone, looked at again later. */
+const BUSY = 0.25;
 export type EcoWhy = "night" | "heat" | "manual";
 interface EcoState {
   paused: string[];
@@ -22,8 +26,12 @@ interface EcoState {
   /** Woken by hand during the night: left alone until the next one. */
   skipNight: string | null;
   coolSince: string | null;
+  /** Still at work when the night began. */
+  waiting: string[];
+  /** The power profile to give back. */
+  profile: string | null;
 }
-const EMPTY: EcoState = { paused: [], why: null, since: null, skipNight: null, coolSince: null };
+const EMPTY: EcoState = { paused: [], why: null, since: null, skipNight: null, coolSince: null, waiting: [], profile: null };
 
 const mins = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
 /** Is `now` between the two hours, midnight included? */
@@ -50,27 +58,47 @@ export class Eco {
 
   async sleep(why: EcoWhy, now = new Date()) {
     const st = this.state();
-    if (st.paused.length || !this.agent) return st;
+    if (!this.agent || (st.why && !st.waiting.length)) return st;
+    const s = this.settings();
     const all = await this.agent.get<{ name: string; state: string; self: boolean }[]>("/docker/containers");
-    const paused: string[] = [];
-    for (const name of this.settings().containers) {
+    // The heat does not wait, nor does a hand: only the night is polite.
+    const list = st.why ? st.waiting : s.containers;
+    const awake = list.some((n) => all.some((x) => x.name === n && x.state === "running" && !x.self));
+    const use = why === "night" && awake ? await this.agent.get<Record<string, { cpu: number }>>("/docker/stats").catch(() => ({}) as Record<string, { cpu: number }>) : {};
+    const paused = [...st.paused];
+    const waiting: string[] = [];
+    const fresh: string[] = [];
+    for (const name of list) {
       const c = all.find((x) => x.name === name);
       if (c?.state !== "running" || c.self) continue;
+      if ((use[name]?.cpu ?? 0) > BUSY) {
+        waiting.push(name);
+        continue;
+      }
       try {
         await this.agent.post("/docker/action", { name, action: "pause" });
         paused.push(name);
+        fresh.push(name);
         // Written after each one: a crash in the middle never forgets a frozen container.
-        this.set({ paused, why, since: now.toISOString(), coolSince: null });
+        this.set({ paused, why, since: st.since ?? now.toISOString(), coolSince: null });
       } catch {
         /* the others still sleep */
       }
     }
-    if (paused.length)
+    if (!st.why && s.saver && (paused.length || waiting.length || why !== "manual")) {
+      const p = await this.agent.get<{ profile: string | null; profiles: string[] }>("/power").catch(() => null);
+      if (p?.profile && p.profile !== "power-saver" && p.profiles.includes("power-saver")) {
+        this.set({ profile: p.profile, why, since: st.since ?? now.toISOString() });
+        await this.agent.post("/power", { profile: "power-saver" }).catch(() => this.set({ profile: null }));
+      }
+    }
+    if (paused.length || waiting.length) this.set({ why, waiting, since: st.since ?? now.toISOString() });
+    if (fresh.length)
       this.bus.publish({
         type: "eco.sleep",
-        title: `${why === "heat" ? "Trop chaud" : "Mode éco"} : ${paused.length} conteneur${paused.length > 1 ? "s" : ""} en pause.`,
+        title: `${why === "heat" ? "Trop chaud" : "Mode éco"} : ${fresh.length} conteneur${fresh.length > 1 ? "s" : ""} en pause${waiting.length ? `, ${waiting.length} encore au travail` : ""}.`,
         level: why === "heat" ? "warn" : "info",
-        data: { why, containers: paused },
+        data: { why, containers: fresh, waiting },
       });
     return this.state();
   }
@@ -87,7 +115,12 @@ export class Eco {
           // Gone, or already running again: nothing to wake. Still paused, or unknown: tried again.
           if (!c || c.some((x) => x.name === name && x.state === "paused")) left.push(name);
         }
-    this.set({ paused: left, why: left.length ? st.why : null, since: left.length ? st.since : null, coolSince: null, ...(manual && st.why === "night" ? { skipNight: now.toISOString() } : {}) });
+    if (st.profile && this.agent) {
+      // Changed by hand meanwhile: that choice stays.
+      const p = await this.agent.get<{ profile: string | null }>("/power").catch(() => null);
+      if (p?.profile === "power-saver") await this.agent.post("/power", { profile: st.profile }).catch(() => undefined);
+    }
+    this.set({ paused: left, why: left.length ? st.why : null, since: left.length ? st.since : null, coolSince: null, waiting: [], profile: null, ...(manual && st.why === "night" ? { skipNight: now.toISOString() } : {}) });
     if (st.paused.length > left.length) this.bus.publish({ type: "eco.wake", title: "Les conteneurs en pause sont repartis.", data: { containers: st.paused } });
     return this.state();
   }
@@ -99,14 +132,14 @@ export class Eco {
     const night = s.night.on && inWindow(now, s.night.from, s.night.to);
     if (!night && st.skipNight) this.set({ skipNight: null });
     if (st.why === "night" && !night) return void (await this.wake(false, now));
-    if (night && !st.paused.length && !st.skipNight) return void (await this.sleep("night", now));
+    if (night && !st.skipNight && (!st.why || (st.why === "night" && st.waiting.length))) return void (await this.sleep("night", now));
     if (!s.heat.on) {
       if (st.why === "heat") await this.wake(false, now);
       return;
     }
     const m = await this.agent.get<{ cpu: { temp: number | null }; gpu: { temp: number } | null }>("/metrics");
     const t = Math.max(m.cpu.temp ?? 0, m.gpu?.temp ?? 0);
-    if (!st.paused.length && t >= s.heat.above) await this.sleep("heat", now);
+    if (!st.why && t >= s.heat.above) await this.sleep("heat", now);
     else if (st.why === "heat") {
       // Back only after ten cool minutes, so it does not swing on and off.
       if (t > s.heat.above - 12) this.set({ coolSince: null });
