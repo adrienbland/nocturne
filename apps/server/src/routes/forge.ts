@@ -6,6 +6,7 @@ import { Forge } from "../services/forge.js";
 import { health, minutesFromCommits } from "../services/forge-health.js";
 import { Journal } from "../services/forge-journal.js";
 import { ForgeStore } from "../services/forge-store.js";
+import { registerForgeGithubRoutes } from "./forge-github.js";
 import { registerForgeJournalRoutes } from "./forge-journal.js";
 import { body, forgeKit, nameParams, repoPath, type Id, type Name } from "./forge-kit.js";
 import { registerForgeToolRoutes } from "./forge-tools.js";
@@ -27,6 +28,8 @@ export function registerForgeRoutes(hub: Hub) {
   const { app, db, bus, agent, chat } = hub;
   const store = new ForgeStore(db);
   const forge = new Forge(store, bus, agent, (title, description, good) => {
+    // Nocturne's own bot already posts every event.
+    if (hub.discord.bot) return;
     hub.discord.send("git", { title, description: description.slice(0, 500), color: good ? COLORS.sage : COLORS.crimson }).catch((e) => app.log.warn({ err: String(e) }, "forge discord"));
   });
   const kit = forgeKit(hub, store, forge);
@@ -303,6 +306,28 @@ export function registerForgeRoutes(hub: Hub) {
       }
     },
   );
+  /** A small picture of its page, taken again after 10 minutes or when it is built anew. */
+  const shots = new Map<string, { mark: string; at: number; png: Promise<Buffer> }>();
+  app.get<Id>("/api/forge/previews/:id/shot", { schema: { params: idParams } }, async (req, reply) => {
+    if (needAgent(reply)) return;
+    const { host, items } = await forge.previews();
+    const live = items.find((p) => p.id === req.params.id)?.live;
+    if (!live) return reply.code(404).send({ error: "Cet aperçu n'est pas en ligne." });
+    const mark = `${live.port} ${live.startedAt}`;
+    let shot = shots.get(req.params.id);
+    if (!shot || shot.mark !== mark || Date.now() - shot.at > 10 * 60_000) {
+      const png = agent!.post<{ png: string }>("/shot", { url: `http://${host ?? "127.0.0.1"}:${live.port}/`, width: 1280, height: 800 }).then((r) => Buffer.from(r.png, "base64"));
+      shot = { mark, at: Date.now(), png };
+      if (shots.size > 20) shots.clear();
+      shots.set(req.params.id, shot);
+    }
+    try {
+      return reply.header("content-type", "image/png").header("cache-control", "private, max-age=60").send(await shot.png);
+    } catch (e) {
+      shots.delete(req.params.id);
+      return fail(reply, e);
+    }
+  });
   /** What the container itself says: it may hold more than a build does. */
   app.get<Id>("/api/forge/previews/:id/output", { schema: { params: idParams } }, async (req, reply) => {
     if (needAgent(reply) || hub.needAdmin(req, reply)) return;
@@ -362,6 +387,7 @@ export function registerForgeRoutes(hub: Hub) {
     }
   });
 
+  registerForgeGithubRoutes(kit);
   registerForgeToolRoutes(kit);
   registerForgeJournalRoutes(kit, journal);
 }

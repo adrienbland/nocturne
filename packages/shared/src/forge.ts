@@ -358,3 +358,174 @@ export interface ForgeSummary {
   projects: { name: string; title: string; lastCommitAt: string | null; lastSubject: string | null; dirty: number; ahead: number; openTasks: number }[];
   openTasks: number;
 }
+
+/* ── Git, beyond files and graph ── */
+
+export type GitOperation = "merge" | "rebase" | "cherry-pick" | "revert";
+export interface GitBranch {
+  /** "main", or "origin/main" for a remote one. */
+  name: string;
+  remote: boolean;
+  current: boolean;
+  upstream: string | null;
+  /** Its remote branch was deleted. */
+  gone: boolean;
+  ahead: number;
+  behind: number;
+  merged: boolean;
+  hash: string;
+  date: string;
+  subject: string;
+}
+export interface GitStash {
+  ref: string;
+  hash: string;
+  subject: string;
+  date: string;
+}
+export interface GitState {
+  operation: GitOperation | null;
+  conflicts: string[];
+  stashes: GitStash[];
+  tags: { name: string; hash: string; date: string; subject: string }[];
+  branches: GitBranch[];
+  remotes: { name: string; url: string }[];
+  last: { hash: string; message: string; pushed: boolean } | null;
+}
+export interface GitCommitDetail {
+  hash: string;
+  parents: string[];
+  author: string;
+  date: string;
+  message: string;
+  files: GitFileSize[];
+  branches: string[];
+}
+export interface GitFileSize {
+  path: string;
+  /** Null for a binary file. */
+  added: number | null;
+  deleted: number | null;
+}
+
+/* ── GitHub ── */
+
+export interface GhWorkflow {
+  id: number;
+  name: string;
+  path: string;
+  state: string;
+  url: string;
+}
+export interface GhInput {
+  name: string;
+  description: string;
+  required: boolean;
+  default: string;
+  type: string;
+  options: string[];
+}
+export interface GhWorkflowDetail {
+  id: number;
+  name: string;
+  path: string;
+  state: string;
+  /** Null: it cannot be launched by hand. */
+  inputs: GhInput[] | null;
+  /** The file is not on this branch. */
+  missing: boolean;
+}
+export interface GhRun {
+  id: number;
+  number: number;
+  attempt: number;
+  title: string;
+  workflow: string;
+  workflowId: number;
+  branch: string;
+  commit: string;
+  event: string;
+  status: string;
+  conclusion: string | null;
+  actor: string | null;
+  url: string;
+  createdAt: string;
+  startedAt: string | null;
+  updatedAt: string;
+}
+export interface GhStep {
+  number: number;
+  name: string;
+  status: string;
+  conclusion: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
+}
+export interface GhJob {
+  id: number;
+  name: string;
+  status: string;
+  conclusion: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  url: string;
+  steps: GhStep[];
+}
+export interface GhRunDetail extends GhRun {
+  jobs: GhJob[];
+  artifacts: { id: number; name: string; size: number; expired: boolean }[];
+}
+/** The text of each step, by its number. GitHub gives it once the job has ended. */
+export interface GhJobLog {
+  ready: boolean;
+  gone?: boolean;
+  steps: Record<string, string>;
+}
+export interface GhComment {
+  author: string | null;
+  at: string;
+  body: string;
+  /** "APPROVED", "CHANGES_REQUESTED"… for a review. */
+  review: string | null;
+}
+export interface GhIssue {
+  number: number;
+  title: string;
+  body: string;
+  state: string;
+  author: string | null;
+  url: string;
+  createdAt: string;
+  updatedAt: string;
+  labels: string[];
+  comments: GhComment[];
+}
+export interface GhPull extends GhIssue {
+  draft: boolean;
+  head: string;
+  base: string;
+  mergeable: string;
+  mergeState: string;
+  additions: number;
+  deletions: number;
+  commits: number;
+  files: GitFileSize[];
+  checks: { name: string; status: string; conclusion: string | null; url: string | null }[];
+}
+export interface GhRelease {
+  id: number;
+  tag: string;
+  name: string;
+  body: string;
+  draft: boolean;
+  prerelease: boolean;
+  at: string;
+  url: string;
+  assets: { name: string; size: number; downloads: number; url: string }[];
+}
+export interface GhRefs {
+  main: string;
+  branches: string[];
+  canPush: boolean;
+  private: boolean;
+}

@@ -9,6 +9,8 @@ import { get as httpGet } from "node:http";
 import { createServer } from "node:net";
 import { homedir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
+import * as gitMore from "./forge-git.mjs";
+import * as github from "./forge-github.mjs";
 import * as tools from "./forge-tools.mjs";
 
 // `hours`: how long it lives. `most`: how far from now it can be put off.
@@ -44,6 +46,8 @@ export function init(c) {
   ends = readState("expiry.json");
   steps = readState("steps.json");
   tools.init(c, { dir: S.dir, ownRepo, tail });
+  gitMore.init(c);
+  github.init(c);
   for (const f of readdirSync(join(S.dir, "previews")).filter((x) => x.endsWith(".json"))) {
     try {
       const e = JSON.parse(readFileSync(join(S.dir, "previews", f), "utf8"));
@@ -995,13 +999,16 @@ async function extendWorkspace(repo, hours) {
 export async function handle(method, path, query, readBody) {
   if (!path.startsWith("/forge/")) return undefined;
   const p = path.slice(7);
-  const t = await tools.handle(method, p, query, readBody);
-  if (t !== undefined) return t;
+  for (const part of [tools, gitMore, github]) {
+    const answer = await part.handle(method, p, query, readBody);
+    if (answer !== undefined) return answer;
+  }
   if (method === "GET") {
     if (p === "overview") return overview();
     if (p === "commits") return commits(query);
     if (p === "repo") return repoDetail(query.repo);
     if (p === "heads") return Promise.all(repoNames().map(async (repo) => heads(repo).then(async (h) => ({ repo, main: await mainBranch(repo, h), heads: h.slice(0, 100) }))));
+    if (p === "pushes") return (await Promise.all(repoNames().map((repo) => gitMore.pushes(repo, Date.parse(query.since) || Date.now())))).flat();
     if (p === "roots") return ctx.ROOTS.map((r) => r.label);
     if (p === "note") return readNote(query);
     if (p === "previews") return listPreviews();

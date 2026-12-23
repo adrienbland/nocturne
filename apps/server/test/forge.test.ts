@@ -340,6 +340,63 @@ test("new commits: silent the first time, announced once, not again after a reba
   assert.deepEqual(events[0]!.data, { repo: "app", branch: "feat/x", hash: c.hash, subject: "Neuf" });
 });
 
+test("pushes, builds and releases: silent the first time, then told once in full sentences", async () => {
+  const { db, store, bus } = setup();
+  store.ensure(["app"]);
+  const now = Date.now();
+  const iso = (ago: number) => new Date(now - ago).toISOString();
+  let pushes: object[] = [];
+  let runs: object[] = [];
+  let releases: object[] = [];
+  const asked: string[] = [];
+  const agent = {
+    get: async (path: string) => {
+      asked.push(path);
+      if (path === "/forge/overview") return { repos: [{ name: "app", slug: "ada/app" }], containers: [] };
+      if (path === "/forge/pushes") return pushes;
+      if (path === "/forge/gh-runs") return { runs };
+      if (path === "/forge/gh-releases") return releases;
+      throw new AgentError("not found", 404);
+    },
+  } as unknown as Agent;
+  const told: string[] = [];
+  const forge = new Forge(store, bus, agent, (t) => told.push(t));
+  const run = (id: number, conclusion: string | null, over = {}) => ({ id, attempt: 1, workflow: "Tests", branch: "main", url: `https://github.com/ada/app/actions/runs/${id}`, status: conclusion ? "completed" : "in_progress", conclusion, createdAt: iso(60_000), updatedAt: iso(1000), ...over });
+  const titles = () => bus.list({ limit: 50 }).map((e) => `${e.type} ${e.title}`).reverse();
+
+  pushes = [{ repo: "app", remote: "origin", branch: "main", hash: "a", at: iso(5000), count: 2, url: "https://github.com/ada/app.git" }];
+  runs = [run(1, "failure")];
+  releases = [{ id: 1, tag: "v0.9", at: iso(1000), url: "u", draft: false }];
+  await forge.watchPushes(now);
+  await forge.watchGithub(now);
+  assert.deepEqual(titles(), []);
+
+  await forge.watchPushes(now);
+  assert.deepEqual(titles(), ["git.push app : 2 commits poussés sur main."]);
+  assert.deepEqual(bus.list({ type: "git.push" })[0]!.data, { repo: "app", branch: "main", count: 2, url: "https://github.com/ada/app/commits/main", remote: "origin" });
+  assert.deepEqual(told, ["Push sur app"]);
+  pushes = [];
+
+  // The push makes GitHub looked at again without waiting.
+  runs = [run(5, "success", { updatedAt: iso(24 * 3_600_000) }), run(4, "cancelled"), run(3, "failure"), run(2, "success"), run(1, "failure")];
+  releases = [{ id: 3, tag: "v2", at: iso(0), url: "u", draft: true }, { id: 2, tag: "v1.0", at: iso(1000), url: "https://github.com/ada/app/releases/tag/v1.0", draft: false }, ...releases];
+  await forge.watchGithub(now + 1000);
+  await forge.watchGithub(now + 2000);
+  assert.deepEqual(titles().slice(1), ["build.done app : « Tests » a réussi sur main.", "build.failed app : « Tests » a échoué sur main.", "release.published app : la version v1.0 est publiée."]);
+  assert.deepEqual(bus.list({ type: "build.failed" })[0]!.data, { repo: "app", branch: "main", url: "https://github.com/ada/app/actions/runs/3", workflow: "Tests", run: 3 });
+  // Run again, it is a new result.
+  runs = [run(3, "success", { attempt: 2 }), ...runs.slice(3)];
+  await forge.watchGithub(now + 3000);
+  assert.equal(titles().length, 5);
+
+  // Quiet: every ten minutes only.
+  const n = asked.filter((p) => p === "/forge/gh-runs").length;
+  await forge.watchGithub(now + 11 * 60_000);
+  await forge.watchGithub(now + 13 * 60_000);
+  assert.equal(asked.filter((p) => p === "/forge/gh-runs").length, n + 1);
+  db.close();
+});
+
 test("automatic previews: recent non-main branches of the projects that asked, once per commit; the end is announced once", async () => {
   const { forge, store, s, bus } = setup();
   store.ensure(["app", "quiet"]);
@@ -549,6 +606,11 @@ test("previews, workspaces and the journal's folder need the admin mode; setting
     ["POST", "/api/forge/forgejo/push", { project: "app", slug: "ada/app" }],
     ["POST", "/api/forge/forgejo/mirror", { github: "ada/app" }],
     ["POST", "/api/forge/forgejo/sync", { slug: "ada/app" }],
+    ["POST", "/api/forge/git/app", { action: "push" }],
+    ["GET", "/api/forge/git/app/hunks?path=a.js", undefined],
+    ["GET", "/api/forge/git/app/stash?ref=stash@%7B0%7D", undefined],
+    ["POST", "/api/forge/github/ada/app", { action: "rerun", id: 1 }],
+    ["GET", "/api/forge/github/ada/app/diffs/1", undefined],
   ] as const) {
     const r = await closed.call(m, u, b);
     assert.deepEqual([r.statusCode, r.json().needsAdmin], [403, true], `${m} ${u}`);
@@ -558,6 +620,15 @@ test("previews, workspaces and the journal's folder need the admin mode; setting
 
   const { agent, call, app } = await api({ AUTH_DISABLED: "true" });
   await call("GET", "/api/forge/projects");
+  for (const [u, b] of [
+    ["/api/forge/git/app", { action: "gc" }],
+    ["/api/forge/git/app", { action: "resolve", path: "/etc/passwd" }],
+    ["/api/forge/github/ada/app", { action: "repo-delete" }],
+    ["/api/forge/github/ada/app", { action: "dispatch", id: 1, ref: "main", inputs: { "a b": "c" } }],
+  ] as const)
+    assert.equal((await call("POST", u, b)).statusCode, 400, JSON.stringify(b));
+  assert.equal((await call("GET", "/api/forge/github/ada/app/secrets")).statusCode, 404);
+  assert.equal((await call("GET", "/api/forge/previews/nope/shot")).statusCode, 404);
   assert.equal((await call("POST", "/api/forge/projects/app/previews", { branch: "x" })).statusCode, 400, "no settings yet");
   const bad = [{ dockerfile: "../x" }, { dockerfile: "/x" }, { context: "-x" }, { port: 99999 }, { memory: 1 }, { env: { "A-B": "x" } }, { env: { A: "x\ny" } }];
   for (const b of bad) assert.equal((await call("PUT", "/api/forge/projects/app/preview", { config: { ...CONFIG, ...b } })).statusCode, 400, JSON.stringify(b));

@@ -1,4 +1,4 @@
-import type { ForgeCi, ForgeContainer, ForgePreview, ForgePreviewConfig, ForgePreviews, ForgeProject, ForgeProjects, ForgeRepo, ForgeRun, ForgeSummary, ForgeTask } from "@nocturne/shared";
+import type { GhRelease, GhRun, ForgeCi, ForgeContainer, ForgePreview, ForgePreviewConfig, ForgePreviews, ForgeProject, ForgeProjects, ForgeRepo, ForgeRun, ForgeSummary, ForgeTask } from "@nocturne/shared";
 import { AgentError, type Agent } from "./agent.js";
 import type { Chat } from "./ai.js";
 import type { EventBus } from "./events.js";
@@ -18,7 +18,20 @@ export interface AgentHeads {
   main: string | null;
   heads: { branch: string; hash: string; date: string; subject: string }[];
 }
+interface AgentPush {
+  repo: string;
+  remote: string;
+  branch: string;
+  hash: string;
+  at: string;
+  count: number;
+  url: string;
+}
 const DAY = 86_400_000;
+/** GitHub is asked every 10 minutes, and at each round while something is moving there. */
+const HUB_MS = 10 * 60_000;
+/** Older than this when first seen: Nocturne was off, it is no news any more. */
+const NEWS_MS = 3 * 3_600_000;
 const CI_MS = 5 * 60_000;
 const NO_PREVIEWS: ForgePreviews = { host: null, max: 6, items: [] };
 
@@ -26,6 +39,9 @@ export class Forge {
   private last: { at: number; value: Overview } | null = null;
   private loading: Promise<Overview> | null = null;
   private ci = new Map<string, { at: number; value: Promise<ForgeCi | null> }>();
+
+  /** For each GitHub repository: when to ask again, and until when it is followed closely. */
+  private hub = new Map<string, { next: number; hot: number }>();
 
   constructor(
     private store: ForgeStore,
@@ -247,6 +263,77 @@ export class Forge {
     if (JSON.stringify(next) !== JSON.stringify(seen)) this.store.setState("commits.seen", next);
   }
 
+  /* ── Pushes, and what happens on GitHub ── */
+
+  /** Pushes made from the server, by Nocturne or by anyone else. */
+  async watchPushes(now = Date.now()) {
+    const since = this.store.state<string>("pushes.since");
+    if (!since) return this.store.setState("pushes.since", new Date(now).toISOString());
+    const all = await this.agent!.get<AgentPush[]>("/forge/pushes", { since });
+    // Asked twice at once (the timer and a push from the page), the second finds the mark moved.
+    if (!all.length || this.store.state<string>("pushes.since") !== since) return;
+    this.store.setState("pushes.since", all.reduce((m, p) => (p.at > m ? p.at : m), since));
+    for (const p of all.sort((a, b) => a.at.localeCompare(b.at))) {
+      const slug = /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(p.url)?.[1];
+      if (slug) this.hot(slug, now);
+      if (now - Date.parse(p.at) > NEWS_MS) continue;
+      const title = this.store.project(p.repo)?.title ?? p.repo;
+      const said = p.count > 1 ? `${p.count} commits poussés sur ${p.branch}` : p.count ? `un commit poussé sur ${p.branch}` : `la branche ${p.branch} est poussée`;
+      const text = `${title} : ${said}${p.remote === "origin" ? "" : ` vers ${p.remote}`}.`;
+      this.bus.publish({ type: "git.push", source: "forge", level: "success", title: text, data: { repo: p.repo, branch: p.branch, count: p.count, url: slug ? `https://github.com/${slug}/commits/${p.branch}` : p.url, remote: p.remote } });
+      this.tell(`Push sur ${title}`, text, true);
+    }
+  }
+
+  /** Something just moved there: looked at closely for a while. */
+  hot(slug: string, now = Date.now()) {
+    this.hub.set(slug, { next: 0, hot: now + HUB_MS });
+    this.ci.delete(slug);
+  }
+
+  /** Runs that ended and releases that came out, told once; silent on what was there the first time. */
+  async watchGithub(now = Date.now()) {
+    const o = await this.overview(60_000);
+    const repos = new Map((o?.repos ?? []).flatMap((r) => (r.slug ? [[r.slug, r.name] as const] : [])));
+    for (const [slug, repo] of repos) {
+      const h = this.hub.get(slug) ?? { next: 0, hot: 0 };
+      if (h.next > now) continue;
+      const [runs, releases] = await Promise.all([
+        this.agent!.get<{ runs: GhRun[] }>("/forge/gh-runs", { slug, n: "20" }).then((r) => r.runs, () => null),
+        this.agent!.get<GhRelease[]>("/forge/gh-releases", { slug, n: "10" }).catch(() => null),
+      ]);
+      const moving = runs?.some((r) => r.status !== "completed" && now - Date.parse(r.createdAt) < DAY);
+      this.hub.set(slug, { hot: h.hot, next: runs && (moving || h.hot > now) ? 0 : now + HUB_MS });
+      const title = this.store.project(repo)?.title ?? repo;
+      for (const r of this.fresh(`gh.runs.${slug}`, runs?.filter((x) => x.status === "completed"), (x) => `${x.id}.${x.attempt}`)) {
+        this.ci.delete(slug);
+        const good = r.conclusion === "success";
+        if (!good && !["failure", "timed_out", "startup_failure"].includes(r.conclusion ?? "")) continue;
+        if (now - Date.parse(r.updatedAt) > NEWS_MS) continue;
+        this.bus.publish({
+          type: good ? "build.done" : "build.failed",
+          source: "github",
+          level: good ? "success" : "error",
+          title: `${title} : « ${r.workflow} » ${good ? "a réussi" : "a échoué"} sur ${r.branch}.`,
+          data: { repo, branch: r.branch, url: r.url, workflow: r.workflow, run: r.id },
+        });
+      }
+      for (const r of this.fresh(`gh.releases.${slug}`, releases?.filter((x) => !x.draft), (x) => String(x.id))) {
+        if (now - Date.parse(r.at) > NEWS_MS) continue;
+        this.bus.publish({ type: "release.published", source: "github", level: "success", title: `${title} : la version ${r.tag} est publiée.`, data: { repo, tag: r.tag, url: r.url } });
+      }
+    }
+  }
+  /** Those not seen before, oldest first. The first time, all are noted and none is new. */
+  private fresh<T>(key: string, items: T[] | undefined | null, id: (x: T) => string): T[] {
+    if (!items) return [];
+    const seen = this.store.state<string[]>(key);
+    const known = new Set(seen);
+    const news = items.filter((x) => !known.has(id(x)));
+    if (!seen || news.length) this.store.setState(key, [...news.map(id), ...(seen ?? [])].slice(0, 100));
+    return seen ? news.reverse() : [];
+  }
+
   /** Every two minutes. */
   async watch(now = Date.now()) {
     if (!this.agent) return;
@@ -258,6 +345,9 @@ export class Forge {
       now,
     );
     await this.autoPreviews(heads, now);
+    // An agent not updated yet does not know them.
+    await this.watchPushes(now).catch(() => undefined);
+    await this.watchGithub(now);
   }
 
   /* ── "Où j'en suis", in three sentences ── */
