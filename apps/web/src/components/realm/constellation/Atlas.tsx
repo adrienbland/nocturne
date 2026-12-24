@@ -4,13 +4,15 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type
 import { useLocation, useSearch } from "wouter";
 import { useT } from "../../../i18n";
 import { api } from "../../../lib/api";
-import { fmtDayMonth } from "../../../lib/date";
+import { fmtAgo, fmtDayMonth } from "../../../lib/date";
 import { openMenu } from "../../../lib/menu";
 import { getPrefs } from "../../../lib/prefs";
 import { Empty, Etching, LoadError } from "../../ui";
 import { onceToday, useLife } from "../alive";
 import { Sky, type Insets } from "./engine";
 import { Line, Sign, StarField } from "./kit";
+import { eveningOf } from "./evening";
+import { Ground } from "./Ground";
 import type { Places } from "./layout";
 import { build, connect, filtered, fold, hash, layersOf, NO_FILTER, passes, type Filters, type Model } from "./model";
 import { Ruler } from "./Ruler";
@@ -272,6 +274,7 @@ export function Atlas() {
     else if (e.key === "-") s.zoomBy(1 / 1.5);
     else if (e.key === "0") s.fit();
     else if (e.key === "/") root.current?.querySelector<HTMLInputElement>("[role=combobox]")?.focus();
+    else if (e.key === "r") chance();
     else if (e.key === "Escape") {
       if (inside) s.leave();
       else if (panel) close();
@@ -300,8 +303,11 @@ export function Atlas() {
       x,
       y,
       touch,
-      title: t("sky.more"),
+      title: t("sky.others"),
       entries: [
+        ...(evening === null ? [] : [{ label: t("sky.evening"), icon: "note" as const, run: () => pick(evening, true) }]),
+        { label: t("sky.chance"), icon: "refresh", hint: touch ? undefined : "R", run: chance },
+        "sep",
         { label: t("sky.text"), icon: "contracts", run: () => setText(true) },
         { label: t("sky.whole.view"), icon: "target", run: () => sky.current?.fit() },
         { label: t("sky.picture"), icon: "download", run: () => void picture() },
@@ -310,6 +316,8 @@ export function Atlas() {
       ],
     });
 
+  const evening = useMemo(() => (m ? eveningOf(m, new Date().toDateString()) : null), [m]);
+  const chance = () => m && (pick(Math.floor(Math.random() * m.n), true), root.current?.focus({ preventScroll: true }));
   const words = at !== null && m ? m.stars[at]! : null;
   const nothing = graph.data && (!graph.data.configured || !graph.data.stars.length);
   if (graph.isError) return <LoadError onRetry={() => void graph.refetch()} />;
@@ -336,6 +344,7 @@ export function Atlas() {
         }}
         className={`group/sky touch-none select-none overflow-hidden outline-none focus-visible:shadow-[inset_0_0_0_2px_#F0707F] ${full ? "night fixed inset-0 z-30 bg-ink-950" : "night [[data-theme=ivory]_&]:bg-ink-950 fixed inset-x-0 bottom-[var(--bar-h)] top-0 md:bottom-0 md:left-[var(--sidebar-w)]"}`}
       >
+        <Ground />
         <div
           className="pointer-events-none absolute inset-0 z-[1] bg-[linear-gradient(rgb(14_14_16/.97),rgb(14_14_16/.9)_8.4rem,transparent_11.5rem)] md:bg-[linear-gradient(rgb(14_14_16/.94),rgb(14_14_16/.55)_4.5rem,transparent_11rem),linear-gradient(0deg,rgb(14_14_16/.96),rgb(14_14_16/.6)_4.5rem,transparent_8rem)] opacity-0 transition-opacity duration-300 group-data-[near=true]/sky:opacity-100"
           aria-hidden="true"
@@ -370,7 +379,7 @@ export function Atlas() {
                   <button className="pill-ghost h-10 gap-2 px-3" onClick={wholeScreen} aria-label={t(full ? "sky.unfull" : "sky.full")} title={t(full ? "sky.unfull" : "sky.full")}>
                     <Line name={full ? "x" : "full"} />
                   </button>
-                  <button className="pill-ghost size-10 px-0" onClick={(e) => others(!wide, e.clientX - 200, e.clientY + 18)} aria-haspopup="menu" aria-label={t("sky.more")} title={t("sky.more")}>
+                  <button className="pill-ghost size-10 px-0" onClick={(e) => others(!wide, e.clientX - 200, e.clientY + 18)} aria-haspopup="menu" aria-label={t("sky.others")} title={t("sky.others")}>
                     <svg viewBox="0 0 20 20" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
                       <path d="M4.5 10h.1M10 10h.1M15.5 10h.1" />
                     </svg>
@@ -379,6 +388,23 @@ export function Atlas() {
               )}
             </div>
 
+            {wide && !side && evening !== null && (
+              <div data-over className="absolute left-4 top-[13.2rem] z-[2] w-[12.6rem] transition-opacity duration-300 group-data-[near=true]/sky:pointer-events-none group-data-[near=true]/sky:opacity-0 max-lg:hidden">
+                <button className="group/eve block w-full rounded-lg bg-ink-950/60 p-3.5 text-left shadow-[inset_0_0_0_1px_rgb(255_210_125/.35)] transition-[background-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:bg-ink-950/90 hover:shadow-[inset_0_0_0_1px_rgb(255_210_125/.9),0_0_30px_rgb(255_190_100/.25)]" onClick={() => pick(evening, true)}>
+                  <span className="flex items-center gap-2 text-[13px] text-[#ffd27d]">
+                    <svg viewBox="0 0 24 24" className="size-5 transition-transform duration-500 group-hover/eve:rotate-90" fill="currentColor" aria-hidden="true">
+                      <path d="M12 0c.7 8 3.500 11 12 12-8.500 1-11.300 4-12 12-.7-8-3.500-11-12-12 8.500-1 11.300-4 12-12Z" />
+                    </svg>
+                    {t("sky.evening")}
+                  </span>
+                  <span className="title mt-1.5 line-clamp-2 block text-[16px] leading-tight text-ivory-50">{m.stars[evening]!.title}</span>
+                  <span className="mt-1 block text-[13px] leading-snug text-ivory-300">{t("sky.eveningWhy", { ago: fmtAgo(new Date(m.stars[evening]!.modified * 1000).toISOString()) })}</span>
+                </button>
+                <button className="link mt-2 px-3.5 text-[13px]" onClick={chance}>
+                  {t("sky.chance")}
+                </button>
+              </div>
+            )}
             {wide && !side && (
               <ul data-over aria-label={t("sky.legend")} className="absolute bottom-[5.6rem] left-4 z-[2] text-[13px]">
                 {MARKS.map((k) => {

@@ -23,6 +23,7 @@ export interface PlateRegion {
   turn: number;
   name: string;
   whole: boolean;
+  hue: string;
   /** 0 to 1: how much of it is out of the dark. */
   shown?: number;
 }
@@ -140,6 +141,32 @@ export interface PlateState {
   dates: { at: Date; color: string }[];
 }
 
+/** A figure in the colour of its constellation: cut once, kept. */
+const dyed = new Map<string, HTMLCanvasElement>();
+function tinted(id: FigureId, close: boolean, hue: string) {
+  const key = `${id}/${close}/${hue}`;
+  const had = dyed.get(key);
+  if (had) return had;
+  const from = figure(id, close);
+  const c = document.createElement("canvas");
+  c.width = c.height = from.width;
+  const g = c.getContext("2d")!;
+  // The cuts take the colour, the dark metal stays dark, and a wash of the same colour lights the body.
+  g.drawImage(from, 0, 0);
+  g.fillStyle = hue;
+  g.globalCompositeOperation = "multiply";
+  g.fillRect(0, 0, c.width, c.height);
+  g.globalCompositeOperation = "source-atop";
+  g.globalAlpha = 0.24;
+  g.fillRect(0, 0, c.width, c.height);
+  g.globalAlpha = 1;
+  g.globalCompositeOperation = "destination-in";
+  g.drawImage(from, 0, 0);
+  if (close) for (const old of [...dyed.keys()].filter((n) => n.includes("/true/")).slice(0, -3)) dyed.delete(old);
+  dyed.set(key, c);
+  return c;
+}
+
 export function drawPlate(g: CanvasRenderingContext2D, cam: Cam, w: number, h: number, mid: { x: number; y: number }, s: PlateState, dpr: number) {
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, g.canvas.width, g.canvas.height);
@@ -162,6 +189,16 @@ export function drawPlate(g: CanvasRenderingContext2D, cam: Cam, w: number, h: n
     g.closePath();
     g.clip();
   }
+  // The chart is a glass laid on the night: darker than it, so that the stars are read.
+  const glass = g.createRadialGradient(0, 0, PLATE * 0.2, 0, 0, RING[1]);
+  glass.addColorStop(0, "rgba(9,9,30,.42)");
+  glass.addColorStop(0.8, "rgba(7,7,24,.66)");
+  glass.addColorStop(1, "rgba(6,6,20,.84)");
+  g.globalAlpha = base;
+  g.fillStyle = glass;
+  g.beginPath();
+  g.arc(0, 0, RING[1], 0, TAU);
+  g.fill();
   g.lineCap = "butt";
   g.strokeStyle = IVORY;
   g.fillStyle = IVORY;
@@ -182,15 +219,23 @@ export function drawPlate(g: CanvasRenderingContext2D, cam: Cam, w: number, h: n
     g.save();
     g.translate(r.x, r.y);
     g.rotate(r.turn);
-    g.globalAlpha = base * (r.shown ?? 1) * (r.whole ? 0.62 : 0.44) * (1 - near * 0.8) * Math.min(1, Math.max(0.25, 1.9 - (size * k) / 1100));
+    const breath = g.createRadialGradient(0, 0, 0, 0, 0, r.r * 1.25);
+    breath.addColorStop(0, `${r.hue}55`);
+    breath.addColorStop(0.55, `${r.hue}22`);
+    breath.addColorStop(1, `${r.hue}00`);
+    g.globalAlpha = base * (r.shown ?? 1) * (1 - near * 0.5);
+    g.fillStyle = breath;
+    g.fillRect(-r.r * 1.25, -r.r * 1.25, r.r * 2.5, r.r * 2.5);
+    g.globalAlpha = base * (r.shown ?? 1) * (r.whole ? 1 : 0.9) * (1 - near * 0.8) * Math.min(1, Math.max(0.25, 1.9 - (size * k) / 1100));
     const z = (size * FIGURE_BOX) / 200;
-    g.drawImage(figure(r.figure, close), -z / 2, -z / 2, z, z);
+    g.drawImage(tinted(r.figure, close, r.hue), -z / 2, -z / 2, z, z);
     g.restore();
   }
 
   const farRing = (Math.max(Math.abs(cam.x), Math.abs(cam.y)) + Math.hypot(w, h) / 2 / k) > PLATE * 0.95;
   if (farRing) {
-    stroke(l.rims, 0.5, 1);
+    g.strokeStyle = g.fillStyle = "#f0cf8c";
+    stroke(l.rims, 0.62, 1.1);
     if (s.band) stroke(l.band, 0.2, 0.8);
     if (k > 0.2) stroke(l.days, 0.42, 0.8);
     stroke(l.marks, 0.7, 1);

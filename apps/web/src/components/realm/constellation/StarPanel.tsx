@@ -1,13 +1,15 @@
 import type { StarDetail, StarLink } from "@nocturne/shared";
 import { useQuery } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import { useT } from "../../../i18n";
 import { api } from "../../../lib/api";
 import { fmtShortDate } from "../../../lib/date";
+import { copyText } from "../../../lib/menu";
 import { Icon } from "../../Icon";
 import { Segmented } from "../../ui";
 import { Side, Sign, StarRow, useWhere } from "./kit";
+import { kin } from "./evening";
 import { markOf, type Model } from "./model";
 
 export const useNote = (path: string | null, depth = 1) =>
@@ -56,6 +58,7 @@ export function StarPanel({ model, at, inside, depth, more, onPick, onOpen, onEn
   const d = q.data;
   const ids = (l: StarLink[] | undefined) => (l ?? []).flatMap((x) => model.find(x.path) ?? []);
   const vault = model.graph.vaultName;
+  const alike = useMemo(() => (s.item || model.near[at]!.length > 1 ? [] : kin(model, at)), [model, at, s]);
   const head = (
     <div className="flex min-w-0 flex-1 items-start gap-3 pt-1">
       <Sign star={s} size={30} className="-ml-1 mt-0.5" />
@@ -167,7 +170,16 @@ export function StarPanel({ model, at, inside, depth, more, onPick, onOpen, onEn
                 </ul>
               </section>
             )}
-            {s.orphan && !d.broken.length && <p className="mt-5 text-sm leading-relaxed text-ivory-400">{t("sky.s.alone")}</p>}
+            <Links title={t("sky.s.kin")} model={model} list={alike} onPick={onPick} />
+            {alike.length > 0 && (
+              <button
+                className={`${quick} mt-3`}
+                onClick={() => void copyText(alike.map((i) => `[[${model.stars[i]!.title}]]`).join(" "), t("sky.s.kinDone"))}
+              >
+                {t("sky.s.kinCopy")}
+              </button>
+            )}
+            {s.orphan && !alike.length && !d.broken.length && <p className="mt-5 text-sm leading-relaxed text-ivory-400">{t("sky.s.alone")}</p>}
           </>
         )
       )}

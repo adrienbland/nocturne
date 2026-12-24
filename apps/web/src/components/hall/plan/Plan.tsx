@@ -83,7 +83,7 @@ export function Plan({ citadel, engine, here, onGo }: { citadel: Citadel; engine
   return (
     <section aria-labelledby="sanct-rooms" className="pt-4">
       <SectionTitle>
-        <span id="sanct-rooms">{t("plan.title")}</span>
+        <span id="sanct-rooms">{t("plan.map")}</span>
       </SectionTitle>
       <p className="-mt-2 mb-5 max-w-[60ch] text-[15px] text-ivory-400">{t("plan.lead")}</p>
       <div ref={rail} className="plan-rail">

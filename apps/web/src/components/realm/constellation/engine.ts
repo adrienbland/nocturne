@@ -2,6 +2,7 @@ import { typing } from "../alive";
 import { INK, IVORY, SAGE } from "../palette";
 import { clamp, easeBack, easeInOut, easeOut, mix } from "../stage";
 import { chooseFigures } from "./figures";
+import { HUES } from "./heavens";
 import { colorOf, halo, lay, mist, signOf, stamp, type Sign, type Stamp } from "./glyphs";
 import { PLATE } from "./layout";
 import { figureLines, local, seedOf, type Local, type Model } from "./model";
@@ -225,7 +226,7 @@ export class Sky {
       y /= r.members.length;
       const far = r.members.map((i) => Math.hypot(this.hx[i]! - x, this.hy[i]! - y)).sort((a, b) => a - b);
       const rad = Math.max(74, (far[Math.floor(far.length * 0.92)] ?? 0) + 14);
-      return { x, y, r: rad, figure: chosen[g]!, turn: (seedOf(`${r.path}!`) - 0.5) * 0.5, name: r.name, whole: r.whole };
+      return { x, y, r: rad, figure: chosen[g]!, turn: (seedOf(`${r.path}!`) - 0.5) * 0.5, name: r.name, whole: r.whole, hue: HUES[g % HUES.length]! };
     });
     this.figures = m.regions.map((_, g) => figureLines(m, g, this.hx, this.hy));
   }
@@ -1028,11 +1029,11 @@ export class Sky {
           g.stroke();
         };
         g.lineWidth = 1.25;
-        g.strokeStyle = region.whole ? SAGE : IVORY;
-        g.globalAlpha = (region.whole ? 0.95 : 0.6) * (1 - inLocal);
+        g.strokeStyle = region.whole ? SAGE : this.regions[r]!.hue;
+        g.globalAlpha = (region.whole ? 0.95 : 0.9) * (1 - inLocal);
         draw(shown.slice(0, done), tracing ?? 1);
-        g.strokeStyle = IVORY;
-        g.globalAlpha = 0.5 * (1 - inLocal);
+        g.strokeStyle = this.regions[r]!.hue;
+        g.globalAlpha = 0.72 * (1 - inLocal);
         g.setLineDash([5, 4]);
         draw(shown.slice(done));
         g.setLineDash([]);
@@ -1131,10 +1132,10 @@ export class Sky {
       if (a < 0.02) return;
       font(g, 420, size, "expanded");
       // The engraver leaves the metal bare around a name.
-      g.strokeStyle = INK;
-      g.lineWidth = size * 0.55;
+      g.strokeStyle = "#0a0a22";
+      g.lineWidth = size * 0.4;
       g.lineJoin = "round";
-      g.fillStyle = this.m!.regions[n]!.whole ? colorOf.mastered : IVORY;
+      g.fillStyle = this.m!.regions[n]!.whole ? colorOf.mastered : this.regions[n]!.hue;
       g.globalAlpha = a;
       const gap = size * 0.2;
       const d = Math.hypot(r.x, r.y);
