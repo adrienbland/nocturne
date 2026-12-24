@@ -1,6 +1,6 @@
 import { useId, useMemo, type ReactNode } from "react";
 import { useT } from "../../../i18n";
-import { fmtShortDate, todayLocal } from "../../../lib/date";
+import { getPrefs } from "../../../lib/prefs";
 import { useWidth } from "../../charts";
 import { Logo } from "../../Logo";
 
@@ -11,13 +11,19 @@ import { Logo } from "../../Logo";
 const DAYS = 56;
 export interface Stroke {
   key: string;
+  /** The day in words. */
+  day: string;
   n: number;
 }
+/** YYYY-MM-DD here: no formatter, there are hundreds of days on a page. */
+export const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 export function strokes(activity: Record<string, number>, days = DAYS): Stroke[] {
   const now = new Date();
+  const words = new Intl.DateTimeFormat(getPrefs().lang === "fr" ? "fr-FR" : "en-GB", { day: "numeric", month: "short" });
   return Array.from({ length: days }, (_, i) => {
-    const key = todayLocal(new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1 - i), 12));
-    return { key, n: activity[key] ?? 0 };
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1 - i), 12);
+    const key = dayKey(d);
+    return { key, day: words.format(d), n: activity[key] ?? 0 };
   });
 }
 /** 1 the day of the last commit, 0 a week later. */
@@ -108,14 +114,13 @@ export function Blade({ name, activity, last, height = 62, logo, className = "" 
             strokeWidth="1.600"
           />
           <path d={`M${guard + 1.500} ${c - H * 0.36}V${c + H * 0.36}`} stroke="#f7e6bd" strokeWidth="1.200" />
-          {/* Struck by night. */}
           {last && new Date(last).getHours() < 5 && <path d={`M${B + H * 0.13} ${c - th * 0.62}a${H * 0.075} ${H * 0.075} 0 1 0 ${H * 0.07} ${H * 0.1}a${H * 0.06} ${H * 0.06} 0 0 1 ${-H * 0.07} ${-H * 0.1}z`} fill="#fff" fillOpacity=".9" stroke="#050506" strokeWidth=".8" />}
           <circle cx={r} cy={c} r={r - 1} fill="#17171a" stroke="#050506" strokeWidth="2" />
           <circle cx={r} cy={c} r={r - 2.500} fill="none" stroke="#a58a5c" strokeWidth="2.600" />
           <circle cx={r} cy={c} r={r - 2.500} fill="none" stroke="#f7e6bd" strokeWidth=".8" strokeDasharray={`${r * 1.6} ${r * 9}`} strokeDashoffset={r * -3.2} />
           {days.map((d, i) => (
             <rect key={d.key} x={x0 + i * step} y={c - th} width={step} height={th * 2} fill="transparent">
-              <title>{t("forge.strandDay", { date: fmtShortDate(`${d.key}T12:00:00`), n: d.n })}</title>
+              <title>{t("forge.strandDay", { date: d.day, n: d.n })}</title>
             </rect>
           ))}
         </svg>

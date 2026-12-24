@@ -1,5 +1,4 @@
-import type { CSSProperties } from "react";
-import { fmtShortDate } from "../../../lib/date";
+import { useMemo, type CSSProperties } from "react";
 import { useT } from "../../../i18n";
 import { Logo } from "../../Logo";
 import { strokes } from "./blade";
@@ -13,7 +12,7 @@ const C = 100;
 const at = (r: number, a: number) => [C + Math.cos(a) * r, C + Math.sin(a) * r] as const;
 export function Shield({ name, activity, hot, bolts, busy, logo = 62 }: { name: string; activity?: Record<string, number>; hot: boolean; bolts: number; busy?: "wait" | "done" | "bad"; logo?: number }) {
   const t = useT();
-  const days = activity ? strokes(activity) : [];
+  const days = useMemo(() => (activity ? strokes(activity) : []), [activity]);
   return (
     <span className="smith-shield" data-hot={hot || undefined} data-busy={busy}>
       <svg viewBox="0 0 200 200" className="block w-full overflow-visible" aria-hidden="true">
@@ -26,7 +25,7 @@ export function Shield({ name, activity, hot, bolts, busy, logo = 62 }: { name: 
           const [x1, y1] = at(91 - long, a);
           return (
             <path key={d.key} d={`M${x0} ${y0}L${x1} ${y1}`} stroke={i === 55 && d.n ? "#D7263D" : d.n ? "#f2ede3" : "#8d8b90"} strokeWidth={d.n ? 4.6 : 2.2} strokeOpacity={d.n ? 0.5 + i / 112 : 0.5}>
-              <title>{t("forge.strandDay", { date: fmtShortDate(`${d.key}T12:00:00`), n: d.n })}</title>
+              <title>{t("forge.strandDay", { date: d.day, n: d.n })}</title>
             </path>
           );
         })}

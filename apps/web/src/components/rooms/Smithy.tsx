@@ -323,7 +323,6 @@ export function Smithy() {
   };
   const [pull, setPull] = useState<"" | "no" | "yes">("");
   const tug = () => {
-    // It knows who worked at night and at day: a hundred commits in the week.
     const worthy = week >= 100;
     setPull("");
     requestAnimationFrame(() => setPull(worthy ? "yes" : "no"));

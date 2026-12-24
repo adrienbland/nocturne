@@ -4,11 +4,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { Link } from "wouter";
 import { useT } from "../../i18n";
 import { api } from "../../lib/api";
-import { fmtDayMonth, fmtWeekday, todayLocal } from "../../lib/date";
+import { fmtDayMonth, fmtWeekday } from "../../lib/date";
 import { Icon } from "../Icon";
 import { Logo } from "../Logo";
 import { Skeleton } from "../ui";
 import { Bars } from "../charts";
+import { dayKey } from "./smith/blade";
 import "./smith/smith.css";
 
 /** A year of one's own commits: a square a day, what each day held, and how steady it was. */
@@ -40,7 +41,7 @@ function useDays(days: Days) {
   return useMemo(() => {
     const now = new Date();
     const list = Array.from({ length: DAYS }, (_, i) => {
-      const key = todayLocal(new Date(now.getFullYear(), now.getMonth(), now.getDate() - (DAYS - 1 - i), 12));
+      const key = dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - (DAYS - 1 - i), 12));
       return { key, n: days[key] ?? 0 };
     });
     const busy = list.filter((d) => d.n).map((d) => d.n).sort((a, b) => a - b);
