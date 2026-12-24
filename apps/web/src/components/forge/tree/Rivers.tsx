@@ -12,8 +12,7 @@ import { build } from "./model";
  */
 const SPANS = { m3: 92, y1: 365, all: 0 } as const;
 type Span = keyof typeof SPANS;
-const MOST = 36;
-const TRACK = 38;
+const MOST = 28;
 const STEP = 5;
 const DAY = 86_400_000;
 
@@ -46,8 +45,13 @@ export default function Rivers({ data, onOpen, loading, onMore }: { data: GitTre
   }, []);
 
   const m = useMemo(() => build(data, { branch: null, author: null, remotes: true, line: false }, 0), [data]);
-  const newest = data.commits.reduce((x, c) => Math.max(x, c.t), 0) * 1000;
-  const oldest = data.commits.reduce((x, c) => Math.min(x, c.t), Infinity) * 1000;
+  // Work put aside is not drawn here: it must not stretch the time either.
+  const [oldest, newest] = useMemo(() => {
+    const aside = new Set(data.stashes.map((s) => s.h));
+    let [a, b] = [Infinity, 0];
+    for (const c of data.commits) if (!aside.has(c.h)) [a, b] = [Math.min(a, c.t), Math.max(b, c.t)];
+    return [a * 1000, b * 1000];
+  }, [data]);
   const age = (Date.now() - oldest) / DAY;
   // The shortest period that holds the whole project, or its last year.
   const now: Span = span ?? (age < 100 ? "all" : (Date.now() - newest) / DAY < 60 ? "m3" : "y1");
@@ -70,7 +74,7 @@ export default function Rivers({ data, onOpen, loading, onMore }: { data: GitTre
   const drawn = useMemo(() => {
     if (!W || end <= start) return null;
     const L = 8;
-    const R = 26;
+    const R = 40;
     const x = (ms: number) => L + ((ms - start) / (end - start)) * (W - L - R);
     // Commits per step, spread over their neighbours: how wide the river is there.
     const n = Math.ceil(W / STEP) + 1;
@@ -95,7 +99,7 @@ export default function Rivers({ data, onOpen, loading, onMore }: { data: GitTre
     const spans = new Map(
       rivers.rest.map((r) => {
         const x0 = x(Math.max(start, r.fork >= 0 && r.fork < m.list.length ? Math.min(at(r.fork), r.from) : r.from));
-        const x1 = Math.max(x0 + 14, x(r.merged >= 0 ? Math.max(r.to, at(r.merged)) : r.to));
+        const x1 = Math.max(x0 + 26, x(r.merged >= 0 ? Math.max(r.to, at(r.merged)) : r.to));
         return [r.id, [x0, x1] as [number, number]];
       }),
     );
@@ -112,6 +116,7 @@ export default function Rivers({ data, onOpen, loading, onMore }: { data: GitTre
     }
     const up = Math.max(0, ...[...track.values()]);
     const down = Math.max(0, ...[...track.values()].map((k) => -k));
+    const TRACK = up + down > 9 ? 28 : 38;
     const mid = 26 + up * TRACK + 10;
     const level = (id: number) => mid - (track.get(id) ?? 0) * TRACK - Math.sign(track.get(id) ?? 0) * 6;
     const H = mid + down * TRACK + 46;
@@ -139,13 +144,13 @@ export default function Rivers({ data, onOpen, loading, onMore }: { data: GitTre
         ...r,
         open: r.merged < 0,
         x: x0,
-        label: { x: x0 + (y0 === own ? 0 : bend * 0.8), y: own - 9 - Math.max(0, wide(r.id, Math.round((x0 + bend) / STEP), 15) / 2 - 3) },
+        label: { x: Math.min(x0 + (y0 === own ? 0 : bend * 0.8), W - 6 - (r.name || "?").slice(0, 26).length * 6.4), y: own - 9 - Math.max(0, wide(r.id, Math.round((x0 + bend) / STEP), 15) / 2 - 3) },
         end: { x: x1, y: own },
         d: shape(
           x0,
           x1,
           (px) => y0 + (own - y0) * smooth((px - x0) / bend) + (y1 - own) * smooth((px - (x1 - bend)) / bend),
-          (px) => wide(r.id, Math.round(px / STEP), 15) * Math.min(1, 0.35 + (px - x0) / 30),
+          (px) => wide(r.id, Math.round(px / STEP), 15) * Math.min(1, 0.6 + (px - x0) / 30),
         ),
       };
     });
@@ -185,7 +190,7 @@ export default function Rivers({ data, onOpen, loading, onMore }: { data: GitTre
   const tell = (r: River) => {
     const day = (ms: number) => fmtShortDate(new Date(ms).toISOString());
     const what = r.id === rivers.trunk?.id ? "" : ` ${t(r.merged < 0 ? "tree.rivers.open" : "tree.rivers.merged")}`;
-    return `${t("tree.rivers.one", { name: r.name || t("tree.unnamed"), n: r.times.length, from: day(r.from), to: day(r.to) })}${what ? `${what[0]}${what.slice(1, 2).toUpperCase()}${what.slice(2)}.` : ""}`;
+    return `${t("tree.rivers.one", { name: r.name || t("tree.unnamed"), n: r.times.length, from: day(r.from), to: day(r.to) }).replace("..", ".")}${what ? `${what[0]}${what.slice(1, 2).toUpperCase()}${what.slice(2)}.` : ""}`;
   };
   const press = (r: River) => ({
     role: "button",

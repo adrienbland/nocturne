@@ -10,12 +10,12 @@ import { useAdmin } from "../../server/admin";
 import { DiffView } from "../../server/Git";
 import { Dialog, Skeleton } from "../../ui";
 import { treeUrl, type Here, type Source } from "./api";
-import { initials, toneOf } from "./look";
+import { initials, toneOf, TONES_CLASS } from "./look";
 import { childrenOf, leaves, WORK, type Model } from "./model";
 import { Tag } from "./Drawing";
 
 /** A commit, opened: what it says, what it changes, what comes before and after, and where its branch leaves. */
-export function CommitPanel({ source, data, model: m, row, here, menu, onJump }: { source: Source; data: GitTreePage; model: Model; row: number; here?: Here; menu: MenuEntry[]; onJump: (h: string) => void }) {
+export function CommitPanel({ source, data, model: m, row, here, menu, bare = false, onJump }: { source: Source; data: GitTreePage; model: Model; row: number; here?: Here; menu: MenuEntry[]; /** Its title is already written above. */ bare?: boolean; onJump: (h: string) => void }) {
   const t = useT();
   const admin = useAdmin();
   const c = m.list[row]!;
@@ -45,12 +45,15 @@ export function CommitPanel({ source, data, model: m, row, here, menu, onJump }:
     );
   };
 
+  const actions = <MenuButton label={t("tree.menu", { name: work ? t("tree.work") : c.s })} build={() => menu} />;
   return (
-    <section aria-label={work ? t("tree.work") : c.s}>
-      <div className="flex items-start gap-3">
-        <h3 className="title min-w-0 flex-1 text-[19px] leading-snug text-ivory-50 [overflow-wrap:anywhere]">{work ? t("tree.work") : c.s}</h3>
-        <MenuButton label={t("tree.menu", { name: work ? t("tree.work") : c.s })} build={() => menu} />
-      </div>
+    <section aria-label={work ? t("tree.work") : c.s} className={TONES_CLASS}>
+      {!bare && (
+        <div className="flex items-start gap-3">
+          <h3 className="title min-w-0 flex-1 text-[19px] leading-snug text-ivory-50 [overflow-wrap:anywhere]">{work ? t("tree.work") : c.s}</h3>
+          {actions}
+        </div>
+      )}
       {labels && (
         <p className="mt-2.5 flex flex-wrap gap-1.5">
           {labels.map((l) => (
@@ -77,6 +80,7 @@ export function CommitPanel({ source, data, model: m, row, here, menu, onJump }:
           <button className="num ml-auto min-h-10 shrink-0 text-[13px] text-ivory-400 underline decoration-ink-600 underline-offset-4 hover:text-ivory-100" title={t("forge.git.copyHash")} onClick={() => void navigator.clipboard?.writeText(d?.hash ?? c.h).then(() => toast(t("forge.copied")))}>
             {c.h.slice(0, 8)}
           </button>
+          {bare && actions}
         </div>
       )}
       {d?.committer && <p className="mt-1.5 text-[13px] text-ivory-500">{t("tree.by", { name: d.author, by: d.committer })}</p>}
@@ -84,13 +88,25 @@ export function CommitPanel({ source, data, model: m, row, here, menu, onJump }:
 
       {way && (
         <div className="mt-5 border-l-2 pl-3.5" style={{ borderColor: tone }}>
-          {way.base < 0 ? (
+          {way.base < 0 && !way.done ? (
             <p className="text-sm text-ivory-300">{t("tree.leavesNone", { name: way.name || t("tree.unnamed"), main: data.main! })}</p>
-          ) : way.ahead === 0 ? (
-            <p className="text-sm text-ivory-300">
-              {way.name ? `${way.name} : ` : ""}
-              {t("tree.leavesDone", { main: data.main! })}
-            </p>
+          ) : way.done ? (
+            <>
+              {way.base >= 0 && (
+                <>
+                  <p className="text-sm text-ivory-200">{t("tree.left", { name: way.name || t("tree.unnamed") })}</p>
+                  <ul>{link(way.base, m.list[way.base]!.h)}</ul>
+                </>
+              )}
+              {way.merged >= 0 ? (
+                <>
+                  <p className="text-sm text-ivory-200">{t("tree.cameBack")}</p>
+                  <ul>{link(way.merged, m.list[way.merged]!.h)}</ul>
+                </>
+              ) : (
+                <p className="text-[13px] text-ivory-400">{t("tree.leavesDone", { main: data.main! })}</p>
+              )}
+            </>
           ) : (
             <>
               <p className="text-sm text-ivory-200">{t("tree.leaves", { name: way.name || t("tree.unnamed"), main: data.main! })}</p>

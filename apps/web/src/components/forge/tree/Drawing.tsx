@@ -77,7 +77,9 @@ export function Drawing({ data, model: m, size, thumb, over, selected, onSelect,
     return () => o.disconnect();
   }, []);
   const least = PAD * 2 + Math.min(g.width, 2) * W;
-  const paneW = Math.round(Math.min(whole, Math.max(least, Math.min(lanes ?? room * (thumb ? 0.3 : 0.36), room * 0.7))));
+  // A few branches far away do not push the messages of all the others.
+  const usual = useMemo(() => [...g.lane].sort((a, b) => a - b)[Math.floor(n * 0.92)] ?? 0, [g, n]);
+  const paneW = Math.round(Math.min(whole, Math.max(least, Math.min(lanes ?? Math.min(PAD * 2 + (usual + 2) * W, room * (thumb ? 0.3 : 0.36)), room * 0.7))));
   const [aside, setAside] = useState(0);
   const onAside = () => {
     const x = Math.round((pane.current?.scrollLeft ?? 0) / W) * W;
@@ -192,6 +194,7 @@ export function Drawing({ data, model: m, size, thumb, over, selected, onSelect,
       role="listbox"
       tabIndex={0}
       aria-label={label}
+      aria-description={t("tree.pickHint")}
       aria-activedescendant={row >= 0 && row >= first && row <= last ? `c-${selected}` : undefined}
       className={`relative select-none rounded-md outline-none focus-visible:shadow-[0_0_0_2px_#D7263D] ${ruler && n > 60 ? "lg:mr-[4.75rem]" : ""} ${TONES_CLASS}`}
       style={{ height: n * H }}

@@ -1,5 +1,5 @@
 import type { GitTreeCommit, GitTreePage, GitTreeRef } from "@nocturne/shared";
-import { ancestors, compare, lay, mergedName, rowsOf, sift, type Layout, type Node, type Tip } from "./layout";
+import { ancestors, compare, lay, rowsOf, sift, type Layout, type Node, type Tip } from "./layout";
 
 /** From what Git says to what is drawn: filters, order of the branches, names on each commit. */
 
@@ -102,14 +102,15 @@ export function build(d: GitTreePage, f: TreeFilter, dirty: number): Model {
   return { list, at, g, labels, main: d.main && first?.name === d.main ? (at.get(first.h) ?? -1) : -1, merge };
 }
 
-/** The branch a commit was made on, and where that branch leaves the main one. */
+/** The branch a commit was made on, where that branch leaves the main one, and the merge that brought it back. */
 export function leaves(m: Model, row: number) {
   const s = m.g.strands[m.g.strand[row]!];
   if (!s || m.main < 0 || m.g.strand[row] === m.g.strand[m.main]) return null;
   const c = compare(m.list, m.at, s.first, m.main);
-  return { name: s.name, live: s.live, tip: s.first, ...c };
+  // Once merged, the last commit in common is its own tip: where it left is told by its line.
+  const done = c.ahead === 0;
+  return { name: s.name, ahead: c.ahead, behind: c.behind, base: done ? (s.fork < m.list.length ? s.fork : -1) : c.base, merged: done ? s.merged : -1, done };
 }
-export const nameOf = (c: GitTreeCommit, k = 0) => mergedName(c.s, k);
 /** Rows of the commits made just after this one. */
 export function childrenOf(m: Model, row: number): number[] {
   const h = m.list[row]!.h;

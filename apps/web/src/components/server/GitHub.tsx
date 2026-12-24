@@ -40,7 +40,10 @@ export function GitHubView() {
   });
   const repos = useQuery({ queryKey: ["gh", "repos"], queryFn: () => api<GhRepo[]>("/api/github/repos"), retry: false, staleTime: 120_000 });
   // "/github?repo=owner/name": straight to a repository.
-  const asked = new URLSearchParams(useSearch()).get("repo");
+  const params = new URLSearchParams(useSearch());
+  const asked = params.get("repo");
+  // The tree takes the whole width.
+  const whole = Boolean(asked) && params.get("tab") === "graph";
   // The name alone is enough for one of yours.
   const open = asked && !asked.includes("/") ? (repos.data?.find((r) => r.name === asked)?.nameWithOwner ?? (repos.data ? asked : null)) : asked;
   const [words, setWords] = useState("");
@@ -85,8 +88,8 @@ export function GitHubView() {
       </div>
       {act.isPending && <p className="mb-3 text-sm text-ivory-400">{t("gh.working")}</p>}
       {/* On a phone, one thing at a time: the list, then the repository. */}
-      <div className="grid gap-x-10 gap-y-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
-        <div className={open ? "max-lg:hidden" : ""}>
+      <div className={`grid gap-x-10 gap-y-6 ${whole ? "" : "lg:grid-cols-[17rem_minmax(0,1fr)]"}`}>
+        <div className={whole ? "hidden" : open ? "max-lg:hidden" : ""}>
           <input className="field mb-2" type="search" aria-label={t("forge.gh.find")} placeholder={t("forge.gh.find")} value={words} onChange={(e) => setWords(e.target.value)} />
           {!repos.data && !repos.isError && <Skeleton className="h-64" />}
           <ul className="lg:max-h-[75vh] lg:overflow-y-auto">
@@ -124,7 +127,7 @@ function RepoPanel({ repo }: { repo: string }) {
   return (
     <section className="min-w-0" aria-label={repo}>
       <header className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1">
-        <Link href="/github" className="pill-ghost size-10 px-0 lg:hidden" aria-label={t("git.all")}>
+        <Link href="/github" className={`pill-ghost size-10 px-0 ${tab === "graph" ? "" : "lg:hidden"}`} aria-label={t("git.all")}>
           <Icon name="back" className="size-[18px]" />
         </Link>
         <h2 className="title flex min-w-0 flex-1 items-center gap-3 break-words text-2xl text-ivory-50">

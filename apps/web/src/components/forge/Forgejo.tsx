@@ -1,7 +1,7 @@
 import type { ForgejoRepo, ForgejoStatus, ForgeProject, ForgeProjectDetail } from "@nocturne/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import { useT } from "../../i18n";
 import { api } from "../../lib/api";
 import { fmtAgo } from "../../lib/date";
@@ -13,6 +13,7 @@ import { AdminBar, bytes, useAdmin } from "../server/admin";
 import { Confirm } from "../server/kit";
 import { Dialog, Empty, Field, SectionTitle, Skeleton, SwitchRow } from "../ui";
 import { fk, useForge } from "./common";
+import { Tree } from "./tree/Tree";
 
 /** The Git server of the house: its repositories, and sending projects to it. */
 
@@ -31,6 +32,8 @@ export function ForgejoPanel({ projects }: { projects: ForgeProject[] }) {
   const [open, setOpen] = useState<"connect" | "publish" | "mirror" | "forget" | null>(null);
   const push = usePush();
   const sync = useForge((slug: string) => api("/api/forge/forgejo/sync", { body: { slug } }), () => toast(t("forge.fj.syncing")));
+  const [, go] = useLocation();
+  const shown = new URLSearchParams(useSearch()).get("repo");
   const forget = useForge(() => api("/api/forge/forgejo", { method: "DELETE" }));
   if (!s.data) return <Skeleton className="h-60" />;
   if (!s.data.token)
@@ -47,8 +50,29 @@ export function ForgejoPanel({ projects }: { projects: ForgeProject[] }) {
         </div>
       </>
     );
+  if (shown) {
+    const page = `${s.data.url}/${shown}`;
+    return (
+      <>
+        <div className="mb-5 flex flex-wrap items-center gap-3">
+          <Link href="/projects?t=forgejo" className="pill-ghost size-10 px-0" aria-label={t("git.all")}>
+            <Icon name="back" className="size-[18px]" />
+          </Link>
+          <h2 className="title flex min-w-0 flex-1 items-center gap-3 break-words text-2xl text-ivory-50">
+            <Logo kind="project" name={shown} size={32} pick />
+            {shown.split("/")[1]}
+          </h2>
+          <a href={page} target="_blank" rel="noreferrer" className="link inline-flex min-h-10 items-center text-sm">
+            {t("forge.fj.openThere")}
+          </a>
+        </div>
+        <Tree key={shown} source={{ kind: "forgejo", name: shown, web: (h) => `${page}/commit/${h}` }} />
+      </>
+    );
+  }
   const titles = new Map(projects.map((p) => [p.name, p.title]));
   const menu = (r: ForgejoRepo): MenuEntry[] => [
+    !r.empty && { label: t("tree.commits"), icon: "branch", run: () => go(r.local ? `/git?repo=${encodeURIComponent(r.local)}` : `/projects?t=forgejo&repo=${encodeURIComponent(r.slug)}`) },
     r.local && { label: t("forge.fj.push"), disabled: !admin.open, run: () => push.mutate({ project: r.local!, slug: r.slug }) },
     r.mirror && { label: t("forge.fj.sync"), icon: "refresh", disabled: !admin.open, run: () => sync.mutate(r.slug) },
     { label: t("forge.fj.openThere"), icon: "external", run: () => window.open(r.url, "_blank", "noopener") },

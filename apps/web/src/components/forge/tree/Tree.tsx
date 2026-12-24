@@ -1,7 +1,6 @@
 import type { GitTreePage } from "@nocturne/shared";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useT } from "../../../i18n";
-import { fmtAgo } from "../../../lib/date";
 import { askText, toast, type MenuEntry } from "../../../lib/menu";
 import { Icon } from "../../Icon";
 import { useAdmin } from "../../server/admin";
@@ -163,7 +162,8 @@ export function Tree({ source, here, start }: { source: Source; here?: Here; sta
   };
 
   const filters = [branch !== null, author !== null, Boolean(path), prefs.line, !prefs.remotes].filter(Boolean).length;
-  const panel = row >= 0 && <CommitPanel key={selected!} source={source} data={data} model={m} row={row} here={here} menu={menu(row)} onJump={jump} />;
+  const filterFields = <Filters data={data} branch={branch} author={author} path={path} prefs={prefs} onBranch={setBranch} onAuthor={setAuthor} onPath={setPath} onPrefs={setPrefs} onReset={filters ? reset : null} />;
+  const panel = row >= 0 && <CommitPanel key={selected!} bare={!wide} source={source} data={data} model={m} row={row} here={here} menu={menu(row)} onJump={jump} />;
   const count = data.refs.filter((r) => r.kind === "branch").length + new Set(data.refs.filter((r) => r.kind === "remote" && !data.refs.some((b) => b.kind === "branch" && r.name.endsWith(`/${b.name}`))).map((r) => r.name)).size;
   return (
     <div ref={box}>
@@ -186,7 +186,7 @@ export function Tree({ source, here, start }: { source: Source; here?: Here; sta
         </Suspense>
       ) : (
         <>
-          <div ref={bar} className="sticky z-[6] -mx-2 bg-ink-950 px-2 py-2" style={{ top: over.page }}>
+          <div ref={bar} className="sticky z-[6] -mx-4 bg-ink-950 px-4 py-2 md:-mx-10 md:px-10" style={{ top: over.page }}>
             <div className="flex flex-wrap items-center gap-2">
               <input
                 className="field min-w-0 flex-1 basis-40 lg:max-w-sm"
@@ -218,11 +218,11 @@ export function Tree({ source, here, start }: { source: Source; here?: Here; sta
                 </button>
               )}
             </div>
-            {open && !thumb && <Filters data={data} branch={branch} author={author} path={path} prefs={prefs} onBranch={setBranch} onAuthor={setAuthor} onPath={setPath} onPrefs={setPrefs} onReset={filters ? reset : null} />}
           </div>
+          {open && !thumb && filterFields}
           {open && thumb && (
             <Dialog title={t("tree.filters")} onClose={() => setOpen(false)}>
-              <Filters data={data} branch={branch} author={author} path={path} prefs={prefs} onBranch={setBranch} onAuthor={setAuthor} onPath={setPath} onPrefs={setPrefs} onReset={filters ? reset : null} />
+              {filterFields}
             </Dialog>
           )}
           <div className={panel && wide ? "grid grid-cols-[minmax(0,1fr)_23rem] gap-x-8" : ""}>
@@ -262,7 +262,7 @@ export function Tree({ source, here, start }: { source: Source; here?: Here; sta
             )}
           </div>
           {panel && !wide && (
-            <Dialog title={selected === WORK ? t("tree.work") : (row >= 0 && fmtAgo(new Date(m.list[row]!.t * 1000).toISOString())) || ""} onClose={() => setSelected(null)}>
+            <Dialog title={selected === WORK ? t("tree.work") : m.list[row]!.s} onClose={() => setSelected(null)}>
               {panel}
             </Dialog>
           )}
