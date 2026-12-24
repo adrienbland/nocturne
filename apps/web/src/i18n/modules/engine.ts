@@ -104,6 +104,13 @@ export const fr = {
   "eng.log.lasted": "arrêté {t}",
   "eng.audit.refused": "Refusés seulement, {n}",
   "eng.log.copied": "Ligne copiée.",
+  "eng.game.fits": "{name} prendrait jusqu'à {n}, la place y est",
+  "eng.game.over": "{name} prendrait jusqu'à {n}, c'est trop",
+  "eng.game.rest": "le reste du serveur",
+  "eng.game.free": "libre",
+  "eng.game.invite": "Rejoins-moi sur {name} ({game}). Adresse à entrer dans le jeu : {a}",
+  "eng.game.invited": "Invitation copiée, à coller dans ta conversation.",
+  "eng.game.inviteDo": "Copier une invitation",
 };
 
 export const en: Record<keyof typeof fr, string> = {
@@ -211,4 +218,11 @@ export const en: Record<keyof typeof fr, string> = {
   "eng.log.lasted": "down for {t}",
   "eng.audit.refused": "Refused only, {n}",
   "eng.log.copied": "Line copied.",
+  "eng.game.fits": "{name} would take up to {n}, there is room",
+  "eng.game.over": "{name} would take up to {n}, too much",
+  "eng.game.rest": "the rest of the server",
+  "eng.game.free": "free",
+  "eng.game.invite": "Join me on {name} ({game}). Address to enter in the game: {a}",
+  "eng.game.invited": "Invitation copied, paste it in your chat.",
+  "eng.game.inviteDo": "Copy an invitation",
 };

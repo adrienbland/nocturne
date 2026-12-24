@@ -6,6 +6,7 @@ import { api } from "../../../lib/api";
 import { toast } from "../../../lib/menu";
 import { SectionTitle, Skeleton } from "../../ui";
 import { useAdmin } from "../admin";
+import { Face } from "../engine/Worlds";
 import { useSend } from "../kit";
 import { url } from "./shared";
 
@@ -36,7 +37,8 @@ export function Players({ s }: { s: GameServer }) {
         {s.names.length ? (
           <ul className="max-w-3xl">
             {s.names.map((n) => (
-              <li key={n} className="row flex min-h-14 flex-wrap items-center gap-2 py-1.5">
+              <li key={n} className="row flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 py-2">
+                <Face name={n} size={40} />
                 <span className="min-w-0 flex-1 basis-32 truncate text-[15px] text-ivory-100">
                   {n}
                   {q.data?.ops.includes(n) && <span className="ml-2 text-[13px] text-ivory-400">{t("gm.w.isOp")}</span>}
@@ -90,7 +92,10 @@ function List({ title, hint, names, off, drop, onAdd, onDrop }: { title: string;
       <ul className="scrollbar-thin max-h-80 overflow-y-auto">
         {names.map((n) => (
           <li key={n} className="row flex min-h-11 items-center justify-between gap-3 text-[15px] text-ivory-100">
-            <span className="min-w-0 truncate">{n}</span>
+            <span className="flex min-w-0 items-center gap-3">
+              <Face name={n} size={24} />
+              <span className="truncate">{n}</span>
+            </span>
             <button className="link shrink-0 text-[13px]" disabled={off} aria-label={`${drop} ${n}`} onClick={() => onDrop(n)}>
               {drop}
             </button>
