@@ -41,6 +41,23 @@ export function openapi(server: string) {
       },
       "/api/v1/search": { get: op("search", "Search the whole hub", { parameters: [query("q", "Words")] }) },
       "/api/v1/lights": { get: op("lights", "What a keyboard shows, as server-sent events that never end: a picture (keys, base), a flash, a wave, or off") },
+      "/api/v1/models": { get: op("models", "The models trained here: what each job is ready to do, and the small ones with their score") },
+      "/api/v1/models/jobs/{job}": {
+        post: op("models", "Ask the model that holds a job; { suggestion: null } when there is none or when it is not sure", {
+          parameters: [path("job", "category, commit, capture, alert, ask, command, rule, receipt, english, sheet, quiz, name, review, reply, mail or file")],
+          requestBody: json({ text: str("What most jobs read"), prompt: str("For ask"), diff: str("For commit and review"), label: str("For category"), cents: { type: "integer", description: "For category" }, type: str("For alert"), title: str("For alert") }, []),
+        }),
+      },
+      "/api/v1/models/suggestions/{id}": {
+        post: op("models", "Say what became of a suggestion; a correction becomes an example for the next version", {
+          parameters: [path("id", "Id of the suggestion")],
+          requestBody: json({ verdict: { type: "string", enum: ["kept", "corrected", "dismissed"] }, final: str("The right answer, when corrected") }, ["verdict"]),
+        }),
+      },
+      "/api/v1/models/small/{id}": {
+        get: op("models", "The last forecast, or the last odd moments", { parameters: [path("id", "Id of the model")] }),
+        post: op("models", "The answer of a small model to a text", { parameters: [path("id", "Id of the model")], requestBody: json({ text: str("The text") }, ["text"]) }),
+      },
       "/api/v1/share": {
         post: op("share", "Share a text or a file (50 MB) by secret link", {
           parameters: [query("name", "Name of the file"), query("hours", "Life of the link, 24 by default, 720 at most"), query("max", "Number of openings")],

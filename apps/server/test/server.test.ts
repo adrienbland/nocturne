@@ -169,6 +169,14 @@ test("API keys, quick actions, capture, events and shares through the real app",
   assert.deepEqual(await unbox((await app.inject({ method: "POST", url: `/api/public/shares/${id}` })).rawPayload), Buffer.from([1, 2, 3]));
   assert.equal((await as("POST", "/api/v1/share", { text: "Bonjour" }, wide)).statusCode, 201);
   assert.equal((await app.inject({ method: "POST", url: "/api/v1/share", body: Buffer.from([9]), headers: { authorization: `Bearer ${wide}`, "content-type": "application/octet-stream" } })).statusCode, 201);
+  // The models: nothing is trained yet, so nothing answers, and only a key with the right may ask.
+  const brain = (await as("POST", "/api/server/keys", { name: "Modèles", scopes: ["models"] })).json().token as string;
+  assert.equal((await as("GET", "/api/v1/models", undefined, wide)).statusCode, 403);
+  assert.equal((await as("GET", "/api/v1/models", undefined, brain)).json().jobs.length, 16);
+  assert.deepEqual((await as("POST", "/api/v1/models/jobs/command", { text: "quels ports sont ouverts ?" }, brain)).json(), { suggestion: null });
+  assert.equal((await as("POST", "/api/v1/models/jobs/rm", { text: "x" }, brain)).statusCode, 400);
+  assert.equal((await as("POST", "/api/v1/models/suggestions/none", { verdict: "kept" }, brain)).statusCode, 404);
+  assert.equal((await as("GET", "/api/v1/models/small/none", undefined, brain)).statusCode, 404);
   const doc = (await app.inject({ method: "GET", url: "/api/v1/openapi.json" })).json();
   assert.ok(doc.paths["/api/v1/expenses"].post);
 

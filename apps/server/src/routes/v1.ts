@@ -1,5 +1,5 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
-import type { BudgetAccount, BudgetSummary, SearchHit, ServerSummary } from "@nocturne/shared";
+import type { BudgetAccount, BudgetSummary, LabJobId, LabJobInput, SearchHit, ServerSummary } from "@nocturne/shared";
 import { randomBytes, randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { euroCents } from "../lib/euro-cents.js";
@@ -7,6 +7,8 @@ import { getState } from "../lib/state.js";
 import { localDate } from "../lib/time.js";
 import type { Automations } from "../services/automations.js";
 import { EVENT_TYPE_RE, type EventLevel } from "../services/events.js";
+import { modelsDoor } from "../services/lab-door.js";
+import { JOBS } from "../services/lab-jobs.js";
 import type { Shares } from "../services/shares.js";
 import { seal } from "../services/seal.js";
 import { studyStats } from "../services/study.js";
@@ -27,10 +29,11 @@ import { openapi } from "./v1-doc.js";
  *   search    GET  /api/v1/search?q=
  *   share     POST /api/v1/share             { text } or a file as the body; gives back a secret link
  *   lights    GET  /api/v1/lights            what the keyboard shows, as server-sent events (the relay of a PC)
+ *   models    GET  /api/v1/models, POST /api/v1/models/jobs/<job>, POST /api/v1/models/suggestions/<id>, GET|POST /api/v1/models/small/<id>
  * The same list, readable by programs: GET /api/v1/openapi.json.
  */
 
-export const SCOPES = ["read", "actions", "capture", "events", "server", "budget", "search", "share", "lights"] as const;
+export const SCOPES = ["read", "actions", "capture", "events", "server", "budget", "search", "share", "lights", "models"] as const;
 export type Scope = (typeof SCOPES)[number];
 /** First words of the events Nocturne publishes about itself. "build" and "release" stay open: other machines build too. */
 const OWN_AREAS = new Set("app backup budget chaos container docker eco game git honeypot journal lab network note preview rule schedule service stack manual".split(" "));
@@ -362,6 +365,66 @@ export function registerV1(hub: Hub, { rules, doCapture, inner, innerPost, share
     const k = enter(req, reply, "lights");
     if (k) line.listen(req, reply, k.id, () => !!db.prepare("SELECT 1 FROM api_keys WHERE id = ?").get(k.id));
   });
+
+  /* ── The models trained here ── */
+
+  const models = modelsDoor(hub);
+  const answer = async (reply: FastifyReply, work: () => unknown) => {
+    try {
+      return await work();
+    } catch (e) {
+      const status = (e as { status?: number }).status;
+      if (!status) throw e;
+      return reply.code(status).send({ error: (e as Error).message });
+    }
+  };
+  const words = { type: "string", minLength: 1, maxLength: 20_000 };
+
+  app.get("/api/v1/models", async (req, reply) => {
+    if (!enter(req, reply, "models")) return reply;
+    return models.list();
+  });
+
+  app.post<{ Params: { job: LabJobId }; Body: LabJobInput[LabJobId] }>(
+    "/api/v1/models/jobs/:job",
+    {
+      schema: {
+        params: { type: "object", properties: { job: { type: "string", enum: [...JOBS] } } },
+        body: { type: "object", properties: { text: words, prompt: words, diff: words, label: words, title: words, type: words, cents: { type: "integer" } } },
+      },
+    },
+    async (req, reply) => {
+      if (!enter(req, reply, "models")) return reply;
+      return { suggestion: await models.ask(req.params.job, req.body) };
+    },
+  );
+
+  app.post<{ Params: { id: string }; Body: { verdict: "kept" | "corrected" | "dismissed"; final?: string } }>(
+    "/api/v1/models/suggestions/:id",
+    {
+      schema: {
+        body: { type: "object", required: ["verdict"], additionalProperties: false, properties: { verdict: { type: "string", enum: ["kept", "corrected", "dismissed"] }, final: words } },
+      },
+    },
+    async (req, reply) => {
+      if (!enter(req, reply, "models")) return reply;
+      return models.judge(req.params.id, req.body.verdict, req.body.final) ? { ok: true } : reply.code(404).send({ error: "Unknown suggestion." });
+    },
+  );
+
+  app.get<{ Params: { id: string } }>("/api/v1/models/small/:id", async (req, reply) => {
+    if (!enter(req, reply, "models")) return reply;
+    return answer(reply, () => models.read(req.params.id));
+  });
+
+  app.post<{ Params: { id: string }; Body: { text: string } }>(
+    "/api/v1/models/small/:id",
+    { schema: { body: { type: "object", required: ["text"], additionalProperties: false, properties: { text: words } } } },
+    async (req, reply) => {
+      if (!enter(req, reply, "models")) return reply;
+      return answer(reply, () => models.read(req.params.id, req.body.text));
+    },
+  );
 
   app.get("/api/v1/openapi.json", async (req) => openapi(`${req.protocol}://${req.host}`));
   /** For the bot: a text by secret link, from the address the app was last set up from. */
