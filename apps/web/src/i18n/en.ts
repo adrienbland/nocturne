@@ -907,7 +907,6 @@ export const en: Record<MessageKey, string> = {
   "git.clean": "clean",
   "git.noRemote": "no remote",
   "git.heatmap": "Commits this year",
-  "git.yearTotal": "{n} commits in the last 365 days, across all repositories",
   "git.all": "All repositories",
   "git.branch": "Branch",
   "git.fetch": "Fetch",

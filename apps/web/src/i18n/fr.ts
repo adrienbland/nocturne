@@ -924,7 +924,6 @@ export const fr = {
   "git.clean": "propre",
   "git.noRemote": "pas de remote",
   "git.heatmap": "Commits de l'année",
-  "git.yearTotal": "{n} commits sur les 365 derniers jours, tous dépôts confondus",
   "git.all": "Tous les dépôts",
   "git.branch": "Branche",
   "git.fetch": "Fetch",
