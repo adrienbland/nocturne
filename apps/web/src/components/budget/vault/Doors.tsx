@@ -34,7 +34,7 @@ export const Stage = ({ step }: { step: "accounts" | "operations" | "check" | "p
   );
 
 /** The door of a safe, its wheel and its bolts: they turn and draw back when one stands before it. */
-const Safe = ({ kind }: { kind: BudgetAccount["kind"] }) => (
+export const Safe = ({ kind }: { kind: BudgetAccount["kind"] }) => (
   <svg viewBox="0 0 200 128" className="v-safe block w-full" aria-hidden="true">
     <rect x="2" y="2" width="196" height="124" rx="5" fill="#121114" stroke="#000" strokeWidth="2" />
     <path d="M4 4H196" stroke="#a5a4ab" strokeOpacity=".55" strokeWidth="1.200" />

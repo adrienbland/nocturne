@@ -1,0 +1,127 @@
+/* The vault: what answers the hand. Nothing here runs by itself. */
+.vr-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(38rem 20rem at 64% 88%, rgb(255 190 96 / 0.17), rgb(238 150 72 / 0.05) 55%, transparent 76%);
+}
+.vr-glow[data-open] {
+  background: radial-gradient(44rem 26rem at 66% 46%, rgb(255 200 96 / 0.34), rgb(238 150 72 / 0.09) 55%, transparent 76%);
+}
+.vr-lift > :first-child {
+  transition: transform 0.26s cubic-bezier(0.25, 1.6, 0.45, 1);
+  transform-origin: 50% 100%;
+}
+.vr-lift:is(:hover, :focus-visible) > :first-child {
+  transform: translateY(-5px) scale(1.03);
+}
+.vr-lift:active > :first-child {
+  transform: translateY(1px) scale(0.99);
+}
+.room-thing.v-host:is(:hover, :focus-visible) > .v-chest {
+  filter: brightness(1.15);
+}
+
+/* The round door */
+.vr-press {
+  border-radius: 50%;
+}
+.vr-wheel {
+  transition: transform 0.62s cubic-bezier(0.3, 1.45, 0.45, 1);
+}
+.vr-press:hover .vr-wheel {
+  filter: brightness(1.18);
+}
+.vr-press:active .vr-leaf {
+  filter: brightness(0.9);
+}
+.vr-leaf {
+  transform-origin: -101px 0;
+  transition: transform 1.1s cubic-bezier(0.5, 0, 0.2, 1);
+}
+.vr-door.is-open .vr-leaf {
+  transform: scaleX(0.13) skewY(-7deg);
+}
+.vr-breath {
+  animation: vr-rise 0.9s ease-out;
+}
+@keyframes vr-rise {
+  from {
+    transform: translate(8px, 10px);
+    opacity: 0;
+  }
+}
+
+/* Chains and weights */
+.vr-swing {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform-origin: 50% 0;
+  transition: transform 0.8s cubic-bezier(0.3, 2.2, 0.5, 1);
+}
+.vr-chain:is(:hover, :focus-visible) .vr-swing {
+  transform: rotate(3.2deg);
+}
+.vr-links {
+  display: block;
+  flex: none;
+  width: 9px;
+  margin-bottom: -5px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='16'%3E%3Cellipse cx='4.500' cy='4.500' rx='3' ry='5' fill='none' stroke='%23111' stroke-width='3'/%3E%3Cellipse cx='4.500' cy='4.500' rx='3' ry='5' fill='none' stroke='%23a5a4ab' stroke-width='1.400'/%3E%3Cpath d='M4.500 7v9' stroke='%23111' stroke-width='3.400'/%3E%3Cpath d='M4.500 7v9' stroke='%2377767e' stroke-width='1.800'/%3E%3C/svg%3E") 0 100% / 9px 16px;
+}
+
+/* Niches, scale, stone, mouse */
+.vr-niche:is(:hover, :focus-visible) > svg {
+  filter: brightness(1.25);
+}
+.vr-scale:is(:hover, :focus-visible) > svg {
+  filter: brightness(1.12);
+}
+.vr-brick-stone {
+  transition: transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.vr-brick:hover .vr-brick-stone {
+  transform: translateX(2px);
+}
+.vr-brick .is-out .vr-brick-stone {
+  transform: translate(9px, 63px) rotate(8deg);
+}
+@keyframes vr-run {
+  0% {
+    transform: translateX(-4px);
+  }
+  12%,
+  26% {
+    transform: translateX(26px);
+  }
+  32% {
+    transform: translateX(26px) scaleX(-1);
+  }
+  100% {
+    transform: translateX(-560px) scaleX(-1);
+  }
+}
+.vr-mouse {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: vr-run 2.5s cubic-bezier(0.45, 0.1, 0.6, 0.9) both;
+}
+.room-thing.v-door .v-safe {
+  height: 100%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vr-lift > :first-child,
+  .vr-wheel,
+  .vr-leaf,
+  .vr-swing,
+  .vr-brick-stone {
+    transition: none;
+  }
+  .vr-breath,
+  .vr-mouse {
+    animation: none;
+  }
+}
