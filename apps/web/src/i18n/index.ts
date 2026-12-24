@@ -26,8 +26,8 @@ import * as tree from "./modules/tree";
 import * as rooms from "./modules/rooms";
 import * as today from "./modules/today";
 import * as tower from "./modules/tower";
-import * as vault from "./modules/vault";
 import * as school from "./modules/school";
+import * as vault from "./modules/vault";
 
 /** Each area keeps its own words in modules/ (French first, English checked against it). */
 const fr = { ...baseFr, ...shell.fr, ...budget.fr, ...forge.fr, ...server.fr, ...docker.fr, ...learn.fr, ...lang.fr, ...watch.fr, ...discord.fr, ...lab.fr, ...lights.fr, ...games.fr, ...typing.fr, ...realm.fr, ...creatures.fr, ...spells.fr, ...sanctuary.fr, ...relics.fr, ...constellation.fr, ...logos.fr, ...tree.fr, ...rooms.fr, ...today.fr, ...tower.fr, ...vault.fr, ...school.fr };
