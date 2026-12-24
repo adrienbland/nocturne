@@ -7,7 +7,7 @@ import { Icon } from "./Icon";
 import { Sheet } from "./Overlay";
 import { Bars, Heat } from "./charts";
 import { BOXES, CardDeck, CardFile, CardForm, type Box } from "./school/Deck";
-import { useAhead, useStudy } from "./school/library";
+import { locale, useAhead, useStudy } from "./school/library";
 import "./school/desk.css";
 import { Meter, Skeleton } from "./ui";
 
@@ -70,9 +70,9 @@ export function StudyTracker({ examId }: { examId?: string }) {
           <p className="mt-1 text-sm text-ivory-300">{d.today.met ? t("track.doneLead") : t("track.lead")}</p>
           <div className="wicks" role="img" aria-label={t("track.week7", { n: d.week.met })}>
             {week.map((x, i) => (
-              <span key={x.date} className="wick" data-lit={x.met || undefined} data-now={i === week.length - 1 || undefined} title={`${noon(x.date).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}, ${t("track.cell", { c: x.cards, q: x.quizzes })}`}>
+              <span key={x.date} className="wick" data-lit={x.met || undefined} data-now={i === week.length - 1 || undefined} title={`${noon(x.date).toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long" })}, ${t("track.cell", { c: x.cards, q: x.quizzes })}`}>
                 <i style={{ height: `${2.1 + share(x) * 3.3}rem` }} />
-                <b>{noon(x.date).toLocaleDateString(undefined, { weekday: "narrow" })}</b>
+                <b>{noon(x.date).toLocaleDateString(locale(), { weekday: "narrow" })}</b>
               </span>
             ))}
           </div>
@@ -137,7 +137,7 @@ export function StudyTracker({ examId }: { examId?: string }) {
             label={t("track.aheadLong")}
             say={(v) => t("deck.sizeN", { n: v })}
             height={168}
-            points={coming.map((x, i) => ({ at: noon(x.date).toLocaleDateString(undefined, i ? { weekday: "short", day: "numeric" } : { weekday: "short" }), v: x.due, expected: i > 0 }))}
+            points={coming.map((x, i) => ({ at: noon(x.date).toLocaleDateString(locale(), i ? { weekday: "short", day: "numeric" } : { weekday: "short" }), v: x.due, expected: i > 0 }))}
           />
         </div>
         <div>

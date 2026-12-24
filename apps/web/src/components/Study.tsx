@@ -1,3 +1,4 @@
+import { locale } from "./school/library";
 import type { LibraryFile } from "@nocturne/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -51,7 +52,7 @@ export function groupPapers(papers: Paper[]) {
 }
 
 const fmtMonth = (d: string | null) =>
-  !d ? "" : d.length === 4 ? d : new Date(`${d}-01T00:00:00`).toLocaleDateString(undefined, { month: "short", year: "numeric" });
+  !d ? "" : d.length === 4 ? d : new Date(`${d}-01T00:00:00`).toLocaleDateString(locale(), { month: "short", year: "numeric" });
 export interface ExamRevision {
   available: boolean;
   customQuiz: CustomQuiz | null;

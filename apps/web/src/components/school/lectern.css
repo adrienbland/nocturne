@@ -198,3 +198,33 @@
     transition: none;
   }
 }
+
+/* the programme, written on the sheet: the ink fills with what is known */
+.exam-covers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: 0.2rem 2rem;
+  padding-top: 1rem;
+  border-top: 1px solid rgb(30 25 20 / 0.25);
+}
+.exam-covers a {
+  display: flex;
+  min-height: 2.75rem;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.35rem;
+}
+.exam-known {
+  display: block;
+  height: 5px;
+  background: repeating-linear-gradient(-55deg, rgb(30 25 20 / 0.35) 0 1px, transparent 1px 4px);
+}
+.exam-known > i {
+  display: block;
+  height: 100%;
+  background: #1e1914;
+  transition: background-color 0.2s;
+}
+.exam-covers a:hover .exam-known > i {
+  background: #b01c30;
+}

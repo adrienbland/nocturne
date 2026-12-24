@@ -150,6 +150,8 @@ function ExamDesk({ exam: e, others, onPick, onEdit }: { exam: ExamItem; others:
     const all = lib.data?.groups.flatMap((g) => g.units) ?? [];
     return e.unitIds.map((id) => all.find((u) => u.id === id) ?? ({ id, label: id, title: "" } as LibraryUnitSummary));
   }, [lib.data, e.unitIds]);
+  const masteries = useMasteries();
+  const covers = units.length ? units : unitsFor(e, lib.data);
   const hp = boss ? Math.round(((boss.maxHp - boss.currentHp) / (boss.maxHp || 1)) * 100) : null;
   const run = useRun();
   const [, go] = useLocation();
@@ -206,14 +208,25 @@ function ExamDesk({ exam: e, others, onPick, onEdit }: { exam: ExamItem; others:
               </p>
             </div>
           </div>
-          {units.length > 0 && (
-            <div className="mt-6 flex flex-wrap gap-2" aria-label={t("exams.covers")}>
-              {units.map((u) => (
-                <Link key={u.id} href={`/courses/${u.id}`} className="pill-line max-w-full font-medium" title={u.title}>
-                  <span className="truncate">{u.label !== u.id ? u.label : `${lib.data?.unitWord ?? "Prosit"} ${/u(\d+)$/.exec(u.id)?.[1] ?? u.id}`}</span>
-                </Link>
-              ))}
-            </div>
+          {covers.length > 0 && (
+            <ul className={`exam-covers mt-8 ${units.length ? "" : "max-sm:hidden"}`} aria-label={t("exams.covers")}>
+              {covers.map((u) => {
+                const r = readiness(masteries.data?.units[u.id]);
+                return (
+                  <li key={u.id}>
+                    <Link href={`/courses/${u.id}`} title={u.title}>
+                      <span className="flex items-baseline gap-2">
+                        <span className="num shrink-0 text-[13px] text-ivory-300">{u.label !== u.id ? u.label : `${lib.data?.unitWord ?? "Prosit"} ${/u(\d+)$/.exec(u.id)?.[1] ?? u.id}`}</span>
+                        <span className="min-w-0 truncate text-[15px] font-medium text-ivory-50">{u.title}</span>
+                      </span>
+                      <span className="exam-known" role="img" aria-label={t("revp.readyShort", { p: Math.round((r ?? 0) * 100) })}>
+                        <i style={{ width: `${(r ?? 0) * 100}%` }} />
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
           )}
           {e.notes && <p className="mt-5 max-w-[60ch] whitespace-pre-line text-[15px] leading-relaxed text-ivory-300">{e.notes}</p>}
           {boss && (

@@ -1,3 +1,4 @@
+import { getPrefs } from "../../lib/prefs";
 import { useQuery } from "@tanstack/react-query";
 import type { LibraryOverview, LibraryRoot, LibraryUnitSummary, PreviewMode } from "@nocturne/shared";
 import { unitMissing } from "../../lib/badges";
@@ -68,3 +69,6 @@ export interface Ahead {
 }
 export const useStudy = () => useQuery({ queryKey: ["study"], queryFn: () => api<StudyData>("/api/study"), staleTime: 15_000 });
 export const useAhead = () => useQuery({ queryKey: ["study-ahead"], queryFn: () => api<Ahead>("/api/study/ahead"), staleTime: 30_000 });
+
+/** Dates are said in the language of the app, not of the browser. */
+export const locale = () => (getPrefs().lang === "fr" ? "fr-FR" : "en-GB");

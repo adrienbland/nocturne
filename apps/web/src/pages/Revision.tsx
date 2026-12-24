@@ -7,6 +7,7 @@ import { StudyTracker } from "../components/StudyTracker";
 import { StudyRoom, groupPapers, readiness, useExamRevision, useMisses, type Paper, type StudyTarget } from "../components/Study";
 import { Bench, Tool } from "../components/school/Bench";
 import "../components/school/desk.css";
+import { locale } from "../components/school/library";
 import { Empty, Etching, PageHeader, Skeleton, Tabs } from "../components/ui";
 import { useT, type MessageKey } from "../i18n";
 import { api } from "../lib/api";
@@ -123,7 +124,7 @@ function ExamRevisionView({ exam }: { exam: ExamItem }) {
         <div className="min-w-0 max-sm:order-last">
           <h2 className="display break-words text-[clamp(1.9rem,4.4vw,3.4rem)] !leading-[1.02] text-ivory-50">{exam.title}</h2>
           <p className="voice mt-3 text-xl text-ivory-200">
-            <span className="capitalize-first inline-block">{new Date(exam.startsAt).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</span>
+            <span className="capitalize-first inline-block">{new Date(exam.startsAt).toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long" })}</span>
           </p>
           <div className="mt-6 flex items-end gap-3">
             <span className={`figure text-[clamp(4.5rem,9vw,6.5rem)] ${days <= 3 ? "text-crimson-400" : days <= 14 ? "text-ivory-50" : "etched"}`}>{Math.max(0, days)}</span>
