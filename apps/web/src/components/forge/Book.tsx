@@ -98,8 +98,8 @@ export function Book({ journal: d, onRead, onWrite }: { journal: ForgeJournal } 
               <time dateTime={day} className={`figure block text-[clamp(6rem,13vw,10.5rem)] leading-[.82] ${day === today ? "text-crimson-500" : "text-ivory-50"}`}>
                 {date.getDate()}
               </time>
-              <span className="shrink-0 rounded-full bg-[#17171a] p-1">
-                <PhaseDisc phase={moonPhase(date)} className="size-10 text-[#f2ede3]" />
+              <span className="shrink-0 rounded-full bg-[#17171a] p-1" style={{ color: "#f2ede3" }}>
+                <PhaseDisc phase={moonPhase(date)} className="size-10" />
               </span>
             </div>
             <p className="title mt-4 text-xl text-ivory-50 first-letter:uppercase">{fmtWeekday(date)}</p>
