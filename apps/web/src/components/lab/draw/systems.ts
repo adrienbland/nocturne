@@ -182,29 +182,107 @@ class EvacDrawer extends Place {
   }
 }
 
+/** An arch cut in a wall, from its foot. */
+const arch = (g: G, x: number, y: number, w: number, h: number) => {
+  g.beginPath();
+  g.moveTo(x, y);
+  g.lineTo(x, y - h + w / 2);
+  g.arc(x + w / 2, y - h + w / 2, w / 2, Math.PI, 0);
+  g.lineTo(x + w, y);
+  g.closePath();
+};
+const glow = (g: G, x: number, y: number, r: number, color: string, power: number) => {
+  const l = g.createRadialGradient(x, y, 0, x, y, r);
+  l.addColorStop(0, `rgba(${color},${power})`);
+  l.addColorStop(1, `rgba(${color},0)`);
+  g.fillStyle = l;
+  g.fillRect(x - r, y - r, r * 2, r * 2);
+};
+
+/** A hall of counters, as in an old post office: who comes in by the great door waits before a lit window. */
 class ServerDrawer extends Place {
   protected paint(g: G, a: ServerFrame, b: ServerFrame, k: number, o: DrawOptions) {
     this.ground(g, "s", (q) => {
-      floor(q, 960, 600, "#17171A");
-      q.fillStyle = "#1D1D21";
-      q.fillRect(0, 210, 190, 170);
-      q.fillStyle = "#26262B";
-      q.fillRect(176, 196, 14, 198);
+      floor(q, 960, 600, "#1B1A1E");
+      q.save();
+      q.clip();
+      // Flagstones, laid in quincunx.
+      for (let r = 0; r < 13; r++)
+        for (let c = -1; c < 13; c++) {
+          q.fillStyle = (r * 7 + c * 5) % 4 === 0 ? "#222126" : (r + c) % 2 ? "#1E1D21" : "#1B1A1E";
+          q.fillRect(c * 80 + (r % 2) * 40 + 1, r * 48 + 1, 78, 46);
+        }
+      // The carpet that leads from the door to the lines.
+      q.fillStyle = "#3A121B";
+      q.fillRect(150, 262, 250, 76);
+      q.fillStyle = "#7C1423";
+      q.fillRect(150, 268, 250, 2);
+      q.fillRect(150, 330, 250, 2);
+      // The door and the night outside.
+      q.fillStyle = "#121216";
+      q.fillRect(0, 0, 150, 600);
+      q.fillStyle = "#2C2C31";
+      q.fillRect(150, 0, 5, 600);
+      for (let y = 20; y < 600; y += 44) ((q.fillStyle = "#17171B"), q.fillRect(0, y, 150, 2));
+      arch(q, 14, 388, 122, 218);
+      q.fillStyle = "#a58a5c";
+      q.fill();
+      arch(q, 22, 388, 106, 206);
+      q.fillStyle = "#16213A";
+      q.fill();
+      q.fillStyle = "#DFE8FF";
+      for (const [x, y] of [[44, 236], [70, 214], [101, 232], [58, 282], [94, 296], [112, 268]] as const) q.fillRect(x, y, 2, 2);
+      glow(q, 75, 388, 150, "118,160,236", 0.2);
+      // Lamps over the counters.
+      for (let d = 0; d < 12; d++) {
+        const [x, y] = deskAt(d);
+        q.strokeStyle = "rgba(165,138,92,.34)";
+        q.lineWidth = 1.5;
+        q.beginPath();
+        q.moveTo(x - 160, y + 52);
+        q.lineTo(x - 22, y + 52);
+        q.stroke();
+        q.fillStyle = "#a58a5c";
+        for (let i = 0; i < 4; i++) q.fillRect(x - 160 + i * 45, y + 42, 2.5, 12);
+        q.fillStyle = "#121216";
+        q.beginPath();
+        q.roundRect(x - 18, y - 32, 72, 84, 4);
+        q.fill();
+      }
+      q.restore();
     });
     for (let d = 0; d < b.desk.length; d++) {
       const [x, y] = deskAt(d);
       const on = b.desk[d];
-      g.globalAlpha = on ? 1 : 0.25;
-      g.fillStyle = on === 2 ? "#4A0F18" : "#2C2C31";
+      // Wood, a brass window, the number of the counter.
+      g.fillStyle = on === 2 ? "#4A0F18" : on ? "#4B3524" : "#26221F";
       g.beginPath();
-      g.roundRect(x - 14, y - 4, 62, 50, 4);
+      g.roundRect(x - 16, y - 30, 68, 80, 4);
+      g.fill();
+      g.fillStyle = on === 1 ? "#6B4C31" : "#302A26";
+      g.fillRect(x - 20, y + 28, 76, 5);
+      arch(g, x - 5, y + 28, 46, 50);
+      g.fillStyle = on === 1 ? "#F0C987" : "#141417";
       g.fill();
       if (on === 1) {
-        // Rack lights: how busy it has been lately.
-        for (let i = 0; i < 6; i++) ((g.fillStyle = i / 6 < b.busy[d]! ? (b.busy[d]! > 0.85 ? C.crimson : b.busy[d]! > 0.6 ? C.ember : C.sage) : "#3A3A40"), g.fillRect(x - 8 + i * 8.5, y + 36, 6, 5));
-        this.who(g, x + 17, y + 32, 34, { pose: b.line[d] ? "write" : "idle", t: o.still ? 0 : b.t, seed: d, dir: -1, cloak: "ink", hold: "quill" });
-      } else if (on === 2) ((g.strokeStyle = C.crimson), (g.lineWidth = 3), g.beginPath(), g.moveTo(x + 4, y + 8), g.lineTo(x + 30, y + 32), g.moveTo(x + 30, y + 8), g.lineTo(x + 4, y + 32), g.stroke());
-      g.globalAlpha = 1;
+        if (!o.mini) halo(g, x + 18, y + 6, 74, "240,190,110", 0.24);
+        this.who(g, x + 18, y + 29, 36, { pose: b.line[d] ? "write" : "idle", t: o.still ? 0 : b.t, seed: d, dir: -1, cloak: "ink", hold: "quill" });
+        g.strokeStyle = "#a58a5c";
+        g.lineWidth = 2.5;
+        arch(g, x - 5, y + 28, 46, 50);
+        g.stroke();
+        // How busy it has been lately: six lamps on the front.
+        for (let i = 0; i < 6; i++) ((g.fillStyle = i / 6 < b.busy[d]! ? (b.busy[d]! > 0.85 ? C.crimson : b.busy[d]! > 0.6 ? C.ember : C.sage) : "#241B14"), g.fillRect(x - 10 + i * 9.5, y + 38, 7, 6));
+      } else if (on === 2) {
+        g.strokeStyle = C.crimson;
+        g.lineWidth = 4;
+        g.beginPath();
+        g.moveTo(x + 4, y - 8);
+        g.lineTo(x + 32, y + 20);
+        g.moveTo(x + 32, y - 8);
+        g.lineTo(x + 4, y + 20);
+        g.stroke();
+      }
     }
     for (let i = 0; i < SEATS; i++) {
       const s = b.s[i];
@@ -214,7 +292,7 @@ class ServerDrawer extends Place {
       const y = same ? lerp(a.y[i]!, b.y[i]!, k) : b.y[i]!;
       const moves = same && Math.hypot(b.x[i]! - a.x[i]!, b.y[i]! - a.y[i]!) > 0.8;
       const w = b.wait[i]!;
-      this.who(g, x, y, 27, { pose: moves ? "run" : s === 1 && w > 4 ? "hot" : "idle", t: o.still ? 0 : b.t, seed: b.id[i]!, dir: s === 4 ? -1 : 1, cloak: s === 3 ? "sage" : s === 4 ? "crimson" : w > 4 ? "crimson" : w > 1.5 ? "ember" : "ivory", hold: s === 3 ? "paper" : null, wise: w > 4 ? 0 : 0.6, bare: true });
+      this.who(g, x, y + 6, 31, { pose: moves ? "run" : s === 1 && w > 4 ? "hot" : "idle", t: o.still ? 0 : b.t, seed: b.id[i]!, dir: s === 4 ? -1 : 1, cloak: s === 3 ? "sage" : s === 4 ? "crimson" : w > 4 ? "crimson" : w > 1.5 ? "ember" : "ivory", hold: s === 3 ? "paper" : null, wise: w > 4 ? 0 : 0.6, bare: true });
     }
   }
 }
@@ -371,41 +449,103 @@ class LiftsDrawer extends Place {
     const n = b.at.length;
     const lx = (i: number) => 120 + i * 78;
     const door = lx(n - 1) + 64;
+    const wide = lx(n - 1) + 46;
     this.ground(g, `l${n}`, (q) => {
-      floor(q, 960, 600, "#17171A");
+      floor(q, 960, 600, "#101A2E");
+      q.save();
+      q.clip();
+      q.fillStyle = "#DFE8FF";
+      for (let i = 0; i < 40; i++) q.fillRect((i * 389) % 960, (i * 211) % 600, 1.6, 1.6);
+      // The house cut open: a room on each floor, each with its paper, its lamp and its windows on the night.
+      const paper = ["#3A2A22", "#26323A", "#33262E", "#2A3329"];
       for (let f = 0; f < FLOORS; f++) {
-        q.fillStyle = f % 2 ? "#1F1F23" : "#1B1B1F";
-        q.fillRect(80, Y(f) - fh, 860, fh);
-        q.fillStyle = "#3A3A40";
-        q.fillRect(80, Y(f) - 2, 860, 2);
-        q.fillStyle = C.ivoryDim;
+        const top = Y(f) - fh;
+        q.fillStyle = paper[f % paper.length]!;
+        q.fillRect(wide, top, 940 - wide, fh);
+        q.fillStyle = "rgba(255,255,255,.028)";
+        for (let x = wide + 8; x < 940; x += 22) q.fillRect(x, top, 9, fh);
+        q.fillStyle = "rgba(0,0,0,.34)";
+        q.fillRect(wide, Y(f) - 13, 940 - wide, 11);
+        for (let i = 0; i < 4; i++) {
+          const x = 690 + i * 62;
+          const lit = (f * 3 + i * 5) % 7 === 0;
+          q.fillStyle = "#a58a5c";
+          q.fillRect(x - 2, top + 9, 34, 31);
+          q.fillStyle = lit ? "#F0C987" : "#16213A";
+          q.fillRect(x, top + 11, 30, 27);
+          q.fillStyle = "#a58a5c";
+          q.fillRect(x + 14, top + 11, 2, 27);
+        }
+        // A lamp near the landing, where one waits.
+        const cx = wide + 90;
+        q.strokeStyle = "#0E0E10";
+        q.lineWidth = 1.5;
+        q.beginPath();
+        q.moveTo(cx, top);
+        q.lineTo(cx, top + 9);
+        q.stroke();
+        q.fillStyle = "#F0C987";
+        q.beginPath();
+        q.moveTo(cx - 8, top + 15);
+        q.lineTo(cx - 4, top + 8);
+        q.lineTo(cx + 4, top + 8);
+        q.lineTo(cx + 8, top + 15);
+        q.fill();
+        q.save();
+        q.beginPath();
+        q.rect(wide, top, 940 - wide, fh - 2);
+        q.clip();
+        glow(q, cx, top + 16, 110, "240,201,135", 0.22);
+        q.restore();
+        q.fillStyle = "#6B4C31";
+        q.fillRect(wide, Y(f) - 3, 940 - wide, 5);
+        q.fillStyle = "#E2CD9F";
         q.font = font(17);
-        q.textAlign = "right";
-        q.fillText(String(f), 68, Y(f) - 20);
-        q.fillStyle = "#2A2622";
-        for (let i = 0; i < 4; i++) q.fillRect(740 + i * 48, Y(f) - 44, 28, 24);
+        q.textAlign = "center";
+        q.fillText(String(f), 52, Y(f) - 20);
       }
-      q.fillStyle = C.ink950;
-      for (let i = 0; i < n; i++) q.fillRect(lx(i) - 33, Y(FLOORS - 1) - fh, 66, FLOORS * fh);
+      q.fillStyle = "#1B1B1F";
+      q.fillRect(74, 0, 6, 600);
+      q.fillRect(940, 0, 7, 600);
+      // The shafts, with their rails.
+      q.fillStyle = "#0B0B0D";
+      q.fillRect(80, Y(FLOORS - 1) - fh, wide - 80, FLOORS * fh);
+      for (let i = 0; i < n; i++) {
+        q.fillStyle = "#141417";
+        q.fillRect(lx(i) - 34, Y(FLOORS - 1) - fh, 68, FLOORS * fh);
+        q.fillStyle = "#3A3A40";
+        q.fillRect(lx(i) - 34, 12, 2, 580);
+        q.fillRect(lx(i) + 32, 12, 2, 580);
+        for (let f = 0; f < FLOORS; f++) q.fillRect(lx(i) - 34, Y(f) - 1, 68, 1.5);
+      }
+      q.restore();
     });
     const ats = Array.from(b.at, (v, i) => lerp(a.at[i] ?? v, v, k));
     ats.forEach((v, i) => {
       const y = Y(v);
-      g.strokeStyle = "#54545C";
+      g.strokeStyle = "#a58a5c";
       g.lineWidth = 1.5;
       g.beginPath();
-      g.moveTo(lx(i), Y(FLOORS - 1) - fh);
-      g.lineTo(lx(i), y - fh + 4);
+      g.moveTo(lx(i) - 5, Y(FLOORS - 1) - fh);
+      g.lineTo(lx(i) - 5, y - fh + 4);
+      g.moveTo(lx(i) + 5, Y(FLOORS - 1) - fh);
+      g.lineTo(lx(i) + 5, y - fh + 4);
       g.stroke();
-      g.fillStyle = b.door[i] ? "#4A3F2E" : "#2C2C31";
-      g.fillRect(lx(i) - 31, y - fh + 4, 62, fh - 6);
+      // The cabin: brass outside, lit inside when its door is open.
+      g.fillStyle = "#a58a5c";
+      g.fillRect(lx(i) - 32, y - fh + 2, 64, fh - 3);
+      g.fillStyle = b.door[i] ? "#C99B58" : "#5A4024";
+      g.fillRect(lx(i) - 29, y - fh + 6, 58, fh - 11);
+      g.fillStyle = "#F0DDB1";
+      g.fillRect(lx(i) - 10, y - fh + 6, 20, 3);
       if (b.way[i]) {
-        g.fillStyle = C.ember;
+        g.fillStyle = C.crimson;
         const u = b.way[i]!;
+        const ty = y - fh - 7;
         g.beginPath();
-        g.moveTo(lx(i) - 6, y - fh + (u > 0 ? 14 : 8));
-        g.lineTo(lx(i) + 6, y - fh + (u > 0 ? 14 : 8));
-        g.lineTo(lx(i), y - fh + (u > 0 ? 7 : 15));
+        g.moveTo(lx(i) + 13, ty + (u > 0 ? 5 : -5));
+        g.lineTo(lx(i) + 27, ty + (u > 0 ? 5 : -5));
+        g.lineTo(lx(i) + 20, ty + (u > 0 ? -5 : 5));
         g.fill();
       }
     });

@@ -1,12 +1,13 @@
 import { RAIL, type PoleFrame } from "../sim/pole";
 import { stampPerson } from "../people/stamp";
-import { at, C, font, halo, lerp, num, ramp, sharp, type Drawer, type DrawOptions } from "./base";
+import { at, C, font, halo, Layer, lerp, num, ramp, sharp, type Drawer, type DrawOptions } from "./base";
 
 const TRUST = ramp(["#D7263D", "#EE8A3A", "#E8C47A", "#7CCBA8"]);
 
 /** Like the first photographs of movement: every past instant of the pole stays on the plate for a while. */
 export class PoleDrawer implements Drawer {
   private s = 100;
+  private hall = new Layer();
   private ox = 0;
   private gy = 0;
   private plate: { p: number[]; at: number }[] = [];
@@ -30,19 +31,92 @@ export class PoleDrawer implements Drawer {
     g.fillStyle = C.ink950;
     g.fillRect(0, 0, w, h);
 
+    // The ring of a small circus: a beam from above, a curtain, the boards, the first rows in the dark.
+    const boards = this.gy + 10;
+    this.hall.draw(g, `${Math.round(w)}x${Math.round(h)}`, 0, 0, w, h, 1, (q) => {
+      const back = q.createLinearGradient(0, 0, 0, boards);
+      back.addColorStop(0, "#180A10");
+      back.addColorStop(1, "#2A0F18");
+      q.fillStyle = back;
+      q.fillRect(0, 0, w, boards);
+      // Folds of the curtain, and its scallops.
+      const fold = Math.max(16, w / 34);
+      for (let x = 0; x < w; x += fold) {
+        const l = q.createLinearGradient(x, 0, x + fold, 0);
+        l.addColorStop(0, "rgba(0,0,0,.42)");
+        l.addColorStop(0.45, "rgba(150,30,50,.2)");
+        l.addColorStop(1, "rgba(0,0,0,.42)");
+        q.fillStyle = l;
+        q.fillRect(x, 0, fold + 1, boards);
+      }
+      const cup = Math.max(46, w / 9);
+      const drop = Math.min(h * 0.09, 44);
+      for (let x = 0; x < w; x += cup) {
+        q.fillStyle = "#5A1422";
+        q.beginPath();
+        q.ellipse(x + cup / 2, 0, cup / 2, drop, 0, 0, Math.PI);
+        q.fill();
+        q.strokeStyle = "#A58A5C";
+        q.lineWidth = 2;
+        q.stroke();
+      }
+      const beam = q.createLinearGradient(0, 0, 0, boards);
+      beam.addColorStop(0, "rgba(255,240,205,.16)");
+      beam.addColorStop(1, "rgba(255,240,205,.045)");
+      q.fillStyle = beam;
+      q.beginPath();
+      q.moveTo(w / 2 - w * 0.05, 0);
+      q.lineTo(w / 2 + w * 0.05, 0);
+      q.lineTo(w / 2 + w * 0.4, boards);
+      q.lineTo(w / 2 - w * 0.4, boards);
+      q.fill();
+      q.fillStyle = "#3B2A1E";
+      q.fillRect(0, boards, w, h - boards);
+      q.fillStyle = "rgba(0,0,0,.32)";
+      for (let i = -12; i <= 12; i++) {
+        q.beginPath();
+        q.moveTo(w / 2 + i * (w / 16), boards);
+        q.lineTo(w / 2 + i * (w / 16) + 1.5, boards);
+        q.lineTo(w / 2 + i * (w / 11) + 3, h);
+        q.lineTo(w / 2 + i * (w / 11), h);
+        q.fill();
+      }
+      const pool = q.createRadialGradient(w / 2, 0, 0, w / 2, 0, w * 0.42);
+      pool.addColorStop(0, "rgba(255,226,170,.26)");
+      pool.addColorStop(1, "rgba(255,226,170,0)");
+      q.save();
+      q.translate(0, boards + 16);
+      q.scale(1, 0.16);
+      q.fillStyle = pool;
+      q.fillRect(0, -60, w, h);
+      q.restore();
+      // Heads of the first row.
+      q.fillStyle = "#0B090B";
+      const head = Math.max(9, w / 70);
+      q.fillRect(0, h - head * 0.7, w, head);
+      for (let x = -head; x < w + head; x += head * 2.7) {
+        const y = h - head * (0.75 + 0.4 * Math.abs(Math.sin(x * 12.9)));
+        q.beginPath();
+        q.moveTo(x - head, h);
+        q.quadraticCurveTo(x - head, y, x + head * 0.15, y - head * 1.05);
+        q.quadraticCurveTo(x + head, y, x + head, h);
+        q.fill();
+      }
+    });
+
     // How long it has been up, engraved behind the scene.
     if (!o.mini) {
       g.textAlign = "center";
       g.textBaseline = "alphabetic";
       g.font = font(Math.min(h * 0.56, w * 0.34), 900);
-      g.fillStyle = "#1B1B1F";
+      g.fillStyle = "rgba(240,190,170,.1)";
       const up = f.hud.up!;
       g.fillText(up < 100 ? num(up) : String(Math.floor(up)), w / 2, h * 0.63);
     }
 
     // Rail.
     const y0 = this.gy;
-    g.strokeStyle = C.ink600;
+    g.strokeStyle = "#8D6D2C";
     g.lineWidth = 1;
     g.beginPath();
     for (let x = -24; x <= 24; x++) {
@@ -51,8 +125,8 @@ export class PoleDrawer implements Drawer {
       g.lineTo(px, y0 + (x % 5 ? 21 : 28));
     }
     g.stroke();
-    g.strokeStyle = C.ivoryLow;
-    g.lineWidth = 3;
+    g.strokeStyle = "#D3B67C";
+    g.lineWidth = 4;
     g.lineCap = "round";
     g.beginPath();
     g.moveTo(this.ox - RAIL * S - 14, y0 + 10);

@@ -1,6 +1,6 @@
 import type { LabHostState, LabLines, LabSmall, LabWorld, LearnSummary } from "@nocturne/shared";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useT, type MessageKey } from "../../i18n";
 import { api } from "../../lib/api";
 import { hourName } from "../../lib/sky";
@@ -415,7 +415,6 @@ interface Star {
   fy: number;
 }
 /** The shuttle that nobody announced. */
-const SHOTS = 3;
 
 export function Observatory() {
   const t = useT();
@@ -423,7 +422,9 @@ export function Observatory() {
   const here = spot.x >= S.chart ? "chart" : spot.x >= S.scope ? "scope" : spot.x >= S.press ? "press" : "globes";
   const beat = useBeat(4200);
   const [shut, setShut] = useState(false);
-  const [looks, setLooks] = useState(0);
+  const [visited, setVisited] = useState(false);
+  const gaze = useRef(0);
+  useEffect(() => () => clearTimeout(gaze.current), []);
   const learn = useQuery({ queryKey: ["learn", "summary"], queryFn: () => api<LearnSummary | null>("/api/learn/summary"), retry: false, staleTime: 30_000 }).data;
   const records = useRecords().data;
   const labs = here === "chart" || here === "scope";
@@ -465,11 +466,16 @@ export function Observatory() {
     h: EYE.r * 2,
     label: t("obs.scope"),
     value: training ? t("obs.scopeRun", { name: training.name, p: Math.round(training.progress * 100) }) : day ? (day.best ? t("obs.scopeDone", { s: scoreText(day.world, day.best.score) }) : t("obs.scopeDay", { name: name(day.world) })) : undefined,
-    ...(training ? { to: "/models?v=atelier" } : { run: () => setLooks((n) => (n + 1) % (SHOTS + 1)), to: looks < SHOTS && day ? `/simulations/${day.world}?defi=1` : undefined }),
+    ...(training ? { to: "/models?v=atelier" } : { to: day ? `/simulations/${day.world}?defi=1` : "/simulations" }),
     main: here === "scope",
     className: "obs-eye",
     children: (
-      <span className="obs-glass" data-done={day?.best ? "" : undefined}>
+      <span
+        className="obs-glass"
+        data-done={day?.best ? "" : undefined}
+        onPointerEnter={() => (gaze.current = window.setTimeout(() => setVisited(true), 4200))}
+        onPointerLeave={() => clearTimeout(gaze.current)}
+      >
         {training ? (
           <>
             <svg viewBox="0 0 88 88" className="absolute inset-0" aria-hidden="true">
@@ -539,7 +545,7 @@ export function Observatory() {
           ))}
         </svg>
       )}
-      {looks === SHOTS && <Visitor key="v" onEnd={() => setLooks(0)} scale={scale} />}
+      {visited && <Visitor onEnd={() => setVisited(false)} scale={scale} />}
     </Room>
   );
 }
