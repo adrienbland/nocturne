@@ -113,6 +113,9 @@ export const fr = {
   "sky.dayTo": "jour d'ici là",
   "sky.daySince": "jour depuis",
   "sky.spanWork": "{w} jours ouvrés.",
+  "sky.rack": "Le casier des rouleaux",
+  "sky.rackToday": "Le premier contrat scellé aujourd'hui viendra ici.",
+  "sky.rackNone": "Rien n'a été scellé ce jour-là.",
 };
 export const en: Record<keyof typeof fr, string> = {
   "sky.caught": "Caught. Keep your wish to yourself.",
@@ -228,4 +231,7 @@ export const en: Record<keyof typeof fr, string> = {
   "sky.dayTo": "day until then",
   "sky.daySince": "day since",
   "sky.spanWork": "{w} working days.",
+  "sky.rack": "The rack of rolls",
+  "sky.rackToday": "The first contract sealed today will come here.",
+  "sky.rackNone": "Nothing was sealed that day.",
 };

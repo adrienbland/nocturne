@@ -31,7 +31,8 @@ function mapContract(r: ContractRow, today = localDate()): DailyContract {
     completed: Boolean(r.completed),
     linkedNote: r.linked_note ?? undefined,
     createdAt: r.created_at,
-    completedAt: r.completed_at ?? undefined,
+    // SQLite writes UTC without saying so: a browser would read it as its own hour.
+    completedAt: r.completed_at?.replace(/^(\S+) (\S+)$/, "$1T$2Z") ?? undefined,
     ageDays: Math.max(0, daysBetween(r.created_local_date ?? today, today)),
   };
 }
@@ -53,21 +54,21 @@ export function getContract(db: Database.Database, id: string): DailyContract | 
 export function registerContractRoutes(app: FastifyInstance, db: Database.Database) {
   app.get("/api/contracts", async () => listContracts(db));
 
-  app.get<{ Querystring: { limit?: number } }>(
+  app.get<{ Querystring: { limit?: number; day?: string } }>(
     "/api/contracts/history",
     {
       schema: {
         querystring: {
           type: "object",
           additionalProperties: false,
-          properties: { limit: { type: "integer", minimum: 1, maximum: 100, default: 50 } },
+          properties: { limit: { type: "integer", minimum: 1, maximum: 100, default: 50 }, day: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" } },
         },
       },
     },
     async (req) => {
       const rows = db
-        .prepare(`SELECT ${COLS} FROM daily_contracts WHERE completed = 1 ORDER BY completed_at DESC LIMIT ?`)
-        .all(req.query.limit ?? 50) as ContractRow[];
+        .prepare(`SELECT ${COLS} FROM daily_contracts WHERE completed = 1 AND (? IS NULL OR completed_local_date = ?) ORDER BY completed_at DESC LIMIT ?`)
+        .all(req.query.day ?? null, req.query.day ?? null, req.query.limit ?? 50) as ContractRow[];
       return rows.map((r) => mapContract(r));
     }
   );

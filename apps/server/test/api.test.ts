@@ -115,3 +115,15 @@ test("an address written another way does not go around the login", async () => 
   assert.equal((await app.inject({ method: "GET", url: "/api/health" })).statusCode, 200);
   await app.close();
 });
+
+test("the contracts of one day, with an hour a browser reads right", async () => {
+  const { app, auth } = await setup();
+  const made = await app.inject({ method: "POST", url: "/api/contracts", headers: auth, payload: { title: "Seal me" } });
+  await app.inject({ method: "POST", url: `/api/contracts/${made.json().id}/toggle`, headers: auth });
+  const today = new Date().toLocaleDateString("sv-SE");
+  const kept = (await app.inject({ url: `/api/contracts/history?day=${today}`, headers: auth })).json();
+  assert.equal(kept.length, 1);
+  assert.ok(Math.abs(Date.parse(kept[0].completedAt) - Date.now()) < 5000);
+  assert.equal((await app.inject({ url: "/api/contracts/history?day=2020-01-01", headers: auth })).json().length, 0);
+  assert.equal((await app.inject({ url: "/api/contracts/history?day=nope", headers: auth })).statusCode, 400);
+});

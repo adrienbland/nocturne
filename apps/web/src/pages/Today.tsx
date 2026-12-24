@@ -7,6 +7,7 @@ import { HabitRow, WeekHeader } from "../components/Habits";
 import { Desk } from "../components/home/Desk";
 import { Mantel } from "../components/home/Mantel";
 import { MonthWall } from "../components/home/MonthWall";
+import { Rack, Unrolled } from "../components/home/Rack";
 import { Road } from "../components/home/Road";
 import { Sheet } from "../components/Overlay";
 import { StatGlyph } from "../components/StatGlyph";
@@ -16,8 +17,8 @@ import { useT } from "../i18n";
 import { api } from "../lib/api";
 import { daysUntil, fmtDayMonth, fmtWeekday, todayLocal } from "../lib/date";
 import { usePrefs } from "../lib/prefs";
-import { actions, useAction, useContracts, useDeadlines, useHabits, useHistory } from "../lib/queries";
-import { dayHeading, ListSkeleton } from "./Pages";
+import { actions, useAction, useContracts, useDeadlines, useHabits } from "../lib/queries";
+import { ListSkeleton } from "./Pages";
 
 /** Opening the keyboard by itself is a help on a computer, a nuisance on a phone. */
 const wideEnough = () => matchMedia("(pointer: fine)").matches;
@@ -58,20 +59,15 @@ function Seals({ done, total }: { done: number; total: number }) {
   );
 }
 
-/** The roll of the day on its sheet; beside it, six months of kept contracts and what they were. */
+/** The table of the day; under it the rack of what was kept, a day of it unrolled, and six months at a glance. */
 export function ContractsPage() {
   const t = useT();
   const q = useContracts();
-  const history = useHistory();
   const log = useDays();
   const loc = useLoc();
   const open = q.data?.filter((c) => !c.completed) ?? [];
   const doneToday = q.data?.filter((c) => c.completed) ?? [];
-  const past = new Map<string, NonNullable<typeof history.data>>();
-  for (const c of history.data ?? []) {
-    const day = c.completedAt ? todayLocal(new Date(c.completedAt)) : "";
-    past.set(day, [...(past.get(day) ?? []), c]);
-  }
+  const [day, setDay] = useState(todayLocal);
   const days = useMemo(() => lastDays().map((day) => ({ day, v: log?.contracts[day] ?? 0 })), [log]);
   const total = days.reduce((n, d) => n + d.v, 0);
   const now = new Date();
@@ -97,42 +93,25 @@ export function ContractsPage() {
           ) : null}
         </Desk>
       </section>
-      <div className="mt-16 grid grid-cols-[minmax(0,1fr)] gap-x-14 gap-y-14 lg:grid-cols-12">
-        <div className="contents">
-          <section className="lg:col-span-7">
-            <SectionTitle action={<span className="num text-[13px] text-ivory-400">{t("today.sum", { n: total })}</span>}>{t("today.half")}</SectionTitle>
-            <Heat
-              className="mt-5"
-              days={days}
-              locale={loc}
-              label={t("today.keptDays")}
-              say={(v, day) => [v ? t("today.keptN", { n: v }) : t("today.none"), log?.focus[day] && t("today.focusN", { n: log.focus[day] })].filter(Boolean).join(", ")}
-            />
-          </section>
-          <section className="lg:col-span-5">
-            <SectionTitle>{t("contracts.history")}</SectionTitle>
-            {past.size > 0 ? (
-              <div className="space-y-5">
-                {[...past].map(([day, list]) => (
-                  <section key={day} className="grid gap-x-5 sm:grid-cols-[6.5rem_minmax(0,1fr)]">
-                    <h3 className="pt-2 text-[14px] font-semibold text-ivory-300">{day && dayHeading(day, t)}</h3>
-                    <ol>
-                      {list.map((c) => (
-                        <li key={c.id} className="row flex items-baseline gap-3 py-2 text-[15px]">
-                          <StatGlyph stat={c.stat} className="size-3.5 shrink-0 translate-y-0.5 text-ivory-500" />
-                          <span className="min-w-0 flex-1 text-ivory-200 [overflow-wrap:anywhere]">{c.title}</span>
-                          <span className="num shrink-0 text-[13px] text-ivory-500">{c.completedAt ? new Date(c.completedAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : ""}</span>
-                        </li>
-                      ))}
-                    </ol>
-                  </section>
-                ))}
-              </div>
-            ) : (
-              <p className="text-sm text-ivory-400">{t("contracts.historyEmpty")}</p>
-            )}
-          </section>
-        </div>
+      <div className="mt-16 grid grid-cols-[minmax(0,1fr)] items-start gap-x-14 gap-y-10 lg:grid-cols-12">
+        <section className="lg:col-span-7">
+          <SectionTitle>{t("sky.rack")}</SectionTitle>
+          <Rack log={log} day={day} onPick={setDay} />
+        </section>
+        <section className="lg:sticky lg:top-24 lg:col-span-5 lg:row-span-2" aria-live="polite">
+          <Unrolled day={day} />
+        </section>
+        <section className="lg:col-span-7">
+          <SectionTitle action={<span className="num text-[13px] text-ivory-400">{t("today.sum", { n: total })}</span>}>{t("today.half")}</SectionTitle>
+          <Heat
+            className="mt-5"
+            days={days}
+            locale={loc}
+            label={t("today.keptDays")}
+            say={(v, d) => [v ? t("today.keptN", { n: v }) : t("today.none"), log?.focus[d] && t("today.focusN", { n: log.focus[d] })].filter(Boolean).join(", ")}
+            onPick={setDay}
+          />
+        </section>
       </div>
     </>
   );

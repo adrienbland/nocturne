@@ -1231,3 +1231,125 @@
     background: linear-gradient(transparent, #17141a 1.2rem, #17141a 9rem, transparent 13rem);
   }
 }
+
+/* ── The rack of rolls ── */
+.rack {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  padding: 10px 12px 14px;
+  border-radius: 5px;
+  background:
+    repeating-linear-gradient(91deg, transparent 0 13px, rgb(0 0 0 / 0.18) 13px 14px, transparent 14px 31px),
+    linear-gradient(#3a2618, #22150d);
+  box-shadow:
+    inset 0 2px 0 rgb(200 160 110 / 0.45),
+    0 16px 24px rgb(0 0 0 / 0.4);
+}
+.rack-week {
+  text-align: center;
+  font-size: 13px;
+  color: #d8c4a2;
+}
+.niche {
+  position: relative;
+  height: 4.9rem;
+  overflow: hidden;
+  border-radius: 40% 40% 2px 2px / 26% 26% 2px 2px;
+  background: linear-gradient(#070504, #1a110b);
+  box-shadow:
+    inset 0 9px 12px #000,
+    0 1.5px 0 #7a5a38;
+  transition: box-shadow 0.16s;
+}
+.niche:disabled {
+  opacity: 0.35;
+}
+.niche svg {
+  position: absolute;
+  bottom: 1.05rem;
+  left: 50%;
+  width: 3.5rem;
+  height: 3.5rem;
+  transform: translateX(-50%);
+}
+.niche-roll {
+  transition: translate 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+.niche:hover .niche-roll {
+  translate: 0 -2.5px;
+}
+.niche .num {
+  position: absolute;
+  right: 0;
+  bottom: 1px;
+  left: 0;
+  font-size: 12.5px;
+  line-height: 1.1rem;
+  color: #cdb998;
+}
+.niche .num b {
+  margin-left: 0.25rem;
+  font-weight: 650;
+  color: #f2ede3;
+}
+.niche:hover:not(:disabled) {
+  box-shadow:
+    inset 0 9px 12px #000,
+    inset 0 0 0 1.5px #cdb998;
+}
+.niche[aria-current] .num {
+  font-weight: 750;
+  color: #ff8294;
+}
+.niche[aria-pressed="true"] {
+  background: linear-gradient(#2c1a0d, #5a3417);
+  box-shadow:
+    inset 0 0 0 2px #f2ede3,
+    0 0 22px rgb(238 138 58 / 0.3);
+}
+.unrolled {
+  position: relative;
+}
+.unrolled-rod {
+  position: relative;
+  z-index: 1;
+  display: block;
+  height: 17px;
+  margin: 0 -9px;
+  border-radius: 8px;
+  background: linear-gradient(#fbf1d8, #e6d9ba 40%, #bfa87b 82%, #8f784c);
+  box-shadow:
+    inset 8px 0 6px -5px rgb(70 48 14 / 0.75),
+    inset -8px 0 6px -5px rgb(70 48 14 / 0.75),
+    0 5px 8px rgb(0 0 0 / 0.45);
+}
+.unrolled-sheet.paper {
+  margin: -5px 0;
+  padding: 1.4rem 1.2rem 1.1rem;
+  clip-path: none;
+  animation: unroll 0.42s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes unroll {
+  from {
+    display: grid;
+    margin-bottom: -40%;
+    clip-path: inset(0 0 80% 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@media (max-width: 639px) {
+  .rack {
+    gap: 4px;
+    padding: 8px 7px 11px;
+  }
+  .niche {
+    height: 4.2rem;
+  }
+  .niche svg {
+    width: 2.9rem;
+    height: 2.9rem;
+  }
+}
