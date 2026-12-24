@@ -17,6 +17,7 @@ import { pickFiles, useLibraryOps } from "../components/LibraryMenus";
 import { dragProps, useDropTarget } from "../lib/dnd";
 import { markSeen, unitIsNew, unitMissing, useSeen, type Missing } from "../lib/badges";
 import { Dot } from "../components/Dot";
+import { OpenBook, Shelves } from "../components/school/Shelves";
 import { useMinWidth } from "../lib/ui";
 import { fmtAgo, fmtDateTime } from "../lib/date";
 import { nb } from "../lib/titles";
@@ -97,13 +98,9 @@ export function CoursesPage() {
         <Empty>{t("courses.notConfigured")}</Empty>
       ) : (
         <>
+          <OpenBook library={lib.data} onAdd={(unit) => void pickFiles().then((f) => up.send(f, unit))} />
           <InboxSection library={lib.data} />
-          <RecentStrip library={lib.data} />
-          <div className="space-y-20">
-            {lib.data.groups.map((g) => (
-              <GroupSection key={g.number ?? "none"} group={g} send={up.send} />
-            ))}
-          </div>
+          <Shelves library={lib.data} send={up.send} />
           <p className="num mt-16 text-[13px] text-ivory-400">
             {t("courses.totals", { files: lib.data.fileCount, notes: lib.data.noteCount })}. {t("courses.scanned", { at: fmtDateTime(lib.data.scannedAt) })}
           </p>
@@ -111,116 +108,6 @@ export function CoursesPage() {
         </>
       )}
     </>
-  );
-}
-
-function RecentStrip({ library }: { library: LibraryOverview }) {
-  const t = useT();
-  if (!library.recent.length) return null;
-  return (
-    <section className="mb-16" aria-labelledby="recent-title">
-      <h2 id="recent-title" className="title mb-2 text-[19px] text-ivory-50">
-        {t("courses.recent")}
-      </h2>
-      <ul className="grid gap-x-12 md:grid-cols-2">
-        {library.recent.slice(0, 6).map((r) => (
-          <li key={`${r.root}:${r.path}`} className="min-w-0 border-t border-ivory-100/[.075] max-md:[&:nth-child(n+5)]:hidden">
-            <Link href={`/courses/${r.unitId}?f=${encodeURIComponent(`${r.root}:${r.path}`)}`} className="group flex min-h-14 items-center gap-3 py-2">
-              <Icon name="file" className="size-[18px] shrink-0 text-ivory-500" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[15px] text-ivory-100 group-hover:text-white">{r.name}</span>
-                <span className="block truncate text-[13px] text-ivory-400">{r.unitLabel || t("courses.general")}</span>
-              </span>
-              <span className="num shrink-0 text-[13px] text-ivory-400" title={fmtDateTime(r.mtime)}>
-                {fmtAgo(r.mtime)}
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-function GroupSection({ group, send }: { group: LibraryGroup; send: (f: File[], unit?: string) => Promise<void> }) {
-  const t = useT();
-  const units = group.units.filter((u) => u.number !== null);
-  const general = group.units.find((u) => u.number === null);
-  return (
-    <section aria-labelledby={`g-${group.number}`}>
-      <header className="mb-4 flex items-end gap-5">
-        {group.number !== null && (
-          <span aria-hidden="true" className="figure shrink-0 text-[clamp(5rem,11vw,8rem)] text-ivory-50">
-            {group.number}
-          </span>
-        )}
-        <h2 id={`g-${group.number}`} className="title min-w-0 break-words pb-1 text-[clamp(1.35rem,3vw,2rem)] leading-tight text-ivory-50">
-          {group.title || group.label || t("courses.other")}
-        </h2>
-      </header>
-
-      <ul className="grid gap-x-12 md:grid-cols-2">
-        {units.map((u) => (
-          <UnitRow key={u.id} unit={u} send={send} />
-        ))}
-        {general && <UnitRow unit={general} send={send} />}
-      </ul>
-    </section>
-  );
-}
-
-function UnitRow({ unit, send }: { unit: LibraryUnitSummary; send: (f: File[], unit?: string) => Promise<void> }) {
-  const t = useT();
-  const ops = useLibraryOps();
-  const general = unit.number === null;
-  const done = unit.status && /termin|done|ma[iî]tris/i.test(unit.status);
-  const name = general ? t("courses.general") : `${unit.label}${unit.title ? ` — ${unit.title}` : ""}`;
-  // Drop here: desktop files go straight into this unit, inbox cards are filed, course files are moved, links are added.
-  const drop = useDropTarget({
-    onFiles: (f) => void send(f, unit.id),
-    onPayload: (p) => (p.t === "inbox" ? void ops.fileInbox(p, unit.id) : void ops.move(p.path, unit.id)),
-    accepts: (p) => !(p?.t === "file" && p.unitId === unit.id),
-    onUrl: (url, label) => void ops.addLink(unit.id, url, label || undefined),
-  });
-  const menu = useMenu(() => ops.unitMenu(unit.id, name, () => void pickFiles().then((f) => send(f, unit.id))), name);
-  const seen = useSeen();
-  const fresh = unitIsNew(unit, seen);
-  const missing = unitMissing(unit);
-  const mastery = useMasteries();
-  const parts = [unit.noteCount > 0 && t("courses.parts.note"), unit.hasSubject && t("courses.parts.subject"), unit.hasReturn && t("courses.parts.return")].filter(Boolean).join(", ");
-  const meta = general
-    ? t("courses.items", { n: unit.noteCount + unit.fileCount })
-    : [parts && parts[0]!.toUpperCase() + parts.slice(1), unit.fileCount > 0 && t(unit.fileCount === 1 ? "courses.file" : "courses.files", { n: unit.fileCount }), unit.updatedAt && fmtAgo(unit.updatedAt)]
-        .filter(Boolean)
-        .join(", ");
-  return (
-    <li className={`relative min-w-0 border-t border-ivory-100/[.075] transition-colors ${drop.over ? "bg-crimson-950/60" : ""}`} {...drop.props} {...menu}>
-      {drop.over && (
-        <span className="pointer-events-none absolute inset-0 z-10 flex items-center justify-end rounded-lg border-2 border-crimson-500 pr-4 text-sm text-crimson-200">
-          {t("ops.dropHere", { unit: general ? t("courses.general") : unit.label })}
-        </span>
-      )}
-      <Link href={`/courses/${unit.id}`} className="group flex min-h-[4.75rem] items-center gap-4 py-3">
-        <span className="relative w-11 shrink-0">
-          {general ? (
-            <Icon name="courses" className="size-6 text-ivory-500" />
-          ) : (
-            <span className={`figure block text-[2.4rem] transition-transform duration-200 ease-night group-hover:translate-x-0.5 ${done || unit.hasReturn ? "text-ivory-50" : "etched"}`}>{unit.number}</span>
-          )}
-          {fresh && <Dot badge={{ tone: "new", hint: t("badge.newFiles") }} className="absolute right-0 top-0" />}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className={`line-clamp-2 break-words text-[15.5px] leading-snug group-hover:text-white ${unit.title || general ? "font-semibold text-ivory-50" : "text-ivory-400"}`}>
-            {general ? t("courses.general") : unit.title || t("courses.noTitle")}
-          </span>
-          <span className="num mt-1 block text-[13px] leading-snug text-ivory-400" title={unit.updatedAt ? fmtDateTime(unit.updatedAt) : undefined}>
-            {meta}
-          </span>
-          {missing.length > 0 && <span className="mt-0.5 block text-[13px] text-ember-400 capitalize-first">{missing.map((m) => t(`badge.missing.${m}` as MessageKey)).join(", ")}</span>}
-        </span>
-        {!general && <MasteryChip m={mastery.data?.units[unit.id]} />}
-      </Link>
-    </li>
   );
 }
 

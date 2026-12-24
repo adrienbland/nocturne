@@ -13,7 +13,7 @@ import { toast } from "../lib/menu";
 import { actions, uploadFiles, useAction, useInbox, type UploadResult } from "../lib/queries";
 import { Icon } from "./Icon";
 import { Sheet } from "./Overlay";
-import { Meter } from "./ui";
+import { FlipList, Meter } from "./ui";
 import { FileView, type ViewerTarget } from "./Viewer";
 
 export const KINDS: LibraryFileKind[] = ["subject", "aller", "return", "workshop", "past_exam", "slides", "document", "notebook", "code", "image", "data", "archive", "other"];
@@ -219,11 +219,18 @@ export function InboxSection({ library }: { library: LibraryOverview }) {
           </button>
         )}
       </div>
-      <ul className="grid grid-cols-[minmax(0,1fr)] gap-3 xl:grid-cols-2">
-        {items.map((i) => (
-          <InboxCard key={i.id} item={i} library={library} />
-        ))}
-      </ul>
+      <div className="cart">
+        <FlipList className="grid grid-cols-[minmax(0,1fr)] gap-3 pb-3 xl:grid-cols-2">
+          {items.map((i) => (
+            <InboxCard key={i.id} item={i} library={library} />
+          ))}
+        </FlipList>
+        <div className="bay-plank !-mx-4" aria-hidden="true" />
+      </div>
+      <div className="cart-wheels" aria-hidden="true">
+        <i />
+        <i />
+      </div>
     </section>
   );
 }
