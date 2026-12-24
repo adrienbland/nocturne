@@ -6,8 +6,8 @@ import { useT } from "../../i18n";
 import { api, ApiError } from "../../lib/api";
 import { askText, toast } from "../../lib/menu";
 import { fk, sayError } from "../forge/common";
-import { Icon } from "../Icon";
-import { Logo } from "../Logo";
+import { Head } from "../forge/smith/Head";
+import "../forge/smith/smith.css";
 import { AdminBar, useAdmin } from "../server/admin";
 import { Confirm } from "../server/kit";
 import { Empty, Skeleton } from "../ui";
@@ -60,6 +60,24 @@ export function RepoEditor({ repo, file }: { repo: string; file: string | null }
     return () => window.removeEventListener("beforeunload", stay);
   }, [dirty]);
 
+  // The last ones opened here, those one comes back to.
+  const key = `nocturne.code.recent.${repo}`;
+  const [recent, setRecent] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(key) ?? "[]") as string[];
+    } catch {
+      return [];
+    }
+  });
+  useEffect(() => {
+    if (!file || !sha) return;
+    setRecent((old) => {
+      const next = [file, ...old.filter((f) => f !== file)].slice(0, 7);
+      localStorage.setItem(key, JSON.stringify(next));
+      return next;
+    });
+  }, [file, sha, key]);
+  const again = words ? [] : recent.filter((f) => f !== file && tree.data?.files.includes(f)).slice(0, 6);
   const shown = useMemo(() => (tree.data?.files ?? []).filter((f) => words.split(/\s+/).every((w) => f.toLowerCase().includes(w))), [tree.data, words]);
   const open = (f: string) => {
     if (f === file) return setPicking(false);
@@ -99,13 +117,9 @@ export function RepoEditor({ repo, file }: { repo: string; file: string | null }
   const title = projects.data?.projects.find((p) => p.name === repo)?.title ?? repo;
   return (
     <>
+      <Head name={repo} title={title} back={title} onBack={() => go(`/projects/${repo}`)} />
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Link href={`/projects/${repo}`} className="pill-ghost size-10 px-0" aria-label={title}>
-          <Icon name="back" className="size-[18px]" />
-        </Link>
-        <Logo kind="project" name={repo} size={32} />
-        <h1 className="title min-w-0 break-words text-2xl text-ivory-50">{title}</h1>
-        <div className="flex flex-wrap gap-1.5 sm:ml-auto">
+        <div className="flex flex-wrap gap-1.5 lg:ml-auto">
           <button className="pill-line lg:hidden" onClick={() => setPicking(!picking)}>
             {t("code.files")}
           </button>
@@ -136,7 +150,7 @@ export function RepoEditor({ repo, file }: { repo: string; file: string | null }
       {!admin.open && text === null ? (
         <Empty title={t("admin.gateTitle")}>{t("forge.files.gate")}</Empty>
       ) : (
-        <div className="grid gap-5 lg:h-[calc(100dvh-13rem)] lg:min-h-[480px] lg:grid-cols-[17rem_minmax(0,1fr)]">
+        <div className="grid gap-5 lg:h-[calc(100dvh-9rem)] lg:min-h-[480px] lg:grid-cols-[17rem_minmax(0,1fr)]">
           <nav className={`min-h-0 flex-col ${picking ? "flex max-lg:h-[60dvh]" : "hidden lg:flex"}`} aria-label={t("code.files")}>
             <input className="field shrink-0" type="search" aria-label={t("forge.files.search")} placeholder={t("forge.files.search")} value={q} onChange={(e) => setQ(e.target.value)} />
             {tree.isError ? (
@@ -145,10 +159,11 @@ export function RepoEditor({ repo, file }: { repo: string; file: string | null }
               <Skeleton className="mt-3 h-60" />
             ) : (
               <ul className="scrollbar-thin mt-2 min-h-0 flex-1 overflow-y-auto">
-                {shown.slice(0, SHOWN).map((f) => {
+                {again.length > 0 && <li className="px-2 pb-1 pt-2 text-xs text-ivory-400">{t("smith.code.recent")}</li>}
+                {[...again, ...shown.slice(0, SHOWN)].map((f, i) => {
                   const at = f.lastIndexOf("/") + 1;
                   return (
-                    <li key={f}>
+                    <li key={`${i < again.length ? "again:" : ""}${f}`} className={again.length && i === again.length ? "mt-2 border-t border-ink-700 pt-2" : undefined}>
                       <button
                         className={`flex min-h-10 w-full min-w-0 flex-col justify-center rounded-md px-2 py-1 text-left lg:min-h-9 ${f === file ? "bg-ivory-100/[.1] text-ivory-50" : "text-ivory-200 hover:bg-ivory-100/[.05]"}`}
                         aria-current={f === file ? "true" : undefined}
@@ -166,7 +181,7 @@ export function RepoEditor({ repo, file }: { repo: string; file: string | null }
               </ul>
             )}
           </nav>
-          <section className="panel-quiet flex min-h-[60dvh] min-w-0 flex-col overflow-hidden lg:min-h-0" aria-label={file ?? t("code.files")}>
+          <section className="smith-frame night flex min-h-[60dvh] min-w-0 flex-col overflow-hidden lg:min-h-0" aria-label={file ?? t("code.files")}>
             {!file ? (
               <p className="p-6 text-sm text-ivory-400">{t("forge.files.pick")}</p>
             ) : (

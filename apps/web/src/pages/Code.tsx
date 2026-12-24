@@ -7,9 +7,12 @@ import { TEMPLATES, type Template } from "../components/code/templates";
 import { MenuButton } from "../components/ContextMenu";
 import { Icon } from "../components/Icon";
 import { Confirm } from "../components/server/kit";
-import { PageHeader } from "../components/ui";
+import { Head } from "../components/forge/smith/Head";
+import "../components/forge/smith/smith.css";
+import { Empty, PageHeader, Skeleton } from "../components/ui";
 import { useT } from "../i18n";
 import { api, ApiError } from "../lib/api";
+import { fmtAgo } from "../lib/date";
 import { askText, toast } from "../lib/menu";
 
 const CodeEditor = lazy(() => import("../components/code/Editor").then((m) => ({ default: m.CodeEditor })));
@@ -95,60 +98,83 @@ function Playground() {
     onError: (e) => toast(e instanceof ApiError ? e.message : String(e), { tone: "err" }),
   });
   const d = q.data;
+  const [words, setWords] = useState("");
+  const asked = words.trim().toLowerCase();
+  const shown = (d?.projects ?? []).filter((p) => `${p.name} ${p.source ?? ""}`.toLowerCase().includes(asked)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   return (
     <>
       <PageHeader title={t("code.title")} lead={t("code.lead")} />
       {d && !d.canRun && <RunGate twoFactor={d.twoFactor} runner={d.runner} />}
 
-      <section className="mb-10">
-        <h2 className="title mb-3 text-lg text-ivory-50">{t("code.start")}</h2>
-        <div className="flex flex-wrap gap-2">
-          {LANGS.map(([l, label]) => (
-            <button key={l} className="pill-line h-11 gap-3 px-4" disabled={create.isPending} onClick={() => void newProject(l)}>
-              <span className="num text-crimson-400">{EXT[l]}</span> {label}
-            </button>
-          ))}
-        </div>
-        <h3 className="mb-1 mt-7 text-[13px] text-ivory-500">{t("forge.tpl")}</h3>
-        <ul className="grid gap-x-10 sm:grid-cols-2">
-          {TEMPLATES.map((x) => (
-            <li key={x.id} className="row">
-              <button className="flex min-h-11 w-full items-center gap-4 py-2 text-left text-[15px] text-ivory-200 hover:text-white" disabled={fromTemplate.isPending} onClick={() => fromTemplate.mutate(x)}>
-                <span className="num w-8 shrink-0 text-[13px] text-ivory-500">{EXT[x.lang]}</span>
-                <span className="min-w-0 flex-1">{t(x.id)}</span>
-                <span className="shrink-0 text-[13px] text-ivory-500">{t(Object.keys(x.files).length === 1 ? "forge.files.one" : "forge.files.many", { n: Object.keys(x.files).length })}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-        <p className="mt-6 text-sm text-ivory-400">{t("forge.tpl.repo")}</p>
-        <p className="mt-3 text-sm text-ivory-400">{t("code.importHint")}</p>
-      </section>
-
-      <section>
-        <h2 className="title mb-3 text-lg text-ivory-50">{t("code.projects")}</h2>
-        {!d ? (
-          <div className="h-32 animate-pulse rounded-xl bg-ink-900" />
-        ) : !d.projects.length ? (
-          <p className="text-ivory-400">{t("code.none")}</p>
-        ) : (
-          <ul className="divide-y divide-ink-800 border-y border-ink-800">
-            {d.projects.map((p) => (
-              <li key={p.id}>
-                <Link href={`/code/${p.id}`} className="flex items-center gap-4 py-3 hover:bg-ink-900/60">
-                  <span className="num w-10 shrink-0 text-center text-crimson-400">{EXT[p.lang]}</span>
+      {d && d.projects.length > 0 && (
+        <section className="mb-12" aria-labelledby="code-bench">
+          <div className="mb-4 flex flex-wrap items-center gap-3">
+            <h2 id="code-bench" className="title mr-auto text-[19px] text-ivory-50">
+              {t("code.projects")}
+            </h2>
+            {d.projects.length > 8 && <input className="field w-auto max-sm:w-full" type="search" aria-label={t("smith.code.find")} placeholder={t("smith.code.find")} value={words} onChange={(e) => setWords(e.target.value)} />}
+          </div>
+          <ul className="grid gap-3 md:grid-cols-2">
+            {shown.map((p, i) => (
+              <li key={p.id} className={`smith-hook night arrive ${i === 0 && !words ? "md:col-span-2 md:min-h-[6.5rem]" : ""}`}>
+                <Link href={`/code/${p.id}`} className="flex min-w-0 flex-1 items-center gap-4 py-2 pr-4 after:absolute after:inset-0 after:content-['']">
+                  <span className={`smith-die ${i === 0 && !words ? "text-xl md:!h-[4.6rem] md:!w-[4.6rem]" : ""}`}>{EXT[p.lang]}</span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-ivory-50">{p.name}</span>
-                    <span className="block truncate text-[13px] text-ivory-500">{p.source?.replace(":", " : ") ?? t("code.fromScratch")}</span>
+                    <span className={`title block truncate text-ivory-50 ${i === 0 && !words ? "text-[clamp(1.3rem,3vw,2rem)]" : "text-[17px]"}`} data-carry>
+                      {p.name}
+                    </span>
+                    <span className="block truncate text-[13px] text-ivory-300">{p.source?.replace(":", " : ") ?? t("code.fromScratch")}</span>
                   </span>
-                  <span className="shrink-0 text-xs text-ivory-500">
-                    {new Date(p.updatedAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
-                  </span>
+                  <span className="shrink-0 text-[13px] text-ivory-300">{fmtAgo(p.updatedAt)}</span>
                 </Link>
               </li>
             ))}
           </ul>
-        )}
+          {!shown.length && <p className="py-4 text-sm text-ivory-400">{t("smith.code.nothing")}</p>}
+        </section>
+      )}
+      {!d && <Skeleton className="mb-12 h-32" />}
+
+      <section aria-labelledby="code-new">
+        <h2 id="code-new" className="title mb-4 text-[19px] text-ivory-50">
+          {t("code.start")}
+        </h2>
+        {d && !d.projects.length && <p className="voice mb-5 max-w-[48ch] text-[17px] text-ivory-300">{t("smith.code.empty")}</p>}
+        <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {LANGS.map(([l, label]) => (
+            <li key={l}>
+              <button className="smith-block night arrive" data-lang={l} disabled={create.isPending} onClick={() => void newProject(l)}>
+                <span className="smith-block-ext">{EXT[l]}</span>
+                <span className="text-[15px] font-semibold">{label}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <h3 className="title mb-4 mt-10 text-[17px] text-ivory-50">{t("forge.tpl")}</h3>
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {TEMPLATES.map((x) => (
+            <li key={x.id}>
+              <button className="smith-mould night arrive" disabled={fromTemplate.isPending} onClick={() => fromTemplate.mutate(x)}>
+                <span className="smith-cavity" aria-hidden="true">
+                  {Object.keys(x.files)
+                    .slice(0, 4)
+                    .map((f, i) => (
+                      <i key={f} style={{ width: `${88 - i * 17}%` }} />
+                    ))}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15px] font-semibold leading-snug text-ivory-50">{t(x.id)}</span>
+                  <span className="mt-0.5 block text-[13px] text-ivory-300">
+                    {langLabel(x.lang)}, {t(Object.keys(x.files).length === 1 ? "forge.files.one" : "forge.files.many", { n: Object.keys(x.files).length })}
+                  </span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-7 max-w-[70ch] text-sm leading-relaxed text-ivory-400">
+          {t("forge.tpl.repo")} {t("code.importHint")}
+        </p>
       </section>
     </>
   );
@@ -159,7 +185,7 @@ const EXT: Record<Lang, string> = { python: ".py", node: ".js", bash: ".sh", pow
 function RunGate({ twoFactor, runner }: { twoFactor: boolean; runner: boolean }) {
   const t = useT();
   return (
-    <div className="mb-8 flex flex-wrap items-center gap-4 rounded-xl border border-amber-700/50 bg-amber-950/20 px-5 py-4">
+    <div className="smith-line mb-8 flex flex-wrap items-center gap-4 py-3.5 pl-6 pr-4" data-tone="running">
       <p className="min-w-0 flex-1 text-sm text-ivory-200">{!runner ? t("code.noRunner") : t("code.need2fa")}</p>
       {runner && !twoFactor && (
         <Link href="/settings" className="pill-line">
@@ -353,29 +379,46 @@ export function CodeWorkspace({ id }: { id: string }) {
     go("/code");
   };
 
-  if (q.isError) return <p className="text-ivory-400">{t("code.notFound")}</p>;
-  if (!files || !project) return <div className="h-[70vh] animate-pulse rounded-2xl bg-ink-900" />;
+  const again = async () => {
+    if (!project || !files) return;
+    try {
+      const r = await api<{ project: Project }>("/api/code/projects", { body: { name: t("smith.code.copyName", { name: project.name }).slice(0, 80), lang: project.lang } });
+      for (const [path, content] of Object.entries(files)) await api(`/api/code/projects/${r.project.id}/file`, { method: "PUT", body: { path, content } });
+      await api(`/api/code/projects/${r.project.id}`, { method: "PATCH", body: { entry: project.entry } });
+      if (stdin) sessionStorage.setItem(`code.stdin.${r.project.id}`, stdin);
+      await qc.invalidateQueries({ queryKey: ["code"] });
+      toast(t("smith.code.copied"));
+      go(`/code/${r.project.id}`);
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : String(e), { tone: "err" });
+    }
+  };
+
+  const back = <Head name={project?.name ?? t("code.title")} back={t("code.title")} onBack={() => go("/code")} mark={<span className="smith-die">{EXT[project?.lang ?? "python"]}</span>} onRename={project ? { label: t("code.rename"), run: () => void askText({ title: t("code.rename"), value: project.name }).then((n) => n?.trim() && patch({ name: n.trim() })) } : undefined} />;
+  if (q.isError)
+    return (
+      <>
+        {back}
+        <Empty>{t("code.notFound")}</Empty>
+      </>
+    );
+  if (!files || !project)
+    return (
+      <>
+        {back}
+        <Skeleton className="h-[70vh]" />
+      </>
+    );
   const paths = Object.keys(files).sort();
   const canRun = list.data?.canRun ?? false;
   const entries = paths.filter((p) => runnable(project.lang, p));
   const origin = fromRepo(project.source);
 
   return (
-    <div className="flex h-[calc(100dvh-7rem)] min-h-[560px] flex-col md:h-[calc(100dvh-6rem)]">
+    <div className="flex min-h-[560px] flex-col lg:h-[calc(100dvh-7rem)]">
+      {back}
       {/* Top bar */}
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <Link href="/code" className="pill-ghost size-9 px-0" aria-label={t("code.title")}>
-          <Icon name="back" className="size-[18px]" />
-        </Link>
-        <button
-          className="title mr-2 truncate text-left text-xl text-ivory-50 hover:text-ivory-200"
-          onClick={async () => {
-            const n = await askText({ title: t("code.rename"), value: project.name });
-            if (n?.trim()) patch({ name: n.trim() });
-          }}
-        >
-          {project.name}
-        </button>
         <label className="sr-only" htmlFor="code-lang">
           {t("code.lang")}
         </label>
@@ -426,6 +469,7 @@ export function CodeWorkspace({ id }: { id: string }) {
             active && { label: t("forge.files.rename", { file: active.split("/").pop()! }), icon: "note", run: () => void renameFile(active) },
             active && paths.length > 1 && { label: t("code.deleteFile", { file: active.split("/").pop()! }), icon: "trash", run: () => setAsking({ file: active }) },
             "sep",
+            { label: t("smith.code.copy"), icon: "file", run: () => void again() },
             { label: t("code.publish"), icon: "branch", run: () => void publish() },
             { label: t("code.deleteProject"), icon: "trash", danger: true, run: () => setAsking({ project: true }) },
           ]}
@@ -445,7 +489,7 @@ export function CodeWorkspace({ id }: { id: string }) {
 
       <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[220px_minmax(0,1fr)_minmax(0,0.8fr)]">
         {/* Files */}
-        <nav className="hidden min-h-0 flex-col overflow-hidden rounded-xl border border-ink-700 bg-ink-900/50 lg:flex" aria-label={t("code.files")}>
+        <nav className="hidden min-h-0 flex-col overflow-hidden smith-frame night lg:flex" aria-label={t("code.files")}>
           <div className="flex items-center justify-between border-b border-ink-800 px-3 py-2">
             <span className="text-xs text-ivory-400">{t("code.files")}</span>
             <button className="pill-ghost h-7 px-2 text-xs" onClick={() => void newFile()}>
@@ -456,7 +500,7 @@ export function CodeWorkspace({ id }: { id: string }) {
         </nav>
 
         {/* Editor */}
-        <div className="flex min-h-[320px] min-w-0 flex-col overflow-hidden rounded-xl border border-ink-700 bg-ink-950/60">
+        <div className="flex smith-frame night min-h-[320px] min-w-0 flex-col overflow-hidden max-lg:h-[58dvh]">
           <div className="flex items-center gap-1 overflow-x-auto border-b border-ink-800 px-1">
             <select
               className="field my-1 h-8 w-auto py-0 text-xs lg:hidden"
@@ -474,7 +518,7 @@ export function CodeWorkspace({ id }: { id: string }) {
             {open.map((p) => (
               <span
                 key={p}
-                className={`group flex shrink-0 items-center gap-1 rounded-t-md px-3 py-2 text-sm ${p === active ? "bg-ink-800 text-ivory-50" : "text-ivory-400 hover:text-ivory-200"}`}
+                className={`group flex shrink-0 items-center gap-1 px-3 py-2 text-sm ${p === active ? "bg-ink-800 text-ivory-50 shadow-[inset_0_2px_0_#f0853a]" : "text-ivory-400 hover:text-ivory-200"}`}
               >
                 <button onClick={() => setActive(p)} className="max-w-[18ch] truncate">
                   {p.split("/").pop()}
@@ -511,7 +555,7 @@ export function CodeWorkspace({ id }: { id: string }) {
         </div>
 
         {/* Console */}
-        <section className="flex min-h-[220px] min-w-0 flex-col overflow-hidden rounded-xl border border-ink-700 bg-[#09080c]" aria-label={t("code.console")}>
+        <section className="flex min-h-[220px] min-w-0 flex-col overflow-hidden smith-frame night" aria-label={t("code.console")}>
           <div className="flex flex-wrap items-center gap-x-4 border-b border-ink-800 px-3 text-[13px]">
             {(
               [

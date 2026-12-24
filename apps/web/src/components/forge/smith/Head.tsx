@@ -5,7 +5,7 @@ import { Logo } from "../../Logo";
 import { InRoom } from "../../rooms/Room";
 
 /** One thing of the Forge in hand: the way back, its logo (to change on a press) and its name, in the room. */
-export function Head({ name, title = name, back, onBack, children }: { name: string; title?: string; back: string; onBack: () => void; children?: ReactNode }) {
+export function Head({ name, title = name, back, onBack, mark, onRename, children }: { name: string; title?: string; back: string; onBack: () => void; mark?: ReactNode; onRename?: { label: string; run: () => void }; children?: ReactNode }) {
   const wide = useMinWidth(768);
   return (
     <InRoom>
@@ -15,10 +15,18 @@ export function Head({ name, title = name, back, onBack, children }: { name: str
             <Icon name="back" className="size-[18px]" />
           </button>
           <span className="shrink-0" data-act>
-            <Logo kind="project" name={name} size={wide ? 52 : 40} pick />
+            {mark ?? <Logo kind="project" name={name} size={wide ? 52 : 40} pick />}
           </span>
           <div className="min-w-0">
-            <h1 className={`display min-w-0 break-words ${title.length > 14 ? "text-[clamp(1.5rem,3.4vw,2.6rem)]" : "text-[clamp(1.9rem,4.6vw,3.5rem)]"}`}>{title}</h1>
+            <h1 className={`display min-w-0 break-words ${title.length > 14 ? "text-[clamp(1.5rem,3.4vw,2.6rem)]" : "text-[clamp(1.9rem,4.6vw,3.5rem)]"}`}>
+              {onRename ? (
+                <button className="text-left [font:inherit] hover:text-ivory-200" title={onRename.label} onClick={onRename.run}>
+                  {title}
+                </button>
+              ) : (
+                title
+              )}
+            </h1>
             {children}
           </div>
         </div>
