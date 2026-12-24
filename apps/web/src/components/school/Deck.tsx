@@ -182,10 +182,18 @@ export function CardDeck({ unitId, inline = false }: { unitId?: string; inline?:
         {rite && <Ceremony rite={rite} onEnd={() => setRite(null)} />}
         {done ? (
           <Sorted past={past} onMore={total > 0 ? () => (setPast([]), setHit(null), setQueue(null), void due.refetch()) : undefined} onBack={takeBack} />
+        ) : inline ? (
+          <div className="flash-bare">
+            <span aria-hidden="true" />
+            <h3 className="title text-2xl text-ivory-50">{t("deck.none")}</h3>
+            <p className="max-w-[38ch] text-[15px] leading-relaxed text-ivory-200">{t("deck.noneLead")}</p>
+            <button className="pill-ivory" onClick={() => setEditing(true)}>
+              {t("deck.new")}
+            </button>
+            {editing && <CardForm onDone={() => setEditing(false)} />}
+          </div>
         ) : (
-          <Empty compact={inline} title={t("deck.none")}>
-            {t("deck.noneLead")}
-          </Empty>
+          <Empty title={t("deck.none")}>{t("deck.noneLead")}</Empty>
         )}
       </>
     );

@@ -148,6 +148,26 @@
   opacity: 1;
 }
 
+/* nothing to turn over: the place of the card, etched on the leather */
+.flash-bare {
+  display: flex;
+  min-height: 26rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8rem;
+  text-align: center;
+}
+.flash-bare > span {
+  width: 13rem;
+  height: 8rem;
+  margin-bottom: 0.6rem;
+  border: 1.5px dashed rgb(242 237 227 / 0.5);
+  border-radius: 7px;
+  background: repeating-linear-gradient(-62deg, rgb(242 237 227 / 0.12) 0 1px, transparent 1px 6px);
+  transform: rotate(-3deg);
+}
+
 /* the four piles */
 .piles {
   display: grid;

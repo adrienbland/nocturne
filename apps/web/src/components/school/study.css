@@ -1,0 +1,77 @@
+/* The study room: one lamp over the table, the ways to study as tabs that stand out of the shelf. */
+.study-room {
+  background-image: radial-gradient(56rem 34rem at 50% 6rem, rgb(var(--air, 238 150 72) / 0.13), transparent 75%), repeating-linear-gradient(-62deg, rgb(var(--ivory-100) / 0.018) 0 1px, transparent 1px 7px);
+}
+.study-tab {
+  position: relative;
+  display: inline-flex;
+  height: 2.75rem;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  padding-inline: 0.9rem;
+  border-radius: 3px 3px 0 0;
+  font-size: 14.5px;
+  font-weight: 550;
+  color: rgb(var(--ivory-300));
+  transition: transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.2), color 0.15s, background-color 0.15s;
+}
+.study-tab:hover {
+  color: rgb(var(--ivory-50));
+  background: rgb(var(--ivory-100) / 0.07);
+  transform: translateY(-2px);
+}
+.study-tab:active {
+  transform: translateY(2px);
+  transition-duration: 0.06s;
+}
+.study-tab[aria-current] {
+  color: rgb(var(--ink-950));
+  background: linear-gradient(rgb(var(--ivory-50)), rgb(var(--ivory-200)));
+  font-weight: 700;
+}
+.study-tab[aria-current]::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 9px;
+  background: rgb(var(--ivory-200));
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 45%, 0 100%);
+}
+.study-in {
+  animation: study-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes study-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+.study-sheet {
+  padding: 2.4rem 2.6rem 2.8rem;
+}
+.answer-leaf {
+  transform-origin: 50% 0;
+  animation: answer-leaf 0.34s cubic-bezier(0.2, 0.9, 0.3, 1.05);
+}
+@keyframes answer-leaf {
+  from {
+    opacity: 0;
+    transform: perspective(900px) rotateX(-62deg);
+  }
+}
+@media (max-width: 640px) {
+  .study-sheet {
+    margin-inline: -0.75rem;
+    padding: 1.7rem 1.2rem 2rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .study-tab {
+    transition: none;
+  }
+  .study-in,
+  .answer-leaf {
+    animation: none;
+  }
+}

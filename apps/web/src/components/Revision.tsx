@@ -498,7 +498,7 @@ export function Fiche({ md, open: full = false }: { md: string; open?: boolean }
   const html = useMemo(() => renderMarkdown(md), [md]);
   const [open, setOpen] = useState(full);
   return (
-    <div className="relative">
+    <div className="paper study-sheet relative">
       <article className={`prose-nocturne max-w-[72ch] ${open ? "" : "max-h-[420px] overflow-hidden"}`} dangerouslySetInnerHTML={{ __html: html }} />
       {!open && (
         <div className="absolute inset-x-0 bottom-0 flex h-28 items-end justify-center bg-gradient-to-t from-ink-900 to-transparent">
@@ -817,7 +817,7 @@ export function Exercises({ items }: { items: Exercise[] }) {
           </h3>
           <div className="prose-nocturne mt-2" dangerouslySetInnerHTML={{ __html: renderMarkdown(e.statement) }} />
           {open.has(i) ? (
-            <div className="panel mt-4 p-4 sm:p-5">
+            <div className="answer-leaf panel mt-4 p-4 sm:p-5">
               <p className="title mb-1 text-[15px] text-ivory-50">{t("rev.solution")}</p>
               <div className="prose-nocturne" dangerouslySetInnerHTML={{ __html: renderMarkdown(e.solution) }} />
             </div>

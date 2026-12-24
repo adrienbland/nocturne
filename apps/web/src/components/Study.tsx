@@ -7,6 +7,7 @@ import { useUnit } from "../lib/queries";
 import { fmtAgo } from "../lib/date";
 import { Icon, type IconName } from "./Icon";
 import { useOverlay } from "./Overlay";
+import "./school/study.css";
 import { Empty, Meter, Skeleton } from "./ui";
 import { Exercises, Fiche, Quiz, QuizMaker, useRevision, type CustomQuiz, type Mastery, type PaperChoice, type QuizQuestion } from "./Revision";
 import { CardDeck, CardFile, useSource } from "./school/Deck";
@@ -113,7 +114,7 @@ export function StudyRoom({
           ["misses", "exam", t("misses.short")],
         ];
   return (
-    <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={target.title} className="fixed inset-0 z-40 flex animate-sheet-up flex-col bg-ink-950 pt-safe outline-none sm:animate-sheet-in">
+    <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={target.title} className="fixed inset-0 z-40 study-room flex animate-sheet-up flex-col bg-ink-950 pt-safe outline-none sm:animate-sheet-in">
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink-700/80 px-4 py-3 sm:px-8">
         <button className="pill-ghost" onClick={onClose}>
           <Icon name="back" className="size-4" />
@@ -126,9 +127,7 @@ export function StudyRoom({
               key={m}
               aria-current={target.mode === m ? "page" : undefined}
               onClick={() => onChange({ ...target, mode: m } as StudyTarget)}
-              className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-key px-3.5 text-sm font-medium transition-colors ${
-                target.mode === m ? "bg-ivory-100 text-ink-950" : "text-ivory-300 hover:bg-ivory-100/[.07] hover:text-ivory-50"
-              }`}
+              className="study-tab"
             >
               <Icon name={icon} className="size-4" />
               {label}
@@ -137,7 +136,7 @@ export function StudyRoom({
         </nav>
       </header>
       <div className="scrollbar-thin flex-1 overflow-y-auto overscroll-contain pb-safe">
-        <div className="mx-auto w-full max-w-3xl px-5 py-8 text-[16px] sm:px-8 sm:py-12">
+        <div key={target.mode} className="study-in mx-auto w-full max-w-3xl px-5 py-8 text-[16px] sm:px-8 sm:py-12">
           {target.kind === "unit" ? (
             target.mode === "workshop" ? (
               <WorkshopStudy files={workshops} />

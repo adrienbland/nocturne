@@ -117,13 +117,15 @@ function SearchResults({ q }: { q: string }) {
   if (!res.data) return <Skeleton className="h-40" />;
   if (!res.data.length) return <Empty>{t("courses.noResults", { q })}</Empty>;
   return (
-    <ul className="max-w-3xl">
+    <ul className="grid gap-2.5 md:grid-cols-2">
       {res.data.map((h, i) => (
-        <li key={i} className="row -mx-2 rounded-lg hover:bg-ivory-100/[.04]">
-          <Link href={hitHref(h)} className="flex min-h-12 items-center gap-3 px-2 py-2.5">
-            <Icon name={h.kind === "unit" ? "courses" : h.kind === "note" ? "note" : "file"} className="size-[18px] shrink-0 text-ivory-500" />
-            <span className="min-w-0 flex-1 break-words text-[15px] text-ivory-100">{h.title}</span>
-            <span className="shrink-0 text-[13px] text-ivory-400">{h.unitLabel}</span>
+        <li key={i}>
+          <Link href={hitHref(h)} className="found" style={{ "--skin": skinOf({ id: h.unitId, group: Number(/^b(\d+)/.exec(h.unitId)?.[1] ?? 6) }) } as CSSProperties}>
+            <Icon name={h.kind === "unit" ? "courses" : h.kind === "note" ? "note" : "file"} className="size-5 shrink-0 text-ivory-400" />
+            <span className="min-w-0 flex-1">
+              <span className="block break-words text-[15.5px] font-semibold leading-snug text-ivory-50">{h.title}</span>
+              <span className="mt-0.5 block text-[13px] text-ivory-400">{h.unitLabel || t("courses.general")}</span>
+            </span>
           </Link>
         </li>
       ))}
