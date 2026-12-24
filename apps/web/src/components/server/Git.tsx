@@ -1,6 +1,6 @@
 import type { LabSuggestion } from "@nocturne/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useT } from "../../i18n";
 import { api, ApiError } from "../../lib/api";
@@ -10,13 +10,14 @@ import { emitXp } from "../../lib/xp";
 import { MenuButton } from "../ContextMenu";
 import { Icon } from "../Icon";
 import { Logo } from "../Logo";
-import { useTab } from "../forge/common";
+import { Strand, useTab } from "../forge/common";
 import { useJobs } from "../lab/models/api";
 import { NewPull } from "../forge/github/Threads";
 import { hubLink } from "../forge/github/shared";
 import { Aside, BranchList, gitUrl, Halted, Hunks, useGitState } from "../forge/GitMore";
 import { Recent } from "../forge/tree/Recent";
 import { Tree } from "../forge/tree/Tree";
+import { useCalendar, Year } from "../forge/Year";
 import type { Source } from "../forge/tree/api";
 import { tell } from "../realm/moments";
 import { LoadError, Skeleton, SwitchRow, Tabs } from "../ui";
@@ -45,6 +46,7 @@ export function GitView() {
   const t = useT();
   const [, go] = useLocation();
   const asked = new URLSearchParams(useSearch());
+  const calendar = useCalendar();
   const repos = useQuery({ queryKey: ["git", "repos"], queryFn: () => api<Repo[]>("/api/git/repos"), refetchInterval: 30_000, retry: false });
   if (repos.isError) return repos.error instanceof ApiError && repos.error.status < 500 ? <LoadError onRetry={() => void repos.refetch()} /> : <p className="text-ivory-400">{t("srv.noAgent")}</p>;
   if (!repos.data) return <Skeleton className="h-48" />;
@@ -55,18 +57,18 @@ export function GitView() {
   const list = [...repos.data].sort((a, b) => waits(b) - waits(a) || (Date.parse(b.last?.date ?? "") || 0) - (Date.parse(a.last?.date ?? "") || 0));
   return (
     <>
-      <Heatmap />
+      <Year />
       <ul className="mt-8">
         {list.map((r) => (
           <li key={r.name} className="row">
-            <Link href={`/git?repo=${encodeURIComponent(r.name)}`} className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-1 py-3.5 text-left sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.3fr)]">
+            <Link href={`/git?repo=${encodeURIComponent(r.name)}`} className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-1 py-3.5 text-left sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.2fr)] lg:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_13rem]">
               <Logo kind="project" name={r.name} size={32} />
               <span className="min-w-0">
                 <span className="title block break-words text-lg text-ivory-50">{r.name}</span>
                 <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px] text-ivory-400">
                   <span className="inline-flex min-w-0 items-center gap-1.5">
                     <Icon name="branch" className="size-3.5 shrink-0 text-ivory-500" />
-                    <span className="truncate">{r.branch ?? "?"}</span>
+                    <span className="truncate">{r.branch === "(detached)" ? t("forge.detached") : (r.branch ?? "?")}</span>
                   </span>
                   {r.dirty ? <span className="text-ember-400">{t("git.dirty", { n: r.dirty })}</span> : <span>{t("git.clean")}</span>}
                   {r.ahead > 0 && <span className="text-ember-400">{t("forge.git.ahead", { n: r.ahead })}</span>}
@@ -80,54 +82,12 @@ export function GitView() {
                   <span className="shrink-0 text-[13px] text-ivory-500">{fmtAgo(r.last.date)}</span>
                 </span>
               )}
+              {calendar.data?.[r.name] && <Strand activity={calendar.data[r.name]!} className="h-9 w-full max-lg:hidden" />}
             </Link>
           </li>
         ))}
       </ul>
     </>
-  );
-}
-
-/** A year of commits, all repositories. */
-function Heatmap() {
-  const t = useT();
-  const q = useQuery({ queryKey: ["git", "heatmap"], queryFn: () => api<Record<string, number>>("/api/git/heatmap"), staleTime: 300_000, retry: false });
-  const days = useMemo(() => {
-    const out: { date: string; n: number }[] = [];
-    const now = new Date();
-    for (let i = 364; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-      out.push({ date: key, n: q.data?.[key] ?? 0 });
-    }
-    return out;
-  }, [q.data]);
-  const total = days.reduce((n, d) => n + d.n, 0);
-  const pad = (new Date(`${days[0]!.date}T12:00:00`).getDay() + 6) % 7;
-  const cells = [...Array<null>(pad).fill(null), ...days];
-  const weeks: (typeof cells)[] = [];
-  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
-  const level = (n: number) => (n === 0 ? "bg-ink-800" : n < 2 ? "bg-crimson-950" : n < 5 ? "bg-crimson-900" : n < 10 ? "bg-crimson-700" : "bg-crimson-500");
-  return (
-    <section aria-label={t("git.heatmap")}>
-      <p className="mb-2 text-sm text-ivory-400">{t("git.yearTotal", { n: total })}</p>
-      {/* On a narrow screen, the oldest weeks go out of sight: no sideways scroll. */}
-      <div className="flex justify-end overflow-hidden lg:justify-start">
-        <div className="flex w-max shrink-0 gap-[3px]">
-          {weeks.map((w, i) => (
-            <div key={i} className="flex flex-col gap-[3px]">
-              {w.map((d, j) =>
-                d ? (
-                  <span key={j} className={`size-[11px] rounded-[2px] ${level(d.n)}`} title={`${d.date} : ${d.n}`} />
-                ) : (
-                  <span key={j} className="size-[11px]" />
-                ),
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
   );
 }
 

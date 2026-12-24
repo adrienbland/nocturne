@@ -11,20 +11,28 @@ import { SectionTitle, Skeleton } from "../ui";
 import { CiMark } from "./common";
 import { OnForgejo } from "./Forgejo";
 import { hubLink } from "./github/shared";
+import { Releases, Story } from "./Story";
+import { Year } from "./Year";
 
 /** What the repository holds: branches, languages, and the places it is pushed to. */
 export function Repository({ detail: d }: { detail: ForgeProjectDetail }) {
+  const t = useT();
   const p = d.project;
   return (
-    <div className="grid gap-x-14 gap-y-14 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-      <div className="min-w-0 space-y-12">
-        {d.branches.length > 0 && <Branches list={d.branches} total={d.branchCount} main={p.repo?.main ?? null} repo={p.name} />}
-        <Made detail={d} />
+    <div className="space-y-14">
+      <Story repo={p.name} />
+      <div className="grid gap-x-14 gap-y-14 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-12">
+          {d.branches.length > 0 && <Branches list={d.branches} total={d.branchCount} main={p.repo?.main ?? null} repo={p.name} />}
+          <Made detail={d} />
+        </div>
+        <div className="min-w-0 space-y-12">
+          {p.repo?.slug && <GitHub slug={p.repo.slug} />}
+          <Releases repo={p.name} />
+          <OnForgejo detail={d} />
+        </div>
       </div>
-      <div className="min-w-0 space-y-12">
-        {p.repo?.slug && <GitHub slug={p.repo.slug} />}
-        <OnForgejo detail={d} />
-      </div>
+      <Year only={p.name} title={<SectionTitle>{t("story.year")}</SectionTitle>} />
     </div>
   );
 }

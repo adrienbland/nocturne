@@ -32,7 +32,7 @@ interface River {
 
 const smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
-export default function Rivers({ data, onOpen, loading, onMore }: { data: GitTreePage; onOpen: (h: string) => void; loading: boolean; onMore: () => void }) {
+export default function Rivers({ data, onOpen, loading, onMore, most = MOST }: { data: GitTreePage; onOpen: (h: string) => void; loading: boolean; onMore: () => void; most?: number }) {
   const t = useT();
   const [span, setSpan] = useState<Span | null>(null);
   const [aim, setAim] = useState<number | null>(null);
@@ -67,9 +67,11 @@ export default function Rivers({ data, onOpen, loading, onMore }: { data: GitTre
       .map((s, id) => ({ id, name: s.name, tone: s.tone, n: times[id]!.filter((x) => x >= start).length, from: Math.min(...times[id]!), to: Math.max(...times[id]!), fork: s.fork, merged: s.merged, tip: m.list[s.first]!.h, times: times[id]! }))
       .filter((r) => r.n > 0 && !stashes.has(r.tip));
     const main = m.main >= 0 ? m.g.strand[m.main]! : (all[0]?.id ?? 0);
-    const rest = all.filter((r) => r.id !== main).sort((a, b) => b.n - a.n);
-    return { trunk: all.find((r) => r.id === main) ?? null, rest: rest.slice(0, MOST), all: rest.length };
-  }, [m, start, data.stashes]);
+    // The big and the long ones first, and what is still open before what is over.
+    const weight = (r: River) => r.n + Math.sqrt((r.to - Math.max(start, r.from)) / DAY) * 2 + (r.merged < 0 ? 4 : 0);
+    const rest = all.filter((r) => r.id !== main).sort((a, b) => weight(b) - weight(a));
+    return { trunk: all.find((r) => r.id === main) ?? null, rest: rest.slice(0, most), all: rest.length };
+  }, [m, start, data.stashes, most]);
 
   const drawn = useMemo(() => {
     if (!W || end <= start) return null;
@@ -118,8 +120,10 @@ export default function Rivers({ data, onOpen, loading, onMore }: { data: GitTre
     const down = Math.max(0, ...[...track.values()].map((k) => -k));
     const TRACK = up + down > 9 ? 28 : 38;
     const mid = 26 + up * TRACK + 10;
-    const level = (id: number) => mid - (track.get(id) ?? 0) * TRACK - Math.sign(track.get(id) ?? 0) * 6;
-    const H = mid + down * TRACK + 46;
+    // The names of the releases stand just under the trunk.
+    const flagged = data.refs.some((r) => r.kind === "tag" && m.at.has(r.h) && at(m.at.get(r.h)!) >= start) ? 14 : 0;
+    const level = (id: number) => mid - (track.get(id) ?? 0) * TRACK - Math.sign(track.get(id) ?? 0) * 6 + ((track.get(id) ?? 0) < 0 ? flagged : 0);
+    const H = mid + down * TRACK + flagged + 46;
 
     const shape = (x0: number, x1: number, y: (px: number) => number, w: (px: number) => number) => {
       const tops: string[] = [];
