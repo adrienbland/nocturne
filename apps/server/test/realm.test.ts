@@ -29,7 +29,7 @@ const event = (db: Db, type: string, at: Date, data: object = {}) =>
   db.prepare("INSERT INTO hub_events (at, type, source, title, level, data_json) VALUES (?, ?, 't', 't', 'info', ?)").run(at.toISOString(), type, JSON.stringify(data));
 
 test("every relic, secret and theme is well formed", () => {
-  assert.ok(RELICS.length >= 45 && RELICS.length <= 60, String(RELICS.length));
+  assert.ok(RELICS.length >= 45 && RELICS.length <= 70, String(RELICS.length));
   assert.equal(new Set(RELICS.map((r) => r.id)).size, RELICS.length);
   assert.equal(new Set(RELICS.map((r) => r.name)).size, RELICS.length);
   assert.equal(new Set(SECRETS).size, SECRETS.length);

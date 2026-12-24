@@ -21,9 +21,17 @@ export const SECRETS: readonly string[] = [
   // Words said to the palette
   ...["bloodmoon", "dracula", "gambit", "bat", "coffin", "candle", "mirror", "ash", "howl", "eclipse"].map((x) => `cmd.${x}`),
   // Words typed outside any field
-  ...["nosferatu", "garlic", "moon", "rose", "memento"].map((x) => `word.${x}`),
+  ...["nosferatu", "garlic", "moon", "rose", "memento", "lanterns", "shadows", "mate"].map((x) => `word.${x}`),
+  // What a hand draws, holds or shakes
+  ...["enso", "breath", "shake"].map((x) => `gesture.${x}`),
+  // An hour, the sky, the machine
+  "hour.wolf",
+  "hour.leet",
+  "sky.moonrise",
+  "state.heat",
+  "gate.moonless",
   // Days that matter
-  ...["christmas", "newyear", "halloween", "friday13", "fullmoon", "birthday", "leap", "solstice", "walpurgis", "dracula"].map((x) => `day.${x}`),
+  ...["christmas", "newyear", "halloween", "friday13", "fullmoon", "birthday", "leap", "solstice", "walpurgis", "dracula", "equinox", "perseids", "eclipse", "pi"].map((x) => `day.${x}`),
   "konami",
   "midnight",
   "lost",
@@ -196,6 +204,7 @@ export const RELICS: readonly Rule[] = [
   deed("storm-vial", "La Fiole d'orage", "silver", "dominion", 1, (f) => f.tally("chaos.recovered")),
   deed("hand-of-glory", "La Main de gloire", "pewter", "dominion", 1, (f) => f.tally("quiet.nights")),
   deed("pierced-coin", "Le Denier percé", "silver", "dominion", 1, (f) => f.tally("budget.kept")),
+  deed("sword-guard", "La Garde de sabre", "silver", null, 6, (f) => f.n("SELECT COUNT(DISTINCT gate) n FROM arcade_runs")),
   // Ranks
   deed("medallion", "Le Médaillon du veilleur", "pewter", null, 5, (f) => f.level()),
   deed("signet", "La Chevalière", "silver", null, 12, (f) => f.level()),
@@ -209,6 +218,9 @@ export const RELICS: readonly Rule[] = [
   hidden("coffin", "Le Cercueil de poche", "silver", (f) => f.secret("cmd.coffin")),
   hidden("snuffer", "L'Éteignoir", "silver", (f) => f.secret("cmd.candle")),
   hidden("hand-mirror", "Le Miroir sans reflet", "vermeil", (f) => f.secret("cmd.mirror")),
+  hidden("brush", "Le Pinceau d'un seul trait", "vermeil", (f) => f.secret("gesture.enso")),
+  hidden("paper-lantern", "La Lanterne de papier", "silver", (f) => f.secret("word.lanterns")),
+  hidden("fallen-king", "Le Roi couché", "vermeil", (f) => f.secret("word.mate")),
   hidden("dice", "Les Dés pipés", "vermeil", (f) => f.secret("konami")),
   hidden("planchette", "La Planchette", "vermeil", (f) => [...f.secrets()].filter((s) => s.startsWith("word.")).length, 3),
   hidden("wild-compass", "La Boussole folle", "silver", (f) => f.secret("lost")),

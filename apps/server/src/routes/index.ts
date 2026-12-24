@@ -9,6 +9,7 @@ import { registerLabRoutes } from "./lab.js";
 import { registerLogoRoutes } from "./logos.js";
 import { registerConstellationRoutes } from "./constellation.js";
 import { registerRealmRoutes } from "./realm.js";
+import { registerArcadeRoutes } from "./arcade.js";
 import { EventBus } from "../services/events.js";
 import { aiClient } from "../services/ai.js";
 import { audit, isAdmin } from "./auth.js";
@@ -130,4 +131,5 @@ export async function registerRoutes(app: FastifyInstance, config: AppConfig, db
   registerLabRoutes(hub);
   registerConstellationRoutes(hub, library.index);
   registerRealmRoutes(hub);
+  registerArcadeRoutes(hub);
 }
