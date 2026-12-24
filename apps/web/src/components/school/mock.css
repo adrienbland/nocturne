@@ -1,0 +1,143 @@
+/* Questions: an answer goes down under the finger; the clock burns like a fuse. */
+.answer {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-height: 3.1rem;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.7rem 1rem 0.7rem 0.75rem;
+  border-radius: 6px;
+  text-align: left;
+  font-size: 1rem;
+  line-height: 1.35;
+  color: rgb(var(--ivory-100));
+  background: linear-gradient(rgb(var(--ivory-100) / 0.07), rgb(var(--ivory-100) / 0.025));
+  box-shadow: inset 0 0 0 1px rgb(var(--ivory-100) / 0.14), inset 0 1px 0 rgb(var(--ivory-100) / 0.16), 0 3px 0 rgb(0 0 0 / 0.5);
+  transition: transform 0.13s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.13s, background-color 0.16s, opacity 0.2s;
+}
+.answer:enabled:hover {
+  transform: translateX(6px);
+  background-color: rgb(var(--air, 242 237 227) / 0.1);
+}
+.answer:enabled:active {
+  transform: translate(6px, 3px);
+  box-shadow: inset 0 0 0 1px rgb(var(--ivory-100) / 0.2);
+}
+.answer-key {
+  display: grid;
+  flex: none;
+  width: 1.9rem;
+  height: 1.9rem;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 700;
+  color: rgb(var(--ivory-300));
+  box-shadow: inset 0 0 0 1.5px rgb(var(--ivory-100) / 0.34);
+  transition: background-color 0.13s, color 0.13s;
+}
+.answer[data-on] {
+  box-shadow: inset 0 0 0 2px rgb(var(--ivory-100)), 0 1px 0 rgb(0 0 0 / 0.5);
+}
+.answer[data-on] .answer-key {
+  color: rgb(var(--ink-950));
+  background: rgb(var(--ivory-100));
+}
+.answer[data-is="right"] {
+  background: rgb(79 168 132 / 0.2);
+  box-shadow: inset 0 0 0 2px #4fa884;
+}
+.answer[data-is="right"] .answer-key {
+  color: #0e0e10;
+  background: #4fa884;
+}
+.answer[data-is="wrong"] {
+  background: rgb(215 38 61 / 0.18);
+  box-shadow: inset 0 0 0 2px #d7263d;
+  animation: answer-no 0.3s ease-in-out;
+}
+.answer[data-is="wrong"] .answer-key {
+  color: #fff;
+  background: #d7263d;
+}
+.answer[data-is="missed"] {
+  outline: 2px dashed #4fa884;
+  outline-offset: -2px;
+}
+.answer[data-is="other"] {
+  opacity: 0.45;
+}
+@keyframes answer-no {
+  25% {
+    transform: translateX(-6px);
+  }
+  60% {
+    transform: translateX(5px);
+  }
+}
+.mock-page,
+.quiz-page {
+  animation: quiz-page 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes quiz-page {
+  from {
+    opacity: 0;
+    transform: translateX(26px);
+  }
+}
+.mock-fuse {
+  height: 5px;
+  background: repeating-linear-gradient(-62deg, rgb(var(--ivory-500)) 0 1px, transparent 1px 4px);
+}
+.mock-fuse > i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #7c1423, #d7263d 80%, #ffb05a);
+  transform-origin: 0 0;
+}
+.mock-dot {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border-radius: 4px;
+  font-size: 13.5px;
+  color: rgb(var(--ivory-300));
+  box-shadow: inset 0 0 0 1px rgb(var(--ivory-100) / 0.2);
+  transition: transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.mock-dot:hover {
+  transform: translateY(-2px);
+}
+.mock-dot[data-done] {
+  color: rgb(var(--ink-950));
+  background: rgb(var(--ivory-200));
+  font-weight: 700;
+}
+.mock-dot[data-flag] {
+  box-shadow: inset 0 -5px 0 rgb(var(--ember-400));
+}
+.mock-dot[aria-current] {
+  outline: 2px solid rgb(var(--crimson-500));
+  outline-offset: 2px;
+}
+.mock-copy {
+  animation: mock-copy 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+@keyframes mock-copy {
+  from {
+    opacity: 0;
+    transform: translateY(46px) rotate(-2.5deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .answer,
+  .mock-dot,
+  .mock-page,
+  .quiz-page,
+  .mock-copy {
+    animation: none;
+    transition: none;
+  }
+}

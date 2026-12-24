@@ -1,0 +1,328 @@
+/* The reading table of /revision: wood seen from above, a leather pad for the cards, one lamp. */
+.desk {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(14rem, 17.5rem) minmax(0, 1fr);
+  gap: 1.5rem 2.5rem;
+  padding: 2rem 2.2rem 2.4rem;
+  border-radius: 6px;
+  color: rgb(var(--ivory-100));
+  background:
+    radial-gradient(58% 78% at 66% 34%, rgb(255 186 104 / 0.34), transparent 72%),
+    radial-gradient(130% 120% at 60% 30%, transparent 45%, rgb(8 5 3 / 0.72)),
+    repeating-linear-gradient(0.4deg, rgb(0 0 0 / 0.2) 0 1px, transparent 1px 7px, rgb(255 214 150 / 0.03) 7px 8px, transparent 8px 13px),
+    repeating-linear-gradient(0deg, #3c2717 0 5.6rem, #1a0f08 5.6rem calc(5.6rem + 2px), #432c1a calc(5.6rem + 2px) 11.4rem, #170d07 11.4rem calc(11.4rem + 2px));
+  box-shadow:
+    inset 0 1px 0 rgb(255 214 150 / 0.35),
+    inset 0 0 0 1px rgb(0 0 0 / 0.6),
+    0 9px 0 #20130a,
+    0 10px 0 #4d331d,
+    0 26px 34px -8px rgb(0 0 0 / 0.75);
+}
+.desk-words {
+  position: relative;
+  z-index: 1;
+}
+.desk-pad {
+  position: relative;
+  min-width: 0;
+  padding: 1.5rem 1.6rem 1.3rem;
+  border-radius: 8px;
+  background:
+    radial-gradient(75% 62% at 50% 30%, rgb(255 196 120 / 0.2), transparent 75%),
+    linear-gradient(#4a1019, #2a070d);
+  box-shadow:
+    inset 0 0 0 1px #10040a,
+    inset 0 0 0 7px rgb(0 0 0 / 0.2),
+    inset 0 0 0 8.5px rgb(206 158 88 / 0.55),
+    0 6px 14px rgb(0 0 0 / 0.6);
+}
+.desk-pad .pill-ghost {
+  color: rgb(var(--ivory-200));
+}
+
+/* a candle an evening: as tall as the work done, lit when the goal was met */
+.wicks {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.4rem;
+  height: 9rem;
+  margin-top: 0.4rem;
+}
+.wick {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 100%;
+}
+.wick > i {
+  position: relative;
+  width: 0.95rem;
+  border-radius: 3px 3px 1px 1px;
+  background: linear-gradient(90deg, #8f7f64, #efe4cb 38%, #cbbb99 70%, #6d5e47);
+  box-shadow: 0 4px 0 -1px #a87c3e, 0 5px 6px rgb(0 0 0 / 0.7);
+  opacity: 0.62;
+  transition: height 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+.wick > i::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  width: 2px;
+  height: 7px;
+  margin-left: -1px;
+  background: #0e0b09;
+}
+.wick[data-lit] > i {
+  opacity: 1;
+}
+.wick[data-lit] > i::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 2px);
+  width: 11px;
+  height: 21px;
+  margin-left: -5.5px;
+  border-radius: 50% 50% 46% 46% / 72% 72% 30% 30%;
+  background: radial-gradient(50% 42% at 50% 76%, #fff6da, #ffc566 55%, #ef7a22);
+  box-shadow: 0 0 22px 8px rgb(255 160 60 / 0.38);
+  transform-origin: 50% 100%;
+}
+.wick:hover > i::after {
+  animation: wick 0.5s ease-in-out;
+}
+@keyframes wick {
+  30% {
+    transform: skewX(9deg) scaleY(1.14);
+  }
+  65% {
+    transform: skewX(-7deg) scaleY(0.93);
+  }
+}
+.wick > b {
+  margin-top: 0.55rem;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgb(var(--ivory-300));
+}
+.wick[data-now] > b {
+  color: rgb(var(--ivory-50));
+  box-shadow: 0 2px 0 rgb(var(--crimson-500));
+}
+
+/* five drawers of cards, that open under the pointer */
+.drawers {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.6rem;
+  padding: 2.6rem 1.1rem 0.9rem;
+  margin-inline: 1.4rem;
+  background: linear-gradient(#0c0705, #1b1009 40%);
+  box-shadow: inset 0 0 0 5px #2b1a0f, 0 18px 24px -10px rgb(0 0 0 / 0.7);
+}
+.drawer {
+  position: relative;
+  display: block;
+  min-width: 0;
+  text-align: left;
+  color: #f3ead6;
+}
+.drawer-in {
+  position: absolute;
+  inset: -1.35rem 0.8rem auto;
+  height: 2.2rem;
+}
+.drawer-in > i {
+  position: absolute;
+  inset: calc(var(--i) * -2.2px) calc(var(--i) * 0.7px) auto;
+  height: 3rem;
+  border-radius: 2px 2px 0 0;
+  background: linear-gradient(#fbf4e3, #cdbf9f);
+  box-shadow: 0 -1px 0 #17120d, inset 0 2px 0 var(--tab, #8d8778);
+  z-index: calc(0 - var(--i));
+}
+.drawer {
+  isolation: isolate;
+}
+.drawer[data-box="learning"] {
+  --tab: #d7263d;
+}
+.drawer[data-box="known"] {
+  --tab: #c49b56;
+}
+.drawer[data-box="solid"] {
+  --tab: #17120d;
+}
+.drawer-front {
+  position: relative;
+  display: flex;
+  min-height: 6.4rem;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 0.7rem 0.8rem 0.7rem;
+  border-radius: 2px;
+  background:
+    repeating-linear-gradient(1.2deg, rgb(0 0 0 / 0.22) 0 1px, transparent 1px 9px),
+    linear-gradient(#6b472b, #432a18);
+  box-shadow: inset 0 1px 0 rgb(255 220 165 / 0.5), inset 0 0 0 1px #120a05, inset 0 0 0 5px rgb(0 0 0 / 0.14), 0 3px 5px rgb(0 0 0 / 0.6);
+  transition: transform 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.15), box-shadow 0.24s;
+}
+.drawer:is(:hover, :focus-visible) .drawer-front {
+  transform: translateY(15px) scale(1.035);
+  box-shadow: inset 0 1px 0 rgb(255 220 165 / 0.6), inset 0 0 0 1px #120a05, 0 16px 18px rgb(0 0 0 / 0.65);
+}
+.drawer:active .drawer-front {
+  transform: translateY(20px) scale(1.045);
+  transition-duration: 0.07s;
+}
+.drawer-tag {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 0.12rem 0.5rem;
+  font-size: 13px;
+  font-weight: 650;
+  color: #221a11;
+  background: #e6dabd;
+  box-shadow: 0 0 0 1.5px #b98f4c, 0 1px 3px rgb(0 0 0 / 0.6);
+}
+.drawer-n {
+  font-size: 2.5rem;
+  line-height: 0.85;
+}
+.drawer[data-empty] .drawer-n {
+  opacity: 0.4;
+}
+.drawer-knob {
+  position: absolute;
+  right: 0.8rem;
+  bottom: 0.9rem;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffe6b0, #b98437 45%, #5a3a12);
+  box-shadow: 0 3px 4px rgb(0 0 0 / 0.7);
+}
+
+/* prosits: a moon each, full when it is known */
+.moon-row {
+  display: grid;
+  grid-template-columns: 4.4rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.4rem 1.2rem;
+  padding-block: 0.7rem;
+}
+.moon-row-disc {
+  position: relative;
+  display: block;
+  width: 4.4rem;
+  height: 4.4rem;
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.moon-row:hover .moon-row-disc {
+  transform: rotate(-9deg) scale(1.06);
+}
+.moon-row-n {
+  position: absolute;
+  inset: auto -0.35rem -0.1rem auto;
+  min-width: 1.7rem;
+  padding: 0.18rem 0.35rem;
+  text-align: center;
+  font-size: 1.1rem;
+  line-height: 1;
+  color: rgb(var(--ivory-200));
+  background: rgb(var(--ink-950));
+  box-shadow: 0 0 0 1px rgb(var(--ivory-100) / 0.35);
+}
+.moon-row-n.is-full {
+  color: rgb(var(--ink-950));
+  background: rgb(var(--ivory-100));
+}
+.moon-row-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.weights {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+}
+.weights > i {
+  width: 4px;
+  height: 7px;
+  border-radius: 1px;
+  background: rgb(var(--ivory-100) / 0.18);
+}
+.weights > i:nth-child(2) {
+  height: 11px;
+}
+.weights > i:nth-child(3) {
+  height: 15px;
+}
+.weights > i[data-on] {
+  background: rgb(var(--crimson-500));
+}
+@media (max-width: 1023px) {
+  .desk {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 1.1rem 0.9rem 1.3rem;
+  }
+  .desk-pad {
+    order: -1;
+    padding: 1.1rem 0.8rem 0.9rem;
+  }
+  .desk-words {
+    padding-inline: 0.4rem;
+  }
+}
+@media (max-width: 640px) {
+  .drawers {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 2.1rem 0.5rem;
+    margin-inline: 0.5rem;
+    padding-inline: 0.8rem;
+  }
+  .drawer {
+    grid-column: span 2;
+  }
+  .drawer:nth-child(n + 4) {
+    grid-column: span 3;
+  }
+  .drawer-front {
+    min-height: 5.6rem;
+    padding: 0.55rem;
+  }
+  .drawer-tag {
+    font-size: 12px;
+    padding-inline: 0.35rem;
+  }
+  .drawer-n {
+    font-size: 2rem;
+  }
+  .moon-row {
+    grid-template-columns: 3.6rem minmax(0, 1fr);
+  }
+  .moon-row-disc {
+    width: 3.6rem;
+    height: 3.6rem;
+  }
+  .moon-row-acts {
+    grid-column: 2;
+    margin-left: -0.75rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wick > i,
+  .drawer-front,
+  .moon-row-disc {
+    transition: none;
+  }
+  .wick:hover > i::after {
+    animation: none;
+  }
+}

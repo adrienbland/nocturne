@@ -2,11 +2,12 @@ import type { ExamItem } from "@nocturne/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "wouter";
-import { Icon, type IconName } from "../components/Icon";
 import { useMasteries } from "../components/Revision";
 import { StudyTracker } from "../components/StudyTracker";
-import { StudyRoom, Tile, groupPapers, readiness, useExamRevision, type Paper, type StudyTarget } from "../components/Study";
-import { Empty, Etching, Meter, PageHeader, Skeleton, Tabs } from "../components/ui";
+import { StudyRoom, groupPapers, readiness, useExamRevision, useMisses, type Paper, type StudyTarget } from "../components/Study";
+import { Bench, Tool } from "../components/school/Bench";
+import "../components/school/desk.css";
+import { Empty, Etching, PageHeader, Skeleton, Tabs } from "../components/ui";
 import { useT, type MessageKey } from "../i18n";
 import { api } from "../lib/api";
 import { daysUntil } from "../lib/date";
@@ -82,6 +83,7 @@ function ExamRevisionView({ exam }: { exam: ExamItem }) {
   const parts = useQuery({ queryKey: ["exam-parts", exam.id], queryFn: () => api<PartsData>(`/api/exams/${exam.id}/parts`), staleTime: 60_000 });
   const scope = useQuery({ queryKey: ["exam-scope", exam.id], queryFn: () => api<Scope>(`/api/exams/${exam.id}/scope`), staleTime: 60_000 });
   const [room, setRoom] = useState<StudyTarget | null>(null);
+  const missed = useMisses().data?.items.filter((x) => x.unitId === `exam:${exam.id}` || x.unitId.startsWith(`b${exam.group}-`)).length ?? 0;
 
   const pList = parts.data?.parts ?? [];
   const part = pList.find((p) => p.id === partId);
@@ -112,7 +114,7 @@ function ExamRevisionView({ exam }: { exam: ExamItem }) {
         pList.map((p) => p.title),
       )}`
     : exam.title;
-  const openExam = (mode: Extract<StudyTarget, { kind: "exam" }>["mode"]) => setRoom({ kind: "exam", examId: exam.id, partId, title: examTitle, mode });
+  const openExam = (mode: Extract<StudyTarget, { kind: "exam" }>["mode"]) => setRoom({ kind: "exam", examId: exam.id, partId, group: exam.group, title: examTitle, mode });
 
   return (
     <>
@@ -150,53 +152,50 @@ function ExamRevisionView({ exam }: { exam: ExamItem }) {
           {t("revp.wholeExam")}
         </h3>
         <p className="mb-4 text-sm text-ivory-400">{t("revp.wholeExamLead")}</p>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
-          <Tile
-            figure={<Icon name="note" className="size-8" />}
+        <Bench label={t("revp.wholeExam")}>
+          <Tool
+            art="sheet"
+            etched={!d?.fiche}
             title={t("study.examFiche")}
             hint={d?.makingFiche ? t("revp.making") : d?.fiche ? (part ? t("revp.ficheForPart") : t("revp.ficheReady")) : t("revp.ficheToMake")}
-            tone={d?.fiche ? "plain" : "hot"}
             onClick={() => openExam("fiche")}
           />
-          <Tile
-            figure={m?.bestScore != null ? pct(m.bestScore) : <Icon name="grimoire" className="size-8" />}
-            unit={m?.bestScore != null ? "%" : undefined}
+          <Tool
+            art="quiz"
+            share={m?.bestScore}
+            value={m?.bestScore != null ? `${pct(m.bestScore)}%` : undefined}
             title={t("study.examQuiz")}
             hint={m?.bestScore != null ? t("revp.bestShort") : t("revp.examQuizHint")}
             onClick={() => openExam("quiz")}
           />
-          <Tile
-            figure={<Icon name="exam" className="size-8" />}
+          <Tool
+            art="annales"
+            value={d?.annales ?? (paperQs || undefined)}
             title={t("study.papersQuiz")}
-            hint={
-              (d?.annales ?? paperQs) ? t("revp.papersQuizExact", { q: d?.annales ?? paperQs }) : papers.length ? t("revp.papersQuizHint") : t("revp.noPapers")
-            }
+            hint={(d?.annales ?? paperQs) ? t("revp.papersQuizExact", { q: d?.annales ?? paperQs }) : papers.length ? t("revp.papersQuizHint") : t("revp.noPapers")}
+            etched={!papers.length}
             onClick={() => openExam("annales")}
           />
-          <Tile
-            figure={paperGroups.length}
-            unit={t("revp.subjects")}
+          <Tool
+            art="papers"
+            value={paperGroups.length || undefined}
+            etched={!papers.length}
             title={t("study.papers")}
             hint={papers.length ? t("revp.papersIn", { n: papers.filter((p) => (p.info?.usable ?? 1) > 0).length }) : t("revp.noPapersYet")}
-            tone={papers.length ? "good" : "plain"}
             onClick={() => openExam("papers")}
             disabled={!papers.length}
           />
-          <Tile
-            figure={(m?.cardsTotal ?? 0) > 0 ? (m?.cardsDue ?? 0) : <Icon name="habits" className="size-8" />}
-            unit={(m?.cardsTotal ?? 0) > 0 ? t("revp.due") : undefined}
+          <Tool
+            art="cards"
+            value={(m?.cardsTotal ?? 0) > 0 ? (m?.cardsDue ?? 0) : undefined}
+            etched={!m?.cardsTotal}
+            hot={(m?.cardsDue ?? 0) > 0}
             title={t("study.examCards")}
-            hint={
-              (m?.cardsTotal ?? 0) > 0
-                ? t("revp.learntOf", { l: m?.cardsLearnt ?? 0, n: m?.cardsTotal ?? 0 })
-                : d?.makingCards
-                  ? t("revp.making")
-                  : t("revp.examCardsHint")
-            }
-            tone={(m?.cardsDue ?? 0) > 0 ? "hot" : "plain"}
+            hint={(m?.cardsTotal ?? 0) > 0 ? t("revp.learntOf", { l: m?.cardsLearnt ?? 0, n: m?.cardsTotal ?? 0 }) : d?.makingCards ? t("revp.making") : t("revp.examCardsHint")}
             onClick={() => openExam("cards")}
           />
-        </div>
+          <Tool art="misses" etched={!missed} value={missed || undefined} title={t("misses.title")} hint={t("misses.hint")} onClick={() => openExam("misses")} />
+        </Bench>
       </section>
 
       {/* Prosit by prosit */}
@@ -204,60 +203,61 @@ function ExamRevisionView({ exam }: { exam: ExamItem }) {
         <h3 id="h-units" className="title mb-1 text-[22px] text-ivory-50">
           {t("revp.byUnit")}
         </h3>
-        <p className="mb-4 text-sm text-ivory-400">{t("revp.byUnitHint")}</p>
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <p className="mb-4 text-sm text-ivory-400">{t("revp.byWeight")}</p>
+        <ul>
           {units.map((u, i) => {
             const w = weight(u.id);
             const um = masteries.data?.units[u.id];
-            const has = !!um?.hasRevision;
             const title = `${u.label}${u.title ? `, ${u.title}` : ""}`;
             const go = (mode: "fiche" | "quiz" | "cards") => setRoom({ kind: "unit", unitId: u.id, title, mode });
-            const btn = (mode: "fiche" | "quiz" | "cards", icon: IconName, label: string) => (
-              <button onClick={() => go(mode)} className="flex min-h-[3.75rem] flex-1 flex-col items-center justify-center gap-1.5 rounded-lg text-[13px] text-ivory-300 shadow-[inset_0_0_0_1px_#3F3F46] transition-[box-shadow,color,transform] hover:text-ivory-50 hover:shadow-[inset_0_0_0_1px_#858078] active:scale-[.97]">
-                <Icon name={icon} className="size-5" />
-                {label}
-              </button>
-            );
             const p = ready[i] ?? null;
             return (
-              <article key={u.id} className={`panel flex flex-col p-4 sm:p-5 ${w === 0 ? "opacity-75" : ""}`}>
-                <div className="flex items-start gap-4">
-                  <span className={`figure w-9 shrink-0 text-[2.7rem] ${p !== null && p >= 0.75 ? "text-ivory-50" : "etched"}`}>{u.number}</span>
-                  <div className="min-w-0 flex-1">
-                    <Link href={`/courses/${u.id}`} className="tap title block break-words text-[15.5px] leading-snug text-ivory-50 hover:text-white hover:underline hover:decoration-crimson-500 hover:underline-offset-4">
-                      {u.title || u.label}
-                    </Link>
-                    <p className="mt-1.5 flex items-center gap-2 text-[13px] text-ivory-400">
-                      {w !== null && (
-                        <span className="flex items-end gap-[2px]" title={t("revp.weight", { n: w })}>
-                          {[1, 2, 3].map((k) => (
-                            <span key={k} className={`w-[3px] rounded-[1px] ${["h-1.5", "h-2.5", "h-3.5"][k - 1]} ${w >= k ? "bg-crimson-500" : "bg-ink-700"}`} />
-                          ))}
-                        </span>
-                      )}
-                      {w !== null ? t(`revp.w${Math.min(3, w)}` as MessageKey) : u.label}
-                    </p>
-                  </div>
-                  <span className="num shrink-0 text-sm font-semibold text-ivory-200">{p === null ? "" : `${pct(p)} %`}</span>
-                </div>
-                <div className="mb-4 mt-4">
-                  <Meter value={p ?? 0} label={t("path.ready", { p: p === null ? 0 : pct(p) })} tone={p !== null && p >= 0.75 ? "sage" : p !== null && p >= 0.4 ? "ember" : "crimson"} className="h-1.5" />
-                </div>
-                {has ? (
-                  <div className="mt-auto flex gap-2">
-                    {btn("fiche", "note", t("study.fiche"))}
-                    {btn("quiz", "grimoire", t("study.quiz"))}
-                    {btn("cards", "habits", um?.cardsDue ? `${t("study.cards")} (${um.cardsDue})` : t("study.cards"))}
-                  </div>
-                ) : (
-                  <Link href={`/courses/${u.id}`} className="pill-line mt-auto">
-                    {t("revp.prepare")}
+              <li key={u.id} className={`moon-row row ${w === 0 ? "opacity-65" : ""}`}>
+                <span className="moon-row-disc" role="img" aria-label={t("path.ready", { p: p === null ? 0 : pct(p) })}>
+                  <Etching phase={(p ?? 0) * 0.5} lines={26} className="size-full" />
+                  <span className={`figure moon-row-n ${p !== null && p >= 0.75 ? "is-full" : ""}`} aria-hidden="true">
+                    {u.number}
+                  </span>
+                </span>
+                <div className="min-w-0">
+                  <Link href={`/courses/${u.id}`} className="title block break-words text-[17px] leading-snug text-ivory-50 hover:underline hover:decoration-crimson-500 hover:decoration-2 hover:underline-offset-4">
+                    <span data-carry>{u.title || u.label}</span>
                   </Link>
-                )}
-              </article>
+                  <p className="mt-1 flex flex-wrap items-center gap-x-2.5 text-[13.5px] text-ivory-400">
+                    {w !== null && (
+                      <span className="weights" title={t("revp.weight", { n: w })} aria-hidden="true">
+                        {[1, 2, 3].map((k) => (
+                          <i key={k} data-on={w >= k || undefined} />
+                        ))}
+                      </span>
+                    )}
+                    <span>{w !== null ? t(`revp.w${Math.min(3, w)}` as MessageKey) : u.label}</span>
+                    {p !== null && <span className="num text-ivory-200">{t("revp.readyShort", { p: pct(p) })}</span>}
+                  </p>
+                </div>
+                <div className="moon-row-acts">
+                  {um?.hasRevision ? (
+                    <>
+                      <button className="pill-ghost" onClick={() => go("fiche")}>
+                        {t("study.fiche")}
+                      </button>
+                      <button className="pill-ghost" onClick={() => go("quiz")}>
+                        {t("study.quiz")}
+                      </button>
+                      <button className={um.cardsDue ? "pill-line" : "pill-ghost"} onClick={() => go("cards")}>
+                        {um.cardsDue ? `${t("study.cards")} (${um.cardsDue})` : t("study.cards")}
+                      </button>
+                    </>
+                  ) : (
+                    <Link href={`/courses/${u.id}`} className="pill-line">
+                      {t("revp.prepare")}
+                    </Link>
+                  )}
+                </div>
+              </li>
             );
           })}
-        </div>
+        </ul>
       </section>
 
       {room && <StudyRoom target={room} papers={papers} onChange={setRoom} onClose={() => setRoom(null)} />}

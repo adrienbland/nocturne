@@ -7,7 +7,11 @@ import { useAction, useUnit } from "../lib/queries";
 import { emitXp } from "../lib/xp";
 import { Icon } from "./Icon";
 import { Sheet, useOverlay } from "./Overlay";
-import { ReadyBar, StudyRoom, Tile, readiness, type StudyTarget, type UnitMode } from "./Study";
+import { Bench, Tool } from "./school/Bench";
+import { Ceremony } from "./school/Ceremony";
+import { CardDeck } from "./school/Deck";
+import { MockExam, keepMisses, markable, norm } from "./school/MockExam";
+import { ReadyBar, StudyRoom, readiness, useMisses, type StudyTarget, type UnitMode } from "./Study";
 import { Empty, Meter, Segmented } from "./ui";
 import { renderMarkdown } from "./Viewer";
 
@@ -77,6 +81,8 @@ export interface FlashCard {
   front: string;
   back: string;
   repetitions: number;
+  /** Under each of the four answers, the days before it comes back (0: in this session). */
+  returns?: number[];
 }
 
 const busy = (s?: State) => s === "queued" || s === "generating";
@@ -97,10 +103,10 @@ export function useMasteries() {
     refetchInterval: (q) => (q.state.data?.busy ? 6000 : 5 * 60_000),
   });
 }
-export function useDueCards(unit?: string) {
+export function useDueCards(unit?: string, limit = 30) {
   return useQuery({
-    queryKey: ["cards-due", unit ?? ""],
-    queryFn: () => api<{ cards: FlashCard[]; totalDue: number }>(`/api/cards/due${unit ? `?unit=${encodeURIComponent(unit)}` : ""}`),
+    queryKey: ["cards-due", unit ?? "", limit],
+    queryFn: () => api<{ cards: FlashCard[]; totalDue: number }>(`/api/cards/due?limit=${limit}${unit ? `&unit=${encodeURIComponent(unit)}` : ""}`),
     staleTime: 30_000,
   });
 }
@@ -136,6 +142,7 @@ export function RevisionPanel({ unitId, label }: { unitId: string; label: string
   const q = useRevision(unitId);
   const [room, setRoom] = useState<StudyTarget | null>(null);
   const unitQ = useUnit(unitId);
+  const misses = useMisses(unitId).data?.items.length ?? 0;
   const gen = useMutation({
     mutationFn: (instructions?: string) =>
       api<{ state: State }>(`/api/revision/${unitId}/generate`, instructions === undefined ? { method: "POST" } : { body: { instructions } }),
@@ -218,26 +225,21 @@ export function RevisionPanel({ unitId, label }: { unitId: string; label: string
           <ReadyBar value={ready} />
         </div>
       </header>
-      <div className={`grid grid-cols-2 gap-3 p-5 sm:p-6 ${workshops ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}>
-        <Tile figure={<Icon name="note" className="size-8" />} title={t("study.fiche")} hint={t("rev.ficheHint")} onClick={() => go("fiche")} />
-        <Tile
-          figure={d.mastery?.bestScore != null ? Math.round(d.mastery.bestScore * 100) : quizN}
-          unit={d.mastery?.bestScore != null ? t("rev.bestPct") : t("rev.questions")}
-          title={t("study.quiz")}
-          hint={t("rev.quizHint")}
-          onClick={() => go("quiz")}
-        />
-        <Tile figure={r.exercises.length} unit={t("rev.exosUnit")} title={t("study.exos")} hint={t("rev.exosHint")} onClick={() => go("exos")} />
-        {workshops > 0 && <Tile figure={workshops} unit={t("rev.wsUnit")} title={t("study.workshop")} hint={t("rev.wsHint")} onClick={() => go("workshop")} />}
-        <Tile
-          figure={d.mastery?.cardsDue ?? 0}
-          unit={t("revp.due")}
+      <Bench label={t("rev.title")} className="px-5 pb-6 pt-5 sm:px-6">
+        <Tool art="sheet" title={t("study.fiche")} hint={t("rev.ficheHint")} onClick={() => go("fiche")} />
+        <Tool art="quiz" share={d.mastery?.bestScore} value={d.mastery?.bestScore != null ? `${Math.round(d.mastery.bestScore * 100)}%` : quizN} title={t("study.quiz")} hint={d.mastery?.bestScore != null ? t("revp.bestShort") : t("rev.quizHint")} onClick={() => go("quiz")} />
+        <Tool art="exos" value={r.exercises.length} title={t("study.exos")} hint={t("rev.exosHint")} onClick={() => go("exos")} />
+        {workshops > 0 && <Tool art="tools" value={workshops} title={t("study.workshop")} hint={t("rev.wsHint")} onClick={() => go("workshop")} />}
+        <Tool
+          art="cards"
+          value={d.mastery?.cardsDue ?? 0}
+          hot={(d.mastery?.cardsDue ?? 0) > 0}
           title={t("study.cards")}
           hint={t("revp.learntOf", { l: d.mastery?.cardsLearnt ?? 0, n: d.mastery?.cardsTotal ?? 0 })}
-          tone={(d.mastery?.cardsDue ?? 0) > 0 ? "hot" : "plain"}
           onClick={() => go("cards")}
         />
-      </div>
+        {misses > 0 && <Tool art="misses" value={misses} title={t("misses.title")} hint={t("misses.hint")} onClick={() => go("misses")} />}
+      </Bench>
       <footer className="flex flex-wrap items-center gap-x-2 gap-y-1 px-5 pb-4 text-[13px] text-ivory-400 sm:px-6">
         <span className="mr-2" title={r.sources.join("\n")}>{t("rev.from", { n: r.sources.length, model: r.model, ago: fmtAgo(r.generatedAt) })}</span>
         {d.instructions && (
@@ -343,6 +345,7 @@ export function QuizMaker({
   const t = useT();
   const qc = useQueryClient();
   const [o, setO] = useState<QuizOptions>({ ...(custom?.options ?? { difficulty: 2, breadth: 0, count: 12, source: "prosit" }), ...preset });
+  const [mock, setMock] = useState(false);
   const [setup, setSetup] = useState((!custom && !base.length) || (!!preset && preset.source !== custom?.options.source));
   // The papers ticked: those of the last quiz still there, else all of them.
   const [chosen, setChosen] = useState<string[]>(() => {
@@ -369,10 +372,17 @@ export function QuizMaker({
       : x.source === "mix"
         ? t("rev.q.descMix", { n: x.count })
         : t("rev.q.desc", { n: x.count, level: t(`rev.q.level${x.difficulty}`), breadth: t(`rev.q.breadth${x.breadth}`) });
+  if (mock) return <MockExam questions={questions} scoreKey={scoreKey} onClose={() => setMock(false)} />;
   return (
     <div>
       <div className="mb-7 flex flex-wrap items-center gap-3">
-        <p className="min-w-0 flex-1 text-sm text-ivory-400">{custom ? describe(custom.options) : t("rev.q.base")}</p>
+        <p className="min-w-0 flex-1 basis-52 text-sm text-ivory-400">{custom ? describe(custom.options) : t("rev.q.base")}</p>
+        {questions.filter(markable).length >= 4 && (
+          <button className="pill-line" onClick={() => setMock(true)} title={t("mock.hint")}>
+            <Icon name="exam" className="size-4" />
+            {t("mock.start")}
+          </button>
+        )}
         <button className="pill-line" onClick={() => setSetup((v) => !v)} aria-expanded={setup}>
           <Icon name="refresh" className="size-4" />
           {t("rev.q.new")}
@@ -501,10 +511,10 @@ export function Fiche({ md, open: full = false }: { md: string; open?: boolean }
   );
 }
 
-const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+export { CardDeck };
 
 /** One question at a time; QCM and true/false checked, open answers judged by the student. */
-function Quiz({ unitId, questions }: { unitId: string; questions: QuizQuestion[] }) {
+export function Quiz({ unitId, questions, owners, onEnd }: { unitId: string; questions: QuizQuestion[]; /** Mixed questions: the unit of each; no score is kept then. */ owners?: string[]; onEnd?: () => void }) {
   const t = useT();
   const [i, setI] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
@@ -515,6 +525,15 @@ function Quiz({ unitId, questions }: { unitId: string; questions: QuizQuestion[]
     api<{ struck: number }>(`/api/revision/${encodeURIComponent(unitId)}/quiz`, { body: b }),
   );
   const done = i >= questions.length;
+  const qc = useQueryClient();
+  const before = useMasteries().data?.units[unitId]?.bestScore ?? 0;
+  const [bound, setBound] = useState(false);
+  const unit = useUnit(/^b\d+-u\d+$/.test(unitId) ? unitId : "").data;
+  const told = useRef<{ unitId: string; question: QuizQuestion; ok: boolean }[]>([]);
+  const mark = (ok: boolean) => {
+    told.current.push({ unitId: owners?.[i] ?? unitId, question: questions[i]!, ok });
+    if (ok) setRight((n) => n + 1);
+  };
   const order = useMemo(
     () =>
       questions.map((x) =>
@@ -526,8 +545,13 @@ function Quiz({ unitId, questions }: { unitId: string; questions: QuizQuestion[]
     [questions],
   );
   useEffect(() => {
-    if (done && questions.length && !save.isPending && !save.data)
-      save.mutate({ score: right, total: questions.length, papers: questions.some((q) => !!q.from) });
+    if (!done || !questions.length || save.isPending || save.data) return;
+    void keepMisses(told.current).then(() => void qc.invalidateQueries({ queryKey: ["misses"] }));
+    told.current = [];
+    if (owners) return;
+    save.mutate({ score: right, total: questions.length, papers: questions.some((q) => !!q.from) });
+    // Known for the first time: the book is bound.
+    if (right / questions.length >= 0.8 && before < 0.8) setBound(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [done]);
   if (!questions.length) return <Empty compact>{t("rev.noQuiz")}</Empty>;
@@ -535,15 +559,16 @@ function Quiz({ unitId, questions }: { unitId: string; questions: QuizQuestion[]
   if (done) {
     const s = right / questions.length;
     return (
-      <div className="py-6 text-center">
+      <div className="quiz-page py-6 text-center">
+        {bound && unit && <Ceremony rite={{ kind: "book", title: unit.title || unit.label, number: String(unit.number ?? "") }} onEnd={() => setBound(false)} />}
         <p className={`figure text-[clamp(7rem,22vw,11rem)] ${s >= 0.8 ? "text-sage-400" : s >= 0.5 ? "text-ember-400" : "text-crimson-400"}`}>
           {right}
           <span className="etched px-[.04em] text-[.5em]">/{questions.length}</span>
         </p>
         <p className="voice mt-6 text-xl text-ivory-200">{s >= 0.8 ? t("rev.quizGreat") : s >= 0.5 ? t("rev.quizOk") : t("rev.quizLow")}</p>
         {!!save.data?.struck && <p className="mt-1 text-sm text-crimson-300">{t("rev.struck")}</p>}
-        <button className="pill-line mt-5" onClick={restart}>
-          {t("rev.again")}
+        <button className="pill-line mt-5" onClick={onEnd ?? restart}>
+          {t(onEnd ? "misses.back" : "rev.again")}
         </button>
       </div>
     );
@@ -559,13 +584,13 @@ function Quiz({ unitId, questions }: { unitId: string; questions: QuizQuestion[]
     if (multi) return setSel((s) => (s.includes(c) ? s.filter((x) => x !== c) : [...s, c]));
     setPicked(c);
     setShown(true);
-    if (correct(c)) setRight((n) => n + 1);
+    mark(correct(c));
   };
   const validate = () => {
     const ok = sel.length === rights.length && sel.every(correct);
     setPicked(ok ? "ok" : "ko");
     setShown(true);
-    if (ok) setRight((n) => n + 1);
+    mark(ok);
   };
   const next = () => (setI(i + 1), setPicked(null), setShown(false), setSel([]));
   // Multiple answers: only every right one, and none else, makes it right; missing some says so.
@@ -574,12 +599,14 @@ function Quiz({ unitId, questions }: { unitId: string; questions: QuizQuestion[]
     picked === "ok" || (!multi && picked && correct(picked)) ? "right" : multi && forgot && sel.length && sel.every(correct) ? "partial" : "wrong";
   return (
     <div className="max-w-[68ch]">
+      <Keys onDigit={(n) => !picked && q.type !== "open" && q.type !== "match" && choices[n - 1] && answer(choices[n - 1]!)} onEnter={() => (picked ? next() : multi && sel.length ? validate() : undefined)} />
       <div className="mb-7 flex items-center gap-4">
         <Meter value={i / questions.length} label={t("study.quiz")} marks={questions.length <= 40 ? questions.length : undefined} className="h-1.5 flex-1" />
         <span className="num text-sm text-ivory-300">
           {i + 1}/{questions.length}
         </span>
       </div>
+      <div key={i} className="quiz-page">
       <p className="title text-[clamp(1.2rem,2.6vw,1.55rem)] leading-snug text-ivory-50">{q.question}</p>
       {q.from && (
         <p className="mt-2 text-[13px] text-ivory-400">
@@ -599,7 +626,7 @@ function Quiz({ unitId, questions }: { unitId: string; questions: QuizQuestion[]
           onDone={(ok) => {
             setPicked(ok ? "ok" : "ko");
             setShown(true);
-            if (ok) setRight((n) => n + 1);
+            mark(ok);
           }}
         />
       ) : q.type === "open" ? (
@@ -613,10 +640,10 @@ function Quiz({ unitId, questions }: { unitId: string; questions: QuizQuestion[]
               <p className="panel-quiet p-4 text-base leading-relaxed text-ivory-100">{q.answer}</p>
               {!picked && (
                 <div className="mt-3 flex gap-2">
-                  <button className="pill-line" onClick={() => (setPicked("ok"), setRight((n) => n + 1))}>
+                  <button className="pill-line" onClick={() => (setPicked("ok"), mark(true))}>
                     {t("rev.gotIt")}
                   </button>
-                  <button className="pill-ghost" onClick={() => setPicked("ko")}>
+                  <button className="pill-ghost" onClick={() => (setPicked("ko"), mark(false))}>
                     {t("rev.missed")}
                   </button>
                 </div>
@@ -626,35 +653,17 @@ function Quiz({ unitId, questions }: { unitId: string; questions: QuizQuestion[]
         </div>
       ) : (
         <ul className="mt-6 grid gap-2">
-          {choices.map((c) => {
+          {choices.map((c, k) => {
             const chosen = multi ? sel.includes(c) : c === picked;
             // Once checked: right and chosen in green, right but forgotten outlined in green, wrong ones in red.
             const missed = !!picked && multi && correct(c) && !chosen;
-            const state = !picked
-              ? chosen
-                ? "!shadow-[inset_0_0_0_1.5px_#E6DFD1] bg-ivory-100/10"
-                : ""
-              : missed
-                ? "outline-dashed outline-1 -outline-offset-1 outline-sage-500"
-                : correct(c)
-                  ? "!shadow-[inset_0_0_0_1.5px_#4FA884] bg-sage-600/20 text-ivory-50"
-                  : chosen
-                    ? "!shadow-[inset_0_0_0_1.5px_#D7263D] bg-crimson-950 text-crimson-200"
-                    : "opacity-50";
+            const is = !picked ? undefined : missed ? "missed" : correct(c) ? "right" : chosen ? "wrong" : "other";
             return (
               <li key={c}>
-                <button
-                  onClick={() => answer(c)}
-                  disabled={!!picked}
-                  className={`min-h-12 w-full rounded-lg px-4 py-3 text-left text-base leading-snug text-ivory-100 shadow-[inset_0_0_0_1px_#3F3F46] transition-[box-shadow,background-color,transform] enabled:hover:bg-ivory-100/[.04] enabled:hover:shadow-[inset_0_0_0_1px_#9A958D] enabled:active:scale-[.99] ${state}`}
-                >
-                  {multi && (
-                    <span
-                      className={`mr-2.5 inline-block size-3.5 rounded-sm border align-[-1px] ${sel.includes(c) ? "border-ivory-100 bg-ivory-100" : "border-ivory-500"}`}
-                    />
-                  )}
-                  {c}
-                  {missed && <span className="ml-2 text-xs text-sage-400">{t("rev.missedChoice")}</span>}
+                <button onClick={() => answer(c)} disabled={!!picked} className="answer" data-on={(!picked && chosen) || undefined} data-is={is} aria-pressed={chosen}>
+                  <span className="answer-key num" aria-hidden="true">{k + 1}</span>
+                  <span className="min-w-0 flex-1">{c}</span>
+                  {missed && <span className="text-xs text-sage-400">{t("rev.missedChoice")}</span>}
                 </button>
               </li>
             );
@@ -682,8 +691,22 @@ function Quiz({ unitId, questions }: { unitId: string; questions: QuizQuestion[]
           </button>
         </div>
       )}
+      </div>
     </div>
   );
+}
+/** A quiz without the mouse: the number of the answer, then Enter. */
+function Keys({ onDigit, onEnter }: { onDigit: (n: number) => void; onEnter: () => void }) {
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.altKey || e.metaKey || (e.target as HTMLElement).closest("input, textarea, select")) return;
+      if (/^[1-9]$/.test(e.key)) onDigit(Number(e.key));
+      else if (e.key === "Enter" && !(e.target as HTMLElement).closest("button, a")) onEnter();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+  return null;
 }
 
 /** A picture full screen; a click or Escape closes it. */
@@ -799,82 +822,6 @@ export function Exercises({ items }: { items: Exercise[] }) {
         </li>
       ))}
     </ol>
-  );
-}
-
-/* ── Flashcards ──────────────────────────────────────────────────────── */
-
-const GRADES: [number, "rev.g.again" | "rev.g.hard" | "rev.g.good" | "rev.g.easy"][] = [
-  [1, "rev.g.again"],
-  [3, "rev.g.hard"],
-  [4, "rev.g.good"],
-  [5, "rev.g.easy"],
-];
-
-/** The cards due (of one unit, or all), one at a time: flip, then say how well it came back. */
-export function CardDeck({ unitId }: { unitId?: string }) {
-  const t = useT();
-  const qc = useQueryClient();
-  const due = useDueCards(unitId);
-  const [queue, setQueue] = useState<FlashCard[] | null>(null);
-  const [flipped, setFlipped] = useState(false);
-  const [reviewed, setReviewed] = useState(0);
-  useEffect(() => {
-    if (due.data && queue === null) setQueue(due.data.cards);
-  }, [due.data, queue]);
-  const review = useMutation({
-    mutationFn: ({ id, grade }: { id: string; grade: number }) =>
-      api<{ rpg: Parameters<typeof emitXp>[0]; goal: Parameters<typeof emitXp>[0] }>(`/api/cards/${id}/review`, { body: { grade } }),
-    // The day's goal reached on this card: its XP too.
-    onSuccess: (r) => (emitXp(r.rpg), r.goal && emitXp(r.goal), void qc.invalidateQueries({ queryKey: ["study"] })),
-  });
-  const card = queue?.[0];
-  const grade = (g: number) => {
-    if (!card) return;
-    review.mutate({ id: card.id, grade: g });
-    setFlipped(false);
-    setReviewed((n) => n + 1);
-    // A missed card comes back at the end of this session.
-    setQueue((q) => (q ? [...q.slice(1), ...(g < 3 ? [card] : [])] : q));
-  };
-  useEffect(() => {
-    if (queue && !queue.length && reviewed) (void qc.invalidateQueries({ queryKey: ["revision"] }), void qc.invalidateQueries({ queryKey: ["cards-due"] }));
-  }, [queue, reviewed, qc]);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!card || (e.target as HTMLElement).closest("input, textarea")) return;
-      if (e.key === " ") (e.preventDefault(), setFlipped((f) => !f));
-      else if (flipped && ["1", "2", "3", "4"].includes(e.key)) grade(GRADES[Number(e.key) - 1]![0]);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  });
-  if (!queue) return null;
-  if (!card) return <Empty>{reviewed ? t("rev.cardsDone", { n: reviewed }) : t("rev.noCards")}</Empty>;
-  return (
-    <div className="mx-auto max-w-[56ch]">
-      <p className="num mb-4 text-center text-sm text-ivory-400">{t("rev.cardsLeft", { n: queue.length })}</p>
-      <button
-        onClick={() => setFlipped((f) => !f)}
-        className="panel tactile grid min-h-64 w-full place-content-center px-6 py-9 text-center"
-        aria-label={t("rev.flip")}
-      >
-        <span className="title block text-[clamp(1.25rem,3vw,1.6rem)] leading-snug text-ivory-50">{card.front}</span>
-        {flipped && <span className="mx-auto mt-6 block max-w-[48ch] animate-sheet-in border-t border-ink-700 pt-6 text-[17px] leading-relaxed text-ivory-200">{card.back}</span>}
-      </button>
-      {flipped ? (
-        <div className="mt-4 grid grid-cols-4 gap-2">
-          {GRADES.map(([g, key], i) => (
-            <button key={g} className={g === 1 ? "pill-line h-12 px-2 text-crimson-300" : "pill-line h-12 px-2"} onClick={() => grade(g)}>
-              <span className="kbd hidden sm:inline-flex">{i + 1}</span>
-              {t(key)}
-            </button>
-          ))}
-        </div>
-      ) : (
-        <p className="mt-4 text-center text-sm text-ivory-400">{t("rev.flipHint")}</p>
-      )}
-    </div>
   );
 }
 

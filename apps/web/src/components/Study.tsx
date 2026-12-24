@@ -7,8 +7,9 @@ import { useUnit } from "../lib/queries";
 import { fmtAgo } from "../lib/date";
 import { Icon, type IconName } from "./Icon";
 import { useOverlay } from "./Overlay";
-import { Meter, Skeleton } from "./ui";
-import { CardDeck, Exercises, Fiche, QuizMaker, useRevision, type CustomQuiz, type Mastery, type PaperChoice } from "./Revision";
+import { Empty, Meter, Skeleton } from "./ui";
+import { Exercises, Fiche, Quiz, QuizMaker, useRevision, type CustomQuiz, type Mastery, type PaperChoice, type QuizQuestion } from "./Revision";
+import { CardDeck, CardFile, useSource } from "./school/Deck";
 import { FileView, ViewerActions, type ViewerTarget } from "./Viewer";
 
 /**
@@ -16,10 +17,10 @@ import { FileView, ViewerActions, type ViewerTarget } from "./Viewer";
  * the exercises, the cards, the past papers), with the switch between them always in view.
  */
 
-export type UnitMode = "fiche" | "quiz" | "exos" | "cards" | "workshop";
-export type ExamMode = "fiche" | "quiz" | "annales" | "papers" | "cards";
+export type UnitMode = "fiche" | "quiz" | "exos" | "cards" | "workshop" | "misses";
+export type ExamMode = "fiche" | "quiz" | "annales" | "papers" | "cards" | "misses";
 export type StudyTarget =
-  { kind: "unit"; unitId: string; title: string; mode: UnitMode } | { kind: "exam"; examId: string; title: string; partId?: string; mode: ExamMode };
+  { kind: "unit"; unitId: string; title: string; mode: UnitMode } | { kind: "exam"; examId: string; title: string; partId?: string; group?: number | null; mode: ExamMode };
 
 export interface PaperInfo {
   label: string;
@@ -101,6 +102,7 @@ export function StudyRoom({
           ["exos", "contracts", t("study.exos")],
           ["cards", "habits", t("study.cards")],
           ...(workshops.length ? ([["workshop", "courses", t("study.workshop")]] as [string, IconName, string][]) : []),
+          ["misses", "exam", t("misses.short")],
         ]
       : [
           ["fiche", "note", t("study.examFiche")],
@@ -108,6 +110,7 @@ export function StudyRoom({
           ["annales", "exam", t("study.papersQuiz")],
           ["papers", "file", t("study.papers")],
           ["cards", "habits", t("study.cards")],
+          ["misses", "exam", t("misses.short")],
         ];
   return (
     <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={target.title} className="fixed inset-0 z-40 flex animate-sheet-up flex-col bg-ink-950 pt-safe outline-none sm:animate-sheet-in">
@@ -199,7 +202,8 @@ function UnitStudy({ unitId, mode }: { unitId: string; mode: UnitMode }) {
   const q = useRevision(unitId);
   const r = q.data?.revision;
   if (!q.data) return <Loading />;
-  if (mode === "cards") return <CardDeck key={unitId} unitId={unitId} />;
+  if (mode === "cards") return <Cards key={unitId} unitId={unitId} />;
+  if (mode === "misses") return <Misses unit={unitId} />;
   if (mode === "workshop") return null;
   if (!r) return <p className="text-ivory-400">{t("study.notReady")}</p>;
   if (mode === "fiche") return <Fiche md={r.fiche} open />;
@@ -260,9 +264,20 @@ function ExamStudy({ target, papers, onChange }: { target: Extract<StudyTarget, 
         preset={{ source: target.mode === "annales" ? "annales" : "prosit" }}
       />
     );
+  if (target.mode === "misses") return <Misses only={(u) => u === `exam:${target.examId}` || (!!target.group && u.startsWith(`b${target.group}-`))} />;
   if (target.mode === "cards")
     return (d.mastery?.cardsTotal ?? 0) > 0 ? (
-      <CardDeck key={target.examId} unitId={`exam:${target.examId}`} />
+      <Cards
+        key={target.examId}
+        unitId={`exam:${target.examId}`}
+        more={
+          (d.mastery?.cardsTotal ?? 0) < 25 && (
+            <button className="pill-ghost" disabled={cards.isPending || d.makingCards} onClick={() => cards.mutate()}>
+              {cards.isPending || d.makingCards ? t("exams.makingCards") : t("exams.moreCards")}
+            </button>
+          )
+        }
+      />
     ) : (
       <Start
         title={t("exams.makeCards")}
@@ -378,41 +393,80 @@ function Loading() {
   return <Skeleton className="h-40" />;
 }
 
-/* ── Tiles ─────────────────────────────────────────────────────────── */
+/* ── The notebook of mistakes ──────────────────────────────────────── */
 
-/** A big study entry: a figure, what it is, one action. */
-export function Tile({
-  figure,
-  unit,
-  title,
-  hint,
-  onClick,
-  tone = "plain",
-  disabled,
-  children,
-}: {
-  figure: ReactNode;
-  unit?: string;
-  title: string;
-  hint?: ReactNode;
-  onClick: () => void;
-  tone?: "plain" | "hot" | "good";
-  disabled?: boolean;
-  children?: ReactNode;
-}) {
-  const tint = tone === "hot" ? "text-crimson-400" : tone === "good" ? "text-sage-400" : "text-ivory-50";
+interface Miss {
+  id: string;
+  unitId: string;
+  question: QuizQuestion;
+  misses: number;
+  rightInRow: number;
+  lastAt: string;
+}
+export const useMisses = (unit?: string) => useQuery({ queryKey: ["misses", unit ?? ""], queryFn: () => api<{ items: Miss[] }>(`/api/quiz/misses${unit ? `?unit=${encodeURIComponent(unit)}` : ""}`), staleTime: 30_000 });
+
+/** What was missed, the most often first; asked again until it is right twice in a row. */
+export function Misses({ unit, only }: { unit?: string; only?: (unitId: string) => boolean }) {
+  const t = useT();
+  const from = useSource();
+  const qc = useQueryClient();
+  const q = useMisses(unit);
+  const [asked, setAsked] = useState<Miss[] | null>(null);
+  if (!q.data) return <Loading />;
+  const items = q.data.items.filter((m) => !only || only(m.unitId));
+  if (asked) return <Quiz unitId="misses" questions={asked.map((m) => m.question)} owners={asked.map((m) => m.unitId)} onEnd={() => (setAsked(null), void q.refetch())} />;
+  if (!items.length) return <Empty title={t("misses.none")}>{t("misses.noneLead")}</Empty>;
   return (
-    <button onClick={onClick} disabled={disabled} className="panel group flex min-h-[9.5rem] min-w-0 flex-col p-4 text-left transition-transform duration-150 ease-night enabled:active:scale-[.98] sm:p-5">
-      <span className={`flex h-11 flex-wrap items-end gap-x-1.5 ${disabled ? "text-ivory-500" : tint}`}>
-        <span className={typeof figure === "object" ? "[&_svg]:size-9 [&_svg]:[stroke-width:1.4]" : "figure text-[2.9rem]"}>{figure}</span>
-        {unit && <span className="text-[13px] text-ivory-400">{unit}</span>}
-      </span>
-      <span className={`title pt-5 text-[15.5px] leading-snug ${disabled ? "text-ivory-400" : "text-ivory-50"}`}>
-        <span className="bg-[linear-gradient(#D7263D,#D7263D)] bg-[length:0_2px] bg-[0_100%] bg-no-repeat pb-0.5 transition-[background-size] duration-200 group-enabled:group-hover:bg-[length:100%_2px]">{title}</span>
-      </span>
-      {hint && <span className="mt-1 text-[13px] leading-snug text-ivory-400">{hint}</span>}
-      {children}
-    </button>
+    <>
+      <div className="mb-6 flex flex-wrap items-end gap-4">
+        <div className="min-w-0 flex-1 basis-60">
+          <h2 className="title text-2xl text-ivory-50">{t("misses.title")}</h2>
+          <p className="mt-1 text-sm text-ivory-400">{t("misses.lead")}</p>
+        </div>
+        <button className="pill-red" onClick={() => setAsked(items.slice(0, 20))}>
+          {t("misses.go", { n: Math.min(20, items.length) })}
+        </button>
+      </div>
+      <ul>
+        {items.map((m) => (
+          <li key={m.id} className="row flex items-start gap-4 py-3">
+            <span className="w-9 shrink-0 pt-1 text-crimson-500" role="img" aria-label={t("misses.times", { n: m.misses })} title={t("misses.times", { n: m.misses })}>
+              <svg viewBox="0 0 34 20" className="w-full" aria-hidden="true">
+                {Array.from({ length: Math.min(5, m.misses) }, (_, i) => (
+                  <path key={i} d={i === 4 ? "M1 16 30 4" : `M${4 + i * 7} 2v16`} stroke="currentColor" strokeWidth="2.600" strokeLinecap="round" />
+                ))}
+              </svg>
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] leading-snug text-ivory-100">{m.question.question}</span>
+              <span className="mt-0.5 block text-[13px] text-ivory-400">
+                {[from(m.unitId), m.rightInRow > 0 && t("misses.once")].filter(Boolean).join(", ")}
+              </span>
+            </span>
+            <button className="pill-ghost shrink-0" onClick={() => void api(`/api/quiz/misses/${m.id}`, { method: "DELETE" }).then(() => qc.invalidateQueries({ queryKey: ["misses"] }))} aria-label={t("misses.drop")} title={t("misses.drop")}>
+              <Icon name="trash" className="size-4" />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** The deck, and behind it the file of its cards. */
+function Cards({ unitId, more }: { unitId: string; more?: ReactNode }) {
+  const t = useT();
+  const [file, setFile] = useState(false);
+  return (
+    <>
+      {file ? <CardFile unitId={unitId} /> : <CardDeck key={unitId} unitId={unitId} />}
+      <div className="mt-8 flex flex-wrap justify-center gap-2">
+        <button className="pill-line" onClick={() => setFile((v) => !v)}>
+          {t(file ? "deck.toDeck" : "deck.toFile")}
+        </button>
+        {more}
+      </div>
+    </>
   );
 }
 

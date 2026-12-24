@@ -1,0 +1,146 @@
+/* The workbench: things one takes in hand, on one long plank. */
+.bench {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.6rem, 1fr));
+  row-gap: 1.6rem;
+}
+.bench-tool {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  text-align: left;
+}
+.bench-thing {
+  display: flex;
+  height: 7.4rem;
+  align-items: flex-end;
+  padding-left: 0.4rem;
+  transform-origin: 40% 100%;
+  filter: drop-shadow(0 5px 3px rgb(0 0 0 / 0.6));
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.bench-ledge {
+  position: relative;
+  display: block;
+  height: 12px;
+  background:
+    radial-gradient(60% 260% at 30% 0, rgb(var(--air, 238 150 72) / 0), transparent),
+    repeating-linear-gradient(91deg, rgb(0 0 0 / 0.3) 0 1px, transparent 1px 31px),
+    linear-gradient(#c9a877 1px, #6a4d31 1px, #45301e 74%, #1d130b);
+  box-shadow: 0 8px 12px -2px rgb(0 0 0 / 0.65);
+}
+/* the lamp comes to what one points at */
+.bench-ledge::after {
+  content: "";
+  position: absolute;
+  inset: -7rem 0 0;
+  background: radial-gradient(50% 78% at 40% 100%, rgb(var(--air, 238 170 96) / 0.24), transparent);
+  opacity: 0;
+  transition: opacity 0.22s;
+  pointer-events: none;
+}
+.bench-tool:is(:hover, :focus-visible) .bench-ledge::after {
+  opacity: 1;
+}
+.bench-tool:enabled:is(:hover, :focus-visible) .bench-thing {
+  transform: translateY(-7px);
+}
+.bench-tool:enabled:active .bench-thing {
+  transform: translateY(1px) scale(0.98);
+  transition-duration: 0.07s;
+}
+.bench-tool:disabled {
+  opacity: 0.5;
+}
+.bench-name {
+  background: linear-gradient(#d7263d, #d7263d) 0 100% / 0 2px no-repeat;
+  padding-bottom: 2px;
+  transition: background-size 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.bench-tool:enabled:is(:hover, :focus-visible) .bench-name {
+  background-size: 100% 2px;
+}
+
+.art-paper {
+  fill: #ece2cb;
+  stroke: #17120d;
+  stroke-width: 1.2;
+}
+.art-fold {
+  fill: #cbbd9e;
+  stroke: #17120d;
+  stroke-width: 0.9;
+}
+.art-ink {
+  stroke: #17120d;
+  stroke-width: 1.3;
+  opacity: 0.72;
+  fill: none;
+}
+.art-line,
+.art-box {
+  fill: none;
+  stroke: #a88c55;
+  stroke-width: 1.1;
+}
+.art-box {
+  stroke: #17120d;
+}
+.art-num {
+  font-family: Archivo, sans-serif;
+  font-weight: 850;
+  font-stretch: 68%;
+}
+.bench-tool [class^="art-"] {
+  transition: transform 0.28s cubic-bezier(0.3, 1.5, 0.5, 1);
+  transform-box: view-box;
+}
+.bench-tool .art-needle {
+  transition: transform 0.7s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.bench-tool:enabled:hover .art-a {
+  transform: translate(-7px, -1px) rotate(-5deg);
+}
+.bench-tool:enabled:hover .art-d {
+  transform: translate(-2px, -2px) rotate(-2deg);
+}
+.bench-tool:enabled:hover .art-b {
+  transform: translate(6px, -3px) rotate(4deg);
+}
+.bench-tool:enabled:hover .art-c {
+  transform: translate(1px, -5px) rotate(1.5deg);
+}
+/* not made yet */
+.bench-tool[data-etched] .art-paper {
+  fill: #141316;
+  stroke: #cfc9be;
+  stroke-dasharray: 4 2.5;
+}
+.bench-tool[data-etched] :is(.art-fold, .art-ink, .art-line, .art-box) {
+  fill: none;
+  stroke: #8f887b;
+}
+.bench-tool[data-etched] .art-num {
+  fill: #cfc9be !important;
+}
+:root[data-theme="ivory"] .bench-tool[data-etched] .art-paper {
+  fill: #f4eedf;
+  stroke: #6b6252;
+}
+@media (max-width: 640px) {
+  .bench {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bench-thing {
+    height: 6.4rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bench-thing,
+  .bench-name,
+  .bench-tool [class^="art-"] {
+    transition: none;
+  }
+}

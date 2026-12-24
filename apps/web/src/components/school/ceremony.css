@@ -1,0 +1,131 @@
+.rite {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.1rem;
+  padding: 1.5rem;
+  cursor: pointer;
+  color: rgb(var(--ivory-50));
+  background: radial-gradient(60rem 40rem at 50% 42%, #2a1a0f, #0b0a0b 70%);
+  animation: rite-in 0.22s ease-out;
+  transition: opacity 0.3s;
+}
+.rite[data-going] {
+  opacity: 0;
+}
+.rite > p {
+  animation: rite-up 0.5s 0.75s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.rite > p + p {
+  animation-delay: 0.95s;
+}
+@keyframes rite-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes rite-up {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+.rite-row {
+  display: flex;
+  align-items: flex-end;
+  gap: clamp(0.8rem, 3vw, 2rem);
+  margin-bottom: 1.6rem;
+}
+.rite-candle {
+  position: relative;
+  width: clamp(1.3rem, 4vw, 2rem);
+  height: var(--h);
+  border-radius: 4px 4px 1px 1px;
+  background: linear-gradient(90deg, #8d7f63, #f4ead2 34%, #cbbd9e 62%, #6d6048);
+  box-shadow: inset 0 3px 3px rgb(255 250 235 / 0.8), 0 10px 0 -3px #6a4d31;
+}
+.rite-candle:not([data-lit]) {
+  background: repeating-linear-gradient(0deg, rgb(242 237 227 / 0.3) 0 1px, transparent 1px 4px);
+  box-shadow: inset 0 0 0 1px rgb(242 237 227 / 0.35);
+}
+.rite-candle > i {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 1px);
+  width: 1.1rem;
+  height: 2.1rem;
+  margin-left: -0.55rem;
+  opacity: 0;
+}
+.rite-candle[data-lit] > i {
+  border-radius: 50% 50% 46% 46% / 72% 72% 30% 30%;
+  background: radial-gradient(50% 42% at 50% 74%, #fff8e6, #ffd080 46%, #ee8a3a 78%, transparent);
+  box-shadow: 0 0 60px 22px rgb(238 150 72 / 0.34);
+  transform-origin: 50% 100%;
+  animation: rite-flame 0.42s calc(0.2s + var(--i) * 0.09s) cubic-bezier(0.3, 1.7, 0.5, 1) forwards;
+}
+@keyframes rite-flame {
+  from {
+    opacity: 0;
+    transform: scale(0.1, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.rite-book {
+  position: relative;
+  width: 8.5rem;
+  height: 15rem;
+  margin-bottom: 1.2rem;
+  animation: rite-set 0.5s 1.05s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+.rite-book > span {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 0.9rem;
+  border-radius: 9px 9px 3px 3px;
+  font-size: 4.4rem;
+}
+.rite-etched {
+  color: #8f887b;
+  background: repeating-linear-gradient(90deg, rgb(242 237 227 / 0.14) 0 1px, transparent 1px 5px);
+  box-shadow: inset 0 0 0 1.5px rgb(242 237 227 / 0.5);
+}
+.rite-cast {
+  color: #f6e3ad;
+  background:
+    linear-gradient(#0000 14%, #d9b76d 14% 17.5%, #0000 17.5% 23%, #d9b76d 23% 26.5%, #0000 26.5% 66%, #d9b76d 66% 69.5%, #0000 69.5%),
+    linear-gradient(90deg, rgb(0 0 0 / 0.6), transparent 18%, rgb(255 236 205 / 0.3) 34%, transparent 60%, rgb(0 0 0 / 0.6)),
+    #7c1423;
+  box-shadow: 0 0 90px rgb(238 150 72 / 0.35), inset 0 2px 0 rgb(255 236 205 / 0.5);
+  animation: rite-cast 0.85s 0.25s cubic-bezier(0.5, 0, 0.2, 1) both;
+}
+@keyframes rite-cast {
+  from {
+    clip-path: inset(100% 0 0);
+  }
+  to {
+    clip-path: inset(-6rem);
+  }
+}
+@keyframes rite-set {
+  from {
+    transform: translateY(-14px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rite,
+  .rite * {
+    animation-duration: 0.01s !important;
+    animation-delay: 0s !important;
+  }
+}
