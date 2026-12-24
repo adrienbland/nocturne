@@ -1,12 +1,7 @@
-/** Moon phase from a reference new moon (2000-01-06 18:14 UTC), synodic month 29.530588853 days. */
-const SYNODIC = 29.530588853;
-const REF = Date.UTC(2000, 0, 6, 18, 14);
+import { phaseAt } from "../components/realm/moon/heavens";
 
-/** 0 = new, 0.5 = full, back to 1. */
-export function moonPhase(date: Date = new Date()): number {
-  const days = (date.getTime() - REF) / 86_400_000;
-  return (((days % SYNODIC) + SYNODIC) % SYNODIC) / SYNODIC;
-}
+/** Where the moon is in her month: 0 = new, 0.5 = full, back to 1. The real one (realm/moon/heavens.ts). */
+export const moonPhase = (date: Date = new Date()): number => phaseAt(date.getTime());
 
 /** Illuminated fraction 0..1. */
 export function moonIllumination(phase: number): number {

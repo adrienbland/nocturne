@@ -1,19 +1,19 @@
 import type { DailyContract, DeadlineItem } from "@nocturne/shared";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useT } from "../../i18n";
 import { daysUntil, fmtShortDate, todayLocal } from "../../lib/date";
 import { moonPhase, moonPhaseName } from "../../lib/moon";
 import { usePrefs } from "../../lib/prefs";
 import { useDeadlines, useHabits, useToday } from "../../lib/queries";
-import { hourName } from "../../lib/sky";
 import { splitTitle } from "../../lib/titles";
 import { lastSevenDays } from "../Habits";
-import { MoonRing } from "../MoonRing";
 import { arch, disc, fill, hatch, masonry, poly, rect, rng, shade, stroke, T, type G } from "../realm/sanctuary/pen";
 import { candleStick, chain, plank, post, table } from "../realm/sanctuary/parts";
 import { sheet } from "../realm/sanctuary/rooms/kit";
+import { BalconyMoon } from "../realm/moon/BalconyMoon";
+import { useTown } from "../realm/moon/place";
 import { openNight } from "../realm/secrets/overlays";
-import { citadel, mist, range, road, sky, wood } from "./country";
+import { citadel, heaven, mist, range, road, wood } from "./country";
 import { Lantern } from "./lantern";
 import { at, Room, useBeat, useRoom, type RoomObject } from "./Room";
 
@@ -26,7 +26,19 @@ const WORLD = 1840;
 const RAIL = -76;
 /** Where each page looks. */
 const S = { home: 0, stair: 460, notices: 920, stones: 1380, bells: 1840 };
-const MOON: [number, number, number] = [955, -196, 118];
+/** Her middle and her radius: over the citadel at home, smaller and aside on the way along the terrace. */
+type Disc = [x: number, y: number, r: number];
+const MOON: Record<"home" | "way" | "phone" | "phoneWay", Disc> = { home: [952, -150, 156], way: [1086, -126, 62], phone: [426, -112, 92], phoneWay: [440, -112, 46] };
+/** The sky turns by a quarter of a degree a minute: it is cut again every ten. */
+function useTenMinutes() {
+  const now = () => Math.floor(Date.now() / 600_000) * 600_000;
+  const [t, setT] = useState(now);
+  useEffect(() => {
+    const id = setInterval(() => setT(now()), 60_000);
+    return () => clearInterval(id);
+  }, []);
+  return t;
+}
 
 /** The balustrade, all along; the furniture stands in front of it. */
 function terrace(g: G, x0: number, x1: number) {
@@ -160,12 +172,13 @@ export function dueToday(contracts: DailyContract[], deadlines: DeadlineItem[]):
 export function Balcony() {
   const t = useT();
   const { bloodmoon, lang } = usePrefs();
-  const { phone, spot } = useRoom()!;
+  const { phone, spot, scale } = useRoom()!;
   const day = useToday().data;
   const deadlines = useDeadlines().data ?? day?.deadlines;
   const habits = useHabits().data ?? day?.habits;
   const beat = useBeat(4200);
-  const hour = hourName();
+  const town = useTown();
+  const minute = useTenMinutes();
   const contracts = day?.contracts ?? [];
   const due = dueToday(contracts, day?.deadlines ?? []);
   const left = due.filter((d) => !d.done);
@@ -176,9 +189,7 @@ export function Balcony() {
   const objects: RoomObject[] = [];
   /* The moon */
   const home = spot.x === 0;
-  const r = phone ? 64 : MOON[2];
-  const moonX = phone ? 424 : MOON[0];
-  const moonY = phone ? -158 : MOON[1];
+  const [moonX, moonY, r] = MOON[phone ? (home ? "phone" : "phoneWay") : home ? "home" : "way"];
   objects.push({
     id: "moon",
     x: moonX,
@@ -191,7 +202,7 @@ export function Balcony() {
     run: openNight,
     main: true,
     className: "room-moon",
-    children: <MoonRing progress={p ? p.essence / p.nextLevelEssence : 0} className="size-full" bloodmoon={bloodmoon} label="" lines={phone ? 46 : 78} />,
+    children: <BalconyMoon r={r * scale} x={moonX * scale} y={moonY * scale} level={p ? p.essence / p.nextLevelEssence : 0} blood={bloodmoon} beat={beat} />,
   });
   /* The lanterns */
   const word = left.length ? t(left.length === 1 ? "room.balcony.one" : "room.balcony.many", { n: left.length }) : t(due.length ? "room.balcony.done" : "room.balcony.none");
@@ -296,14 +307,13 @@ export function Balcony() {
       objects={objects}
       fold={due.length > 0 && <span className={left.some((d) => d.late) ? "text-loss-500" : ""}>{word}</span>}
       layers={[
-        { depth: 0, key: hour, draw: (g, a, b) => sky(g, a, b, hour, [moonX, moonY, r]) },
+        { depth: 0, key: `${minute}/${town.lat}/${town.lon}/${moonX}/${bloodmoon}`, draw: (g, a, b) => heaven(g, a, b, { ms: minute, place: town, moon: [moonX, moonY, r], red: bloodmoon }) },
         {
           depth: 0.12,
-          key: hour,
           draw: (g, a, b) => {
-            range(g, a, b, -96, 2.1, 92, "#1c1c21", "#09090b", "#54525a");
+            range(g, a, b, -90, 2.1, 78, "#1c1c21", "#09090b", "#54525a");
             mist(g, a, b, -84, 44, "26,26,31", 4);
-            range(g, a, b, -74, 5.4, 58, "#151519", "#060607", "#47454c");
+            range(g, a, b, -72, 5.4, 48, "#151519", "#060607", "#47454c");
           },
         },
         {

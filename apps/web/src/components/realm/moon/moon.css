@@ -1,0 +1,44 @@
+/* The moon (Moon.tsx), the balcony she stands over, her observatory. */
+.moon-stand {
+  position: absolute;
+  inset: 0;
+}
+.moon-host > canvas {
+  animation: moon-comes 0.5s ease-out;
+}
+@keyframes moon-comes {
+  from {
+    opacity: 0;
+  }
+}
+.moon-host {
+  cursor: grab;
+}
+.moon-path {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+  stroke: #77747a;
+  stroke-width: 1.1;
+}
+.moon-path .is-lit {
+  stroke: #d7263d;
+  stroke-width: 1.9;
+}
+.moon-path .is-hand {
+  stroke: #f2ede3;
+  stroke-width: 2.6;
+}
+.moon-falling {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 118px;
+  height: 2px;
+  margin: -1px 0 0 -118px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, rgb(196 206 232 / 0.5) 60%, #fffaf0);
+  transform-origin: 100% 50%;
+  pointer-events: none;
+  opacity: 0;
+}
