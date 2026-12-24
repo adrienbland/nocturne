@@ -388,4 +388,5 @@ export * from "./watch.js";
 export * from "./constellation.js";
 export * from "./realm.js";
 export * from "./lights.js";
+export * from "./games.js";
 export * from "./logos.js";

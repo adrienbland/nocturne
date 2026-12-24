@@ -1,4 +1,5 @@
 import type Database from "better-sqlite3";
+import { GAMES_SCHEMA } from "./modules/games.js";
 import { HUB_SCHEMA } from "./modules/hub.js";
 import { DOCKER_SCHEMA } from "./modules/docker.js";
 import { BUDGET_AUTO_SCHEMA, BUDGET_MORE_SCHEMA, BUDGET_SCHEMA } from "./modules/budget.js";
@@ -378,6 +379,8 @@ export const MIGRATIONS: readonly string[] = [
   REALM_SCHEMA,
   // Budget, third step: sorted, followed and linked by itself.
   BUDGET_AUTO_SCHEMA,
+  // The game servers: use over time, hours played.
+  GAMES_SCHEMA,
 ];
 
 export function migrate(db: Database.Database): void {
