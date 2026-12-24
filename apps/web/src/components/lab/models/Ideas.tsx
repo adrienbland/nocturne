@@ -5,14 +5,16 @@ import { api } from "../../../lib/api";
 import { toast } from "../../../lib/menu";
 import { usePrefs } from "../../../lib/prefs";
 import { AdminBar, useAdmin } from "../../server/admin";
-import { Dialog, LoadError, SectionTitle, Segmented, Skeleton } from "../../ui";
+import { Dialog, FlipList, LoadError, SectionTitle, Segmented, Skeleton } from "../../ui";
 import { calm } from "../api";
 import { Person } from "../people";
 import { useClock } from "./Atelier";
 import { baseName, percent, useAct, useHost, useRecipes, type Order } from "./api";
+import { Atlas, Star, type Shown, type Sign } from "./Atlas";
 import { FIRST, IDEAS } from "./ideas";
+import "../lab.css";
+import "./models.css";
 
-const FAMILIES: LabFamily[] = ["server", "school", "notes", "money", "code", "words"];
 /** Read behind the administrator's door. */
 const CLOSED = ["commits", "notes", "folders", "names", "fixes"];
 type Show = "all" | "ready" | "fast";
@@ -26,7 +28,7 @@ export const useIdea = () => {
   };
 };
 const enough = (r: LabRecipe) => (r.ready ?? 0) >= r.need || (r.id === "log-odd" && r.options.length > 0);
-const state = (r: LabRecipe) => (r.line?.working || r.small?.working ? "working" : r.line || r.small ? "trained" : enough(r) ? "ready" : r.ready ? "short" : "empty");
+const state = (r: LabRecipe): Sign => (r.line?.working || r.small?.working ? "working" : r.line || r.small ? "trained" : enough(r) ? "ready" : r.ready ? "short" : "empty");
 /** Fifteen notes, three days, twelve weeks: what is counted depends on the idea. */
 const countKey = (r: LabRecipe): MessageKey =>
   r.id === "disk-full" ? "md.i.readyDays" : r.id === "spending-ahead" ? "md.i.readyWeeks" : r.kind === "forecast" ? "md.i.readyHours" : r.kind === "odd" ? "md.i.readyPoints" : "md.i.ready";
@@ -40,84 +42,169 @@ export function Ideas({ onOrder, onSmall, onWrite, onRun }: { onOrder: (o: Order
   const [family, setFamily] = useState<LabFamily | "all">("all");
   const [show, setShow] = useState<Show>("all");
   const [open, setOpen] = useState<string | null>(null);
-  if (!recipes.data) return recipes.isError ? <LoadError onRetry={() => void recipes.refetch()} /> : <Skeleton className="h-[32rem]" />;
+  const [q, setQ] = useState("");
+  const [look, setLook] = useState<string | null>(null);
+  if (!recipes.data) return recipes.isError ? <LoadError onRetry={() => void recipes.refetch()} /> : <Skeleton className="h-[42rem]" />;
   const all = recipes.data;
   const first = FIRST.map((id) => all.find((r) => r.id === id)!).filter((r) => r && state(r) === "ready").slice(0, 3);
-  const seen = all.filter((r) => (family === "all" || r.family === family) && (show === "all" || (show === "ready" ? enough(r) : r.kind !== "lora")));
+  const part = (r: LabRecipe) => Math.min(1, (r.ready ?? 0) / r.need);
+  const soon = all
+    .filter((r) => state(r) === "short")
+    .sort((a, b) => part(b) - part(a))
+    .slice(0, 4 - first.length);
+  const words = plain(q).split(" ").filter(Boolean);
+  const stars: Shown[] = all.map((r) => {
+    const { name, what, give } = idea(r.id);
+    const text = plain(`${name} ${what} ${give}`);
+    return { r, name, sign: state(r), part: part(r), on: (show === "all" || (show === "ready" ? enough(r) : r.kind !== "lora")) && words.every((x) => text.includes(x)) };
+  });
+  const asked = family !== "all" || show !== "all" || words.length > 0;
+  const seen = stars
+    .filter((s) => s.on && (family === "all" || s.r.family === family))
+    .map((s) => s.r)
+    .sort((a, b) => Number(enough(b)) - Number(enough(a)) || a.level - b.level);
   const sheet = all.find((r) => r.id === open);
   const job = host.data?.job;
+  const under = all.find((r) => r.id === look);
+  const count = (...signs: Sign[]) => stars.filter((s) => signs.includes(s.sign)).length;
   return (
     <>
       {job && (job.kind === "train" || job.kind === "export") && (
-        <p className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-1 border-l-[3px] border-crimson-500 pl-4 text-[15px] text-ivory-200" role="status">
+        <p className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-1 border-l-[3px] border-crimson-500 pl-4 text-[15px] text-ivory-200" role="status">
           {t("md.i.running", { name: job.name })}
           <button className="pill-ghost min-h-10" onClick={onRun}>
             {t("md.i.runningSee")}
           </button>
         </p>
       )}
-      <p className="mb-10 max-w-[70ch] text-[16px] leading-relaxed text-ivory-300">{t("md.i.lead")}</p>
-      {first.length > 0 && (
-        <section className="mb-16">
+      <section className="lab-atlas night" aria-label={t("md.tab.ideas")}>
+        <div className="lab-atlas-top">
+          <input
+            type="search"
+            className="field min-w-0 flex-1 basis-56 sm:max-w-80"
+            value={q}
+            placeholder={t("md.i.search")}
+            aria-label={t("md.i.search")}
+            onChange={(e) => (setQ(e.target.value), setFamily("all"))}
+            onKeyDown={(e) => (e.key === "Enter" && seen[0] ? setOpen(seen[0].id) : e.key === "Escape" && setQ(""))}
+          />
+          <Segmented
+            label={t("md.i.show")}
+            value={show}
+            options={[
+              ["all", t("md.i.showAll")],
+              ["ready", t("md.i.showReady")],
+              ["fast", t("md.i.showFast")],
+            ]}
+            onChange={setShow}
+          />
+        </div>
+        <Atlas all={stars} family={family} first={first.map((r) => r.id)} onFamily={setFamily} onOpen={setOpen} onLook={setLook} />
+        {/* the cartouche: what the pointer is on, or how to read the chart */}
+        <div className="lab-atlas-foot">
+          {under ? (
+            <p key={under.id} className="lab-atlas-say">
+              <Star sign={state(under)} part={part(under)} />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15.5px] font-semibold text-ivory-50">{idea(under.id).name}</span>
+                <span className="mt-0.5 block text-[14px] leading-snug text-ivory-300">{idea(under.id).what}</span>
+              </span>
+              <Where r={under} />
+            </p>
+          ) : (
+            <ul className="lab-atlas-key">
+              {(
+                [
+                  ["trained", count("trained", "working")],
+                  ["ready", count("ready")],
+                  ["short", count("short")],
+                  ["empty", count("empty")],
+                ] as const
+              ).map(([k, n]) => (
+                <li key={k}>
+                  <Star sign={k} part={0.6} />
+                  <span>
+                    <b className="num">{n}</b> {t(`md.i.key.${k}` as MessageKey, { n })}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
+      {asked && (
+        <section className="mt-10" aria-live="polite">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-6">
+            <SectionTitle>{family === "all" ? t("md.i.found", { n: seen.length }) : t(`md.f.${family}` as MessageKey)}</SectionTitle>
+            <button className="pill-ghost min-h-10" onClick={() => (setFamily("all"), setShow("all"), setQ(""))}>
+              {t("md.i.whole")}
+            </button>
+          </div>
+          {!seen.length && <p className="py-6 text-[15px] text-ivory-300">{t(words.length ? "md.i.notFound" : "md.i.none")}</p>}
+          <FlipList as="ul" className="grid gap-x-12 lg:grid-cols-2 lg:[&>li:nth-child(2)]:border-t-0">
+            {seen.map((r) => (
+              <Row key={r.id} r={r} onOpen={() => setOpen(r.id)} />
+            ))}
+          </FlipList>
+        </section>
+      )}
+      {!asked && first.length > 0 && (
+        <section className="mt-14">
           <SectionTitle>{t("md.i.first")}</SectionTitle>
-          <p className="-mt-1 mb-5 max-w-[66ch] text-[14.5px] leading-relaxed text-ivory-400">{t("md.i.firstLead")}</p>
-          <div className="grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-            <button className="panel group block min-w-0 p-5 text-left sm:p-7" onClick={() => setOpen(first[0]!.id)}>
+          <p className="voice -mt-2 mb-6 max-w-[62ch] text-[clamp(1rem,1.4vw,1.15rem)] text-ivory-300">{t("md.i.firstLead")}</p>
+          <div className="grid items-stretch gap-6 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+            <button className="lab-plate lit night group block min-w-0 text-left" onClick={() => setOpen(first[0]!.id)}>
               <span className="title block text-[1.5rem] leading-tight text-ivory-50">{idea(first[0]!.id).name}</span>
               <span className="mt-2 block max-w-[54ch] text-[15px] leading-relaxed text-ivory-300">{idea(first[0]!.id).what}</span>
               <Relay key={first[0]!.id} id={first[0]!.id} />
             </button>
-            <ul className="content-start">
-              {first.slice(1).map((r) => (
-                <Row key={r.id} r={r} big onOpen={() => setOpen(r.id)} />
-              ))}
-            </ul>
+            <div className="self-center">
+              <ul>
+                {first.slice(1).map((r) => (
+                  <Row key={r.id} r={r} big onOpen={() => setOpen(r.id)} />
+                ))}
+              </ul>
+              {soon.length > 0 && (
+                <>
+                  <p className={`text-[15px] font-semibold text-ivory-100 ${first.length > 1 ? "mt-6" : ""}`}>{t("md.i.soon")}</p>
+                  <ul>
+                    {soon.map((r) => (
+                      <Row key={r.id} r={r} onOpen={() => setOpen(r.id)} />
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
           </div>
         </section>
       )}
-      <div className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-3">
-        <div className="flex w-full flex-wrap gap-1.5 md:w-auto md:min-w-0 md:flex-1" role="group" aria-label={t("md.i.filter")}>
-          {(["all", ...FAMILIES] as const).map((f) => (
-            <button key={f} aria-pressed={family === f} onClick={() => setFamily(f)} className={`min-h-10 rounded-key px-3.5 text-[14px] transition-colors ${family === f ? "bg-ivory-100 font-semibold text-ink-950" : "text-ivory-300 hover:bg-ivory-100/[.07]"}`}>
-              {t(f === "all" ? "md.i.all" : (`md.f.${f}` as MessageKey))}
-            </button>
-          ))}
-        </div>
-        <Segmented
-          label={t("md.i.show")}
-          value={show}
-          options={[
-            ["all", t("md.i.showAll")],
-            ["ready", t("md.i.showReady")],
-            ["fast", t("md.i.showFast")],
-          ]}
-          onChange={setShow}
-        />
-      </div>
-      {!seen.length && <p className="py-8 text-[15px] text-ivory-300">{t("md.i.none")}</p>}
-      {FAMILIES.map((f) => {
-        const list = seen.filter((r) => r.family === f).sort((a, b) => Number(enough(b)) - Number(enough(a)) || a.level - b.level);
-        return (
-          list.length > 0 && (
-            <section key={f} className="mb-12">
-              <SectionTitle>{t(`md.f.${f}` as MessageKey)}</SectionTitle>
-              <ul className="grid gap-x-12 lg:grid-cols-2 lg:[&>li:nth-child(2)]:border-t-0">
-                {list.map((r) => (
-                  <Row key={r.id} r={r} onOpen={() => setOpen(r.id)} />
-                ))}
-              </ul>
-            </section>
-          )
-        );
-      })}
       {sheet && <IdeaSheet key={sheet.id} r={sheet} onClose={() => setOpen(null)} onOrder={onOrder} onSmall={onSmall} onWrite={onWrite} onLine={onRun} />}
     </>
   );
 }
 
-function Row({ r, onOpen, big = false }: { r: LabRecipe; onOpen: () => void; big?: boolean }) {
+const plain = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+
+/** Where an idea stands, and how long it takes. */
+function Where({ r }: { r: LabRecipe }) {
   const t = useT();
   const clock = useClock();
+  const s = state(r);
+  const ready = s !== "empty" && s !== "short";
+  return (
+    <span className="num w-[5.6rem] shrink-0 text-right text-[13px] leading-snug">
+      <span className={`block ${ready ? "font-semibold text-ivory-100" : "text-ivory-400"}`}>{r.ready === null && s === "empty" ? "" : t(`md.i.state.${s}` as MessageKey, { p: Math.min(99, Math.round(((r.ready ?? 0) / r.need) * 100)) })}</span>
+      {r.estimate && <span className="block text-ivory-400">{clock(r.estimate.seconds)}</span>}
+    </span>
+  );
+}
+
+function Row({ r, onOpen, big = false }: { r: LabRecipe; onOpen: () => void; big?: boolean }) {
   const i = useIdea()(r.id);
   const s = state(r);
   const ready = s !== "empty" && s !== "short";
@@ -129,10 +216,7 @@ function Row({ r, onOpen, big = false }: { r: LabRecipe; onOpen: () => void; big
           <span className="block text-[15.5px] font-semibold leading-snug text-ivory-50">{i.name}</span>
           <span className="mt-0.5 block text-[13.5px] leading-relaxed text-ivory-400">{i.what}</span>
         </span>
-        <span className="num w-[5.6rem] shrink-0 text-right text-[13px] leading-snug">
-          <span className={`block ${ready ? "font-semibold text-ivory-100" : "text-ivory-400"}`}>{r.ready === null && s === "empty" ? "" : t(`md.i.state.${s}` as MessageKey, { p: Math.min(99, Math.round(((r.ready ?? 0) / r.need) * 100)) })}</span>
-          {r.estimate && <span className="block text-ivory-400">{clock(r.estimate.seconds)}</span>}
-        </span>
+        <Where r={r} />
       </button>
     </li>
   );
