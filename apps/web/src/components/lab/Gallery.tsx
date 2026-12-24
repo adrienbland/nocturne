@@ -8,8 +8,9 @@ import { BrainList, scoreText } from "./Brains";
 import { champion } from "./brains";
 import { ChallengeBand } from "./Challenge";
 import { SimCanvas } from "./SimCanvas";
-import type { WorldId } from "./sim/core";
+import { SYSTEMS, type SystemId, type WorldId } from "./sim/core";
 import { LocalSource } from "./source";
+import { useW } from "./words";
 
 /** Each world has its own window: wide for those that run, square for those that think. */
 const WALL: { world: WorldId; box: string; frame: string; skip: number }[] = [
@@ -41,7 +42,25 @@ function Preview({ world, skip, label }: { world: WorldId; skip: number; label: 
   return <SimCanvas world={world} source={source} mini still={still} label={label} />;
 }
 
+/** Seconds already played when the preview opens: enough to show what it is about. */
+const AHEAD: Record<SystemId, number> = { fourmis: 60, serveur: 20, epidemie: 24, reseau: 15, evacuation: 6, neurones: 2, planning: 3, ascenseur: 40 };
+function SystemPreview({ id, label }: { id: SystemId; label: string }) {
+  const still = useStill();
+  const [source, setSource] = useState<LocalSource | null>(null);
+  useEffect(() => {
+    // After the first picture of the page: these run ahead by themselves for a moment.
+    const wait = setTimeout(() => {
+      const s = new LocalSource(id, { seed: 7 });
+      s.skip(AHEAD[id]);
+      setSource(s);
+    }, 300 + SYSTEMS.indexOf(id) * 120);
+    return () => clearTimeout(wait);
+  }, [id]);
+  return <SimCanvas world={id} source={source} mini still={still} label={label} />;
+}
+
 export function Gallery() {
+  const { w, any } = useW();
   const t = useT();
   const brains = useBrains();
   const best = useRecords().data?.best;
@@ -50,6 +69,7 @@ export function Gallery() {
     <>
       <PageHeader title={t("nav.simulations")} lead={t("lab.simLead")} />
       <ChallengeBand />
+      <SectionTitle>{w("minds.title")}</SectionTitle>
       <ul className="grid grid-cols-1 gap-x-6 gap-y-10 md:grid-cols-12 md:gap-y-12">
         {WALL.map((c) => (
           <li key={c.world} className={`min-w-0 ${c.box}`}>
@@ -71,6 +91,26 @@ export function Gallery() {
           </li>
         ))}
       </ul>
+      <section className="mt-16">
+        <SectionTitle>{w("systems.title")}</SectionTitle>
+        <p className="voice -mt-2 mb-7 max-w-[62ch] text-[clamp(1rem,1.4vw,1.15rem)] text-ivory-300">{w("systems.lead")}</p>
+        <ul className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 xl:grid-cols-4">
+          {SYSTEMS.map((id) => (
+            <li key={id} className="min-w-0">
+              <Link href={`/simulations/${id}`} className="group flex h-full flex-col rounded-lg" aria-label={t("lab.open", { name: any(`${id}.name`) })}>
+                <div className="aspect-[8/5] overflow-hidden rounded-lg bg-ink-950 shadow-[inset_0_0_0_1px_rgb(242_237_227/.09)]">
+                  <SystemPreview id={id} label={t("lab.canvas", { name: any(`${id}.name`) })} />
+                </div>
+                <div className="mt-3.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                  <h3 className="title text-[1.2rem] leading-tight text-ivory-50 decoration-crimson-500 decoration-2 underline-offset-4 group-hover:underline">{any(`${id}.name`)}</h3>
+                  <span className="text-[13px] text-ivory-500">{any(`${id}.by`)}</span>
+                </div>
+                <p className="mt-1.5 text-[14px] leading-relaxed text-ivory-300">{any(`${id}.lead`)}</p>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
       <section className="mt-16">
         <SectionTitle>{t("lab.saved")}</SectionTitle>
         <BrainList brains={brains.data as LabBrain[] | undefined} loading={brains.isLoading} error={brains.isError} onRetry={() => void brains.refetch()} />

@@ -2,7 +2,7 @@ import * as models from "./models";
 /** Simulations and small models ("lab."). */
 export const fr = {
   ...models.fr,
-  "lab.simLead": "Neuf petits mondes où des cerveaux minuscules apprennent sous tes yeux. Rien n'est scénarisé.",
+  "lab.simLead": "Neuf petits mondes où des cerveaux minuscules apprennent sous tes yeux, et huit systèmes à comprendre en les touchant. Rien n'est scénarisé.",
   "lab.saved": "Tes cerveaux",
   "lab.savedEmpty": "Quand un cerveau te plaît, enregistre-le : il t'attendra ici, prêt à rejouer.",
   "lab.open": "Ouvrir {name}",
@@ -838,7 +838,7 @@ export const fr = {
 
 export const en: Record<keyof typeof fr, string> = {
   ...models.en,
-  "lab.simLead": "Nine small worlds where tiny brains learn before your eyes. Nothing is scripted.",
+  "lab.simLead": "Nine small worlds where tiny brains learn before your eyes, and eight systems to understand by touching them. Nothing is scripted.",
   "lab.saved": "Your brains",
   "lab.savedEmpty": "When you like a brain, save it: it will wait here, ready to play again.",
   "lab.open": "Open {name}",

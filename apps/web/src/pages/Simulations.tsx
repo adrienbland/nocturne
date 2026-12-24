@@ -1,6 +1,7 @@
 import { Route, Switch, useSearch } from "wouter";
 import { Gallery } from "../components/lab/Gallery";
-import { isWorld } from "../components/lab/sim/core";
+import { isSystem, isWorld } from "../components/lab/sim/core";
+import { SystemPage } from "../components/lab/System";
 import { World } from "../components/lab/World";
 
 export function SimulationsPage() {
@@ -8,7 +9,7 @@ export function SimulationsPage() {
   const search = useSearch();
   return (
     <Switch>
-      <Route path="/simulations/:id">{({ id }: { id: string }) => (isWorld(id) ? <World key={id + search} world={id} /> : <Gallery />)}</Route>
+      <Route path="/simulations/:id">{({ id }: { id: string }) => (isWorld(id) ? <World key={id + search} world={id} /> : isSystem(id) ? <SystemPage key={id} id={id} /> : <Gallery />)}</Route>
       <Route component={Gallery} />
     </Switch>
   );

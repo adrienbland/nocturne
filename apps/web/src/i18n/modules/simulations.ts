@@ -339,6 +339,7 @@ const W = {
   "serveur.real.full": ["Il déborde", "It overflows"],
   "serveur.real.limit": ["Il tient jusqu'à {k} fois le trafic actuel avant que l'attente dépasse la moitié d'une requête.", "It holds up to {k} times the present traffic before the wait goes over half a request."],
   "serveur.real.now": ["Sa charge dépasse déjà ce seuil : l'attente compte à chaque requête.", "Its load is already past that point: every request waits."],
+  "serveur.real.peak": ["Partir de la pointe des deux dernières heures : {p} %", "Start from the peak of the last two hours: {p}%"],
   "serveur.real.play": ["Le jouer ici", "Play it here"],
   "serveur.real.note": ["C'est un ordre de grandeur : la formule suppose des arrivées au hasard et des requêtes qui ne se gênent pas.", "It is an order of magnitude: the formula supposes random arrivals and requests that do not get in each other's way."],
 
