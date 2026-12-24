@@ -1,22 +1,48 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { useT, type MessageKey } from "../../../i18n";
 import { Segmented } from "../../ui";
 import { Person } from "../people";
 import { Slider } from "../Slider";
+import { Star } from "./Atlas";
+import "../lab.css";
+import "./models.css";
 import { fr, percent } from "./api";
 import { INK, Lines, useWidth } from "./charts";
 
-/** Five drawings to play with. Nothing is filmed: each one computes what it shows. */
+/** Five instruments to play with, on one path. Nothing is filmed: each one computes what it shows. */
 export function Learn() {
   const t = useT();
+  const [at, setAt] = useState(0);
+  const [seen, setSeen] = useState<number[]>([0]);
+  const go = (i: number) => (setAt(i), setSeen((l) => (l.includes(i) ? l : [...l, i])));
+  const [, Now] = PATH[at]!;
+  const next = PATH[at + 1];
   return (
     <>
-      <p className="mb-12 max-w-[68ch] text-[16px] leading-relaxed text-ivory-300">{t("md.l.lead")}</p>
-      <Pieces />
-      <Threads />
-      <Surprise />
-      <Strips />
-      <Supple />
+      <p className="voice mb-6 max-w-[62ch] text-[clamp(1rem,1.4vw,1.15rem)] text-ivory-300">{t("md.l.lead")}</p>
+      <nav className="mdl-path night" aria-label={t("md.tab.learn")}>
+        <svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
+          <path d={`M${PATH.map((_, i) => `${10 + i * 20} ${i % 2 ? 21 : 9}`).join("L")}`} pathLength="100" />
+        </svg>
+        <ol>
+          {PATH.map(([k], i) => (
+            <li key={k} data-low={i % 2 ? true : undefined}>
+              <button aria-current={i === at || undefined} onClick={() => go(i)}>
+                <Star sign={i === at ? "trained" : seen.includes(i) ? "ready" : "empty"} />
+                <span>{t(`md.l.${k}` as MessageKey)}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      </nav>
+      <div key={at} className="arrive mt-6">
+        <Now />
+      </div>
+      <div className="mt-5 flex justify-end">
+        <button className={next ? "pill-ivory" : "pill-line"} onClick={() => go(next ? at + 1 : 0)}>
+          {next ? t("md.l.next", { s: t(`md.l.${next[0]}` as MessageKey) }) : t("md.l.first")}
+        </button>
+      </div>
     </>
   );
 }
@@ -24,10 +50,10 @@ export function Learn() {
 function Lesson({ k, children, side }: { k: string; children: ReactNode; side?: ReactNode }) {
   const t = useT();
   return (
-    <section className="grid grid-cols-[minmax(0,1fr)] gap-x-14 gap-y-7 border-t border-ivory-100/[.09] py-12 lg:grid-cols-[21rem_minmax(0,1fr)]">
+    <section className="lab-plate lit night grid lg:min-h-[25rem] grid-cols-[minmax(0,1fr)] content-start gap-x-12 gap-y-7 !p-5 sm:!p-8 lg:grid-cols-[20rem_minmax(0,1fr)]">
       <div>
-        <h2 className="title text-[1.45rem] leading-tight text-ivory-50">{t(`md.l.${k}` as MessageKey)}</h2>
-        <p className="mt-3 max-w-[56ch] text-[15px] leading-relaxed text-ivory-300">{t(`md.l.${k}Lead` as MessageKey)}</p>
+        <h2 className="title text-[1.6rem] leading-tight text-ivory-50">{t(`md.l.${k}` as MessageKey)}</h2>
+        <p className="mt-3 max-w-[56ch] text-[15px] leading-relaxed text-ivory-200">{t(`md.l.${k}Lead` as MessageKey)}</p>
         {side}
       </div>
       <div className="min-w-0">{children}</div>
@@ -145,7 +171,7 @@ function Threads() {
           })}
           {SAID.map((s, i) => (
             <g key={i} role="button" tabIndex={0} aria-pressed={i === word} aria-label={s} className="cursor-pointer outline-none [&:focus-visible>rect]:stroke-ivory-50" onClick={() => setWord(i)} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setWord(i))}>
-              <rect x={mid[i]! - wide[i]! / 2} y={H + 2} width={wide[i]} height={42} rx="4" fill={i === word ? INK.plain : "#1D1D21"} stroke="transparent" strokeWidth="2" />
+              <rect x={mid[i]! - wide[i]! / 2} y={H + 2} width={wide[i]} height={42} rx="4" fill={i === word ? INK.plain : "#1d2c4e"} stroke="transparent" strokeWidth="2" />
               <text x={mid[i]} y={H + 23 + size * 0.34} textAnchor="middle" fontSize={size} fontWeight="600" fill={i === word ? "#0E0E10" : "#E6DFD1"}>
                 {s}
               </text>
@@ -195,8 +221,8 @@ function Surprise() {
         {NEXT.map((w, i) => (
           <li key={w} className="num grid grid-cols-[5rem_minmax(0,1fr)_3.2rem] items-center gap-3 text-[14.5px]">
             <span className={`font-mono ${i ? "text-ivory-400" : "font-semibold text-ivory-50"}`}>{w}</span>
-            <span className="h-3.5 rounded-r bg-ink-800">
-              <span className={`block h-full rounded-r transition-[width] duration-300 ease-night ${i ? "bg-ivory-500" : "bg-crimson-500"}`} style={{ width: `${Math.max(0.6, p[i]! * 100)}%` }} />
+            <span className="mdl-bar-rule">
+              <span style={{ width: `${Math.max(0.6, p[i]! * 100)}%`, "--ink": i ? INK.plain : INK.main } as CSSProperties} />
             </span>
             <span className="text-right text-ivory-100">{percent(p[i]!)}</span>
           </li>
@@ -250,11 +276,11 @@ function strips(m: number[][], most: number) {
   }
   return out;
 }
-/** Crimson above, ivory below, the ink of the page in between. */
+/** Crimson above, ivory below, the blue of the glass in between. */
 const shade = (v: number) => {
   const k = Math.min(1, Math.abs(v)) * (v >= 0 ? 1 : 0.7);
   const to = v >= 0 ? [215, 38, 61] : [230, 223, 209];
-  return `rgb(${[29, 29, 33].map((c, i) => Math.round(c + (to[i]! - c) * k)).join(",")})`;
+  return `rgb(${[27, 42, 74].map((c, i) => Math.round(c + (to[i]! - c) * k)).join(",")})`;
 };
 function Grid({ cells, x = 0, y = 0, c }: { cells: number[][]; x?: number; y?: number; c: number }) {
   return <g transform={`translate(${x} ${y})`}>{cells.map((r, i) => r.map((v, j) => <rect key={`${i}-${j}`} x={j * c} y={i * c} width={c - 1} height={c - 1} fill={shade(v)} />))}</g>;
@@ -379,7 +405,7 @@ function Supple() {
           <span className="size-2.5 rounded-full bg-crimson-500" /> {t("md.l.held")}
         </li>
       </ul>
-      <div ref={box} className="overflow-hidden rounded-lg border border-ivory-100/[.09]">
+      <div ref={box} className="mdl-scene overflow-hidden bg-[#080d17]">
         <svg width={W} height={H} className="block" role="img" aria-label={t(`md.l.over.${mood}` as MessageKey)}>
           <path d={path} fill="none" stroke={INK.test} strokeWidth="2.5" strokeLinejoin="round" />
           {data.test.map(([x, y], i) => (
@@ -418,3 +444,11 @@ function Supple() {
     </Lesson>
   );
 }
+
+const PATH: [string, () => ReactNode][] = [
+  ["tok", Pieces],
+  ["att", Threads],
+  ["loss", Surprise],
+  ["lora", Strips],
+  ["over", Supple],
+];

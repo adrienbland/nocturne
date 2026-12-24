@@ -6,10 +6,10 @@ import { AdminBar, useAdmin } from "../../server/admin";
 import { api } from "../../../lib/api";
 import { toast } from "../../../lib/menu";
 import { Dialog, LoadError, SectionTitle, Skeleton, SwitchRow } from "../../ui";
-import { Person, type Held } from "../people";
 import { percent, useAct, useSources } from "./api";
+import "../lab.css";
+import "./models.css";
 
-const HOLD: Record<LabSourceId, Held> = { budget: "sack", cards: "book", commits: "tablet", notes: "paper", events: "lantern", files: "crate", folders: "basket", names: "quill", mails: "paper", sheets: "book", quiz: "tablet", fixes: "tablet", commands: "lantern", rules: "tablet", receipts: "sack", english: "quill", replies: "quill", tasks: "pointer" };
 /** Read behind the administrator's door. */
 const CLOSED: LabSourceId[] = ["commits", "notes", "folders", "names", "fixes"];
 const MADE: LabSourceId[] = ["commands", "rules", "receipts", "english"];
@@ -26,19 +26,23 @@ export function Sources({ onMade }: { onMade: (set: string) => void }) {
   return (
     <section className="mb-14">
       <SectionTitle>{t("lab.x.title")}</SectionTitle>
-      <p className="-mt-1 mb-4 max-w-[66ch] text-[14.5px] leading-relaxed text-ivory-400">{t("lab.x.lead")}</p>
-      <ul className="grid gap-x-12 lg:grid-cols-2">
-        {(every ? list : list.slice(0, 8)).map((s, i) => (
-          <li key={s.id} className="row">
-            <button className="flex w-full items-center gap-4 py-3.5 text-left" onClick={() => setOpen(s)}>
-              <Person size={60} still pose="walk" hold={HOLD[s.id]} seed={i} cloak={i % 2 ? "crimson" : "ivory"} />
-              <span className="min-w-0 flex-1">
-                <span className="block text-[15.5px] font-semibold text-ivory-50">{t(`lab.x.${s.id}` as MessageKey)}</span>
-                <span className="mt-0.5 block text-[13.5px] leading-relaxed text-ivory-400">
-                  {t(`lab.x.${s.id}.what` as MessageKey)} {MADE.includes(s.id) && <span className="text-ivory-500">({t("md.i.madeShort")})</span>}
-                </span>
+      <p className="voice -mt-2 mb-6 max-w-[62ch] text-[clamp(1rem,1.4vw,1.15rem)] text-ivory-300">{t("lab.x.lead")}</p>
+      <ul className="mdl-cabinet night">
+        {(every ? list : list.slice(0, 8)).map((s) => (
+          <li key={s.id}>
+            <button className="mdl-drawer" data-full={!!s.dataset || undefined} data-empty={s.count === 0 || undefined} onClick={() => setOpen(s)}>
+              <span className="mdl-drawer-cards" aria-hidden="true">
+                <i />
+                <i />
+                <i />
               </span>
-              <span className="num shrink-0 text-right text-[13px] text-ivory-400">{s.dataset ? t("lab.x.made", { n: s.dataset.rows }) : s.count !== null ? t("lab.m.examples", { n: s.count }) : t("lab.x.look")}</span>
+              <span className="mdl-drawer-front">
+                <span className="mdl-drawer-label">{t(`lab.x.${s.id}` as MessageKey)}</span>
+                <span className="mdl-drawer-what">
+                  {t(`lab.x.${s.id}.what` as MessageKey)} {MADE.includes(s.id) && <span className="opacity-75">({t("md.i.madeShort")})</span>}
+                </span>
+                <span className="num mdl-drawer-count">{s.dataset ? t("lab.x.made", { n: s.dataset.rows }) : s.count !== null ? t("lab.m.examples", { n: s.count }) : t("lab.x.look")}</span>
+              </span>
             </button>
           </li>
         ))}

@@ -405,6 +405,8 @@ const W = {
   "md.u.week": ["semaine du {d}", "week of {d}"],
 
   /* How it works */
+  "md.l.next": ["Ensuite : {s}", "Next: {s}"],
+  "md.l.first": ["Revenir au premier", "Back to the first"],
   "md.l.lead": ["Cinq schémas à manipuler. Tout ce qui s'y passe est un vrai calcul, fait dans ton navigateur.", "Five diagrams to play with. Everything in them is a real computation, done in your browser."],
   "md.l.tok": ["Un texte devient des morceaux", "A text becomes pieces"],
   "md.l.tokLead": ["Un modèle ne lit ni lettres ni mots, mais des morceaux fréquents. Un mot courant tient en un seul, un mot rare se casse en plusieurs. Ici, les paires les plus fréquentes d'un petit texte français sont recollées une à une, comme le font les vrais.", "A model reads neither letters nor words, but frequent pieces. A common word fits in one, a rare word breaks into several. Here the most frequent pairs of a small French text are glued back one by one, as real ones do."],

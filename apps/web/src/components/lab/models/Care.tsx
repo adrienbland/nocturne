@@ -1,13 +1,14 @@
 import type { LabFlaw, LabFlawed, LabPair, LabQuality } from "@nocturne/shared";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useT, type MessageKey } from "../../../i18n";
 import { api } from "../../../lib/api";
 import { toast } from "../../../lib/menu";
-import { Dialog, Field, Gauge, LoadError, SectionTitle, Segmented, Skeleton } from "../../ui";
+import { Dialog, Field, LoadError, Segmented, Skeleton } from "../../ui";
 import { Person } from "../people";
 import { useAct, useOllama, useQuality, type DatasetFull } from "./api";
 import { Bars, INK } from "./charts";
+import { Glass } from "./Glass";
 
 const ORDER: LabFlaw[] = ["clash", "doubt", "private", "leak", "twin", "long", "empty"];
 
@@ -25,23 +26,25 @@ export function Care({ d }: { d: DatasetFull }) {
   );
   if (!d.rows)
     return (
-      <div className="mt-8">
+      <div>
         <button className="pill-line" onClick={() => setWriting(true)}>
           {t("md.d.write")}
         </button>
         {writing && <Imagine d={d} onClose={() => setWriting(false)} />}
       </div>
     );
-  if (!q.data) return q.isError ? <LoadError onRetry={() => void q.refetch()} /> : <Skeleton className="mt-8 h-56" />;
+  if (!q.data) return q.isError ? <LoadError onRetry={() => void q.refetch()} /> : <Skeleton className="h-56" />;
   const c = q.data;
   const flaws = ORDER.filter((f) => c.counts[f] > 0);
   const word = c.rows < 40 && !flaws.length ? "md.d.small" : c.mark >= 85 ? "md.d.good" : c.mark >= 60 ? "md.d.fair" : "md.d.poor";
   const repair = (f: LabFlaw) => (f === "private" || confirm(t("md.d.fixSure", { n: c.counts[f] }))) && fix.mutate(f);
   return (
-    <section className="mt-10">
-      <SectionTitle>{t("md.d.title")}</SectionTitle>
-      <div className="grid gap-x-10 gap-y-7 sm:grid-cols-[8.5rem_minmax(0,1fr)]">
-        <Gauge value={c.mark / 100} warn={2} label={t("md.d.mark")} text={String(c.mark)} className="size-32" />
+    <section className="lab-plate lit night">
+      <h3 className="title mb-4 text-[1.15rem] text-ivory-50">{t("md.d.title")}</h3>
+      <div className="grid gap-x-10 gap-y-7 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <span role="img" aria-label={`${t("md.d.mark")} : ${c.mark}`}>
+          <Glass score={c.mark / 100} className="mdl-glass-mid" />
+        </span>
         <div className="min-w-0">
           <p className="max-w-[58ch] text-[15.5px] leading-relaxed text-ivory-100">{t(word)}</p>
           {flaws.length > 0 && (
@@ -105,10 +108,10 @@ function Shape({ c }: { c: LabQuality }) {
       )}
       <div className="min-w-0">
         <p className="mb-3 text-[14px] font-medium text-ivory-200">{t("md.d.lengths")}</p>
-        <div className="flex h-24 items-end gap-[3px] border-b border-ivory-100/25" role="img" aria-label={t("md.d.lengths")}>
+        <div className="mdl-week mdl-lengths" role="img" aria-label={t("md.d.lengths")}>
           {c.lengths.map((n, i) => (
-            <span key={i} className="flex h-full flex-1 items-end" title={`${i * 64}${i === 8 ? "+" : `-${(i + 1) * 64}`} : ${n}`}>
-              <span className={`block w-full rounded-t-[3px] ${i === 8 ? "bg-crimson-500" : "bg-ivory-300"}`} style={{ height: n ? `${Math.max(3, (n / most) * 100)}%` : 0 }} />
+            <span key={i} title={`${i * 64}${i === 8 ? "+" : `-${(i + 1) * 64}`} : ${n}`}>
+              <span style={{ height: n ? `${Math.max(3, (n / most) * 100)}%` : 0, "--ink": i === 8 ? INK.main : INK.plain, animationDelay: `${i * 40}ms` } as CSSProperties} />
             </span>
           ))}
         </div>

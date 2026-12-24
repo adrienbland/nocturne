@@ -27,20 +27,22 @@ export function Data({ asked = "" }: { asked?: string }) {
   if (sets.isError) return <LoadError onRetry={() => void sets.refetch()} />;
   if (!sets.data?.length)
     return (
-      <Empty
-        title={t("lab.m.noSet")}
-        action={
+      <div className="lab-plate lit night flex flex-wrap items-center gap-x-10 gap-y-5">
+        <span className="mdl-hole opacity-70" aria-hidden="true" />
+        <div className="min-w-0 flex-1 basis-72">
+          <h2 className="title text-[1.5rem] text-ivory-50">{t("lab.m.noSet")}</h2>
+          <p className="voice mb-5 mt-2 max-w-[46ch] text-[1.05rem] text-ivory-300">{t("lab.m.noSetLead")}</p>
           <button className="pill-red" onClick={create}>
             {t("lab.m.newSet")}
           </button>
-        }
-      >
-        {t("lab.m.noSetLead")}
-      </Empty>
+        </div>
+      </div>
     );
   return (
-    <div className="grid gap-x-12 gap-y-10 lg:grid-cols-[15rem_minmax(0,1fr)]">
-      <nav aria-label={t("lab.m.sets")} className="min-w-0">
+    <section>
+      <SectionTitle>{t("lab.m.sets")}</SectionTitle>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[15.5rem_minmax(0,1fr)]">
+      <nav aria-label={t("lab.m.sets")} className="lab-plate night min-w-0 self-start lg:sticky lg:top-20">
         <ul>
           {sets.data.map((d) => (
             <li key={d.id} className="row">
@@ -59,7 +61,8 @@ export function Data({ asked = "" }: { asked?: string }) {
         </button>
       </nav>
       {full.data && full.data.id === id ? <Editor key={id} d={full.data} /> : <Skeleton className="h-96" />}
-    </div>
+      </div>
+    </section>
   );
 }
 
@@ -71,7 +74,8 @@ function Editor({ d }: { d: DatasetFull }) {
   const change = useAct((b: { name?: string; system?: string; testShare?: number }) => api(url, { method: "PATCH", body: b }));
   const remove = useAct((_: void) => api(url, { method: "DELETE" }));
   return (
-    <div className="min-w-0">
+    <div className="arrive grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
+      <div className="lab-plate lit night">
       <div className="flex items-start justify-between gap-4">
         <h2 className="title min-w-0 break-words text-[1.6rem] leading-tight text-ivory-50">{d.name}</h2>
         <MenuButton
@@ -98,6 +102,7 @@ function Editor({ d }: { d: DatasetFull }) {
           <Slider min={0} max={50} step={5} value={share} label={t("lab.m.share")} onChange={setShare} onCommit={(v) => v / 100 !== d.testShare && change.mutate({ testShare: v / 100 })} />
           <span className="block text-[13px] leading-relaxed text-ivory-400">{t("lab.m.shareHint", { a: d.train, b: d.test })}</span>
         </label>
+      </div>
       </div>
 
       <Care d={d} />
@@ -133,8 +138,8 @@ function Add({ url, empty }: { url: string; empty: boolean }) {
     add.mutate({ text: await f.text() });
   };
   return (
-    <section className="mt-10">
-      <SectionTitle>{t(empty ? "lab.m.addFirst" : "lab.m.add")}</SectionTitle>
+    <section className="lab-plate lit night">
+      <h3 className="title mb-4 text-[1.15rem] text-ivory-50">{t(empty ? "lab.m.addFirst" : "lab.m.add")}</h3>
       <Segmented
         className="max-sm:[&_button]:px-2.5"
         label={t("lab.m.add")}
@@ -224,14 +229,14 @@ function Rows({ d, url }: { d: DatasetFull; url: string }) {
   const t = useT();
   const [q, setQ] = useState("");
   const [only, setOnly] = useState<Only>("all");
-  const [limit, setLimit] = useState(30);
+  const [limit, setLimit] = useState(12);
   const [open, setOpen] = useState<number | null>(null);
   const rows = useRows(d.id, useDeferredValue(q.trim()), only, limit);
-  useEffect(() => setLimit(30), [q, only]);
+  useEffect(() => setLimit(12), [q, only]);
   const list = rows.data?.rows ?? [];
   return (
-    <section className="mt-12">
-      <SectionTitle>{t("lab.m.rows", { n: rows.data?.total ?? d.rows })}</SectionTitle>
+    <section className="lab-plate lit night">
+      <h3 className="title mb-4 text-[1.15rem] text-ivory-50">{t("lab.m.rows", { n: rows.data?.total ?? d.rows })}</h3>
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <input type="search" className="field min-w-0 flex-1 basis-56" placeholder={t("lab.m.search")} aria-label={t("lab.m.search")} value={q} onChange={(e) => setQ(e.target.value)} />
         <Segmented
