@@ -13,6 +13,7 @@ import { useMenu } from "./ContextMenu";
 import { copyText, openMenu, type MenuEntry } from "../lib/menu";
 import { setSky } from "../lib/sky";
 import { MoonButton } from "./realm/secrets/MoonButton";
+import { Air } from "./realm/air/Air";
 import { openNight } from "./realm/secrets/overlays";
 import { Familiar } from "./realm/creatures/Familiar";
 import { usePageTransitions } from "../lib/transition";
@@ -359,6 +360,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-ivory-100 focus:px-3 focus:py-2 focus:text-ink-950">
         {t("shell.skip")}
       </a>
+      <Air space={inside?.id} />
       <Sidebar />
       <div className="md:pl-[var(--sidebar-w)]">
         <Topbar roomy={spot ? (spot.h === "full" ? 364 : spot.h === "band" ? 148 : 236) : 0} foldRef={setFold} />

@@ -5,8 +5,7 @@ import { rnd } from "./ink";
 
 /**
  * How a space is entered: a wipe of ink, a page turned, two leaves of stone. The new page is there
- * and answers from the first instant; the old one is only cut away over it, in less than a quarter
- * of a second. Inside a space, the plain quick change stays.
+ * and answers from the first instant; the old one is only cut away over it, in half a second. Inside a space, the plain quick change stays.
  */
 type Pt = [number, number];
 /** The seam between the two pages at `f` (0 to 1), in the window `w` × `h`: the new page is on its first side. */
@@ -81,7 +80,7 @@ const iris: Seam = {
   },
 };
 const SEAMS: Record<string, Seam> = { today: ink, money: ledger, forge: embers, server: door, lab: iris, rpg: cloak };
-const LONG = 235;
+const LONG = 480;
 
 /** The passage a link takes: the space it enters, when it leaves another. */
 export function passageTo(to: string): string | undefined {

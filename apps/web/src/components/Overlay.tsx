@@ -1,5 +1,7 @@
-import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { useT } from "../i18n";
+import { calmMotion } from "../lib/transition";
+import { lastPress } from "./realm/air/touch";
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 /** Open overlays, the last one on top: only it answers the keyboard. */
@@ -11,6 +13,36 @@ let overflow = "";
 export function useOverlay(box: RefObject<HTMLElement | null>, onClose: () => void) {
   const close = useRef(onClose);
   close.current = onClose;
+  useLayoutEffect(() => {
+    const el = box.current;
+    const veil = el?.closest<HTMLElement>(".veil");
+    if (!el || !veil || calmMotion()) return;
+    const drawer = el.tagName === "ASIDE";
+    const from = lastPress();
+    // It grows out of what was pressed.
+    if (from && !drawer && innerWidth >= 640) {
+      const b = el.getBoundingClientRect();
+      const [dx, dy] = [from.x - (b.left + b.width / 2), from.y - (b.top + b.height / 2)];
+      el.animate([{ opacity: 0, transform: `translate(${dx * 0.8}px, ${dy * 0.8}px) scale(.25)` }, { opacity: 1, offset: 0.35 }, { opacity: 1, transform: "none" }], { duration: 380, easing: "cubic-bezier(.2,.9,.2,1)" });
+    }
+    // Closed, its picture goes back while the page is already yours again.
+    return () => {
+      const ghost = veil.cloneNode(true) as HTMLElement;
+      queueMicrotask(() => {
+        if (veil.isConnected) return;
+        ghost.inert = true;
+        ghost.setAttribute("aria-hidden", "true");
+        ghost.style.pointerEvents = "none";
+        ghost.style.animation = "none";
+        const body = ghost.querySelector<HTMLElement>("[role=dialog]");
+        body?.removeAttribute("role");
+        document.body.append(ghost);
+        body?.animate([{}, { transform: drawer ? "translateX(100%)" : innerWidth < 640 ? "translateY(100%)" : "translateY(14px) scale(.93)" }], { duration: 200, easing: "cubic-bezier(.5,0,.8,.4)", fill: "forwards" });
+        const gone = ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: "forwards" });
+        gone.finished.catch(() => undefined).then(() => ghost.remove());
+      });
+    };
+  }, [box]);
   useEffect(() => {
     const me = {};
     if (!open.length) overflow = document.body.style.overflow;

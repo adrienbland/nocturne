@@ -1,0 +1,216 @@
+/* The air of a space and what answers the hand (Air.tsx, touch.ts). */
+@property --near {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+/* The light of each room. It only lights: crimson stays the one colour that says something. */
+:root {
+  --air: 196 206 232;
+}
+:root[data-space="school"] {
+  --air: 240 184 104;
+}
+:root[data-space="money"] {
+  --air: 222 178 84;
+}
+:root[data-space="forge"] {
+  --air: 242 112 44;
+}
+:root[data-space="server"] {
+  --air: 208 156 88;
+}
+:root[data-space="lab"] {
+  --air: 118 160 236;
+}
+:root[data-space="rpg"] {
+  --air: 226 52 76;
+}
+
+.air {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    radial-gradient(58% 62% at 100% 100%, rgb(var(--air) / 0.17), transparent),
+    radial-gradient(46% 40% at 22% 108%, rgb(var(--air) / 0.1), transparent);
+  animation: veil-in 0.9s ease-out;
+}
+.air-seal {
+  position: absolute;
+  right: -34vmin;
+  bottom: -38vmin;
+  width: 128vmin;
+  height: 128vmin;
+  color: rgb(var(--air) / 0.2);
+  -webkit-mask: radial-gradient(circle at 50% 50%, #000 30%, rgb(0 0 0 / 0.35) 70%);
+  mask: radial-gradient(circle at 50% 50%, #000 30%, rgb(0 0 0 / 0.35) 70%);
+}
+@media (max-width: 767px) {
+  .air-seal {
+    right: -52vmin;
+    bottom: -30vmin;
+    color: rgb(var(--air) / 0.15);
+  }
+}
+/* It turns with the page, never by itself; it arrives with a quarter of a turn. */
+:root:not([data-life="0"]) .air-seal {
+  animation: air-comes 1.4s var(--ease) backwards;
+}
+@keyframes air-comes {
+  from {
+    opacity: 0;
+    rotate: -70deg;
+    scale: 1.25;
+  }
+}
+@supports (animation-timeline: scroll()) {
+  :root:not([data-life="0"]) .air-seal {
+    animation:
+      air-comes 1.4s var(--ease) backwards,
+      air-turn linear both;
+    animation-timeline: auto, scroll(root);
+  }
+}
+@keyframes air-turn {
+  from {
+    transform: rotate(0);
+  }
+  to {
+    transform: rotate(110deg);
+  }
+}
+
+/* The lamp one carries along the wall. */
+.air-lamp {
+  position: fixed;
+  left: -19rem;
+  top: -19rem;
+  z-index: 0;
+  width: 38rem;
+  height: 38rem;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(closest-side, rgb(var(--air) / 0.13), rgb(var(--air) / 0.04) 50%, transparent);
+  transition: opacity 0.4s;
+}
+.air-ring {
+  position: fixed;
+  z-index: 60;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  border-radius: 50%;
+  pointer-events: none;
+  border: 1.5px solid rgb(var(--air));
+  background: radial-gradient(closest-side, transparent 40%, rgb(var(--air) / 0.35));
+}
+
+/* Plates: the edge near the pointer catches the light. */
+@media (hover: hover) and (pointer: fine) {
+  .panel {
+    transition: --near 0.3s;
+  }
+  .panel:hover {
+    --near: 0.13;
+  }
+  .panel::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    padding: 1.5px;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(17rem circle at var(--px, 50%) var(--py, 0), rgb(var(--air)), transparent 70%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .panel:hover::before {
+    opacity: 1;
+  }
+  .panel[data-lean] {
+    transition:
+      --near 0.3s,
+      transform 0.12s linear;
+  }
+  .panel:not([data-lean]) {
+    transition:
+      --near 0.3s,
+      transform 0.45s var(--ease);
+  }
+  /* Lines: a blade comes out of the wall, the light runs under the words. */
+  .row:hover {
+    background-image: radial-gradient(20rem circle at var(--px, 0) var(--py, 50%), rgb(var(--air) / 0.13), transparent);
+  }
+  .row::after {
+    content: "";
+    position: absolute;
+    left: -11px;
+    top: 18%;
+    bottom: 18%;
+    width: 3px;
+    border-radius: 2px;
+    background: rgb(var(--air));
+    transform: scaleY(0);
+    transition: transform 0.22s var(--ease);
+    pointer-events: none;
+  }
+  .row:hover::after {
+    transform: none;
+  }
+}
+
+/* Keys: a gleam crosses the metal when the hand comes. */
+.pill-red,
+.pill-ivory {
+  position: relative;
+  overflow: hidden;
+}
+.pill-red::after,
+.pill-ivory::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 38%, rgb(255 255 255 / 0.5) 50%, transparent 62%);
+  transform: translateX(-110%);
+}
+@media (hover: hover) {
+  :root:not([data-life="0"]) :is(.pill-red, .pill-ivory):hover::after {
+    transform: translateX(110%);
+    transition: transform 0.65s var(--ease);
+  }
+  :root:not([data-life="0"]) .pill-line:hover,
+  :root:not([data-life="0"]) .pill-red:hover:not(:active),
+  :root:not([data-life="0"]) .pill-ivory:hover:not(:active) {
+    transform: translateY(-1px);
+  }
+}
+.pill-line:hover {
+  border-color: rgb(var(--air));
+}
+
+/* Waiting: light passes over the hollow. */
+.gleam::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, rgb(var(--air) / 0.16) 50%, transparent 70%);
+  animation: gleam 1.5s ease-in-out infinite;
+}
+@keyframes gleam {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+:root[data-theme="ivory"] .air {
+  opacity: 0.55;
+}

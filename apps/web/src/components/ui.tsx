@@ -40,6 +40,17 @@ export function PageHeader({ title, lead, action }: { title: string; lead?: stri
 /** Tabs of a page, scrollable on a phone. */
 export function Tabs<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: (readonly [T, ReactNode])[]; onChange: (v: T) => void }) {
   const active = useRef<HTMLButtonElement>(null);
+  const place = options.findIndex(([id]) => id === value);
+  const was = useRef(place);
+  // What the tab opens comes from its side.
+  useLayoutEffect(() => {
+    const side = Math.sign(place - was.current);
+    was.current = place;
+    if (!side || calmMotion()) return;
+    let el = active.current?.closest(".pennons")?.nextElementSibling ?? null;
+    for (let i = 0; el && i < 12; i++, el = el.nextElementSibling)
+      el.animate([{ opacity: 0, transform: `translateX(${side * 64}px)` }, { opacity: 1, transform: "none" }], { duration: 380, delay: i * 30, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" });
+  }, [place]);
   useLayoutEffect(() => {
     const el = active.current;
     const strip = el?.parentElement;
@@ -356,7 +367,7 @@ export function LoadError({ onRetry }: { onRetry: () => void }) {
 
 export function Skeleton({ className = "" }: { className?: string }) {
   return (
-    <div className={`relative animate-breathe overflow-hidden rounded-lg bg-ivory-100/[.035] ${className}`} aria-hidden="true">
+    <div className={`relative gleam overflow-hidden rounded-lg bg-ivory-100/[.035] ${className}`} aria-hidden="true">
       <span className="hatch absolute inset-0 text-ivory-100/[.05]" />
     </div>
   );

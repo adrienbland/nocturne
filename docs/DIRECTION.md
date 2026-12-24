@@ -29,6 +29,14 @@ A room is **never decoration only**: every object in it can be named, focused an
 7. **Nothing is lost.** Every function, link, shortcut and setting that exists today exists after, at the same number of clicks or fewer. The list of functions of a page is written before touching it and checked after.
 8. **Told in both languages**, readable by keyboard and by a screen reader, contrast AA, targets of 40 px on a phone, no sideways scroll at 360 px.
 
+## The whole page, not its top (24/12)
+
+A room that only lives in its banner is a banner. What is under it counts first.
+
+- **Air** (`components/realm/air/`): each space has its light (`--air`, used by everything that is lit there) and its seal, engraved very large behind the page, turning with the scroll. Under the pointer: a lamp on the wall, the edge of the plates, the blade of the rows; small plates lean. Blocks come into place when first seen, figures run up once, charts are drawn from the left. Windows grow out of what was pressed and go back. A page has nothing to do for this but use the common classes (`panel`, `paper`, `row`, `title`, `figure`, `chart`); `arrive` asks for it elsewhere.
+- **A centrepiece in each page**, drawn and handled, that holds its content. The layout may be redone around it.
+- **Alive while you are there**: a scene may move by itself as long as the hand moved in the last ten seconds or so, then it comes to rest. Rule 6 holds from then on.
+
 ## Games and secrets (after the pages)
 
 Small games are made of what the app knows and give what the app has: a revision duel against a boss with your own cards, the lantern run (typing), the smith's rhythm (commits of the week as a melody), the vault puzzle (sort operations as fast as you can). Under two minutes each, no reward that would push to cheat on the real numbers. Secrets are listed in the vault note, never in the app nor here.
