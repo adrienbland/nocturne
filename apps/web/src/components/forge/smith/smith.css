@@ -1,0 +1,101 @@
+/* The smithy under the pages: blades, shields, bars and moulds. Transforms and opacity, to answer something. */
+.smith-blade {
+  transition: transform 0.36s cubic-bezier(0.25, 1.3, 0.4, 1);
+  filter: drop-shadow(0 7px 4px rgb(0 0 0 / 0.6));
+}
+.smith-shine {
+  opacity: 0;
+}
+.smith-host:is(:hover, :focus-within) .smith-blade {
+  transform: translateY(-6px) rotate(-0.35deg);
+}
+.smith-host:active .smith-blade {
+  transform: translateY(1px);
+  transition-duration: 0.08s;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-life="0"]) .smith-host:is(:hover, :focus-within) .smith-shine {
+    animation: smith-shine 0.75s cubic-bezier(0.3, 0.1, 0.3, 1);
+  }
+}
+@keyframes smith-shine {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 1;
+    transform: translateX(var(--run));
+  }
+}
+
+/* The bench: what is worked on now, over the coals. */
+.smith-bench {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 6px;
+  color: rgb(var(--ivory-100));
+  background:
+    radial-gradient(60% 90% at 78% 108%, rgb(238 104 42 / 0.42), rgb(180 50 24 / 0.16) 55%, transparent 78%),
+    radial-gradient(70% 1px at 60% 0, rgb(242 237 227 / 0.7), transparent) top / 100% 1px no-repeat,
+    repeating-linear-gradient(-62deg, rgb(242 237 227 / 0.022) 0 1px, transparent 1px 6px),
+    linear-gradient(#1c1719, #100d0f);
+  box-shadow:
+    inset 0 0 0 1px rgb(242 237 227 / 0.09),
+    0 0 0 1px #000,
+    0 3px 0 rgb(0 0 0 / 0.6);
+}
+.smith-hearth {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 40px;
+  z-index: -1;
+  background:
+    linear-gradient(rgb(242 237 227 / 0.5) 0 1px, transparent 1px),
+    repeating-linear-gradient(90deg, transparent 0 86px, #0a0809 86px 89px, rgb(242 237 227 / 0.09) 89px 90px),
+    linear-gradient(#3a3336, #1d1719);
+  border-top: 2px solid #050506;
+}
+.smith-fire {
+  position: absolute;
+  z-index: -1;
+  bottom: 38px;
+  right: 2%;
+  width: 52%;
+}
+@media (max-width: 767px) {
+  .smith-fire {
+    right: 4%;
+    width: 92%;
+  }
+}
+
+/* The rack: planks, pegs, and a blade on each pair. */
+.smith-rack {
+  position: relative;
+  border-radius: 6px;
+  color: rgb(var(--ivory-100));
+  background:
+    repeating-linear-gradient(90deg, transparent 0 7px, rgb(0 0 0 / 0.17) 7px 8px, transparent 8px 19px, rgb(210 170 130 / 0.035) 19px 20px),
+    linear-gradient(#0c0908 0 0) 0 3.9rem / 100% 2px no-repeat, linear-gradient(#4a3a30 0 0) 0 calc(3.9rem + 2px) / 100% 1px no-repeat, linear-gradient(#0c0908 0 0) 0 calc(100% - 4.6rem) / 100% 2px no-repeat, linear-gradient(#4a3a30 0 0) 0 calc(100% - 4.6rem + 2px) / 100% 1px no-repeat, #2a201b;
+  box-shadow:
+    inset 0 0 0 1px rgb(0 0 0 / 0.7),
+    inset 0 1px 0 1px rgb(226 205 159 / 0.16),
+    inset 0 40px 60px -20px rgb(0 0 0 / 0.75),
+    inset 0 -30px 50px -20px rgb(0 0 0 / 0.6),
+    0 3px 0 rgb(0 0 0 / 0.6);
+}
+.smith-peg {
+  position: absolute;
+  z-index: 0;
+  bottom: 2px;
+  width: 13px;
+  height: 25px;
+  border-radius: 3px 3px 5px 5px;
+  background: linear-gradient(90deg, #4b4a50, #17171a 70%);
+  box-shadow:
+    0 0 0 1.5px #050506,
+    inset 0 1px 0 #d9d2c3,
+    0 8px 8px rgb(0 0 0 / 0.6);
+}

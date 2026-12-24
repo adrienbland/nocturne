@@ -5,6 +5,7 @@ import { one } from "./one";
 import * as shell from "./modules/shell";
 import * as budget from "./modules/budget";
 import * as forge from "./modules/forge";
+import * as smithy from "./modules/smithy";
 import * as server from "./modules/server";
 import * as docker from "./modules/docker";
 import * as discord from "./modules/discord";
@@ -31,9 +32,9 @@ import * as vault from "./modules/vault";
 import * as moon from "./modules/moon";
 
 /** Each area keeps its own words in modules/ (French first, English checked against it). */
-const fr = { ...baseFr, ...shell.fr, ...budget.fr, ...forge.fr, ...server.fr, ...docker.fr, ...learn.fr, ...lang.fr, ...watch.fr, ...discord.fr, ...lab.fr, ...lights.fr, ...games.fr, ...typing.fr, ...realm.fr, ...creatures.fr, ...spells.fr, ...sanctuary.fr, ...relics.fr, ...constellation.fr, ...logos.fr, ...tree.fr, ...rooms.fr, ...today.fr, ...tower.fr, ...vault.fr, ...school.fr, ...moon.fr };
+const fr = { ...baseFr, ...shell.fr, ...budget.fr, ...forge.fr, ...server.fr, ...docker.fr, ...learn.fr, ...lang.fr, ...watch.fr, ...discord.fr, ...lab.fr, ...lights.fr, ...games.fr, ...typing.fr, ...realm.fr, ...creatures.fr, ...spells.fr, ...sanctuary.fr, ...relics.fr, ...constellation.fr, ...logos.fr, ...tree.fr, ...rooms.fr, ...today.fr, ...tower.fr, ...vault.fr, ...school.fr, ...moon.fr, ...smithy.fr };
 export type MessageKey = keyof typeof fr;
-const en: Record<MessageKey, string> = { ...baseEn, ...shell.en, ...budget.en, ...forge.en, ...server.en, ...docker.en, ...learn.en, ...lang.en, ...watch.en, ...discord.en, ...lab.en, ...lights.en, ...games.en, ...typing.en, ...realm.en, ...creatures.en, ...spells.en, ...sanctuary.en, ...relics.en, ...constellation.en, ...logos.en, ...tree.en, ...rooms.en, ...today.en, ...tower.en, ...vault.en, ...school.en, ...moon.en };
+const en: Record<MessageKey, string> = { ...baseEn, ...shell.en, ...budget.en, ...forge.en, ...server.en, ...docker.en, ...learn.en, ...lang.en, ...watch.en, ...discord.en, ...lab.en, ...lights.en, ...games.en, ...typing.en, ...realm.en, ...creatures.en, ...spells.en, ...sanctuary.en, ...relics.en, ...constellation.en, ...logos.en, ...tree.en, ...rooms.en, ...today.en, ...tower.en, ...vault.en, ...school.en, ...moon.en, ...smithy.en };
 const dicts = { fr, en };
 
 function format(s: string, vars: Record<string, string | number> | undefined, lang: "fr" | "en"): string {
