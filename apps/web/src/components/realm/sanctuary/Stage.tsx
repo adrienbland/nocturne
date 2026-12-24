@@ -45,7 +45,7 @@ const HANDS: Record<string, "left" | "right" | "up" | "down" | "jump"> = {
 const DIGITS: Record<string, RoomId> = Object.fromEntries(ROOMS.map((r) => [r.key === "-" ? "Minus" : `Digit${r.key}`, r.id]));
 
 /** The scene: the canvas, and the words over it. Everything it does is also in the list under it. */
-export function Stage({ citadel, engine: out, walk, onBroken }: { citadel: Citadel; engine: MutableRefObject<Engine | null>; walk: MutableRefObject<(id: RoomId) => void>; onBroken: () => void }) {
+export function Stage({ citadel, engine: out, walk, onPlace, onBroken }: { citadel: Citadel; engine: MutableRefObject<Engine | null>; walk: MutableRefObject<(id: RoomId) => void>; onPlace?: (p: Where) => void; onBroken: () => void }) {
   const t = useT();
   const life = useLife();
   const [, navigate] = useLocation();
@@ -53,6 +53,9 @@ export function Stage({ citadel, engine: out, walk, onBroken }: { citadel: Citad
   const canvas = useRef<HTMLCanvasElement>(null);
   const [engine, setEngine] = useState<Engine | null>(null);
   const [place, setPlace] = useState<Where>("hall");
+  const tellPlace = useRef(onPlace);
+  tellPlace.current = onPlace;
+  useEffect(() => tellPlace.current?.(place), [place]);
   const [thing, setThing] = useState<Thing | null>(null);
   const [noticed, setNoticed] = useState(false);
   const [named, setNamed] = useState<Named | null>(null);

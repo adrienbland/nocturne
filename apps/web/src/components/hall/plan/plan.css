@@ -1,0 +1,182 @@
+/* The plan of the citadel, its cells, and the window on the room one has chosen. */
+.plan-rail {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px rgb(242 237 227 / 0.1), 0 30px 60px -30px #000;
+}
+.plan-sheet {
+  position: relative;
+  color-scheme: dark;
+}
+.plan-cell {
+  position: absolute;
+  z-index: 1;
+  border-radius: 3px;
+  transition: box-shadow 0.2s, background-color 0.2s;
+}
+.plan-cell:is(:hover, :focus-visible) {
+  background: rgb(255 236 200 / 0.1);
+  box-shadow: 0 0 0 2px #fff3d6, 0 0 34px rgb(255 214 140 / 0.45);
+}
+.plan-cell[aria-pressed="true"] {
+  box-shadow: 0 0 0 3px rgb(var(--crimson-500)), 0 0 40px rgb(215 38 61 / 0.55);
+}
+.plan-cell[data-room="garden"] {
+  border-radius: 46% 46% 3px 3px / 54% 54% 3px 3px;
+}
+/* Nothing is lit where nothing is linked yet. */
+.plan-cell[data-off]:not([data-room="roof"]) {
+  background: rgb(8 8 12 / 0.62);
+}
+.plan-name {
+  position: absolute;
+  left: 50%;
+  bottom: -2px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.16rem 0.6rem 0.2rem;
+  transform: translate(-50%, 42%);
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #f7f3ea;
+  background: #0f0e12;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px rgb(242 237 227 / 0.28);
+  transition: background-color 0.2s, color 0.2s;
+}
+.plan-cell[data-room="roof"] .plan-name {
+  bottom: 54%;
+}
+.plan-cell:is(:hover, :focus-visible) .plan-name {
+  background: #f2ede3;
+  color: #0a0a0c;
+}
+.plan-cell[aria-pressed="true"] .plan-name {
+  background: rgb(var(--crimson-500));
+  color: #fff;
+}
+.plan-call {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: #ff5a6a;
+  box-shadow: 0 0 0 2px #0f0e12;
+}
+.plan-you {
+  position: absolute;
+  z-index: 2;
+  width: 1.75%;
+  min-width: 1.1rem;
+  transform: translate(-50%, -98%);
+  pointer-events: none;
+  filter: drop-shadow(0 0 9px rgb(255 90 106 / 0.9));
+  transition: left 0.9s cubic-bezier(0.4, 0, 0.2, 1), top 0.9s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.plan-board {
+  overflow: hidden;
+  margin-top: 1.6rem;
+  border-radius: 10px;
+  background: linear-gradient(rgb(var(--ivory-100) / 0.05), transparent 60%), rgb(var(--ink-900));
+  box-shadow: 0 0 0 1px rgb(var(--ivory-100) / 0.1);
+}
+:root:not([data-life="0"]) .plan-board {
+  animation: plan-open 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes plan-open {
+  from {
+    clip-path: inset(0 50% 0 50%);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+.plan-window {
+  min-height: 292px;
+}
+.plan-window .room {
+  margin-top: 0;
+}
+.plan-window .room-words,
+.plan-window .room-shade {
+  display: none;
+}
+@media (min-width: 768px) {
+  .plan-window {
+    min-height: 364px;
+  }
+}
+/* The doors: a leaf that opens a little under the hand. */
+.plan-doors {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.6rem, 1fr));
+  gap: 1.1rem 0.8rem;
+}
+.plan-doors a {
+  display: grid;
+  justify-items: center;
+  gap: 0.55rem;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.2;
+  color: rgb(var(--ivory-100));
+}
+.plan-leaf {
+  position: relative;
+  display: grid;
+  width: 4rem;
+  height: 5.1rem;
+  place-items: center;
+  border-radius: 2rem 2rem 2px 2px;
+  color: #fbe7b4;
+  background:
+    radial-gradient(circle at 84% 62%, #e2cd9f 0 3px, #17100b 3.4px 4.4px, transparent 5px),
+    linear-gradient(rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.5)) 50% 0 / 2px 100% no-repeat,
+    repeating-linear-gradient(90deg, transparent 0 15px, rgb(0 0 0 / 0.38) 15px 16.5px),
+    linear-gradient(#7a5538, #4a3021);
+  box-shadow: 0 0 0 2px #0a0a0c, 0 0 0 6px #57525b, 0 0 0 7px #0a0a0c;
+  transform-origin: 0 50%;
+  transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1), filter 0.2s;
+}
+.plan-doors a:is(:hover, :focus-visible) .plan-leaf {
+  transform: perspective(420px) rotateY(-26deg);
+  filter: brightness(1.25);
+}
+.plan-doors a:active .plan-leaf {
+  transform: perspective(420px) rotateY(-52deg);
+}
+@media (max-width: 767px) {
+  .plan-rail {
+    margin-inline: -1rem;
+    border-radius: 0;
+  }
+  .plan-sheet {
+    width: 61rem;
+  }
+  .plan-board {
+    margin-inline: -1rem;
+    border-radius: 0;
+  }
+  .plan-doors {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1.2rem 0.4rem;
+  }
+  .plan-doors a {
+    font-size: 13px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plan-you,
+  .plan-leaf {
+    transition: none;
+  }
+}
+.plan-leaf > :not(svg) {
+  position: absolute;
+  top: -5px;
+  right: -8px;
+}

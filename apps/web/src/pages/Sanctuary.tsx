@@ -1,9 +1,9 @@
 import { Component, useRef, useState, type ReactNode } from "react";
+import { Plan } from "../components/hall/plan/Plan";
 import type { Engine } from "../components/realm/sanctuary/engine";
-import { Rooms } from "../components/realm/sanctuary/Rooms";
 import { Stage } from "../components/realm/sanctuary/Stage";
 import { useCitadel } from "../components/realm/sanctuary/useCitadel";
-import type { RoomId } from "../components/realm/sanctuary/world";
+import { ROOMS, type RoomId } from "../components/realm/sanctuary/world";
 import { useT } from "../i18n";
 
 /** The scene may fail (no canvas, a bad drawing): the rooms stay, in words. */
@@ -26,6 +26,7 @@ export function SanctuaryPage() {
   const citadel = useCitadel();
   const engine = useRef<Engine | null>(null);
   const walk = useRef<(id: RoomId) => void>(() => undefined);
+  const [here, setHere] = useState<RoomId | null>("hall");
   const [broken, setBroken] = useState(false);
   const go = (id: RoomId) => {
     scrollTo({ top: 0, behavior: engine.current?.life === 0 ? "auto" : "smooth" });
@@ -39,11 +40,11 @@ export function SanctuaryPage() {
       ) : (
         <Edge onBroken={() => setBroken(true)}>
           <div className="sanct-bleed">
-            <Stage citadel={citadel} engine={engine} walk={walk} onBroken={() => setBroken(true)} />
+            <Stage citadel={citadel} engine={engine} walk={walk} onPlace={(p) => setHere(ROOMS.some((r) => r.id === p) ? (p as RoomId) : null)} onBroken={() => setBroken(true)} />
           </div>
         </Edge>
       )}
-      <Rooms citadel={citadel} engine={engine} onGo={broken ? null : go} />
+      <Plan citadel={citadel} engine={engine} here={broken ? null : here} onGo={broken ? null : go} />
     </>
   );
 }
