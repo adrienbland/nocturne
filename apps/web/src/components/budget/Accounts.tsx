@@ -4,12 +4,12 @@ import { Link } from "wouter";
 import { useT } from "../../i18n";
 import { fmtAgo, todayLocal } from "../../lib/date";
 import { toast } from "../../lib/menu";
-import { MenuButton } from "../ContextMenu";
 import { Dialog, Empty, Field, LoadError, PageHeader, SectionTitle, Skeleton } from "../ui";
 import { Bank } from "./Bank";
-import { centsInput, euro, fmtDay, fmtDayFull, send, typedCents, useAccounts, useBudgetAction, useImports } from "./data";
+import { centsInput, euro, fmtDayFull, send, typedCents, useAccounts, useBudgetAction, useImports } from "./data";
 import { DropZone, ImportDialog, KindPicker } from "./Import";
 import { BigMoney, MoneyInput } from "./parts";
+import { Door, Slot } from "./vault/Doors";
 
 export function Accounts() {
   const t = useT();
@@ -50,9 +50,9 @@ export function Accounts() {
           <section>
             <BigMoney cents={open.reduce((n, a) => n + a.balance, 0)} className="text-[clamp(3.6rem,9vw,6.5rem)] text-ivory-50" />
             <p className="voice mb-8 mt-4 text-[17px] text-ivory-300">{t(open.length > 1 ? "budget.allTogetherN" : "budget.allTogether1", { n: open.length })}</p>
-            <ul>
+            <ul className="grid grid-cols-2 gap-x-5 gap-y-11 sm:gap-x-9 md:grid-cols-[repeat(auto-fill,minmax(11.5rem,1fr))]">
               {open.map((a) => (
-                <Row key={a.id} a={a} onEdit={() => setEdit(a)} onCheck={() => setCheck(a)} />
+                <Row key={a.id} a={a} onEdit={() => setEdit(a)} onCheck={() => setCheck(a)} onFile={(f) => setFile({ file: f, account: a.id })} />
               ))}
             </ul>
           </section>
@@ -63,41 +63,44 @@ export function Accounts() {
               {t(old.length > 1 ? "budget.archivedN" : "budget.archived1", { n: old.length })}
             </button>
             {archived && (
-              <ul className="mt-3 opacity-70">
+              <ul className="mt-6 grid grid-cols-2 gap-x-5 gap-y-11 opacity-70 sm:gap-x-9 md:grid-cols-[repeat(auto-fill,minmax(11.5rem,1fr))]">
                 {old.map((a) => (
-                  <Row key={a.id} a={a} onEdit={() => setEdit(a)} onCheck={() => setCheck(a)} />
+                  <Row key={a.id} a={a} onEdit={() => setEdit(a)} onCheck={() => setCheck(a)} onFile={(f) => setFile({ file: f, account: a.id })} />
                 ))}
               </ul>
             )}
           </section>
         )}
-        {open.length > 0 && (
-          <div className="grid gap-x-16 gap-y-14 lg:grid-cols-2">
+        <div className="grid gap-x-14 gap-y-16 lg:grid-cols-2">
+          {open.length > 0 && (
             <section>
               <SectionTitle>{t("budget.importTitle")}</SectionTitle>
-              <DropZone onFile={(f) => setFile({ file: f })} className="panel-quiet px-6 py-8 text-center">
-                <p className="mb-5 text-sm leading-relaxed text-ivory-300">{t("budget.dropHere")}</p>
+              <DropZone onFile={(f) => setFile({ file: f })} className="v-slot text-center">
+                <Slot />
+                <p className="mb-5 text-[15px] leading-relaxed text-ivory-200">{t("vault.dropHere")}</p>
               </DropZone>
-              <p className="mt-3 text-[13px] leading-relaxed text-ivory-400">
+              <p className="mt-4 text-[13px] leading-relaxed text-ivory-400">
                 {t("budget.whereFile")} {t("budget.importSafe")}
               </p>
             </section>
-            <Imports accounts={all} />
-          </div>
-        )}
-        <Bank accounts={open} />
-        <section>
-          <SectionTitle>{t("budget.export")}</SectionTitle>
-          <p className="mb-4 max-w-[56ch] text-sm leading-relaxed text-ivory-400">{t("budget.exportLead")}</p>
-          <div className="flex gap-2">
-            <a className="pill-line" href="/api/budget/export.csv" download>
-              CSV
-            </a>
-            <a className="pill-line" href="/api/budget/export.json" download>
-              JSON
-            </a>
-          </div>
-        </section>
+          )}
+          <Bank accounts={open} />
+        </div>
+        <div className="grid gap-x-14 gap-y-14 lg:grid-cols-[1fr_minmax(0,22rem)]">
+          {open.length > 0 && <Imports accounts={all} />}
+          <section>
+            <SectionTitle>{t("budget.export")}</SectionTitle>
+            <p className="mb-4 max-w-[56ch] text-sm leading-relaxed text-ivory-400">{t("budget.exportLead")}</p>
+            <div className="flex gap-2">
+              <a className="pill-line" href="/api/budget/export.csv" download>
+                CSV
+              </a>
+              <a className="pill-line" href="/api/budget/export.json" download>
+                JSON
+              </a>
+            </div>
+          </section>
+        </div>
       </div>
       {edit && <AccountDialog a={edit === "new" ? null : edit} onClose={() => setEdit(null)} />}
       {check && <ReconcileDialog a={check} onClose={() => setCheck(null)} />}
@@ -106,35 +109,17 @@ export function Accounts() {
   );
 }
 
-function Row({ a, onEdit, onCheck }: { a: BudgetAccount; onEdit: () => void; onCheck: () => void }) {
+function Row({ a, onEdit, onCheck, onFile }: { a: BudgetAccount; onEdit: () => void; onCheck: () => void; onFile: (f: File) => void }) {
   const t = useT();
   const archive = useBudgetAction((archived: boolean) => send("PATCH", `/accounts/${a.id}`, { archived }));
   const del = useBudgetAction(() => send("DELETE", `/accounts/${a.id}`));
-  const gap = a.bankBalance ? a.bankBalance.cents - a.bankBalance.computed : 0;
   const menu = () => [
     { label: t("common.edit"), icon: "note" as const, run: onEdit },
     { label: t("budget.reconcile"), icon: "check" as const, run: onCheck },
     "sep" as const,
     a.operations || a.archived ? { label: t(a.archived ? "budget.unarchive" : "budget.archive"), icon: "box" as const, run: () => archive.mutate(!a.archived) } : { label: t("common.delete"), icon: "trash" as const, danger: true, run: () => del.mutate(undefined) },
   ];
-  return (
-    <li className="row flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
-      <button className="min-w-0 flex-1 py-1 text-left" onClick={onEdit}>
-        <span className="block truncate text-[17px] text-ivory-100">{a.name}</span>
-        <span className="block text-[13px] text-ivory-500">
-          {t(`budget.kind.${a.kind}`)}
-          {a.lastDate && `, ${t("budget.lastOperation", { date: fmtDay(a.lastDate) })}`}
-        </span>
-      </button>
-      <span className={`num text-xl ${a.balance < 0 ? "text-loss-500" : "text-ivory-50"}`}>{euro(a.balance)}</span>
-      <MenuButton build={menu} label={t("menu.more")} />
-      {gap !== 0 && (
-        <button className="basis-full text-left text-[13px] text-ember-400" onClick={onCheck}>
-          {t("budget.gap", { amount: euro(Math.abs(gap)), date: fmtDay(a.bankBalance!.date) })}
-        </button>
-      )}
-    </li>
-  );
+  return <Door a={a} menu={menu} onEdit={onEdit} onCheck={onCheck} onFile={onFile} />;
 }
 
 function AccountDialog({ a, onClose }: { a: BudgetAccount | null; onClose: () => void }) {
@@ -213,7 +198,7 @@ function Imports({ accounts }: { accounts: BudgetAccount[] }) {
       {!list.length && <p className="text-sm text-ivory-400">{t("budget.noImports")}</p>}
       <ul>
         {list.slice(0, 8).map((i) => (
-          <li key={i.id} className="row flex items-center gap-4 py-2.5">
+          <li key={i.id} className="row v-shop-row flex items-center gap-4 rounded-[3px] px-2 py-2.5">
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[15px] text-ivory-200" title={fmtDayFull(i.at.slice(0, 10))}>
                 {i.source === "bank" ? t("budget.fromBank") : i.filename || i.source.toUpperCase()}

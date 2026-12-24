@@ -10,6 +10,7 @@ import { AdminBar, useAdmin } from "../server/admin";
 import { LoadError, PageHeader, Skeleton } from "../ui";
 import { KeyDialog, redirectUrl, Session } from "./Bank";
 import { errorText, linkClass, send, useAccounts, useBank, useBudgetAction } from "./data";
+import { Tube } from "./vault/Doors";
 import { departmentName, departmentsOf, fold } from "./departments";
 
 const SITE = "https://enablebanking.com";
@@ -64,7 +65,10 @@ export function BankSetup() {
           })}
         </ol>
         <section className="min-w-0 max-w-2xl">
-          <p className="mb-1 text-[13px] text-ivory-500">{t("budget.stepOf", { n: at + 1, m: STEPS.length })}</p>
+          <div className="mb-8 max-w-[34rem]">
+            <Tube linked={b.sessions.some((s) => s.accounts.some((a) => a.accountId))} part={at / STEPS.length} />
+          </div>
+          <p className="mb-1 text-[13px] text-ivory-400">{t("budget.stepOf", { n: at + 1, m: STEPS.length })}</p>
           <h2 ref={title} tabIndex={-1} className="title mb-3 text-[clamp(1.5rem,3.4vw,2.1rem)] leading-tight text-ivory-50 outline-none">
             {t(`budget.setup.${step}`)}
           </h2>

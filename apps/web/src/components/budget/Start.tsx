@@ -10,6 +10,8 @@ import { MoneyInput } from "./parts";
 import { PlanTable, savePlan, usePlan } from "./Plan";
 import { Row } from "./Recurring";
 import { MerchantList } from "./Sorting";
+import { Slot, Stage } from "./vault/Doors";
+import { Scale } from "./vault/pieces";
 
 const STEPS = ["accounts", "operations", "check", "plan"] as const;
 type Step = (typeof STEPS)[number];
@@ -30,13 +32,16 @@ export function Start() {
   const step = STEPS[at]!;
   return (
     <div className="mx-auto max-w-3xl">
-      <nav aria-label={t("budget.startSteps")} className="mb-8">
-        <ol className="grid grid-cols-4 gap-1.5">
+      <nav aria-label={t("budget.startSteps")} className="mb-10">
+        <ol className="grid grid-cols-4 gap-3 sm:gap-7">
           {STEPS.map((s, i) => (
             <li key={s}>
-              <button className="group block w-full text-left disabled:cursor-default" onClick={() => to(i)} disabled={!open.length && i > 0} aria-current={i === at ? "step" : undefined}>
-                <span className={`block h-1.5 rounded-[1px] ${i <= at ? "bg-ivory-100" : "hatch text-ivory-600"}`} />
-                <span className={`block py-2 text-[13px] ${i === at ? "text-ivory-50" : "text-ivory-500 group-enabled:group-hover:text-ivory-200"}`}>{t(`budget.step.${s}`)}</span>
+              <button className={`v-stage group block disabled:cursor-default ${i < at ? "is-done" : i === at ? "is-now" : ""}`} onClick={() => to(i)} disabled={!open.length && i > 0} aria-current={i === at ? "step" : undefined}>
+                <span className="v-stage-thing">
+                  <Stage step={s} />
+                </span>
+                <span className="v-ledge block" aria-hidden="true" />
+                <span className={`block py-2 text-[13px] sm:text-[15px] ${i === at ? "text-ivory-50" : "text-ivory-500 group-enabled:group-hover:text-ivory-200"}`}>{t(`budget.step.${s}`)}</span>
               </button>
             </li>
           ))}
@@ -144,7 +149,8 @@ function OperationsStep({ accounts, next }: { accounts: BudgetAccount[]; next: (
           ))}
         </ul>
       )}
-      <DropZone onFile={(file) => setJob({ file, account: accounts.find((a) => !a.operations)?.id })} className="panel-quiet px-6 py-10 text-center">
+      <DropZone onFile={(file) => setJob({ file, account: accounts.find((a) => !a.operations)?.id })} className="v-slot text-center">
+        <Slot />
         <p className="mb-5 text-[15px] leading-relaxed text-ivory-300">{t(done.length ? "budget.dropAnother" : "budget.dropHere")}</p>
       </DropZone>
       <section className="mt-10">
@@ -205,7 +211,10 @@ function Essentials({ next, back }: { next: () => void; back: () => void }) {
     return { k, category, sign, cents: Math.abs(typedCents(x.amount) ?? 0), day: Number(x.day), bad: (!!x.amount.trim() && typedCents(x.amount) === null) || !(Number(x.day) >= 1 && Number(x.day) <= 31) };
   });
   const kept = list.filter((x) => x.cents > 0);
-  const left = kept.reduce((n, x) => n + x.sign * x.cents, 0);
+  const income = kept.reduce((n, x) => n + (x.sign > 0 ? x.cents : 0), 0);
+  const outgo = kept.reduce((n, x) => n + (x.sign < 0 ? x.cents : 0), 0);
+  const left = income - outgo;
+  const most = Math.max(income, outgo);
   const save = useBudgetAction(async () => {
     const month = thisMonth();
     for (const x of kept) {
@@ -216,7 +225,10 @@ function Essentials({ next, back }: { next: () => void; back: () => void }) {
   const ok = kept.length > 0 && !list.some((x) => x.bad);
   return (
     <form onSubmit={(e) => (e.preventDefault(), ok && save.mutate(undefined))}>
-      <p className="mb-4 max-w-[60ch] text-[15px] leading-relaxed text-ivory-300">{t("budget.essentialsLead")}</p>
+      <div className="mb-6 grid items-end gap-6 sm:grid-cols-[1fr_15rem]">
+        <p className="max-w-[60ch] text-[15px] leading-relaxed text-ivory-300">{t("budget.essentialsLead")}</p>
+        <Scale lean={most ? (outgo - income) / most : 0} left={most ? income / most : 0} right={most ? outgo / most : 0} className="mx-auto w-full max-w-60" />
+      </div>
       <div className="grid grid-cols-[minmax(0,1fr)_7.5rem_4rem] gap-3 pb-1 text-[13px] text-ivory-500" aria-hidden="true">
         <span />
         <span className="text-right">{t("budget.perMonth")}</span>

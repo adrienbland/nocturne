@@ -4,12 +4,15 @@ import { useState, type FormEvent } from "react";
 import { useT } from "../../i18n";
 import { api } from "../../lib/api";
 import { todayLocal } from "../../lib/date";
-import { toast } from "../../lib/menu";
+import { copyText, toast } from "../../lib/menu";
+import { sound } from "../../lib/sound";
 import { MenuButton } from "../ContextMenu";
 import { Icon } from "../Icon";
 import { Dialog, Empty, Field, LoadError, PageHeader, SectionTitle, Segmented, Skeleton } from "../ui";
 import { centsInput, euro, fmtDay, fmtDayFull, linkClass, locale, send, typedCents, useBudgetAction, useShared } from "./data";
 import { BigMoney, MoneyInput } from "./parts";
+import { fly } from "./vault/carry";
+import { seatOf, Seats } from "./vault/Seats";
 
 type Open = { kind: "expense" } | { kind: "loan" } | { kind: "settle"; person: BudgetPerson } | null;
 
@@ -50,25 +53,23 @@ export function Shared() {
         <div className="space-y-16">
           <section>
             <BigMoney cents={Math.abs(net)} className="text-[clamp(3.6rem,9vw,6.5rem)] text-ivory-50" />
-            <p className="voice mb-8 mt-4 max-w-[44ch] text-[17px] text-ivory-300">
+            <p className="voice mb-6 mt-4 max-w-[44ch] text-[17px] text-ivory-300">
               {d.owedToMe && d.owedByMe ? t(net >= 0 ? "budget.sharedNetIn" : "budget.sharedNetOut", { a: euro(d.owedToMe), b: euro(d.owedByMe) }) : net > 0 ? t("budget.sharedIn") : net < 0 ? t("budget.sharedOut") : t("budget.sharedEven")}
             </p>
-            <ul>
-              {people.map((p) => (
-                <Person key={p.id} p={p} on={who === p.id} onPick={() => setWho(who === p.id ? null : p.id)} onSettle={() => setOpen({ kind: "settle", person: p })} onRename={() => setRename(p)} />
-              ))}
-            </ul>
+            <Seats people={people} who={who} onPick={(id) => setWho(who === id ? null : id)} />
+            {who && people.some((p) => p.id === who) && <Person key={who} p={people.find((p) => p.id === who)!} entries={entries} onSettle={() => setOpen({ kind: "settle", person: people.find((p) => p.id === who)! })} onRename={() => setRename(people.find((p) => p.id === who)!)} />}
+            {!who && people.length > 0 && <p className="mt-5 text-center text-[13px] text-ivory-500">{t("vault.seatHint")}</p>}
             {gone.length > 0 && (
               <button className={`${linkClass} mt-4`} aria-expanded={old} onClick={() => setOld(!old)}>
                 {t(gone.length > 1 ? "budget.archivedPeopleN" : "budget.archivedPeople1", { n: gone.length })}
               </button>
             )}
             {old && (
-              <ul className="mt-2 opacity-70">
+              <div className="mt-2 opacity-80">
                 {gone.map((p) => (
-                  <Person key={p.id} p={p} on={who === p.id} onPick={() => setWho(who === p.id ? null : p.id)} onSettle={() => undefined} onRename={() => setRename(p)} />
+                  <Person key={p.id} p={p} entries={[]} onPick={() => setWho(who === p.id ? null : p.id)} onSettle={() => undefined} onRename={() => setRename(p)} />
                 ))}
-              </ul>
+              </div>
             )}
           </section>
           <section>
@@ -84,11 +85,13 @@ export function Shared() {
               {who ? t("budget.sharedWith", { name: d.people.find((p) => p.id === who)?.name ?? "" }) : t("budget.sharedHistory")}
             </SectionTitle>
             {!entries.length && <p className="text-sm text-ivory-400">{t("budget.sharedNone")}</p>}
-            <ul>
-              {entries.slice(0, limit).map((e) => (
-                <Entry key={e.id} e={e} people={d.people} />
-              ))}
-            </ul>
+            {entries.length > 0 && (
+              <ul className="paper -mx-2 px-3 py-4 sm:mx-0 sm:px-7">
+                {entries.slice(0, limit).map((e) => (
+                  <Entry key={e.id} e={e} people={d.people} />
+                ))}
+              </ul>
+            )}
             {entries.length > limit && (
               <button className={`${linkClass} mt-4`} onClick={() => setLimit(limit + 50)}>
                 {t("budget.moreN", { n: entries.length - limit })}
@@ -105,7 +108,8 @@ export function Shared() {
   );
 }
 
-function Person({ p, on, onPick, onSettle, onRename }: { p: BudgetPerson; on: boolean; onPick: () => void; onSettle: () => void; onRename: () => void }) {
+/** Who one has turned to: settle, ask kindly, rename, put away. */
+function Person({ p, entries, onPick, onSettle, onRename }: { p: BudgetPerson; entries: BudgetShared[]; onPick?: () => void; onSettle: () => void; onRename: () => void }) {
   const t = useT();
   const archive = useBudgetAction(() => send("PATCH", `/shared/people/${p.id}`, { archived: !p.archived }));
   const del = useBudgetAction(() => send("DELETE", `/shared/people/${p.id}`));
@@ -113,20 +117,30 @@ function Person({ p, on, onPick, onSettle, onRename }: { p: BudgetPerson; on: bo
     { label: t("budget.rename"), icon: "note" as const, run: onRename },
     p.entries ? { label: t(p.archived ? "budget.unarchivePerson" : "budget.archive"), icon: "box" as const, run: () => archive.mutate(undefined) } : { label: t("common.delete"), icon: "trash" as const, danger: true, run: () => del.mutate(undefined) },
   ];
+  // What the message is about: the last things paid for them, never more than three.
+  const about = [...new Set(entries.filter((e) => e.kind !== "settlement" && e.payer === "me").map((e) => e.label))].slice(0, 3);
+  const ask = () => void copyText(t(about.length ? "vault.askText" : "vault.askTextBare", { name: p.name, amount: euro(p.balance), what: new Intl.ListFormat(locale(), { type: "conjunction" }).format(about) }), t("vault.asked"));
   return (
-    <li className="row flex items-center gap-3 py-2.5">
-      <button className="group min-w-0 flex-1 py-1 text-left" onClick={onPick} aria-pressed={on}>
-        <span className={`block truncate text-[17px] ${on ? "text-ivory-50 underline decoration-crimson-500 decoration-2 underline-offset-4" : "text-ivory-100 group-hover:text-ivory-50"}`}>{p.name}</span>
-        <span className="block text-[13px] text-ivory-500">{p.balance > 0 ? t("budget.owesMe") : p.balance < 0 ? t("budget.iOwe") : t("budget.even")}</span>
+    <div className="panel mx-auto mt-5 flex w-full max-w-2xl animate-sheet-in flex-wrap items-center gap-x-3 gap-y-3 px-5 py-4">
+      <button className="min-w-0 flex-1 basis-40 text-left" onClick={onPick} disabled={!onPick}>
+        <span className="title block truncate text-[18px] text-ivory-50">{p.name}</span>
+        <span className="block text-[14px] text-ivory-300">
+          {p.balance > 0 ? t("budget.owesMe") : p.balance < 0 ? t("budget.iOwe") : t("budget.even")}
+          {p.balance !== 0 && <span className="num ml-1.5 font-semibold text-ivory-50">{euro(Math.abs(p.balance))}</span>}
+        </span>
       </button>
-      {p.balance !== 0 && <span className={`num text-[17px] ${p.balance > 0 ? "text-ivory-50" : "text-ember-400"}`}>{euro(Math.abs(p.balance))}</span>}
+      {p.balance > 0 && (
+        <button className="pill-line" onClick={ask}>
+          {t("vault.ask")}
+        </button>
+      )}
       {p.balance !== 0 && (
-        <button className="pill-line" onClick={onSettle} aria-label={t("budget.settleNamed", { name: p.name })}>
+        <button className="pill-red" onClick={onSettle} aria-label={t("budget.settleNamed", { name: p.name })}>
           {t("budget.settle")}
         </button>
       )}
       <MenuButton build={menu} label={t("menu.more")} />
-    </li>
+    </div>
   );
 }
 
@@ -370,7 +384,15 @@ function SettleDialog({ person, onClose }: { person: BudgetPerson; onClose: () =
   const tied = matches.find((m) => m.id === op);
   const save = useBudgetAction(
     () => send("POST", "/shared", { kind: "settlement", date: tied?.date ?? date, label: t("budget.repayment"), total, payer: toMe ? person.id : "me", parts: [{ person: toMe ? "me" : person.id, cents: total }], ...(tied ? { operationId: tied.id } : {}) }),
-    () => (toast(t(total === Math.abs(person.balance) ? "budget.nowEven" : "budget.repaymentNoted", { name: person.name })), onClose()),
+    () => {
+      toast(t(total === Math.abs(person.balance) ? "budget.nowEven" : "budget.repaymentNoted", { name: person.name }));
+      onClose();
+      // The coins cross the table, once the window is out of the way.
+      setTimeout(() => {
+        sound.play("drop");
+        void (toMe ? fly(seatOf(person.id), seatOf("me")) : fly(seatOf("me"), seatOf(person.id)));
+      }, 260);
+    },
   );
   return (
     <Dialog

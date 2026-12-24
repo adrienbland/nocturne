@@ -26,7 +26,7 @@ export function DropZone({ onFile, children, className = "" }: { onFile: (f: Fil
       onDragOver={(e: DragEvent) => (e.preventDefault(), setOver(true))}
       onDragLeave={() => setOver(false)}
       onDrop={(e: DragEvent) => (e.preventDefault(), setOver(false), take(e.dataTransfer.files[0]))}
-      className={`rounded-xl transition-shadow ${over ? "shadow-[inset_0_0_0_2px_#D7263D]" : ""} ${className}`}
+      className={`v-dropzone ${over ? "is-over" : ""} ${className}`}
     >
       {children}
       <input ref={input} type="file" accept={ACCEPT} className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => (take(e.target.files?.[0]), (e.target.value = ""))} />

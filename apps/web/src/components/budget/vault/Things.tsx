@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Coin, GOLD, Pile, Purse, Scale } from "./pieces";
+import { Coin, GOLD, Purse, Scale } from "./pieces";
 
 /* Small things that stand for a page or an idea. Never alone: a name is always written under them. */
 const Svg = ({ box, children, className = "" }: { box: string; children: ReactNode; className?: string }) => (
@@ -74,10 +74,3 @@ export const Purses = ({ className = "" }: { className?: string }) => (
   </span>
 );
 export const Balance = ({ lean, className = "" }: { lean: number; className?: string }) => <Scale lean={lean} left={0.3} right={0.3} className={className} />;
-export const Piles = ({ className = "" }: { className?: string }) => (
-  <span className={`flex items-end justify-center ${className}`} aria-hidden="true">
-    {[46, 70, 30].map((h, i) => (
-      <Pile key={h} level={1} h={h} seed={i} ghost={false} className="w-7" />
-    ))}
-  </span>
-);

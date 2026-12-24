@@ -9,6 +9,7 @@ import { Icon } from "../Icon";
 import { AdminBar, useAdmin } from "../server/admin";
 import { Dialog, Field, SectionTitle } from "../ui";
 import { errorText, send, useBank, useBudgetAction } from "./data";
+import { Tube } from "./vault/Doors";
 
 export const redirectUrl = () => `${location.origin}/budget/callback`;
 const time = (iso: string) => new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
@@ -37,19 +38,9 @@ export function Bank({ accounts }: { accounts: BudgetAccount[] }) {
   return (
     <section ref={box} id="bank" className="scroll-mt-24">
       <SectionTitle>{t("budget.bankTitle")}</SectionTitle>
-      <p className="max-w-[60ch] text-sm leading-relaxed text-ivory-400">{t(b.configured ? "budget.bankOn" : "budget.bankLead")}</p>
-      {!b.configured && (
-        <dl className="mt-5 grid max-w-3xl gap-x-12 gap-y-4 text-sm leading-relaxed text-ivory-400 sm:grid-cols-2">
-          <div>
-            <dt className="mb-1 text-ivory-200">{t("budget.bankFile")}</dt>
-            <dd>{t("budget.bankFileLead")}</dd>
-          </div>
-          <div>
-            <dt className="mb-1 text-ivory-200">{t("budget.bankAuto")}</dt>
-            <dd>{t("budget.bankAutoLead")}</dd>
-          </div>
-        </dl>
-      )}
+      <Tube linked={linked} busy={sync.isPending} />
+      <p className="mt-5 max-w-[60ch] text-[15px] leading-relaxed text-ivory-200">{t(b.configured ? "budget.bankOn" : "budget.bankLead")}</p>
+      {!b.configured && <p className="mt-2 max-w-[60ch] text-[13px] leading-relaxed text-ivory-400">{t("budget.bankAutoLead")}</p>}
       <div className="mt-5 flex flex-wrap gap-2">
         {linked && (
           <button className="pill-line" onClick={() => sync.mutate(undefined)} disabled={sync.isPending}>
