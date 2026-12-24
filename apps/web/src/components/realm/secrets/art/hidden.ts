@@ -185,7 +185,62 @@ const calendarLeaf: Piece[] = [
   ),
 ];
 
+/** A brush laid across the circle it has just drawn. */
+const brush: Piece[] = [
+  line("M92 34C78 14 44 10 26 32C8 56 18 92 46 102C74 112 102 90 102 64C102 56 100 50 97 44", 9, "coal"),
+  line("M92 34C78 14 44 10 26 32C8 56 18 92 46 102C74 112 102 90 102 64", 1.200),
+  line("M99 47C98 45 97 43 96 41M102 54L100 49", 3.500, "coal"),
+  ...turn(
+    [
+      body("M55 -4L65 -4L66 66L54 66Z", "wood"),
+      line("M55.500 10L64.500 10M55.500 30L64.500 30M55.200 50L64.800 50", 1.300),
+      bar("M60 -4C60 -12 66 -12 66 -7", 1.500, "accent"),
+      body("M52.500 64L67.500 64L68 76L52 76Z", "gold"),
+      line("M53 68L67.500 68M53 72L67.800 72", 0.9),
+      body("M52 76L68 76C72 88 66 100 60 114C54 100 48 88 52 76Z", "coal"),
+      line("M57 79C55 90 57 98 60 108M63 79C65 90 63 98 60 108", 0.9),
+      bead(60, 113, 2.200, "accent"),
+    ],
+    38, 60, 60, 0.94,
+  ),
+];
+
+/** Folded paper and a flame no larger than a nail. */
+const paperLantern: Piece[] = [
+  bar("M60 2L60 14", 1.400, "steel"),
+  bar(oval(60, 5, 3.500), 1.300, "gold"),
+  body("M44 14L76 14L79 22L41 22Z", "wood"),
+  body("M42 22C16 34 12 70 34 90L86 90C108 70 104 34 78 22Z", "parchment"),
+  flat("M56 88C44 76 50 62 58 52C58 60 63 60 62 50C74 62 76 78 64 88Z", "ember"),
+  flat("M58 88C52 80 56 72 60 66C64 72 68 80 62 88Z", "bone"),
+  line("M29 34C48 40 72 40 91 34M20 48C44 56 76 56 100 48M19 63C44 71 76 71 101 63M25 78C46 85 74 85 95 78", 1.100, "leather"),
+  line("M50 22C36 40 36 72 46 90M70 22C84 40 84 72 74 90", 0.8, "leather"),
+  body("M32 90L88 90L84 98L36 98Z", "wood"),
+  bar("M60 98L60 106", 1.500, "accent"),
+  body("M56 105L64 105L66 120L54 120Z", "accent"),
+  line("M58 108L57 119M60 108L60 119M62 108L63 119", 0.8),
+];
+
+/** The king of the board, on his side, where he chose to be. */
+const fallenKing: Piece[] = [
+  body(oval(60, 100, 52, 9), "coal"),
+  line("M14 100C30 106 90 106 106 100", 1),
+  ...turn(
+    [
+      body(lathe("M60 6L63.500 6L63.500 13L70 13L70 20L63.500 20L63.500 27C76 25 86 33 83 45C81 52 76 57 72 60L77 65L68 69C68 80 74 89 84 95L86 106L60 106Z"), "blood"),
+      line("M48 60L72 60M43 65L77 65M52 69L68 69M36 95L84 95", 1.200),
+      line("M53 33C49 39 50 48 55 55M67 33C71 39 70 48 65 55M60 28L60 56", 1),
+      bead(60, 45, 3, "gold"),
+      body("M34 95L86 95L88 106L32 106Z", "iron"),
+      line("M35 100L87 100", 1),
+    ],
+    78, 60, 66, 0.92,
+  ),
+  bead(24, 104, 1.800, "bone"), bead(31, 108, 1.200, "bone"), bead(98, 106, 1.500, "bone"),
+];
+
 export const HIDDEN: Record<string, Piece[]> = {
   moonstone, fang, "chess-knight": chessKnight, bat, coffin, snuffer, "hand-mirror": handMirror, dice, planchette,
   "wild-compass": wildCompass, "midnight-clock": midnightClock, "calendar-leaf": calendarLeaf,
+  brush, "paper-lantern": paperLantern, "fallen-king": fallenKing,
 };

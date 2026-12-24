@@ -662,9 +662,29 @@ const crown: Piece[] = [
   body("M60 2C54 4 52 9 54 13C56 17 62 17 65 13C61 13 59 11 59 8C59 5 59 4 60 2Z", "bone"),
 ];
 
+/* ── The gates ── */
+
+/** The guard of a sword: a moon pierced in the iron, clouds, and the place of the blade. */
+const swordGuard: Piece[] = [
+  body("M60 6C78 4 92 12 101 25C113 40 115 62 109 79C102 100 82 114 60 114C38 114 18 100 11 79C5 62 7 40 19 25C28 12 42 4 60 6Z", "iron"),
+  body(oval(60, 60, 45), "coal"),
+  line(ticks(60, 60, 45, 51, 60), 0.8),
+  // The open work: a crescent, three clouds, a branch.
+  body("M84 28C97 36 101 53 94 66C96 50 90 38 76 33C78 31 81 29 84 28Z", "void"),
+  body("M22 74C30 68 34 74 40 72C48 68 52 76 46 80C38 84 28 84 22 74Z", "void"),
+  body("M30 90C38 86 44 90 50 88C56 88 56 95 50 97C42 99 34 97 30 90Z", "void"),
+  body("M22 46C24 34 32 26 42 23C38 30 34 34 33 44C30 48 25 49 22 46Z", "void"),
+  line("M70 92C82 90 92 82 97 72M78 89L82 97M86 84L93 90M74 91L72 98", 1.500, "gold"),
+  bead(70, 92, 2, "accent"), bead(83, 97.500, 2, "accent"), bead(94, 91, 2, "accent"), bead(97, 71, 2, "accent"),
+  body(oval(60, 60, 19, 24), "gold"),
+  line(ticks(60, 60, 19.500, 23, 26), 0.8),
+  body("M60 39L66 45L65 77L60 82L55 77L54 45Z", "void"),
+  body("M40 54C44 56 44 64 40 66C36 64 36 56 40 54Z", "void"), body("M80 54C84 56 84 64 80 66C76 64 76 56 80 54Z", "void"),
+];
+
 export const DEEDS: Record<string, Piece[]> = {
   seal, quill, pact, gauntlet, sundial, chain, rosary, chalice, candelabra, monstrance,
-  "broken-crown": brokenCrown, "dragon-scale": dragonScale, "war-horn": warHorn,
+  "broken-crown": brokenCrown, "dragon-scale": dragonScale, "war-horn": warHorn, "sword-guard": swordGuard,
   hourglass, vanitas, lantern, weathercock, astrolabe, "stopped-watch": stoppedWatch, scales,
   "raven-skull": ravenSkull, "clasped-book": claspedBook, owl, laurel, mask, bell, dagger, metronome,
   hammer, anvil, crossbow, horseshoe, "stained-glass": stainedGlass, "brain-jar": brainJar, "clockwork-heart": clockworkHeart,

@@ -63,6 +63,10 @@ const TALES: Record<string, { fr: Row; en: Row }> = {
     fr: ["L'Écaille de dragon", "Cinq fois le sol a tremblé, cinq fois il s'est tu.", "Encore tiède. Les savants disent qu'une écaille se détache quand le dragon mue ; celle-ci s'est détachée quand il a perdu."],
     en: ["The Dragon's Scale", "Five times the ground shook, five times it fell silent.", "Still warm. Scholars say a scale drops when the dragon moults. This one dropped when it lost."],
   },
+  "sword-guard": {
+    fr: ["La Garde de sabre", "Six portes, six gardiens. Entre au moins une fois chez chacun.", "Entre la main et la lame, il y a ce disque de fer. Six gardiens l'ont entaillé ; aucun n'a touché les doigts."],
+    en: ["The Sword Guard", "Six gates, six keepers. Call on each of them at least once.", "Between the hand and the blade stands this disc of iron. Six keepers have notched it. None reached the fingers."],
+  },
   "war-horn": {
     fr: ["L'Olifant", "Quinze bêtes à terre. La seizième l'entendra venir de loin.", "On n'y souffle qu'une fois. Il n'a jamais servi à appeler à l'aide, ce qui explique le bon état de l'embouchure."],
     en: ["The War Horn", "Fifteen beasts down. The sixteenth will hear it from afar.", "It is only ever blown once. It was never used to call for help, which explains the fine state of the mouthpiece."],
@@ -257,6 +261,18 @@ const TALES: Record<string, { fr: Row; en: Row }> = {
     fr: ["L'Horloge de minuit", "", "Elle ne sonne qu'un coup, et seulement si quelqu'un est là pour l'entendre. Tu étais là."],
     en: ["The Midnight Clock", "", "It strikes a single time, and only if someone is there to hear it. You were there."],
   },
+  brush: {
+    fr: ["Le Pinceau d'un seul trait", "", "Il ne fait qu'un geste et ne revient jamais dessus. Le cercle n'est pas rond ; il est fini, ce qui est plus difficile."],
+    en: ["The Brush of a Single Stroke", "", "It makes one gesture and never goes back over it. The circle is not round. It is finished, which is harder."],
+  },
+  "paper-lantern": {
+    fr: ["La Lanterne de papier", "", "Une flamme par chose qui veille en bas pendant que tu dors. Celle-ci n'est montée nulle part : elle était pour toi."],
+    en: ["The Paper Lantern", "", "One flame for each thing that keeps watch below while you sleep. This one never rose. It was yours."],
+  },
+  "fallen-king": {
+    fr: ["Le Roi couché", "", "On ne prend jamais le roi. On lui montre qu'il n'a plus de case, et il s'allonge de lui-même."],
+    en: ["The King Laid Down", "", "The king is never taken. He is shown that no square is left, and he lies down of his own accord."],
+  },
   "calendar-leaf": {
     fr: ["Le Feuillet arraché", "", "Trois jours que l'année cache dans les autres. Le feuillet porte une date qui n'existe pas ; on t'attend ce jour-là."],
     en: ["The Torn Leaf", "", "Three days the year hides among the others. The leaf bears a date that does not exist. You are expected that day."],
@@ -324,6 +340,10 @@ const WHY: Record<string, { fr: string; en: string }> = {
   planchette: { fr: "Trois mots tapés dans le vide.", en: "Three words typed into the void." },
   "wild-compass": { fr: "Une adresse qui ne mène nulle part.", en: "An address that leads nowhere." },
   "midnight-clock": { fr: "Nocturne ouvert à minuit pile.", en: "Nocturne open at the stroke of midnight." },
+  brush: { fr: "Un cercle tracé d'un seul trait dans le vide, bouton de la souris enfoncé.", en: "A circle drawn in one stroke on the bare page, mouse button held." },
+  "paper-lantern": { fr: "Le mot « lanternes », tapé dans le vide.", en: "The word \"lanterns\", typed into the void." },
+  "fallen-king": { fr: "Le mot « mat », tapé dans le vide.", en: "The word \"checkmate\", typed into the void." },
+  "sword-guard": { fr: "Les six portes de la page Jeux, ouvertes au moins une fois.", en: "The six gates of the Games page, each opened at least once." },
   "calendar-leaf": { fr: "Trois jours particuliers passés ici.", en: "Three special days spent here." },
 };
 

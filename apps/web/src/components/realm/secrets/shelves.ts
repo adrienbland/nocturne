@@ -1,13 +1,13 @@
 /** The order of the cabinet: one shelf for each part of a life. */
 export const SHELVES = [
   ["promises", ["seal", "quill", "pact", "gauntlet", "sundial", "chain", "rosary", "chalice", "candelabra", "monstrance"]],
-  ["beasts", ["broken-crown", "dragon-scale", "war-horn"]],
+  ["beasts", ["broken-crown", "dragon-scale", "war-horn", "sword-guard"]],
   ["time", ["hourglass", "vanitas", "lantern", "weathercock", "astrolabe", "stopped-watch", "scales"]],
   ["study", ["raven-skull", "clasped-book", "owl", "laurel", "mask", "bell", "dagger", "metronome"]],
   ["forge", ["hammer", "anvil", "crossbow", "horseshoe", "stained-glass", "brain-jar", "clockwork-heart"]],
   ["house", ["silver-key", "honey-pot", "spider", "phoenix-feather", "urn", "ouroboros", "storm-vial", "hand-of-glory", "pierced-coin"]],
   ["ranks", ["medallion", "signet", "nightblade", "crown"]],
-  ["secrets", ["moonstone", "fang", "chess-knight", "bat", "coffin", "snuffer", "hand-mirror", "dice", "planchette", "wild-compass", "midnight-clock", "calendar-leaf"]],
+  ["secrets", ["moonstone", "fang", "chess-knight", "bat", "coffin", "snuffer", "hand-mirror", "dice", "planchette", "wild-compass", "midnight-clock", "calendar-leaf", "brush", "paper-lantern", "fallen-king"]],
 ] as const;
 export type Shelf = (typeof SHELVES)[number][0];
 

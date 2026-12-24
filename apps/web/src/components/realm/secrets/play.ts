@@ -5,13 +5,17 @@ import { life } from "../alive";
 import { tell } from "../moments";
 import type { CommandId } from "./commands";
 import * as fx from "./effects";
+import * as nx from "./nights";
+import { moonPhase } from "../../../lib/moon";
+import { api } from "../../../lib/api";
 import { clearStage, takeStage } from "./gate";
 import { show, shown } from "./overlays";
 import { wearTheme } from "./sweep";
 import "./secrets.css";
 import { hush, whisper } from "./whisper";
 import { queryClient } from "../../../lib/queries";
-import type { Reliquary } from "@nocturne/shared";
+import type { ArcadeState, Container, Reliquary } from "@nocturne/shared";
+import { eclipseNow, isEquinox } from "./hours";
 
 /** Tells the app; the server keeps the date of the first time (Secrets.tsx posts it). */
 export const found = (id: string) => tell({ kind: "secret", id });
@@ -82,13 +86,18 @@ export function blow() {
 }
 
 /** Words typed where nothing listens. */
-export type WordId = "nosferatu" | "garlic" | "moon" | "rose" | "memento";
-export const WORDS: Record<string, WordId> = { nosferatu: "nosferatu", orlok: "nosferatu", aioli: "garlic", allium: "garlic", lune: "moon", moon: "moon", rose: "rose", memento: "memento", vanitas: "memento" };
+export type WordId = "nosferatu" | "garlic" | "moon" | "rose" | "memento" | "lanterns" | "shadows" | "mate";
+export const WORDS: Record<string, WordId> = {
+  lanternes: "lanterns", lanterns: "lanterns", debout: "shadows", rise: "shadows", mat: "mate", checkmate: "mate",
+  nosferatu: "nosferatu", orlok: "nosferatu", aioli: "garlic", allium: "garlic", lune: "moon", moon: "moon", rose: "rose", memento: "memento", vanitas: "memento" };
 export function speak(word: WordId) {
   if (word === "moon") show({ kind: "night" });
   else if (word === "nosferatu") (act(fx.nosferatu), say("say.nosferatu"));
   else if (word === "garlic") (act(fx.garlic), say("say.garlic"));
   else if (word === "rose") (act(fx.rose), say("say.rose", undefined, innerWidth < 768));
+  else if (word === "lanterns") return void lanterns();
+  else if (word === "shadows") return void shadows();
+  else if (word === "mate") (act(nx.checkmate, 3100), say("say.mate", undefined, true));
   else {
     if (life()) prop("vanitas");
     const n = 23 - new Date().getHours();
@@ -102,13 +111,90 @@ export function konami() {
   found("konami");
 }
 
+/** The server as it is now: one light for each container that runs. Read, never touched. */
+async function lanterns() {
+  let list: Container[];
+  try {
+    list = await queryClient.fetchQuery({ queryKey: ["containers"], queryFn: () => api<Container[]>("/api/server/containers"), staleTime: 30_000, retry: false });
+  } catch {
+    return say("say.lanternsNone");
+  }
+  const all = list.map((c) => ({ name: c.name, on: c.state === "running" })).sort((a, b) => Number(b.on) - Number(a.on));
+  const out = all.filter((c) => !c.on).length;
+  if (!all.length) return say("say.lanternsNone");
+  act(nx.skyLanterns(all), nx.LANTERNS_MS);
+  say(out ? "say.lanternsOut" : "say.lanterns", { n: all.length - out, o: out });
+  found("word.lanterns");
+}
+/** Those of the gates already opened get up. */
+async function shadows() {
+  try {
+    const [state, men] = await Promise.all([queryClient.fetchQuery({ queryKey: ["arcade"], queryFn: () => api<ArcadeState>("/api/arcade"), staleTime: 60_000 }), import("../../games/swordsman")]);
+    const n = state.gates.filter((g) => g.plays > 0).length;
+    if (!n) return say("say.shadowsNone");
+    act(nx.shadows(n, men), nx.SHADOWS_MS);
+    say("say.shadows", { n }, true);
+    found("word.shadows");
+  } catch {
+    say("say.nothing");
+  }
+}
+
+/* ── The hand ── */
+
+export function drawn(x: number, y: number, r: number, from: number, way: 1 | -1) {
+  act(nx.enso(x, y, r, from, way), 3200);
+  say("say.enso");
+  found("gesture.enso");
+}
+export function heldBreath(x: number, y: number) {
+  act(nx.breath(x, y), 1900);
+  say("say.breath");
+  found("gesture.breath");
+}
+export function wokeThem() {
+  act(nx.shaken, 2900);
+  navigator.vibrate?.([40, 60, 90]);
+  say("say.shake");
+  found("gesture.shake");
+}
+
+/* ── The hours, and the machine; each says how long it lasts ── */
+
+export function nobodyUp() {
+  act(nx.eyes, 4200);
+  say("say.wolf");
+  found("hour.wolf");
+  return 4200;
+}
+export function elite() {
+  act(nx.leet);
+  say("say.leet");
+  found("hour.leet");
+  return 3000;
+}
+export function risen() {
+  act(nx.moonrise(moonPhase()), nx.MOONRISE_MS);
+  say("say.moonrise", undefined, true);
+  found("sky.moonrise");
+  return nx.MOONRISE_MS;
+}
+export function hot(n: number) {
+  act(nx.heat);
+  say("say.heat", { n }, true);
+  found("state.heat");
+  return 3000;
+}
+
 /* ── The days ── */
 
-export type DayId = "christmas" | "newyear" | "halloween" | "friday13" | "fullmoon" | "birthday" | "leap" | "solstice" | "walpurgis" | "dracula";
+export type DayId = "christmas" | "newyear" | "halloween" | "friday13" | "fullmoon" | "birthday" | "leap" | "solstice" | "walpurgis" | "dracula" | "equinox" | "perseids" | "eclipse" | "pi";
 const BORN = 2026;
 /** What today is, the rarest first; the full moon only counts once the evening has come. */
 export function dayOf(d: Date, phase: number): DayId | null {
   const [m, n] = [d.getMonth() + 1, d.getDate()];
+  // Only looked for around the full moon: it takes some reckoning.
+  if (Math.abs(phase - 0.5) < 0.02 && eclipseNow(d)) return "eclipse";
   if (m === 2 && n === 29) return "leap";
   if (m === 12 && n === 11 && d.getFullYear() > BORN) return "birthday";
   if (m === 12 && (n === 24 ? d.getHours() >= 18 : n === 25)) return "christmas";
@@ -118,6 +204,9 @@ export function dayOf(d: Date, phase: number): DayId | null {
   if (m === 5 && n === 26) return "dracula";
   if (m === 12 && n === 21) return "solstice";
   if (n === 13 && d.getDay() === 5) return "friday13";
+  if (m === 3 && n === 14) return "pi";
+  if (m === 8 && ((n === 12 && d.getHours() >= 21) || (n === 13 && (d.getHours() < 5 || d.getHours() >= 21)))) return "perseids";
+  if (isEquinox(d)) return "equinox";
   // The night the moon is at its fullest, half a day on each side.
   if (Math.abs(phase - 0.5) < 0.5 / 29.53 && (d.getHours() >= 18 || d.getHours() < 6)) return "fullmoon";
   return null;
@@ -133,6 +222,10 @@ const ON_DAY: Record<DayId, () => void> = {
   solstice: () => act(fx.eclipse, 2650),
   walpurgis: () => act(fx.witch),
   dracula: () => act(fx.dracula),
+  equinox: () => act(nx.equinox, 3600),
+  perseids: () => act(nx.perseids, nx.PERSEIDS_MS),
+  eclipse: () => act(nx.redMoon, nx.RED_MOON_MS),
+  pi: () => act(nx.circle, 3600),
 };
 export function celebrate(day: DayId, now = new Date()) {
   ON_DAY[day]();

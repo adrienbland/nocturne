@@ -6,6 +6,8 @@ import { getPrefs, usePrefs } from "../../../lib/prefs";
 import { life, onceToday, typing, useLife } from "../alive";
 import { hear } from "../moments";
 import { Found } from "./Found";
+import { hands } from "./hands";
+import { hours, tooHot } from "./hours";
 import { whenFree } from "./gate";
 import { Candle, Coffin, Whisper } from "./Layers";
 import { show, useShown } from "./overlays";
@@ -31,9 +33,16 @@ export function Secrets() {
   useEffect(keepTab, []);
   useEffect(() => (alive && theme === "bloodmoon" && matchMedia("(pointer: fine)").matches ? trail() : undefined), [alive, theme]);
   useEffect(() => {
-    const ends = [hear((m) => m.kind === "secret" && remember(m.id)), listen(() => path.current), watchTheSky(), underTheFloor()];
+    const ends = [hear((m) => m.kind === "secret" && remember(m.id)), listen(() => path.current), watchTheSky(), underTheFloor(), hands(), hours()];
     return () => ends.forEach((f) => f());
   }, []);
+  // Gone down to the server: its pulse is known a few seconds later.
+  const below = loc.startsWith("/server");
+  useEffect(() => {
+    if (!below) return;
+    const id = setTimeout(tooHot, 5000);
+    return () => clearTimeout(id);
+  }, [below]);
   useEffect(() => {
     if (import.meta.env.DEV) void import("./dev").then((m) => m.expose());
   }, []);
