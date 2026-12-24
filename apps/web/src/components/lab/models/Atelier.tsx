@@ -15,7 +15,12 @@ import { WorkshopView } from "./scene/Workshop";
 import { Setup, TrainForm } from "./Train";
 import { baseName, percent, recites, useAct, useHost, useLines, usePaper, type Order } from "./api";
 import { Confidence, Hardest, Instruments, Progress, Takeaway } from "./Instruments";
+import { Star } from "./Atlas";
+import { Glass } from "./Glass";
 import { QueuePanel } from "./Queue";
+import { Part } from "./Reports";
+import "../lab.css";
+import "./models.css";
 
 type Action = "stop" | "resume" | "install" | "uninstall" | "export" | "delete";
 
@@ -84,34 +89,41 @@ export function Atelier({ order, onOrdered, onData, onPlug, onIdeas }: { order: 
           </div>
         </>
       )}
-      <div className="mt-12 grid gap-x-14 gap-y-14 lg:grid-cols-[minmax(0,1fr)_19rem]">
-        <div className="min-w-0">{run && <RunStory key={run.id} run={run} line={line} host={h} admin={admin.open} onData={onData} />}</div>
-        <aside className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-12">
-          {line && <Versions line={line} selected={run!.id} onSelect={setPicked} host={h} admin={admin.open} onStarted={started} />}
-          {(all.length > 0 || alone.length > 0) && (
-            <section>
-              <SectionTitle>{t("lab.v.all")}</SectionTitle>
-              <ul>
-                {all.map((l) => {
-                  const v = l.versions.find((x) => x.runId === l.active) ?? l.versions[0];
-                  const s = v?.scores.find((x) => x.who === "lora");
-                  return <Item key={l.id} on={l === line} name={l.name} note={l.jobs.length ? l.jobs.map((j) => t(`lab.j.${j}` as MessageKey)).join(", ") : t("lab.v.noJob")} end={s ? percent(s.score) : ""} onClick={() => setPicked(v?.runId ?? "")} />;
-                })}
-                {alone.map((r) => (
-                  <Item key={r.id} on={r.id === run?.id} name={r.name} note={fmtDayMonth(new Date(r.startedAt))} end={t(`lab.m.st.${r.status}` as MessageKey)} onClick={() => setPicked(r.id)} />
-                ))}
-              </ul>
-              {h.env.ready && !making && (
-                <button className="pill-line mt-5" onClick={() => setMaking(true)}>
-                  {t("lab.m.new")}
+      {(all.length > 0 || alone.length > 0) && (
+        <section className="mt-12">
+          <SectionTitle>{t("lab.v.all")}</SectionTitle>
+          <ul className="mdl-bench night">
+            {all.map((l) => {
+              const v = l.versions.find((x) => x.runId === l.active) ?? l.versions[0];
+              const of = (who: string[]) => v?.scores.filter((x) => who.includes(x.who) && x.done).reduce<number | null>((m, x) => Math.max(m ?? 0, x.score), null) ?? null;
+              return <Stand key={l.id} on={l === line} name={l.name} note={l.jobs.length ? l.jobs.map((j) => t(`lab.j.${j}` as MessageKey)).join(", ") : t("lab.v.noJob")} busy={l.jobs.length > 0} score={of(["lora"])} rival={of(["nearest", "frequent", "small", "rule"])} onClick={() => setPicked(v?.runId ?? "")} />;
+            })}
+            {alone.map((r) => (
+              <Stand key={r.id} on={r.id === run?.id} name={r.name} note={`${fmtDayMonth(new Date(r.startedAt))}, ${t(`lab.m.st.${r.status}` as MessageKey)}`} onClick={() => setPicked(r.id)} />
+            ))}
+            {h.env.ready && (
+              <li>
+                <button className="mdl-stand" onClick={() => setMaking(true)}>
+                  <span className="mdl-hole" aria-hidden="true">
+                    <svg viewBox="0 0 20 20">
+                      <path d="M10 4v12M4 10h12" />
+                    </svg>
+                  </span>
+                  <span className="mdl-stand-name">{t("lab.m.new")}</span>
                 </button>
-              )}
-            </section>
-          )}
+              </li>
+            )}
+          </ul>
+        </section>
+      )}
+      <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2">
+        {line && <Versions line={line} selected={run!.id} onSelect={setPicked} host={h} admin={admin.open} onStarted={started} />}
+        <div className={`grid grid-cols-[minmax(0,1fr)] content-stretch gap-6 ${line ? "" : "lg:col-span-2 lg:grid-cols-2"}`}>
           <QueuePanel admin={admin.open} />
           <Machine host={h} admin={admin.open} />
-        </aside>
+        </div>
       </div>
+      {run && <RunStory key={`story ${run.id}`} run={run} line={line} host={h} admin={admin.open} onData={onData} />}
       {h.env.ready && (making || (!all.length && !alone.length)) && (
         <Shown on={making}>
           <TrainForm key={order?.dataset ?? ""} order={order} host={h} admin={admin.open} onStarted={started} onQueued={() => (onOrdered(), setMaking(false))} onData={onData} />
@@ -135,16 +147,16 @@ function Shown({ on, children }: { on: boolean; children: React.ReactNode }) {
   );
 }
 
-function Item({ on, name, note, end, onClick }: { on: boolean; name: string; note: string; end: string; onClick: () => void }) {
+/** A trained model on the bench: its lens when it passed its exam, an empty ring otherwise. */
+function Stand({ on, name, note, busy, score = null, rival, onClick }: { on: boolean; name: string; note: string; busy?: boolean; score?: number | null; rival?: number | null; onClick: () => void }) {
   return (
-    <li className="row">
-      <button className="flex w-full items-center gap-4 py-3 text-left" aria-current={on || undefined} onClick={onClick}>
-        <span className={`h-9 w-[3px] shrink-0 rounded-full ${on ? "bg-crimson-500" : "bg-transparent"}`} aria-hidden="true" />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[15px] font-semibold text-ivory-50">{name}</span>
-          <span className="block truncate text-[13px] text-ivory-400">{note}</span>
+    <li>
+      <button className="mdl-stand" aria-current={on || undefined} onClick={onClick}>
+        {score === null ? <span className="mdl-hole" aria-hidden="true" /> : <Glass score={score} rival={rival} busy={busy} />}
+        <span className="mdl-stand-name break-words">{name}</span>
+        <span className="mdl-stand-note" data-calm={!busy || undefined}>
+          {note}
         </span>
-        <span className="num shrink-0 text-[14px] text-ivory-200">{end}</span>
       </button>
     </li>
   );
@@ -239,16 +251,6 @@ function RunStage({ run, line, host, admin, onPlug }: { run: LabRun; line?: LabL
   );
 }
 
-function Part({ title, lead, children }: { title: string; lead: string; children: React.ReactNode }) {
-  return (
-    <section>
-      <SectionTitle>{title}</SectionTitle>
-      <p className="-mt-1 mb-5 max-w-[66ch] text-[14.5px] leading-relaxed text-ivory-400">{lead}</p>
-      {children}
-    </section>
-  );
-}
-
 /** What the training was: the slope, the network, the duel, the marks. */
 function RunStory({ run, line, host, admin, onData }: { run: LabRun; line?: LabLine; host: LabHostState; admin: boolean; onData: () => void }) {
   const t = useT();
@@ -257,36 +259,34 @@ function RunStory({ run, line, host, admin, onData }: { run: LabRun; line?: LabL
   const paper = usePaper(version?.runId, `${run.status}${version?.scores.map((s) => s.who + s.done).join()}`);
   const late = recites(run);
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-14">
+    <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2">
       {(run.loss.length > 1 || run.status === "running") && (
-        <Part title={t("lab.w.mountain")} lead={t("lab.w.mountainLead")}>
+        <Part title={t("lab.w.mountain")} lead={t("lab.w.mountainLead")} wide>
           <Mountain run={run} />
           {late !== null && <p className="mt-4 max-w-[64ch] border-l-2 border-crimson-500 pl-4 text-[15px] leading-relaxed text-ivory-200">{t(run.kept ? "lab.w.keptBest" : "lab.m.recites", { n: run.kept ?? late })}</p>}
         </Part>
       )}
       {(run.arch || run.status === "running") && (
-        <Part title={t("lab.w.plan")} lead={t("lab.w.planLead")}>
+        <Part title={t("lab.w.plan")} lead={t("lab.w.planLead")} wide={!(run.status === "done" && paper.data)}>
           <Plan run={run} />
         </Part>
       )}
-      <Instruments run={run} />
       {run.status === "done" && paper.data && (
         <>
           <Part title={t("lab.d.title")} lead={t("lab.d.lead")}>
             <Duel rows={paper.data.rows} run={run} />
           </Part>
-          <Part title={t("lab.s.title")} lead={t("lab.s.lead")}>
+          <Part title={t("lab.s.title")} lead={t("lab.s.lead")} wide>
             <Marks run={run} scores={version?.scores ?? paper.data.scores} lines={lines.data} host={host} admin={admin} />
           </Part>
         </>
       )}
+      <Instruments run={run} />
       <Confidence run={run} exam={version?.runId} />
       <Hardest run={run} onData={onData} />
       {line && <Progress line={line} />}
-      <div className="grid gap-3">
-        <Takeaway run={run} admin={admin} busy={!!host.job} />
-        {run.status !== "running" && run.size > 1e6 && <p className="num text-[13px] text-ivory-500">{t("lab.m.size", { s: bytes(run.size) })}</p>}
-      </div>
+      <Takeaway run={run} admin={admin} busy={!!host.job} />
+      {(run.status === "stopped" || run.status === "failed") && run.size > 1e6 && <p className="num text-[13px] text-ivory-400">{t("lab.m.size", { s: bytes(run.size) })}</p>}
     </div>
   );
 }
@@ -295,20 +295,21 @@ function RunStory({ run, line, host, admin, onData }: { run: LabRun; line?: LabL
 function Truth() {
   const t = useT();
   return (
-    <section className="mt-16 grid gap-x-14 gap-y-8 border-t border-ivory-100/[.09] pt-10 lg:grid-cols-2">
+    <section className="mdl-truth night">
       {(["can", "cannot"] as const).map((k) => (
         <div key={k}>
-          <SectionTitle>{t(`lab.m.${k}` as MessageKey)}</SectionTitle>
-          <ul className="grid gap-3">
+          <h3 className="title mb-4 text-[1.25rem] text-ivory-50">{t(`lab.m.${k}` as MessageKey)}</h3>
+          <ul className="grid gap-3.5">
             {[1, 2, 3].map((i) => (
-              <li key={i} className={`max-w-[56ch] border-l-2 pl-4 text-[15px] leading-relaxed text-ivory-200 ${k === "can" ? "border-ivory-300" : "border-ink-600"}`}>
+              <li key={i} className={`flex max-w-[56ch] gap-3 text-[15px] leading-relaxed ${k === "can" ? "text-ivory-100" : "text-ivory-300"}`}>
+                <Star sign={k === "can" ? "ready" : "empty"} />
                 {t(`lab.m.${k}.${i}` as MessageKey)}
               </li>
             ))}
           </ul>
         </div>
       ))}
-      <p className="max-w-[70ch] text-[15px] leading-relaxed text-ivory-300 lg:col-span-2">{t("lab.m.how")}</p>
+      <p className="voice max-w-[70ch] text-[1.02rem] text-ivory-300 lg:col-span-2">{t("lab.m.how")}</p>
     </section>
   );
 }

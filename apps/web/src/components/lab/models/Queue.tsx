@@ -2,7 +2,7 @@ import type { LabNight } from "@nocturne/shared";
 import { useState } from "react";
 import { useT, type MessageKey } from "../../../i18n";
 import { api } from "../../../lib/api";
-import { SectionTitle, SwitchRow } from "../../ui";
+import { SwitchRow } from "../../ui";
 import { Person } from "../people";
 import { Slider } from "../Slider";
 import { useAct, useQueue } from "./api";
@@ -16,8 +16,8 @@ export function QueuePanel({ admin }: { admin: boolean }) {
   if (!q.data) return null;
   const { waiting, night, why } = q.data;
   return (
-    <section>
-      <SectionTitle>{t("md.n.title")}</SectionTitle>
+    <section className="lab-plate lit night">
+      <h3 className="title mb-4 text-[1.15rem] text-ivory-50">{t("md.n.title")}</h3>
       {waiting.length ? (
         <ul>
           {waiting.map((w, i) => (

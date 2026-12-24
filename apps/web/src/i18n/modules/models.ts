@@ -267,6 +267,8 @@ const W = {
   /* Run actions */
   "md.a.resume": ["Reprendre au pas {n}", "Resume at step {n}"],
   "md.a.resumeHint": ["Il a été coupé, mais son travail est gardé jusqu'au pas {n}.", "It was cut, but its work is kept up to step {n}."],
+  "md.a.file": ["L'emporter ailleurs", "Take it elsewhere"],
+  "md.a.fileLead": ["Tout le modèle dans un seul fichier, pour une autre machine qui a Ollama.", "The whole model in one file, for another machine that has Ollama."],
   "md.a.export": ["Exporter en fichier GGUF", "Export as a GGUF file"],
   "md.a.exporting": ["Écrit le fichier", "Writing the file"],
   "md.a.exported": ["Fichier exporté", "Exported file"],

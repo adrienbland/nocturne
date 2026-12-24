@@ -164,13 +164,22 @@ export class Workshop {
     const g = cv.getContext("2d")!;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const sky = g.createLinearGradient(0, 0, 0, h);
-    sky.addColorStop(0, "#111114");
-    sky.addColorStop(1, "#1A1A1E");
+    sky.addColorStop(0, "#0a1222");
+    sky.addColorStop(0.7, "#152341");
+    sky.addColorStop(1, "#101a30");
     g.fillStyle = sky;
     g.fillRect(0, 0, w, h);
+    // The workshop stands under the dome: the night comes in between the ribs.
+    for (let i = 0; i < (L.tall ? 46 : 90); i++) {
+      const [a, b, c] = [sin(i * 91.7) * 43758.5, sin(i * 47.3) * 24634.6, sin(i * 13.1) * 9631.2].map((v) => v - floor(v)) as [number, number, number];
+      g.fillStyle = `rgba(223,232,255,${0.18 + c * 0.55})`;
+      g.beginPath();
+      g.arc(a * w, b * b * L.floor1 * 0.8, 0.5 + c * 0.9, 0, 7);
+      g.fill();
+    }
 
     // Vaults, engraved: three arcs of fine lines.
-    g.strokeStyle = "rgba(242,237,227,.055)";
+    g.strokeStyle = "rgba(190,164,112,.17)";
     g.lineWidth = 1;
     const bays = L.tall ? 2 : 4;
     const vault = (top: number, bottom: number) => {
@@ -191,9 +200,9 @@ export class Workshop {
     };
     vault(h * 0.06, L.floor1);
     const ground = (y: number, to: number) => {
-      g.fillStyle = "#0B0B0D";
+      g.fillStyle = "#070b13";
       g.fillRect(0, y, w, to - y);
-      g.strokeStyle = "rgba(242,237,227,.5)";
+      g.strokeStyle = "rgba(226,205,159,.7)";
       g.lineWidth = 1.5;
       g.beginPath();
       g.moveTo(0, y);
@@ -214,7 +223,7 @@ export class Workshop {
 
     // The library. A book read in this pass is solid, one still to read is only etched.
     const cabinet = (b: Box, nx: number, ny: number, n: number, solid: number, locked: boolean) => {
-      g.fillStyle = "#141417";
+      g.fillStyle = "#0b1120";
       g.beginPath();
       g.moveTo(b.x, b.y + b.h);
       g.lineTo(b.x, b.y);

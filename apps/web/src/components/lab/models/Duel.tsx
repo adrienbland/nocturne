@@ -25,13 +25,13 @@ export function Duel({ rows, run }: { rows: LabExamRow[]; run: LabRun }) {
   const step = (d: number) => (setPlay(false), setI(Math.max(0, Math.min(both.length - 1, at + d))));
   return (
     <div onKeyDown={(e) => (e.key === "ArrowLeft" ? step(-1) : e.key === "ArrowRight" && step(1))}>
-      <div className="panel px-5 pb-6 pt-6 sm:px-8">
+      <div>
         <p className="num text-[13px] text-ivory-400">{t("lab.d.question", { n: at + 1, m: both.length })}</p>
         <p className="voice mt-1.5 line-clamp-4 min-h-[2.6em] whitespace-pre-line break-words text-[clamp(17px,2.2vw,22px)] leading-snug text-ivory-50">{r.prompt}</p>
         <p className="mt-2 text-[14px] text-ivory-400">
           {t("lab.d.expected")} <span className="whitespace-pre-line font-semibold text-ivory-100">{r.expected}</span>
         </p>
-        <div className="mt-6 grid gap-x-8 gap-y-6 sm:grid-cols-2">
+        <div className="mt-5 grid gap-x-6 gap-y-5 border-t border-ivory-100/15 pt-5 sm:grid-cols-2">
           {(
             [
               ["base", t("lab.m.before"), a, pose(a.score, b.score), "ivory"],
@@ -39,7 +39,7 @@ export function Duel({ rows, run }: { rows: LabExamRow[]; run: LabRun }) {
             ] as const
           ).map(([k, label, said, p, cloak]) => (
             <div key={k} className="flex min-w-0 gap-4">
-              <Person size={84} pose={p} cloak={cloak} dir={k === "base" ? 1 : -1} wise={said.score} seed={k === "base" ? 1 : 4} className="max-sm:-ml-2" />
+              <Person size={72} pose={p} cloak={cloak} dir={k === "base" ? 1 : -1} wise={said.score} seed={k === "base" ? 1 : 4} className="max-sm:-ml-2" />
               <div className="min-w-0 flex-1">
                 <p className="flex items-baseline justify-between gap-3 text-[13px] text-ivory-400">
                   {label}

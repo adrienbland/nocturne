@@ -1,13 +1,14 @@
 import type { LabHostState, LabLine, LabLines, LabRival, LabRun, LabScore, LabVersion } from "@nocturne/shared";
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { useT, type MessageKey } from "../../../i18n";
 import { api } from "../../../lib/api";
 import { fmtDayMonth } from "../../../lib/date";
 import { toast } from "../../../lib/menu";
 import { MenuButton } from "../../ContextMenu";
-import { Meter, SectionTitle, SwitchRow } from "../../ui";
+import { SwitchRow } from "../../ui";
 import { Person, type Pose } from "../people";
 import { percent, useAct, useOllama } from "./api";
+import { INK } from "./charts";
 
 const WHO: Record<LabRival, { cloak: "ivory" | "crimson" | "ink" | "sage" | "ember"; pose: Pose }> = {
   lora: { cloak: "crimson", pose: "idle" },
@@ -49,10 +50,10 @@ export function Marks({ run, scores, lines, host, admin }: { run: LabRun; scores
   const model = others.find((m) => m.name === picked)?.name ?? others.find((m) => m.size > 3e9 && m.size < 8e9)?.name ?? others.at(-1)?.name;
   return (
     <div>
-      <ul>
+      <ul className="grid gap-x-12 lg:grid-cols-2 lg:[&>li:nth-child(2)]:border-t-0">
         {sorted.map((s) => (
           <li key={s.who} className="row flex items-center gap-4 py-3">
-            <Person size={52} still {...WHO[s.who]} wise={s.score} />
+            <Person size={58} still {...WHO[s.who]} wise={s.score} />
             <span className="min-w-0 flex-1">
               <span className="flex flex-wrap items-baseline justify-between gap-x-4">
                 <span className="min-w-0 break-words text-[15px] font-semibold text-ivory-50">
@@ -64,7 +65,9 @@ export function Marks({ run, scores, lines, host, admin }: { run: LabRun; scores
                   {s.done ? percent(s.score) : ""}
                 </span>
               </span>
-              <Meter value={s.score} label={t(`lab.s.${s.who}` as MessageKey)} tone={s.who === "lora" ? "crimson" : "ivory"} className="mt-2 h-1.5" />
+              <span className="mdl-bar-rule mt-2 block">
+                <span style={{ width: `${Math.max(0.5, s.score * 100)}%`, "--ink": s.who === "lora" ? INK.main : plain(s) ? INK.test : INK.plain } as CSSProperties} />
+              </span>
               <span className="mt-1.5 block text-[13px] leading-relaxed text-ivory-400">
                 {t(`lab.s.${s.who}.what` as MessageKey)}
                 {s.ms !== null && ` ${t("lab.s.perAnswer", { t: (s.ms / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) })}`}
@@ -124,8 +127,8 @@ export function Versions({ line, selected, onSelect, host, admin, onStarted }: {
   const score = (v: LabVersion) => v.scores.find((s) => s.who === "lora")?.score;
   const state = (v: LabVersion) => (v.runId === line.active ? "active" : v.installed ? "ready" : v.status);
   return (
-    <section>
-      <SectionTitle>{t("lab.v.title")}</SectionTitle>
+    <section className="lab-plate lit night">
+      <h3 className="title mb-3 text-[1.15rem] text-ivory-50">{t("lab.v.title")}</h3>
       <ul>
         {line.versions.map((v) => {
           const s = score(v);

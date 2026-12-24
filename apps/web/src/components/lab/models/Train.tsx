@@ -16,7 +16,7 @@ export function Setup({ host, admin }: { host: LabHostState; admin: boolean }) {
   const go = useAct((_: void) => api("/api/lab/setup", { body: {} }));
   const stop = useAct((_: void) => api("/api/lab/stop", { body: {} }));
   return (
-    <section className="panel p-6 sm:p-8">
+    <section className="lab-plate lit night">
       <h2 className="title text-[1.5rem] text-ivory-50">{t("lab.m.setup")}</h2>
       <p className="mt-3 max-w-[60ch] text-[15px] leading-relaxed text-ivory-300">{t("lab.m.setupLead")}</p>
       <dl className="mt-6 flex flex-wrap gap-x-12 gap-y-5">
@@ -123,7 +123,7 @@ export function TrainForm({ host, admin, order, onStarted, onQueued, onData }: {
     <section>
       <SectionTitle>{t("lab.m.new")}</SectionTitle>
       <form
-        className="grid gap-x-12 gap-y-8 lg:grid-cols-2"
+        className="lab-plate lit night grid gap-x-12 gap-y-8 lg:grid-cols-2"
         onSubmit={(e) => {
           e.preventDefault();
           if (data && good) start.mutate();
@@ -132,11 +132,9 @@ export function TrainForm({ host, admin, order, onStarted, onQueued, onData }: {
         <fieldset className="min-w-0">
           <legend className="mb-2 text-sm font-medium text-ivory-200">{t("lab.m.base")}</legend>
           {host.bases.map((b) => (
-            <label key={b.id} className="row flex cursor-pointer items-center gap-4 py-3.5">
-              <input type="radio" name="base" className="peer sr-only" checked={base === b.id} onChange={() => setBase(b.id)} />
-              <span className="grid size-5 shrink-0 place-items-center rounded-full border border-ivory-500 peer-checked:border-crimson-500 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ivory-100 [&>span]:opacity-0 peer-checked:[&>span]:opacity-100" aria-hidden="true">
-                <span className="size-2.5 rounded-full bg-crimson-500" />
-              </span>
+            <label key={b.id} className="mdl-base row">
+              <input type="radio" name="base" className="sr-only" checked={base === b.id} onChange={() => setBase(b.id)} />
+              <span className="mdl-hole-j" aria-hidden="true" />
               <span className="min-w-0 flex-1">
                 <span className="block text-[15px] font-semibold text-ivory-50">{b.label}</span>
                 <span className="mt-0.5 block text-[13px] leading-relaxed text-ivory-400">{t(`lab.m.b.${b.id}` as MessageKey)}</span>

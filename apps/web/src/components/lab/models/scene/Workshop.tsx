@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useT, type MessageKey } from "../../../../i18n";
 import { bytes } from "../../../server/admin";
 import { calm, useStill } from "../../api";
+import { useNear } from "../../near";
 import { useQueue, useSmalls } from "../api";
 import { PARTY, Workshop, type Mood, type Spot, type WorkshopInput } from "./workshop";
 
@@ -66,6 +67,9 @@ export function WorkshopView({ run, host, rows, title, party, onPartyEnd }: { ru
   scene.lit = lit;
   useEffect(() => redraw.current());
   const quiet = useStill();
+  const near = useNear(canvas);
+  const live = useRef(false);
+  live.current = near || !!party;
 
   useEffect(() => {
     const c = canvas.current!;
@@ -82,14 +86,15 @@ export function WorkshopView({ run, host, rows, title, party, onPartyEnd }: { ru
     const paint = (now: number) => {
       raf = 0;
       scene.draw(g, c.width / dpr, c.height / dpr, now, dpr, quiet);
-      if (!quiet && seen && !document.hidden) raf = requestAnimationFrame(paint);
+      if (!quiet && live.current && seen && !document.hidden) raf = requestAnimationFrame(paint);
     };
     const wake = () => {
       if (!raf && seen && !document.hidden) raf = requestAnimationFrame(paint);
     };
     size();
-    redraw.current = quiet ? wake : () => {};
-    const io = new IntersectionObserver(([e]) => ((seen = !!e?.isIntersecting), wake()));
+    // Awake it draws by itself; at rest, once for each thing that changes.
+    redraw.current = wake;
+    const io = new IntersectionObserver(([e]) => ((seen = !!e?.isIntersecting), wake()), { rootMargin: "240px" });
     io.observe(c);
     const ro = new ResizeObserver(() => (size(), wake()));
     ro.observe(c);
@@ -130,7 +135,7 @@ export function WorkshopView({ run, host, rows, title, party, onPartyEnd }: { ru
         ref={canvas}
         role="img"
         aria-label={`${title}. ${t(`lab.w.mood.${mood}` as MessageKey)}`}
-        className="block h-[470px] w-full touch-pan-y rounded-lg sm:h-[clamp(340px,40vw,460px)]"
+        className="mdl-scene block h-[470px] w-full touch-pan-y sm:h-[clamp(340px,40vw,460px)]"
         style={{ cursor: spot ? "help" : undefined }}
         onPointerMove={(e) => e.pointerType === "mouse" && setSpot(find(e))}
         onPointerLeave={() => setSpot(null)}
@@ -146,7 +151,7 @@ export function WorkshopView({ run, host, rows, title, party, onPartyEnd }: { ru
           </button>
         ))}
       </div>
-      <p className="mt-1 min-h-[3.2em] max-w-[78ch] px-3 text-[14.5px] leading-relaxed text-ivory-300" aria-live="polite">
+      <p className="mt-1 min-h-[3.2em] max-w-[78ch] px-3 text-[14.5px] leading-relaxed text-ivory-200" aria-live="polite">
         {lit ? say(lit) : t("lab.w.hint")}
       </p>
     </div>

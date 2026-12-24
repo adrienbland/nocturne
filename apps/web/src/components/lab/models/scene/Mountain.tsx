@@ -2,6 +2,7 @@ import type { LabRun } from "@nocturne/shared";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../../../i18n";
 import { useStill } from "../../api";
+import { useNear } from "../../near";
 import { C, font, num } from "../../draw/base";
 import { drawPerson, type Pose } from "../../people/draw";
 
@@ -47,6 +48,9 @@ export function Mountain({ run }: { run: LabRun }) {
   const redraw = useRef(() => {});
   useEffect(() => redraw.current());
   const quiet = useStill();
+  const near = useNear(ref);
+  const live = useRef(false);
+  live.current = near;
 
   useEffect(() => {
     const c = ref.current!;
@@ -69,10 +73,34 @@ export function Mountain({ run }: { run: LabRun }) {
       last = ms;
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       const sky = g.createLinearGradient(0, 0, 0, h);
-      sky.addColorStop(0, "#111114");
-      sky.addColorStop(1, "#1C1C20");
+      sky.addColorStop(0, "#0a1222");
+      sky.addColorStop(1, "#24406f");
       g.fillStyle = sky;
       g.fillRect(0, 0, w, h);
+      for (let i = 0; i < w / 9; i++) {
+        const [a, b, d] = [sin(i * 91.7) * 43758.5, sin(i * 47.3) * 24634.6, sin(i * 13.1) * 9631.2].map((v) => v - floor(v)) as [number, number, number];
+        g.fillStyle = `rgba(223,232,255,${(0.25 + d * 0.6) * (1 - b * 0.7)})`;
+        g.beginPath();
+        g.arc(a * w, b * h * 0.75, 0.5 + d * 0.9, 0, 7);
+        g.fill();
+      }
+      g.fillStyle = "#f2ede3";
+      g.beginPath();
+      g.arc(w * 0.82, h * 0.2, 15, 0, 7);
+      g.fill();
+      g.fillStyle = "#101c36";
+      g.beginPath();
+      g.arc(w * 0.82 - 7, h * 0.2 - 4, 13, 0, 7);
+      g.fill();
+      // Other ranges, far away: they say nothing, they give the scale.
+      for (const [base, size, tint] of [[0.6, 0.2, "#1b3055"], [0.76, 0.16, "#15264a"]] as const) {
+        g.fillStyle = tint;
+        g.beginPath();
+        g.moveTo(0, h);
+        for (let px = 0; px <= w + 12; px += 12) g.lineTo(px, h * (base - size * (abs(sin(px * 0.0052 + base * 9)) * 0.7 + abs(sin(px * 0.0171 + base * 4)) * 0.3)));
+        g.lineTo(w, h);
+        g.fill();
+      }
       if (k.ground.length) {
         const highest = max(...k.ground.map((p) => p.loss), ...k.learned.slice(0, 3).map((p) => p.loss), 1e-6);
         top = top && !quiet ? top + (highest - top) * min(1, dt * 3 || 1) : highest;
@@ -95,11 +123,14 @@ export function Mountain({ run }: { run: LabRun }) {
         g.lineTo(edge, line(edge));
         g.lineTo(edge, h);
         g.closePath();
-        g.fillStyle = "#26262B";
+        const flank = g.createLinearGradient(0, y1, 0, h);
+        flank.addColorStop(0, "#33466e");
+        flank.addColorStop(1, "#0d1424");
+        g.fillStyle = flank;
         g.fill();
         g.save();
         g.clip();
-        g.strokeStyle = "rgba(242,237,227,.13)";
+        g.strokeStyle = "rgba(200,218,255,.2)";
         g.lineWidth = 1;
         for (let px = 0; px < edge + 60; px += 7) {
           const y = line(min(edge, px));
@@ -216,13 +247,13 @@ export function Mountain({ run }: { run: LabRun }) {
         g.textAlign = "left";
         g.fillText(num(top, 1), 6, line(x0) - 8);
       }
-      if (!quiet && seen && !document.hidden) raf = requestAnimationFrame(paint);
+      if (!quiet && live.current && seen && !document.hidden) raf = requestAnimationFrame(paint);
     };
     const wake = () => {
       if (!raf && seen && !document.hidden) ((last = 0), (raf = requestAnimationFrame(paint)));
     };
-    redraw.current = quiet ? wake : () => {};
-    const io = new IntersectionObserver(([e]) => ((seen = !!e?.isIntersecting), wake()));
+    redraw.current = wake;
+    const io = new IntersectionObserver(([e]) => ((seen = !!e?.isIntersecting), wake()), { rootMargin: "240px" });
     io.observe(c);
     const ro = new ResizeObserver(wake);
     ro.observe(c);
@@ -242,7 +273,7 @@ export function Mountain({ run }: { run: LabRun }) {
         ref={ref}
         role="img"
         aria-label={last ? t("lab.w.mountainSum", { a: f(ground[0]!.loss), b: f(last.loss), n: best.step }) : t("lab.m.curveSoon")}
-        className="block h-[250px] w-full touch-pan-y rounded-lg sm:h-[290px]"
+        className="mdl-scene block h-[250px] w-full touch-pan-y sm:h-[330px]"
         onPointerMove={(e) => (e.pointerType === "mouse" || e.buttons) && point(e)}
         onPointerDown={point}
         onPointerLeave={() => setAt(null)}

@@ -76,7 +76,7 @@ export function Plan({ run }: { run: LabRun }) {
     <figure>
       <div
         ref={box}
-        className="touch-pan-y overflow-hidden rounded-lg bg-ink-950"
+        className="mdl-scene touch-pan-y overflow-hidden bg-[#080d17]"
         role="group"
         tabIndex={0}
         aria-label={t("lab.w.plan")}
@@ -93,15 +93,15 @@ export function Plan({ run }: { run: LabRun }) {
         <svg width={w} height={H} viewBox={`0 0 ${w} ${H}`} className="block" role="img" aria-label={t("lab.w.planAlt", { n })}>
           {read && words(read.prompt, 5).map((x, i) => token(x, 6, H / 2 - 30 + i * 16, "start"))}
           {read && words(read.answer, 3).map((x, i) => token(x, w - 6, H / 2 - 10 + i * 16, "end", true))}
-          <line x1={side - 8} x2={w - side + 8} y1={H / 2} y2={H / 2} stroke="#54545C" strokeWidth={2} />
+          <line x1={side - 8} x2={w - side + 8} y1={H / 2} y2={H / 2} stroke="#a58a5c" strokeWidth={2} />
           {Array.from({ length: n }, (_, i) => {
             const x = side + i * pitch + (pitch - bw) / 2;
             const here = part?.kind === "layer" && part.i === i;
             const [fa, fm] = [(att[i] ?? 0) / most, (mem[i] ?? 0) / most];
             return (
               <g key={i}>
-                <rect x={x} y={top} width={bw} height={bh} rx={1.5} fill={here ? "#3F3F46" : "#222227"} stroke={here ? "#F2EDE3" : "#858078"} strokeWidth={here ? 1.6 : 0.8} />
-                <rect x={x} y={H - top - bh} width={bw} height={bh} rx={1.5} fill={here ? "#3F3F46" : "#17171A"} stroke={here ? "#F2EDE3" : "#858078"} strokeWidth={here ? 1.6 : 0.8} />
+                <rect x={x} y={top} width={bw} height={bh} rx={1.5} fill={here ? "#3b5488" : "#1d2c4e"} stroke={here ? "#F2EDE3" : "#7f93bd"} strokeWidth={here ? 1.6 : 0.8} />
+                <rect x={x} y={H - top - bh} width={bw} height={bh} rx={1.5} fill={here ? "#3b5488" : "#14203a"} stroke={here ? "#F2EDE3" : "#7f93bd"} strokeWidth={here ? 1.6 : 0.8} />
                 <rect x={x} y={top - 3 - fa * reach} width={bw} height={Math.max(1, fa * reach)} fill="#D7263D" opacity={0.35 + fa * 0.65} style={{ transition: "y .9s, height .9s, opacity .9s" }} />
                 <rect x={x} y={H - top + 3} width={bw} height={Math.max(1, fm * reach)} fill="#D7263D" opacity={0.35 + fm * 0.65} style={{ transition: "height .9s, opacity .9s" }} />
               </g>
@@ -119,7 +119,7 @@ export function Plan({ run }: { run: LabRun }) {
         <div className="mt-3">
           <button type="button" className="flex h-10 w-full items-center" onClick={() => setPart({ kind: "frozen" })} aria-label={t("lab.w.scale")}>
             <span className="flex h-3.5 w-full overflow-hidden rounded-sm">
-              <span className="h-full flex-1 border border-ivory-600 bg-ink-800" />
+              <span className="h-full flex-1 border border-[#7f93bd] bg-[#1d2c4e]" />
               <span className="h-full bg-crimson-500" style={{ width: `${share * 100}%` }} />
             </span>
           </button>

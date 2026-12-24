@@ -2,7 +2,6 @@ import type { LabHostState } from "@nocturne/shared";
 import { useT, type MessageKey } from "../../../i18n";
 import { api } from "../../../lib/api";
 import { bytes } from "../../server/admin";
-import { SectionTitle } from "../../ui";
 import { useAct } from "./api";
 
 const TINT = { lab: "bg-crimson-500", ollama: "bg-ivory-200", other: "bg-ember-400" } as const;
@@ -17,8 +16,8 @@ export function Machine({ host, admin }: { host: LabHostState; admin: boolean })
   const rest = g ? Math.max(0, g.used - known) : 0;
   const parts = g ? [...g.by.map((p) => ({ ...p, label: p.kind === "other" ? p.name : t(`lab.g.${p.kind}` as MessageKey) })), ...(rest > 5e7 ? [{ kind: "other" as const, used: rest, name: "", label: t("lab.g.system") }] : [])] : [];
   return (
-    <section>
-      <SectionTitle>{t("lab.g.title")}</SectionTitle>
+    <section className="lab-plate lit night">
+      <h3 className="title mb-4 text-[1.15rem] text-ivory-50">{t("lab.g.title")}</h3>
       {!g ? (
         <p className="text-[14.5px] text-ivory-400">{t("lab.m.noGpu")}</p>
       ) : (
@@ -29,7 +28,7 @@ export function Machine({ host, admin }: { host: LabHostState; admin: boolean })
               {g.temp} °C, {Math.round(g.busy * 100)} %
             </span>
           </p>
-          <div className="mt-2.5 flex h-3.5 overflow-hidden rounded-sm border border-ivory-600/60 text-ivory-600">
+          <div className="mdl-tube mt-2.5 text-[#7f93bd]">
             {parts.map((p, i) => (
               <span key={i} className={`h-full border-r border-ink-950 ${TINT[p.kind]}`} style={{ width: `${(p.used / g.total) * 100}%` }} title={p.label} />
             ))}

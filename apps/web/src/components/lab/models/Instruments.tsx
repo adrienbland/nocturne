@@ -1,5 +1,5 @@
 import type { LabLine, LabRun, LabTrack } from "@nocturne/shared";
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { useT, type MessageKey } from "../../../i18n";
 import { api } from "../../../lib/api";
 import { copyText } from "../../../lib/menu";
@@ -29,8 +29,8 @@ export function Instruments({ run }: { run: LabRun }) {
   const wh = watts.length && hours ? (watts.reduce((a, b) => a + b, 0) / watts.length) * hours : null;
   const [first, last] = [track[0]!.step, track.at(-1)!.step];
   return (
-    <Part title={t("md.t.title")} lead={t("md.t.lead")}>
-      <div className="grid gap-x-10 gap-y-9 sm:grid-cols-2">
+    <Part title={t("md.t.title")} lead={t("md.t.lead")} wide>
+      <div className="grid gap-x-10 gap-y-9 sm:grid-cols-2 xl:grid-cols-3">
         {DIALS.map((d) => {
           const points = track.flatMap((x) => ((v) => (v === null ? [] : [[x.step, v] as [number, number]]))(d.of(x)));
           if (points.length < 3) return null;
@@ -74,15 +74,15 @@ export function Hardest({ run, onData }: { run: LabRun; onData: () => void }) {
   if (!list.length) return null;
   const top = Math.max(...list.map((h) => h.loss), 1e-6);
   return (
-    <Part title={t("md.t.hard")} lead={t("md.t.hardLead")}>
+    <Part title={t("md.t.hard")} lead={t("md.t.hardLead")} wide>
       <ul>
         {list.slice(0, 6).map((h, i) => (
           <li key={i} className="row grid items-start gap-x-6 gap-y-1.5 py-3 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_7rem]">
             <span className="line-clamp-2 whitespace-pre-line break-words text-[14.5px] text-ivory-100">{h.prompt}</span>
             <span className="line-clamp-2 whitespace-pre-line break-words text-[14.5px] text-ivory-300">{h.answer}</span>
             <span className="num flex items-center gap-2 text-[13px] text-ivory-400">
-              <span className="h-2 flex-1 rounded-r bg-ink-800">
-                <span className="block h-full rounded-r bg-ember-400" style={{ width: `${(h.loss / top) * 100}%` }} />
+              <span className="mdl-bar-rule flex-1">
+                <span style={{ width: `${(h.loss / top) * 100}%`, "--ink": INK.warm } as CSSProperties} />
               </span>
               {fr(h.loss, 2)}
             </span>
@@ -119,7 +119,7 @@ export function Confidence({ run, exam }: { run: LabRun; exam: string | undefine
   const w = W / rows.length;
   const cur = on !== null ? rows[on] : null;
   return (
-    <Part title={t("md.t.sure")} lead={t("md.t.sureLead")}>
+    <Part title={t("md.t.sure")} lead={t("md.t.sureLead")} wide>
       <div ref={box}>
         <svg width={W} height={150} className="block touch-pan-y" role="img" aria-label={t("md.t.sure")} onPointerLeave={() => setOn(null)} onPointerMove={(e) => setOn(Math.max(0, Math.min(rows.length - 1, Math.floor((e.clientX - e.currentTarget.getBoundingClientRect().left) / w))))}>
           {rows.map((r, i) => (
@@ -144,7 +144,7 @@ export function Progress({ line }: { line: LabLine }) {
   const of = (who: string[]) => done.flatMap((v) => ((s) => (s.length ? [[v.n, Math.max(...s.map((x) => x.score)) * 100] as [number, number]] : []))(v.scores.filter((s) => who.includes(s.who) && s.done)));
   const by = new Map(done.map((v) => [v.n, v]));
   return (
-    <Part title={t("md.t.versions")} lead={t("md.t.versionsLead")}>
+    <Part title={t("md.t.versions")} lead={t("md.t.versionsLead")} wide>
       <Lines
         height={240}
         label={t("md.t.versions")}
@@ -173,10 +173,10 @@ export function Takeaway({ run, admin, busy }: { run: LabRun; admin: boolean; bu
   const dir = file.slice(0, file.lastIndexOf("/"));
   const line = `cd ${dir} && ollama create ${run.name} -f Modelfile`;
   return (
-    <div>
+    <Part title={t(run.exported ? "md.a.exported" : "md.a.file")} lead={t(run.exported ? "md.a.exportedLead" : "md.a.fileLead")} wide>
       {run.exported ? (
-        <Part title={t("md.a.exported")} lead={t("md.a.exportedLead")}>
-          <div className="flex flex-wrap items-center gap-3 rounded-lg border border-ivory-100/15 bg-ink-900 px-4 py-3">
+        <>
+          <div className="flex flex-wrap items-center gap-3">
             <code className="min-w-0 flex-1 basis-60 break-all font-mono text-[13px] leading-relaxed text-ivory-100">{line}</code>
             <button className="pill-line" onClick={() => void copyText(line, t("md.a.copied"))}>
               {t("md.a.copy")}
@@ -185,13 +185,14 @@ export function Takeaway({ run, admin, busy }: { run: LabRun; admin: boolean; bu
           <p className="num mt-2 break-all text-[13px] text-ivory-400">
             {file}, {bytes(run.exported.size)}
           </p>
-        </Part>
+        </>
       ) : (
         <button className="pill-line" disabled={!admin || busy || go.isPending} onClick={() => go.mutate()}>
           {t(go.isPending ? "md.a.exporting" : "md.a.export")}
         </button>
       )}
+      {run.size > 1e6 && <p className="num mt-3 text-[13px] text-ivory-400">{t("lab.m.size", { s: bytes(run.size) })}</p>}
       {run.exportError && <p className="mt-3 text-sm text-crimson-300">{t("md.a.exportFailed", { why: run.exportError })}</p>}
-    </div>
+    </Part>
   );
 }
