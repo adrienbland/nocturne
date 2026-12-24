@@ -1,14 +1,14 @@
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { AttentionList } from "../components/Attention";
 import { BossCard } from "../components/Bosses";
 import { DeadlineRow, Runway } from "../components/Deadlines";
 import { FocusPanel } from "../components/Focus";
-import { HabitRow, WeekHeader } from "../components/Habits";
 import { Extracts } from "../components/home/Extracts";
 import { Astrolabe } from "../components/home/Astrolabe";
 import { Desk } from "../components/home/Desk";
 import { Decree } from "../components/home/Decree";
 import { Hero, State } from "../components/home/Hero";
+import { Mantel } from "../components/home/Mantel";
 import { comingUp } from "../components/home/next";
 import { TodayReview } from "../components/Revision";
 import { Empty, FlipList, LoadError, SectionTitle, Skeleton } from "../components/ui";
@@ -31,6 +31,7 @@ export function Home() {
   const { data: d, isLoading, isError, refetch } = useToday();
   const tt = useTimetable();
   const exams = useExams().data;
+  const [, go] = useLocation();
 
   if (isError) return <LoadError onRetry={() => void refetch()} />;
   if (isLoading || !d)
@@ -72,44 +73,34 @@ export function Home() {
         <Desk list={d.contracts} max={7} />
       </section>
 
-      <div className="grid gap-x-14 gap-y-14 lg:grid-cols-12">
-        <div className="space-y-14 lg:col-span-5">
-          <section aria-labelledby="h-focus">
-            <SectionTitle action={<span className="text-[13px] text-ivory-400">{t("focus.today", { n: d.focus.minutesToday })}</span>}>
-              <span id="h-focus">{t("focus.title")}</span>
-            </SectionTitle>
-            <div className="panel p-4 sm:p-5">
-              <FocusPanel />
-            </div>
-          </section>
-
-          <section aria-labelledby="h-habits">
-            <SectionTitle action={<SeeAll href="/habits" />}>
-              <span id="h-habits">{t("habits.title")}</span>
-            </SectionTitle>
-            {d.habits.length === 0 ? (
-              <Empty
-                compact
-                action={
-                  <Link href="/habits" className="pill-line">
-                    {t("habits.add")}
-                  </Link>
-                }
-              >
-                {t("habits.empty")}
-              </Empty>
-            ) : (
-              <>
-                <WeekHeader />
-                <ul>
-                  {d.habits.map((h) => (
-                    <HabitRow key={h.id} h={h} />
-                  ))}
-                </ul>
-              </>
-            )}
-          </section>
-        </div>
+      <div className="grid items-end gap-x-12 gap-y-14 lg:grid-cols-12">
+        <section aria-labelledby="h-habits" className="lg:col-span-8">
+          <SectionTitle action={<SeeAll href="/habits" />}>
+            <span id="h-habits">{t("habits.title")}</span>
+          </SectionTitle>
+          {d.habits.length === 0 ? (
+            <Empty
+              compact
+              action={
+                <Link href="/habits" className="pill-line">
+                  {t("habits.add")}
+                </Link>
+              }
+            >
+              {t("habits.empty")}
+            </Empty>
+          ) : (
+            <Mantel list={d.habits} onPick={() => go("/habits")} />
+          )}
+        </section>
+        <section aria-labelledby="h-focus" className="lg:col-span-4">
+          <SectionTitle action={<span className="text-[13px] text-ivory-400">{t("focus.today", { n: d.focus.minutesToday })}</span>}>
+            <span id="h-focus">{t("focus.title")}</span>
+          </SectionTitle>
+          <div className="panel p-4 sm:p-5">
+            <FocusPanel />
+          </div>
+        </section>
       </div>
 
       <Extracts />

@@ -471,3 +471,241 @@
     gap: 2.2rem;
   }
 }
+
+/* ── The mantelpiece ── */
+.mantel {
+  position: relative;
+  padding: 0 0 1.2rem;
+  overflow: clip;
+  border-radius: 6px;
+  background:
+    radial-gradient(70% 62% at 50% 30%, rgb(238 138 58 / calc(var(--warm) * 0.24)), transparent 75%),
+    repeating-linear-gradient(0deg, rgb(0 0 0 / 0.42) 0 1.5px, transparent 1.5px 46px),
+    linear-gradient(#1e1d22, #151518);
+  box-shadow:
+    inset 0 1px 0 rgb(242 237 227 / 0.24),
+    inset 0 0 0 1px rgb(242 237 227 / 0.07),
+    inset 0 30px 50px rgb(0 0 0 / 0.45);
+  transition: background 0.4s;
+}
+.mantel > ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 50%), 1fr));
+}
+.mantel:not(.is-big) > ul {
+  grid-template-columns: repeat(auto-fit, minmax(min(7.6rem, 50%), 1fr));
+}
+/* The shelf stays level whatever the length of a name. */
+.taper {
+  position: relative;
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  min-width: 0;
+  justify-items: center;
+}
+@media (max-width: 519px) {
+  .taper:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+.taper-wax {
+  position: relative;
+  display: flex;
+  width: 100%;
+  align-items: flex-end;
+  align-self: end;
+  justify-content: center;
+  margin-top: 1rem;
+  cursor: pointer;
+}
+.taper-wax > svg {
+  position: relative;
+  margin-bottom: -5px;
+  overflow: visible;
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.taper-wax:hover > svg {
+  transform: translateY(-4px);
+}
+.taper-wax:active > svg {
+  transform: translateY(1px);
+}
+.taper-wax[aria-checked="false"]:hover .taper-wick {
+  stroke: #ffb35c;
+}
+.taper-flame {
+  position: absolute;
+  z-index: 1;
+  bottom: calc(100% - 71px);
+  left: calc(50% - 15px);
+  width: 30px;
+  height: 52px;
+  transform: rotate(var(--blow, 0deg));
+  transform-origin: 50% 96%;
+  transition: transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.taper-flame svg {
+  display: block;
+  width: 100%;
+  transform-origin: 50% 96%;
+  animation: flame-on 0.42s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.mantel[data-awake] .taper-flame svg {
+  animation:
+    flame-on 0.42s cubic-bezier(0.2, 1.4, 0.4, 1),
+    flame-live 1.7s 0.42s ease-in-out infinite alternate;
+  animation-delay: 0s, inherit;
+}
+@keyframes flame-on {
+  from {
+    transform: scale(0.1);
+  }
+}
+@keyframes flame-live {
+  0% {
+    transform: scale(1, 1) skewX(0deg);
+  }
+  22% {
+    transform: scale(0.95, 1.07) skewX(3deg);
+  }
+  47% {
+    transform: scale(1.03, 0.95) skewX(-3.5deg);
+  }
+  71% {
+    transform: scale(0.97, 1.05) skewX(-1deg);
+  }
+  100% {
+    transform: scale(1.02, 0.97) skewX(3deg);
+  }
+}
+.taper-halo {
+  position: absolute;
+  bottom: calc(100% - 71px - 84px);
+  left: calc(50% - 110px);
+  width: 220px;
+  height: 220px;
+  background: radial-gradient(circle, rgb(255 190 110 / 0.42), rgb(238 138 58 / 0.15) 38%, transparent 68%);
+  pointer-events: none;
+}
+.taper-puff {
+  position: absolute;
+  bottom: calc(100% - 70px);
+  left: calc(50% - 5px);
+  width: 10px;
+  height: 46px;
+  border-radius: 50%;
+  background: radial-gradient(rgb(210 206 200 / 0.6), transparent 70%);
+  opacity: 0;
+  animation: puff 1.1s ease-out;
+}
+@keyframes puff {
+  0% {
+    opacity: 0.9;
+    transform: translateY(20px) scaleX(0.4);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-46px) scaleX(1.9) skewX(14deg);
+  }
+}
+.taper-ledge {
+  width: 100%;
+  height: 24px;
+  background: linear-gradient(#8d8a92 0 1.5px, #54525a 1.5px 7px, #37363c 7px 19px, #1b1a1f 19px);
+  box-shadow: 0 9px 12px rgb(0 0 0 / 0.55);
+}
+.taper-name {
+  width: 100%;
+  max-width: 13rem;
+  padding: 0.9rem 0.5rem 0.3rem;
+  text-align: center;
+  align-content: start;
+  border-radius: 4px;
+  transition: background 0.16s;
+}
+.taper-name:hover {
+  background: rgb(242 237 227 / 0.06);
+}
+.taper.is-picked .taper-name {
+  background: rgb(242 237 227 / 0.1);
+  box-shadow: inset 0 3px 0 #d7263d;
+}
+.taper-days {
+  display: none;
+}
+@media (min-width: 760px) {
+  .mantel:not(.is-big) .taper-days {
+    display: flex;
+    margin-top: 0.3rem;
+  }
+  .taper-days button {
+    display: grid;
+    width: 1.18rem;
+    height: 1.9rem;
+    place-items: center;
+  }
+  .taper-days i {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1.4px #6d6d77;
+    transition: transform 0.16s;
+  }
+  .taper-days i.is-on {
+    background: #ee8a3a;
+    box-shadow: 0 0 0 2px rgb(238 138 58 / 0.22);
+  }
+  .taper-days i.is-today {
+    box-shadow: inset 0 0 0 1.6px #f2ede3;
+  }
+  .taper-days button:hover i {
+    transform: scale(1.5);
+  }
+}
+.mantel.is-empty {
+  padding: 2.2rem 0 2.4rem;
+}
+.mantel.is-empty .taper-ledge {
+  display: block;
+  width: 100%;
+  margin-top: -2px;
+}
+.habit-close {
+  animation: astro-in 0.24s ease-out;
+}
+.habit-week {
+  display: flex;
+  gap: 0.5rem;
+  height: 7rem;
+  margin-top: 1.7rem;
+}
+.habit-week span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.habit-week i {
+  display: block;
+  background: repeating-linear-gradient(0deg, #cfc9be 0 2px, transparent 2px 4px);
+  transform-origin: 50% 100%;
+  animation: week-up 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes week-up {
+  from {
+    transform: scaleY(0);
+  }
+}
+.habit-week .is-weak i {
+  background: repeating-linear-gradient(0deg, #ee4a60 0 2px, transparent 2px 4px);
+}
+.habit-week b {
+  flex: none;
+  padding-top: 0.4rem;
+  border-top: 1px solid rgb(242 237 227 / 0.4);
+  text-align: center;
+  font-size: 13px;
+  font-weight: 450;
+  color: rgb(var(--ivory-300));
+}
