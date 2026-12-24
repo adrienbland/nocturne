@@ -140,7 +140,7 @@ export function ShopSlip({ s }: { s: BudgetMerchant }) {
   return (
     <>
       <div className="flex items-center gap-4">
-        <Shop brand={s.brand} label={s.label} size={54} />
+        <Shop brand={s.brand} label={s.label} size={50} className="v-on-paper mx-1" />
         <div className="min-w-0 flex-1">
           <h2 className="title text-[23px] leading-tight text-ivory-50">{s.label}</h2>
           <p className="mt-1 truncate text-[13px] text-ivory-500" title={s.raw}>

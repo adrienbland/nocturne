@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { afford, breadth, daysIn, grow, pace, relief } from "../../web/src/components/budget/vault/sums.js";
+import { afford, breadth, daysIn, grow, pace, relief, bars, months } from "../../web/src/components/budget/vault/sums.js";
 
 test("an envelope against the calendar", () => {
   assert.equal(daysIn("2028-02"), 29);
@@ -40,4 +40,13 @@ test("what some subscriptions weigh, and widths kept readable", () => {
   assert.equal(breadth(0, 100, 10, 20), 10);
   assert.equal(breadth(25, 100, 10, 20), 15);
   assert.equal(breadth(900, 100, 10, 20), 20);
+});
+
+test("savings in bars: round worth, never more than 24, the ceiling counted", () => {
+  assert.deepEqual(bars(342_000, 2_295_000), { worth: 100_000, full: 3.42, total: 23 });
+  assert.deepEqual(bars(121_500, 160_000), { worth: 10_000, full: 12.15, total: 16 });
+  assert.equal(bars(0, null).total, 1);
+  assert.equal(bars(90_000_000, null).total <= 24, true);
+  assert.equal(months(1_073_500, 105_000), 10.2);
+  assert.equal(months(500, 0), 0);
 });

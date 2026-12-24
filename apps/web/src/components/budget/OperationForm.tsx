@@ -22,13 +22,13 @@ interface Part {
 }
 
 /** Entry and edition of one operation: the amount first, what is needed after, the rest folded. */
-export function OperationDialog({ op, onClose, onShare }: { op?: BudgetOperation; onClose: () => void; onShare?: (op: BudgetOperation) => void }) {
+export function OperationDialog({ op, amount: given, onClose, onShare }: { op?: BudgetOperation; /** Cents already typed elsewhere. */ amount?: number; onClose: () => void; onShare?: (op: BudgetOperation) => void }) {
   const t = useT();
   const accounts = (useAccounts().data ?? []).filter((a) => !a.archived || a.id === op?.accountId);
   const { name } = useCategoryName();
   const why = useWhy();
   const [way, setWay] = useState<Way>(op && op.cents > 0 ? "in" : "out");
-  const [amount, setAmount] = useState(op ? centsInput(Math.abs(op.cents)) : "");
+  const [amount, setAmount] = useState(op ? centsInput(Math.abs(op.cents)) : given ? centsInput(given) : "");
   const [label, setLabel] = useState(op?.label ?? "");
   const [date, setDate] = useState(op?.date ?? todayLocal());
   const [chosen, setAccount] = useState(op?.accountId ?? localStorage.getItem(LAST) ?? "");

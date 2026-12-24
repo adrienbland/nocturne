@@ -630,3 +630,259 @@
   transform: translateX(-14px);
   filter: none;
 }
+
+/* ── The counting table ── */
+.v-counter .v-counter-day {
+  fill: #cbb79a;
+  font-weight: 600;
+}
+.v-counter .v-counter-now {
+  fill: #fff6ec;
+  font-weight: 750;
+}
+.v-day {
+  transition: transform 0.18s cubic-bezier(0.25, 1.4, 0.45, 1);
+}
+.v-afford {
+  display: grid;
+  gap: 1.25rem 2rem;
+}
+@media (min-width: 560px) {
+  .v-afford {
+    grid-template-columns: 13rem minmax(0, 1fr);
+    align-items: start;
+  }
+  .v-afford > :last-child {
+    padding-top: 0.4rem;
+  }
+}
+.v-coin-btn {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  place-items: center;
+  border-radius: 50%;
+  transition: transform 0.16s cubic-bezier(0.25, 1.6, 0.45, 1);
+}
+.v-coin-btn:hover {
+  transform: translateY(-4px) rotate(-8deg);
+}
+.v-coin-btn:active {
+  transform: translateY(1px) scale(0.94);
+}
+.v-pan-say {
+  padding: 0.4rem;
+  border-radius: 4px;
+  transition:
+    background 0.15s,
+    transform 0.15s;
+}
+.v-pan-say:hover {
+  background: rgb(var(--air) / 0.12);
+  transform: translateY(-2px);
+}
+.v-ingot-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background:
+    linear-gradient(#f3dc9b, #f3dc9b) 0 0 / 100% 3px no-repeat,
+    linear-gradient(#5e4a22, #5e4a22) 0 100% / 100% 3px no-repeat,
+    repeating-linear-gradient(90deg, transparent 0 46px, rgb(63 47 20 / 0.55) 46px 47.5px),
+    #d9b765;
+  clip-path: polygon(0 0, calc(100% - 5px) 0, 100% 100%, 0 100%);
+  transition:
+    width 0.45s var(--ease),
+    filter 0.15s;
+}
+.v-ingot:hover .v-ingot-bar {
+  filter: brightness(1.12);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .v-ingot-bar,
+  .v-month {
+    animation: v-rise 0.42s var(--ease) backwards;
+  }
+  .v-ingot-bar {
+    animation-name: v-pour;
+  }
+}
+@keyframes v-pour {
+  from {
+    transform: translateX(-24px);
+    opacity: 0;
+  }
+}
+@keyframes v-rise {
+  from {
+    transform: translateY(12px);
+    opacity: 0;
+  }
+}
+
+/* ── Notes on a string ── */
+.v-notes {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr));
+  gap: 2.4rem 1.6rem;
+  padding-top: 10px;
+}
+.v-note-slot {
+  position: relative;
+  display: flex;
+}
+/* the string: each slot draws its own length, so that it follows the rows */
+.v-note-slot::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: -0.8rem;
+  right: -0.8rem;
+  height: 9px;
+  border-bottom: 1.6px solid #8d7a52;
+  border-radius: 50%;
+}
+.v-note {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  min-height: 8.2rem;
+  margin-top: 9px;
+  padding: 1.3rem 1.1rem 0.95rem;
+  border-radius: 1px;
+  background: linear-gradient(#ebe0c8, #d5c8a9);
+  color: #231c13;
+  box-shadow:
+    inset 0 1px 0 #fff8e8,
+    0 9px 12px -6px rgb(0 0 0 / 0.6);
+  transform: rotate(calc((mod(var(--i), 3) - 1) * 0.9deg));
+  transform-origin: 50% -4px;
+  transition:
+    transform 0.4s cubic-bezier(0.3, 2.2, 0.5, 1),
+    background 0.2s;
+}
+.v-note:is(:hover, :focus-visible) {
+  transform: rotate(calc((mod(var(--i), 2) - 0.5) * -4deg)) translateY(2px);
+  background: linear-gradient(#f7eeda, #e4d8bb);
+}
+.v-note.is-warn {
+  box-shadow:
+    inset 0 5px 0 rgb(var(--crimson-500)),
+    0 9px 12px -6px rgb(0 0 0 / 0.6);
+}
+.v-peg {
+  position: absolute;
+  top: -11px;
+  left: 50%;
+  width: 11px;
+  height: 25px;
+  margin-left: -5px;
+  border: 1.4px solid #17100d;
+  border-radius: 2px 2px 3px 3px;
+  background: linear-gradient(90deg, #9a7a62 50%, #17100d 50% 58%, #5f4638 58%);
+}
+@media (max-width: 639px) {
+  .v-notes {
+    gap: 1.5rem;
+  }
+  .v-note {
+    min-height: 5.6rem;
+    padding: 1.1rem 1rem 0.8rem;
+  }
+  .v-note > :last-child {
+    margin-top: 0.6rem;
+  }
+}
+
+/* ── The register: one sheet, a red margin, a day a block ── */
+.v-register-day {
+  position: relative;
+  padding: 0.7rem 0 0.5rem;
+}
+.v-register-day + .v-register-day {
+  border-top: 1px solid rgb(90 66 28 / 0.32);
+}
+@media (min-width: 1024px) {
+  .v-register {
+    background-image: linear-gradient(90deg, transparent 8.55rem, rgb(var(--crimson-500) / 0.55) 8.55rem calc(8.55rem + 1.5px), transparent calc(8.55rem + 1.5px)), radial-gradient(120% 90% at 78% -10%, #fffaf0, transparent 60%);
+  }
+  .v-register-day {
+    display: grid;
+    grid-template-columns: 6.4rem minmax(0, 1fr);
+    gap: 1.6rem;
+  }
+}
+.v-line {
+  transition:
+    background 0.14s,
+    box-shadow 0.14s;
+}
+.v-line:is(:hover, :focus-within) {
+  background: rgb(120 92 40 / 0.13);
+}
+.v-line:focus-within {
+  box-shadow: inset 3px 0 0 rgb(var(--crimson-500));
+}
+.v-line:hover [data-line] > :first-child {
+  transform: scale(1.12) rotate(-5deg);
+}
+.v-line [data-line] > :first-child {
+  transition: transform 0.18s cubic-bezier(0.25, 1.6, 0.45, 1);
+}
+@keyframes v-stamp {
+  0% {
+    transform: scale(1.7) rotate(-7deg);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(0.95);
+    opacity: 1;
+  }
+}
+.v-stamp {
+  animation: v-stamp 0.3s cubic-bezier(0.3, 0, 0.4, 1) backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .v-stamp {
+    animation: none;
+  }
+}
+/* The logos are drawn for the night: on paper each gets a seal of ink under it. */
+.v-line [data-line] > :first-child,
+.v-slip .v-on-paper,
+.v-fan-slip > :first-child {
+  border-radius: 50%;
+  background: #1b1613;
+  box-shadow: 0 0 0 4px #1b1613;
+}
+
+/* ── Niches of the savings ── */
+.v-niche-light {
+  opacity: 0.13;
+  transition: opacity 0.25s;
+}
+.v-niche-flame {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transition: transform 0.25s cubic-bezier(0.25, 1.8, 0.45, 1);
+}
+.v-niche-bar {
+  transition: transform 0.22s cubic-bezier(0.25, 1.5, 0.45, 1);
+  transition-delay: calc(var(--k) * 9ms);
+}
+.v-niche:is(:hover, :focus-visible) .v-niche-light {
+  opacity: 0.5;
+}
+.v-niche:is(:hover, :focus-visible) .v-niche-flame {
+  transform: scale(1.25, 1.5);
+}
+.v-niche:is(:hover, :focus-visible) .v-niche-bar {
+  transform: translateY(-2.5px);
+}
+.v-niche:active .v-niche-bar {
+  transform: none;
+}

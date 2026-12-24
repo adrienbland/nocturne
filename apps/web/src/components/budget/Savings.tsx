@@ -4,10 +4,13 @@ import { Link } from "wouter";
 import { useT } from "../../i18n";
 import { todayLocal } from "../../lib/date";
 import { toast } from "../../lib/menu";
-import { Dialog, Empty, Field, LoadError, Meter, PageHeader, SectionTitle, Skeleton, SwitchRow } from "../ui";
-import { WorthChart } from "./charts";
+import { sound } from "../../lib/sound";
+import { Dialog, Empty, Field, LoadError, PageHeader, SectionTitle, Skeleton, SwitchRow } from "../ui";
 import { centsInput, euro, fmtDay, fmtRate, fmtSpan, linkClass, send, typedCents, useBudgetAction, useSavings } from "./data";
 import { BigMoney, MoneyInput } from "./parts";
+import { Worth } from "./vault/Drawn";
+import { Coin } from "./vault/pieces";
+import { Cushion, Grow, Niches } from "./vault/Niches";
 
 const KINDS: BudgetSavingsKind[] = ["livret_a", "ldds", "lep", "livret_jeune", "cel", "pel", "pea", "other"];
 const typedRate = (s: string) => {
@@ -24,7 +27,6 @@ export function SavingsPage() {
   const s = q.data;
   if (!s) return <Skeleton className="h-96" />;
   const known = s.accounts.filter((a) => a.kind);
-  const spare = s.monthly > 0 ? s.total / s.monthly : 0;
   const worth = s.accounts[0]?.history.map((h, i) => ({ month: h.month, cents: s.accounts.reduce((n, a) => n + (a.history[i]?.cents ?? 0), 0), savings: 0 })) ?? [];
   return (
     <>
@@ -40,28 +42,36 @@ export function SavingsPage() {
         <Empty title={t("budget.noSavings")}>{t("budget.noSavingsLead")}</Empty>
       ) : (
         <div className="space-y-16 md:space-y-20">
+          <section className="grid items-end gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+            <div>
+              <BigMoney cents={s.total} className="text-[clamp(3.6rem,10vw,7rem)] text-ivory-50" />
+              {known.some((a) => a.percent) && <p className="voice mt-4 max-w-[40ch] text-[17px] text-ivory-300">{t("budget.interestLine", { earned: euro(s.earned), year: euro(s.expected) })}</p>}
+            </div>
+            <Cushion total={s.total} monthly={s.monthly} />
+          </section>
           <section>
-            <BigMoney cents={s.total} className="text-[clamp(3.6rem,10vw,7rem)] text-ivory-50" />
-            <p className="voice mt-4 max-w-[46ch] text-[17px] text-ivory-300">
-              {known.some((a) => a.percent) && t("budget.interestLine", { earned: euro(s.earned), year: euro(s.expected) })} {spare >= 1 && t("budget.spareLine", { n: Math.floor(spare * 10) / 10 > 9 ? Math.round(spare) : (Math.floor(spare * 10) / 10).toLocaleString("fr-FR") })}
-            </p>
+            <h2 className="sr-only">{t("budget.myLivrets")}</h2>
+            <Niches s={s} onEdit={setEdit} />
           </section>
           {s.doubts.length > 0 && (
             <section>
               <SectionTitle>{t("budget.doubts")}</SectionTitle>
               <p className="-mt-1 mb-4 max-w-[58ch] text-sm leading-relaxed text-ivory-400">{t("budget.doubtsLead")}</p>
-              <ul>
+              <ul className="grid gap-4 md:grid-cols-2">
                 {s.doubts.slice(0, 6).map((d) => (
-                  <li key={d.id} className="row flex flex-wrap items-center gap-x-5 gap-y-2 py-3">
-                    <span className="min-w-0 flex-1 basis-56">
-                      <span className="block text-[15px] text-ivory-100">{t(d.cents < 0 ? "budget.moveIn" : "budget.moveOut", { amount: euro(Math.abs(d.cents)) })}</span>
-                      <span className="block truncate text-[13px] text-ivory-500">
-                        {fmtDay(d.date)}, {d.raw}
+                  <li key={d.id} className="panel flex flex-col gap-4 px-5 py-4">
+                    <span className="flex items-start gap-4">
+                      <Coin size={38} face={d.cents < 0 ? "+" : "−"} className="shrink-0" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[15px] leading-snug text-ivory-100">{t(d.cents < 0 ? "budget.moveIn" : "budget.moveOut", { amount: euro(Math.abs(d.cents)) })}</span>
+                        <span className="block truncate text-[13px] text-ivory-500">
+                          {fmtDay(d.date)}, {d.raw}
+                        </span>
                       </span>
                     </span>
-                    <span className="flex flex-wrap gap-1">
+                    <span className="mt-auto flex flex-wrap gap-1.5">
                       {d.accounts.slice(0, 4).map((a) => (
-                        <button key={a} className="pill-line" disabled={settle.isPending} onClick={() => settle.mutate({ operationId: d.id, accountId: a })}>
+                        <button key={a} className="pill-line" disabled={settle.isPending} onClick={() => (sound.play("drop"), settle.mutate({ operationId: d.id, accountId: a }))}>
                           {s.accounts.find((x) => x.accountId === a)?.name}
                         </button>
                       ))}
@@ -74,20 +84,13 @@ export function SavingsPage() {
               </ul>
             </section>
           )}
-          <section>
-            <SectionTitle>{t("budget.myLivrets")}</SectionTitle>
-            <ul>
-              {s.accounts.map((a) => (
-                <Account key={a.accountId} a={a} onEdit={() => setEdit(a)} />
-              ))}
-            </ul>
-          </section>
           {worth.filter((w) => w.cents).length > 1 && (
             <section>
               <SectionTitle>{t("budget.savingsCurve")}</SectionTitle>
-              <WorthChart points={worth} name={t("budget.savings")} />
+              <Worth points={worth.map((w) => ({ ...w, savings: 0 }))} name={t("budget.savings")} />
             </section>
           )}
+          <Grow s={s} />
         </div>
       )}
       <div className="mt-16 space-y-16 md:mt-20 md:space-y-20">
@@ -96,52 +99,6 @@ export function SavingsPage() {
       </div>
       {edit && <LivretDialog a={edit === "new" ? null : edit} s={s} onClose={() => setEdit(null)} />}
     </>
-  );
-}
-
-function Account({ a, onEdit }: { a: BudgetSavingsAccount; onEdit: () => void }) {
-  const t = useT();
-  if (!a.kind)
-    return (
-      <li className="row flex flex-wrap items-center gap-x-5 gap-y-2 py-4">
-        <span className="min-w-0 flex-1 basis-56">
-          <span className="block text-[17px] text-ivory-100">{a.name}</span>
-          <span className="block text-[13px] text-ivory-400">{t("budget.whichLivretLead")}</span>
-        </span>
-        <span className="num text-xl text-ivory-50">{euro(a.balance)}</span>
-        <button className="pill-line" onClick={onEdit}>
-          {t("budget.whichLivret")}
-        </button>
-      </li>
-    );
-  const full = a.ceiling ? Math.min(1, a.balance / a.ceiling) : 0;
-  return (
-    <li className="row">
-      <button className="group block w-full py-4 text-left" onClick={onEdit} aria-label={`${a.name}, ${euro(a.balance)}, ${t("common.edit")}`}>
-        <span className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-          <span className="min-w-0">
-            <span className="text-[17px] text-ivory-100 group-hover:text-ivory-50">{a.name}</span>
-            {a.percent !== null && (
-              <span className="num ml-3 text-[13px] text-ivory-400">
-                {fmtRate(a.percent)}
-                {a.net !== null && a.net !== a.percent && ` ${t("budget.netRate", { rate: fmtRate(a.net) })}`}
-              </span>
-            )}
-          </span>
-          <span className="num text-xl text-ivory-50">{euro(a.balance)}</span>
-        </span>
-        {a.ceiling !== null && <Meter value={full} label={t("budget.ceilingUsed")} tone="ivory" className="mt-3 h-1.5" />}
-        <span className="mt-2.5 flex flex-wrap justify-between gap-x-6 gap-y-1 text-[13px] text-ivory-400">
-          <span>
-            {a.expected > 0 && t("budget.interestShort", { earned: euro(a.earned), year: euro(a.expected) })} {a.rough && a.expected > 0 && t("budget.rough")}
-          </span>
-          {a.room !== null && <span>{a.room > 0 ? t("budget.room", { amount: euro(a.room, { round: true }) }) : t("budget.roomNone")}</span>}
-        </span>
-        <span className="mt-1 block text-[13px] text-ivory-500">
-          {t(`budget.source.${a.source}`)} {a.last && t(a.last.cents > 0 ? "budget.lastIn" : "budget.lastOut", { amount: euro(Math.abs(a.last.cents)), date: fmtDay(a.last.date) })}
-        </span>
-      </button>
-    </li>
   );
 }
 
@@ -252,7 +209,7 @@ function Compare({ s }: { s: BudgetSavings }) {
       </div>
       <ul>
         {rows.map((r) => (
-          <li key={r.kind} className="row grid gap-x-8 gap-y-2 py-4 md:grid-cols-[minmax(0,1fr)_15rem]">
+          <li key={r.kind} className="row grid gap-x-8 gap-y-2 py-4 md:grid-cols-[minmax(0,1fr)_19rem]">
             <div className="min-w-0">
               <p className="flex flex-wrap items-baseline gap-x-3 text-[17px] text-ivory-100">
                 {t(`budget.product.${r.kind}`)}
@@ -269,9 +226,11 @@ function Compare({ s }: { s: BudgetSavings }) {
                 </a>
               </p>
             </div>
-            <div className="md:text-right">
-              <p className="num text-xl text-ivory-50">{euro(r.gain, { sign: true })}</p>
-              <span className="mt-1.5 block h-1.5 rounded-[2px] bg-ivory-200 md:ml-auto" style={{ width: `${(r.gain / best) * 100}%` }} aria-hidden="true" />
+            <div>
+              <p className="figure text-[1.7rem] text-ivory-50">{euro(r.gain, { sign: true })}</p>
+              <span className="relative mt-2 block h-4" aria-hidden="true">
+                <span className="v-ingot-bar" style={{ width: `max(8px, ${(r.gain / best) * 100}%)` }} />
+              </span>
               {r.inside < cents && <p className="mt-1.5 text-[13px] text-ivory-500">{t("budget.onlyOn", { amount: euro(r.inside, { round: true }) })}</p>}
             </div>
           </li>

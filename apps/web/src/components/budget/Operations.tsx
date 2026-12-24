@@ -1,18 +1,22 @@
 import type { BudgetOperation } from "@nocturne/shared";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Link, useSearchParams } from "wouter";
 import { useT } from "../../i18n";
 import { api } from "../../lib/api";
+import { todayLocal } from "../../lib/date";
 import { toast } from "../../lib/menu";
+import { sound } from "../../lib/sound";
 import { useMenu } from "../ContextMenu";
+import { Bars } from "../charts";
 import { Icon } from "../Icon";
 import { Empty, Field, LoadError, PageHeader, Skeleton } from "../ui";
 import { CategoriesDialog } from "./Categories";
-import { addMonth, centsInput, euro, fmtDay, fmtDayFull, fmtMonth, linkClass, send, thisMonth, typedCents, useAccounts, useBudgetAction, useCategories, useDelete, useDuplicates, useLearning, useOperations, useTags } from "./data";
+import { addMonth, centsInput, euro, fmtDay, fmtDayFull, fmtMonth, linkClass, send, thisMonth, typedCents, useAccounts, useBudgetAction, useCategories, useDelete, useDuplicates, useInsights, useLearning, useOperations, useTags } from "./data";
 import { OperationDialog } from "./OperationForm";
 import { Amount, CategoryDialog, MoneyInput, Shop, useCategoryName, useWhy } from "./parts";
 import { ExpenseDialog } from "./Shared";
 import { BulkDialog, DuplicatesDialog } from "./Sorting";
+import { daysIn } from "./vault/sums";
 
 const FILTERS = ["q", "account", "category", "month", "from", "to", "min", "max", "way", "tag", "status", "sort", "page"] as const;
 type Filters = Record<(typeof FILTERS)[number], string>;
@@ -77,11 +81,15 @@ export function Operations() {
   const setCategory = useBudgetAction(
     (v: { ids: string[]; categoryId: string | null }) => send<{ changed: number }>("POST", "/operations/category", v),
     (r, v) => {
+      setStamped(new Set(v.ids));
+      sound.play("drop");
       if (v.ids.length > 1) toast(t("budget.labelledN", { n: r.changed }));
       clear();
     },
   );
-  const confirm = useBudgetAction((b: { ids?: string[]; all?: boolean }) => send<{ changed: number }>("POST", "/operations/confirm", b), clear);
+  // The lines just labelled get their stamp, once.
+  const [stamped, setStamped] = useState<ReadonlySet<string>>(new Set());
+  const confirm = useBudgetAction((b: { ids?: string[]; all?: boolean }) => send<{ changed: number }>("POST", "/operations/confirm", b), (_, b) => (setStamped(new Set(b.ids ?? items.map((o) => o.id))), sound.play("drop"), clear()));
   const relearn = useBudgetAction(
     () => send<{ filled: number; transfers: number }>("POST", "/learning"),
     (r) => toast(r.filled || r.transfers ? t("budget.sorted", { n: r.filled, m: r.transfers }) : t("budget.sortedNone")),
@@ -97,6 +105,34 @@ export function Operations() {
       return next;
     });
 
+  const accept = (o: BudgetOperation) => (o.proposal ? setCategory.mutate({ ids: [o.id], categoryId: o.proposal.categoryId }) : confirm.mutate({ ids: [o.id] }));
+  // The register is read with the arrows; the letters act on the line one stands on.
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (e.ctrlKey || e.metaKey || e.altKey || el.closest("input:not([type=checkbox]), textarea, select, [role=dialog], [role=slider], [role=menu]")) return;
+      const rows = [...document.querySelectorAll<HTMLElement>("[data-op]")];
+      const at = rows.findIndex((r) => r.contains(document.activeElement));
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        const next = rows[at < 0 ? 0 : at + (e.key === "ArrowDown" ? 1 : -1)];
+        if (!next || (at < 0 && el !== document.body)) return;
+        e.preventDefault();
+        next.querySelector<HTMLElement>("[data-line]")?.focus();
+        return next.scrollIntoView({ block: "nearest" });
+      }
+      const o = at < 0 ? undefined : items.find((x) => x.id === rows[at]!.dataset.op);
+      if (!o) return;
+      const free = !o.transfer && !o.splits.length;
+      if (e.key === "x") toggle(o.id);
+      else if (e.key === "c" && free) setPicking([o.id]);
+      else if (e.key === "a" && free && (o.proposal || o.source === "guess")) accept(o);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+  const sum = items.filter((o) => picked.has(o.id));
   return (
     <>
       <PageHeader
@@ -112,6 +148,7 @@ export function Operations() {
           </>
         }
       />
+      <Tape f={f} set={set} />
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,1fr))]">
         <input type="search" className="field max-lg:col-span-2" value={text} onChange={(e) => setText(e.target.value)} placeholder={t("budget.searchOps")} aria-label={t("budget.searchOps")} />
         <select className="field" value={f.month} onChange={(e) => set({ month: e.target.value })} aria-label={t("budget.month")}>
@@ -210,38 +247,54 @@ export function Operations() {
       {q.isError ? (
         <LoadError onRetry={() => void q.refetch()} />
       ) : q.isPending ? (
-        <Skeleton className="mt-4 h-96" />
+        <Skeleton className="mt-6 h-96" />
       ) : !items.length ? (
         <Empty title={t(filtered ? "budget.nothingFound" : "budget.noOperations")}>{t(filtered ? "budget.nothingFoundLead" : "budget.noOperationsLead")}</Empty>
       ) : (
         <div className={`transition-opacity ${q.isPlaceholderData ? "opacity-60" : ""} ${picked.size ? "pb-24" : ""}`}>
-          {days.map((d, i) => (
-            <section key={`${d.date}${i}`} className="mt-6 border-ivory-100/[.075] first:mt-2 lg:mt-0 lg:grid lg:grid-cols-[7.5rem_minmax(0,1fr)] lg:gap-4 lg:border-t lg:py-1 lg:first:mt-2 lg:first:border-t-0">
-              <h2 className="mb-1 text-[13px] text-ivory-500 first-letter:uppercase lg:pt-[1.15rem] lg:leading-5">
-                <span className="lg:hidden">{fmtDayFull(d.date)}</span>
-                <span className="hidden first-letter:uppercase lg:block" title={fmtDayFull(d.date)}>
-                  {fmtDay(d.date, { weekday: "short", day: "numeric", month: "short", ...(d.date.slice(0, 4) === thisMonth().slice(0, 4) ? {} : { year: "2-digit" }) })}
-                </span>
-              </h2>
-              <ul className="min-w-0">
-                {d.ops.map((o) => (
-                  <Row
-                    key={o.id}
-                    o={o}
-                    account={accounts.length > 1 ? (accounts.find((a) => a.id === o.accountId)?.name ?? "") : ""}
-                    other={accounts.find((a) => a.id === o.transfer?.accountId)?.name}
-                    selecting={picked.size > 0}
-                    picked={picked.has(o.id)}
-                    onPick={() => toggle(o.id)}
-                    onOpen={() => setOpen(o)}
-                    onCategory={() => setPicking([o.id])}
-                    onAccept={() => (o.proposal ? setCategory.mutate({ ids: [o.id], categoryId: o.proposal.categoryId }) : confirm.mutate({ ids: [o.id] }))}
-                    onDelete={() => del.mutate([o.id])}
-                  />
-                ))}
-              </ul>
-            </section>
-          ))}
+          <div className="v-register paper -mx-2 mt-6 px-3 pb-8 pt-5 sm:mx-0 sm:px-6">
+            {days.map((d, i) => {
+              const total = d.ops.reduce((n, o) => n + (o.transfer ? 0 : o.cents), 0);
+              return (
+                <section key={`${d.date}${i}`} className="v-register-day">
+                  <h2 className="flex items-baseline gap-2 lg:block lg:pt-2.5">
+                    <span className="figure text-[1.9rem] leading-none text-ivory-50 lg:text-[2.3rem]">{Number(d.date.slice(8))}</span>
+                    <span className="text-[13px] leading-tight text-ivory-300 first-letter:uppercase lg:mt-1 lg:block" title={fmtDayFull(d.date)}>
+                      {`${fmtDay(d.date, { weekday: "short" })} ${fmtDay(d.date, { month: "short", ...(d.date.slice(0, 4) === thisMonth().slice(0, 4) ? {} : { year: "2-digit" }) }).toLowerCase()}`}
+                    </span>
+                    {d.ops.length > 1 && total !== 0 && (
+                      <span className="num ml-auto text-[13px] font-semibold text-ivory-200 lg:mt-1 lg:block" title={t("vault.dayTotal")}>
+                        <span className="sr-only">{t("vault.dayTotal")} </span>
+                        {euro(total, { sign: true })}
+                      </span>
+                    )}
+                  </h2>
+                  <ul className="min-w-0">
+                    {d.ops.map((o) => (
+                      <Row
+                        key={o.id}
+                        o={o}
+                        account={accounts.length > 1 ? (accounts.find((a) => a.id === o.accountId)?.name ?? "") : ""}
+                        other={accounts.find((a) => a.id === o.transfer?.accountId)?.name}
+                        selecting={picked.size > 0}
+                        picked={picked.has(o.id)}
+                        stamped={stamped.has(o.id)}
+                        onPick={() => toggle(o.id)}
+                        onOpen={() => setOpen(o)}
+                        onCategory={() => setPicking([o.id])}
+                        onAccept={() => accept(o)}
+                        onDelete={() => del.mutate([o.id])}
+                      />
+                    ))}
+                  </ul>
+                </section>
+              );
+            })}
+          </div>
+          <p className="mt-4 hidden text-[13px] leading-loose text-ivory-500 [@media(pointer:fine)]:block">
+            <kbd className="kbd">↑</kbd> <kbd className="kbd">↓</kbd> {t("vault.keysOps")} <kbd className="kbd ml-3">Enter</kbd> {t("vault.keysOpen")} <kbd className="kbd ml-3">C</kbd> {t("vault.keysSort")} <kbd className="kbd ml-3">A</kbd> {t("vault.keysYes")} <kbd className="kbd ml-3">X</kbd> {t("vault.keysPick")}
+          </p>
+          <p className="mt-4 text-[13px] text-ivory-500 [@media(pointer:fine)]:hidden">{t("vault.swipeOps")}</p>
           {q.data!.pages > 1 && (
             <nav className="mt-8 flex items-center justify-center gap-4 text-sm text-ivory-400" aria-label={t("budget.pages")}>
               <button className="pill-line" disabled={q.data!.page <= 1} onClick={() => (set({ page: String(q.data!.page - 1) }), scrollTo({ top: 0 }))}>
@@ -261,7 +314,7 @@ export function Operations() {
       {picked.size > 0 && (
         <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 flex justify-center px-3 pb-3 md:bottom-0 md:pb-6 md:pl-[var(--sidebar-w)]">
           <div className="panel flex max-w-full animate-sheet-in flex-wrap items-center gap-1 px-3 py-2 shadow-lift" role="toolbar" aria-label={t("budget.selection")}>
-            <span className="px-2 text-sm text-ivory-200">{t(picked.size > 1 ? "budget.pickedN" : "budget.picked1", { n: picked.size })}</span>
+            <span className="px-2 text-sm text-ivory-200">{t(picked.size > 1 ? "budget.pickedN" : "budget.picked1", { n: picked.size })}{sum.length === picked.size && <span className="num ml-2 font-semibold text-ivory-50">{t("vault.pickedSum", { amount: euro(sum.reduce((n, o) => n + o.cents, 0), { sign: true }) })}</span>}</span>
             <button className="pill-ivory" onClick={() => setPicking([...picked])}>
               {t("budget.categorise")}
             </button>
@@ -303,6 +356,82 @@ export function Operations() {
       {manage && <CategoriesDialog onClose={() => setManage(false)} />}
     </>
   );
+}
+
+/** What each day cost, on the roll of the till: a day pressed is read alone, pressed again it goes back to its month. */
+function Tape({ f, set }: { f: Filters; set: (p: Partial<Filters>) => void }) {
+  const t = useT();
+  const i = useInsights().data;
+  const one = f.from && f.from === f.to ? f.from : "";
+  const month = f.month || one.slice(0, 7) || thisMonth();
+  const today = todayLocal();
+  if (!i?.days.length) return null;
+  const by = new Map(i.days.map((d) => [d.date, d]));
+  const days = Array.from({ length: daysIn(month) }, (_, k) => `${month}-${String(k + 1).padStart(2, "0")}`);
+  const first = i.days[0]!.date.slice(0, 7);
+  // One rent does not flatten the other days: what goes over the top is said, not drawn.
+  const all = days.map((d) => by.get(d)?.cents ?? 0).filter(Boolean).sort((a, b) => a - b);
+  const top = Math.max(2000, (all[Math.floor(all.length * 0.85)] ?? 0) * 1.25);
+  const go = (n: number) => set({ from: "", to: "", month: addMonth(month, n) });
+  return (
+    <section className="mb-7">
+      <div className="mb-3 flex items-center gap-1">
+        <h2 className="title min-w-0 flex-1 text-[17px] text-ivory-100">
+          <span className="inline-block first-letter:uppercase">{one ? fmtDayFull(one) : fmtMonth(month)}</span>
+          <span className="ml-3 text-[13px] font-normal text-ivory-400 max-sm:hidden">{t("vault.tape")}</span>
+        </h2>
+        {one && (
+          <button className="pill-ghost" onClick={() => set({ from: "", to: "", month })}>
+            {t("vault.tapeAll")}
+          </button>
+        )}
+        <button className="pill-ghost size-11 justify-center !px-0" disabled={month <= first} onClick={() => go(-1)} aria-label={t("vault.monthBefore")}>
+          <Icon name="back" className="size-4" />
+        </button>
+        <button className="pill-ghost size-11 justify-center !px-0" disabled={month >= thisMonth()} onClick={() => go(1)} aria-label={t("vault.monthAfter")}>
+          <Icon name="back" className="size-4 rotate-180" />
+        </button>
+      </div>
+      <Bars
+        key={month}
+        className="v-tape"
+        points={days.map((d) => ({ at: fmtDay(d, { weekday: "short", day: "numeric" }), v: d > today ? null : (by.get(d)?.cents ?? 0), note: by.get(d)?.top ?? t("vault.nothingThen"), bad: d === one }))}
+        say={(c) => euro(c, { round: c >= 10_000 })}
+        max={top}
+        height={118}
+        label={t("vault.tape")}
+        onPick={(k) => days[k]! <= today && set(days[k] === one ? { from: "", to: "", month } : { from: days[k]!, to: days[k]!, month: "" })}
+      />
+    </section>
+  );
+}
+
+/** A line under a finger: pushed right it is sorted, left it is selected. */
+function useSwipe(right: (() => void) | null, left: () => void) {
+  const from = useRef<{ x: number; y: number; dx: number; on: boolean } | null>(null);
+  const place = (el: HTMLElement, dx: number) => {
+    el.style.transform = dx ? `translateX(${dx}px)` : "";
+    el.style.transition = dx ? "none" : "transform .25s cubic-bezier(.25,1.4,.45,1)";
+  };
+  return {
+    onPointerDown: (e: ReactPointerEvent<HTMLElement>) => void (e.pointerType === "touch" && e.isPrimary && (from.current = { x: e.clientX, y: e.clientY, dx: 0, on: false })),
+    onPointerMove: (e: ReactPointerEvent<HTMLElement>) => {
+      const s = from.current;
+      if (!s) return;
+      const [dx, dy] = [e.clientX - s.x, e.clientY - s.y];
+      if (!s.on && Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.6) (s.on = true), e.currentTarget.setPointerCapture(e.pointerId);
+      if (s.on) place(e.currentTarget, (s.dx = Math.max(-96, Math.min(right ? 96 : 0, dx))));
+    },
+    onPointerUp: (e: ReactPointerEvent<HTMLElement>) => {
+      const s = from.current;
+      from.current = null;
+      if (!s?.on) return;
+      place(e.currentTarget, 0);
+      if (s.dx > 64) right?.();
+      else if (s.dx < -64) left();
+    },
+    onPointerCancel: (e: ReactPointerEvent<HTMLElement>) => ((from.current = null), place(e.currentTarget, 0)),
+  };
 }
 
 function MoreFilters({ f, set }: { f: Filters; set: (p: Partial<Filters>) => void }) {
@@ -356,6 +485,7 @@ function Row({
   other,
   selecting,
   picked,
+  stamped,
   onPick,
   onOpen,
   onCategory,
@@ -367,6 +497,7 @@ function Row({
   other?: string;
   selecting: boolean;
   picked: boolean;
+  stamped: boolean;
   onPick: () => void;
   onOpen: () => void;
   onCategory: () => void;
@@ -391,15 +522,17 @@ function Row({
     ],
     o.label,
   );
+  const free = !o.transfer && !o.splits.length;
+  const swipe = useSwipe(free ? (guessed ? onAccept : onCategory) : null, onPick);
   return (
-    <li {...menu} className={`row group grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-2 rounded-[2px] py-1.5 md:grid-cols-[2rem_minmax(0,1fr)_minmax(0,15rem)_8.5rem] md:gap-x-4 ${picked ? "bg-ivory-100/[.07]" : "hover:bg-ivory-100/[.03]"}`}>
+    <li {...menu} data-op={o.id} {...swipe} className={`row v-line group grid touch-pan-y grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-2 rounded-[2px] py-1.5 md:grid-cols-[2rem_minmax(0,1fr)_minmax(0,15rem)_8.5rem] md:gap-x-4 ${picked ? "bg-ivory-100/[.1]" : ""}`}>
       <label className={`grid h-11 w-8 cursor-pointer place-items-center transition-opacity ${selecting || picked ? "" : "opacity-40 focus-within:opacity-100 group-hover:opacity-100"}`}>
         <input type="checkbox" className="peer sr-only" checked={picked} onChange={onPick} aria-label={t("budget.pickNamed", { name: o.label })} />
         <span className="grid size-[18px] place-items-center rounded-[3px] text-ink-950 shadow-[inset_0_0_0_1.5px_#6b6760] peer-checked:bg-ivory-100 peer-checked:shadow-none peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-crimson-500">
           {picked && <Icon name="check" className="size-3.5" />}
         </span>
       </label>
-      <button type="button" className="flex min-w-0 items-center gap-3 py-1 text-left" onClick={onOpen}>
+      <button type="button" data-line className="flex min-w-0 items-center gap-3 py-1 text-left" onClick={onOpen}>
         <Shop brand={o.brand} label={o.label} size={28} className={o.transfer ? "opacity-50" : ""} />
         <span className="min-w-0">
         <span className={`block truncate text-[15px] ${o.transfer ? "text-ivory-400" : "text-ivory-100"}`}>{o.label}</span>
@@ -431,7 +564,8 @@ function Row({
             <button
               type="button"
               onClick={onCategory}
-              className={`min-h-8 min-w-0 truncate [@media(pointer:coarse)]:min-h-10 rounded-key px-3 text-left text-[13px] transition-colors max-md:-ml-3 ${cat === null ? "text-crimson-400 hover:bg-crimson-950" : guessed ? "text-ivory-300 shadow-[inset_0_0_0_1px_#54545C] hover:text-ivory-50 max-md:ml-0" : "text-ivory-300 hover:bg-ivory-100/[.07] hover:text-ivory-50"}`}
+              key={cat ?? "none"}
+              className={`${stamped ? "v-stamp" : ""} min-h-8 min-w-0 truncate [@media(pointer:coarse)]:min-h-10 rounded-key px-3 text-left text-[13px] transition-colors max-md:-ml-3 ${cat === null ? "text-crimson-400 hover:bg-crimson-500/15" : guessed ? "text-ivory-300 shadow-[inset_0_0_0_1px_rgb(var(--ivory-500)/.6)] hover:text-ivory-50 max-md:ml-0" : "text-ivory-300 hover:bg-ivory-100/[.07] hover:text-ivory-50"}`}
               title={why(o.why ?? o.proposal?.why ?? null, o.confidence ?? o.proposal?.confidence) || undefined}
             >
               {name(cat)}

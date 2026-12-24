@@ -53,3 +53,14 @@ export const relief = (items: { id: string; yearCents: number }[], off: Readonly
 
 /** Widths for things whose amounts go from 1 to 100 and must all stay readable: the square root, between two bounds. */
 export const breadth = (cents: number, most: number, low: number, high: number) => Math.round(low + (high - low) * Math.sqrt(Math.min(1, Math.max(0, cents) / Math.max(1, most))));
+
+/** Savings in bars of a round sum: how many are whole or begun, how many the ceiling allows, what one is worth. */
+export function bars(balance: number, ceiling: number | null): { worth: number; full: number; total: number } {
+  const all = Math.max(balance, ceiling ?? 0, 1);
+  const worth = [5000, 10_000, 25_000, 50_000, 100_000, 250_000, 500_000, 1_000_000].find((w) => all / w <= 24) ?? Math.ceil(all / 24 / 1_000_000) * 1_000_000;
+  const full = Math.max(0, balance) / worth;
+  return { worth, full, total: Math.max(1, Math.ceil(all / worth)) };
+}
+
+/** How many months of the usual spending a sum pays, tenths kept. */
+export const months = (total: number, monthly: number) => (monthly > 0 ? Math.floor((Math.max(0, total) / monthly) * 10) / 10 : 0);

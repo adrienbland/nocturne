@@ -1,21 +1,24 @@
 import type { BudgetOverview, BudgetRemaining } from "@nocturne/shared";
-import { useState, type ReactNode } from "react";
-import { Link, Redirect } from "wouter";
+import { useState, type CSSProperties, type ReactNode } from "react";
+import { Link, Redirect, useLocation } from "wouter";
 import { useT } from "../../i18n";
 import { Icon } from "../Icon";
 import { Dialog, Field, LoadError, SectionTitle, Segmented, Skeleton, SwitchRow } from "../ui";
-import { CategoryBars, ForecastChart, MonthsChart } from "./charts";
-import { centsInput, errorText, euro, fmtDay, fmtDayShort, linkClass, send, typedCents, useAccounts, useBudgetAction, useInsights, useOverview, useRecurring, useSavings, useSettings, useShared, useSorting } from "./data";
+import { centsInput, errorText, euro, fmtDay, fmtDayShort, fmtMonth, linkClass, monthEnd, operationsLink, send, thisMonth, typedCents, useAccounts, useBudgetAction, useInsights, useOverview, useRecurring, useSavings, useSettings, useShared, useSorting } from "./data";
 import { OperationDialog } from "./OperationForm";
 import { BigMoney, MoneyInput, Shop, useCategoryName } from "./parts";
-import { PaceChart, useChange } from "./story";
+import { useChange } from "./story";
+import { Afford, Counter } from "./vault/Counter";
+import { Ingots, Months, Pace, Tide } from "./vault/Drawn";
+import { Coin, Scale } from "./vault/pieces";
+import { Balance, Ball, Heap, Ledger, Purses, Slips } from "./vault/Things";
 
 export function Overview() {
   const t = useT();
   const q = useOverview();
   const accounts = useAccounts();
   const recurring = useRecurring();
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<number | null>(null);
   const [settings, setSettings] = useState(false);
   if (q.isError) return <LoadError onRetry={() => void q.refetch()} />;
   if (q.isPending || accounts.isPending || recurring.isPending)
@@ -27,13 +30,15 @@ export function Overview() {
     );
   const o = q.data;
   if (!o || (!accounts.data?.some((a) => a.operations) && !recurring.data?.length)) return <Redirect to="/budget/start" replace />;
+  const lived = accounts.data?.some((a) => a.operations);
   return (
-    <div className="space-y-14 md:space-y-20">
+    <div className="space-y-16 md:space-y-24">
       <Hero
         o={o}
+        onNote={setAdding}
         actions={
           <>
-            <button className="pill-red" onClick={() => setAdding(true)}>
+            <button className="pill-red" onClick={() => setAdding(0)}>
               <span className="max-sm:sr-only">{t("budget.addOperation")}</span>
               <span className="sm:hidden" aria-hidden="true">
                 {t("common.add")}
@@ -57,9 +62,9 @@ export function Overview() {
           {t("budget.forecast")}
         </SectionTitle>
         <LowestPoint o={o} />
-        <ForecastChart days={o.forecast} payday={o.summary.nextPayday} />
+        <Tide days={o.forecast} payday={o.summary.nextPayday} />
       </section>
-      {!accounts.data?.some((a) => a.operations) ? (
+      {!lived ? (
         <section>
           <SectionTitle>{t("budget.byCategory")}</SectionTitle>
           <p className="mb-4 max-w-[56ch] text-[15px] leading-relaxed text-ivory-300">{t("budget.noOpsYet")}</p>
@@ -68,28 +73,62 @@ export function Overview() {
           </Link>
         </section>
       ) : (
-      <div className="grid gap-x-16 gap-y-14 lg:grid-cols-2">
-        <Spending o={o} />
-        <section>
-          <SectionTitle
-            action={
-              <Link href="/budget/reports" className={linkClass}>
-                {t("budget.reports")}
-              </Link>
-            }
-          >
-            {t("budget.months")}
-          </SectionTitle>
-          <MonthsLine o={o} />
-          <MonthsChart months={o.months} />
-        </section>
-      </div>
+        <>
+          <Weighing o={o} />
+          <div className="grid gap-x-16 gap-y-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
+            <Spending o={o} />
+            <Changes />
+          </div>
+        </>
       )}
-      {accounts.data?.some((a) => a.operations) && <Changes />}
-      <Further />
-      {adding && <OperationDialog onClose={() => setAdding(false)} />}
+      <Further o={o} />
+      {adding !== null && <OperationDialog amount={adding || undefined} onClose={() => setAdding(null)} />}
       {settings && <SettingsDialog onClose={() => setSettings(false)} />}
     </div>
+  );
+}
+
+/** The month on the scale, what came in against what went out; the twelve months behind it. */
+function Weighing({ o }: { o: BudgetOverview }) {
+  const t = useT();
+  const [, go] = useLocation();
+  const [picked, setPicked] = useState<string | null>(null);
+  const full = o.months.filter((m) => m.income || m.spent);
+  const m = o.months.find((x) => x.month === picked) ?? full.at(-1);
+  if (!m) return null;
+  const most = Math.max(1, m.income, m.spent);
+  const gap = m.income - m.spent;
+  return (
+    <section>
+      <SectionTitle
+        action={
+          <Link href="/budget/reports" className={linkClass}>
+            {t("budget.reports")}
+          </Link>
+        }
+      >
+        {t("budget.months")}
+      </SectionTitle>
+      <MonthsLine o={o} />
+      <div className="grid items-end gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+        <div className="mx-auto w-full max-w-[26rem]" aria-live="polite">
+          <p className="title mb-3 text-center text-[17px] text-ivory-100 first-letter:uppercase">{fmtMonth(m.month)}</p>
+          <Scale lean={(m.spent - m.income) / most} left={m.income / most} right={m.spent / most} />
+          <div className="mt-4 grid grid-cols-2 text-center">
+            <button className="v-pan-say" onClick={() => go(operationsLink({ from: `${m.month}-01`, to: monthEnd(m.month), type: "income" }))}>
+              <span className="block text-[13px] text-ivory-400">{t("budget.income")}</span>
+              <span className="figure block text-[1.7rem] text-ivory-50">{euro(m.income, { round: true })}</span>
+            </button>
+            <button className="v-pan-say" onClick={() => go(operationsLink({ from: `${m.month}-01`, to: monthEnd(m.month) }))}>
+              <span className="block text-[13px] text-ivory-400">{t("budget.spent")}</span>
+              <span className="figure block text-[1.7rem] text-ivory-50">{euro(m.spent, { round: true })}</span>
+            </button>
+          </div>
+          <p className={`mt-2 text-center text-[15px] ${gap < 0 && m.month !== thisMonth() ? "text-ember-400" : "text-ivory-300"}`}>{gap >= 0 ? t("vault.monthKept", { amount: euro(gap, { round: true }) }) : t(m.month === thisMonth() ? "vault.monthWaits" : "vault.monthOver", { amount: euro(-gap, { round: true }) })}</p>
+        </div>
+        <Months months={o.months} onPick={setPicked} />
+      </div>
+    </section>
   );
 }
 
@@ -105,49 +144,59 @@ function Changes() {
     <section>
       <SectionTitle>{t("budget.pace")}</SectionTitle>
       <Say>{t(Math.abs(gap) < 1000 ? "budget.paceSame" : gap > 0 ? "budget.paceMore" : "budget.paceLess", { amount: euro(Math.abs(gap), { round: true }) })}</Say>
-      <div className="grid grid-cols-1 gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-        <PaceChart i={i} />
-        {i.changes.length > 0 && (
-          <ul>
-            {i.changes.slice(0, 4).map((c) => (
-              <li key={c.categoryId ?? "none"} className="row flex items-center gap-4 py-3">
-                <span className={`h-8 w-1 shrink-0 rounded-[2px] ${c.now > c.before ? "bg-ember-500" : "bg-sage-500"}`} aria-hidden="true" />
-                <span className="min-w-0 flex-1 text-[15px] leading-snug text-ivory-200">{say(c)}</span>
-                {c.shop && <Shop brand={c.shop.brand} label={c.shop.label} size={28} />}
+      <Pace i={i} />
+      {i.changes.length > 0 && (
+        <ul className="mt-7 space-y-4">
+          {i.changes.slice(0, 4).map((c) => {
+            const up = c.now > c.before;
+            return (
+              <li key={c.categoryId ?? "none"}>
+                <Link href={operationsLink({ category: c.categoryId ?? "none", month: thisMonth() })} className="group flex items-center gap-4">
+                  <Coin size={34} face={up ? "+" : "−"} className={`v-lift shrink-0 ${up ? "" : "opacity-60 saturate-[.35]"}`} />
+                  <span className="min-w-0 flex-1 text-[15px] leading-snug text-ivory-200 group-hover:text-ivory-50">{say(c)}</span>
+                  {c.shop && <Shop brand={c.shop.brand} label={c.shop.label} size={28} />}
+                </Link>
               </li>
-            ))}
-          </ul>
-        )}
-      </div>
+            );
+          })}
+        </ul>
+      )}
     </section>
   );
 }
 
-/** The pages behind the figures, each with what it says right now or what it is for. */
-function Further() {
+/** The pages behind the figures, each an object on the shelf that says where it stands. */
+function Further({ o }: { o: BudgetOverview }) {
   const t = useT();
   const s = useShared().data;
   const net = s ? s.owedToMe - s.owedByMe : 0;
   const savings = useSavings().data;
   const sorting = useSorting().data;
   const left = sorting ? sorting.shops.length + sorting.transfers.length : 0;
-  const rows = [
-    ["/budget/savings", "budget.savings", savings?.accounts.length ? t("budget.furtherSavings", { amount: euro(savings.total, { round: true }), year: euro(savings.expected, { round: true }) }) : t("budget.furtherNoSavings")],
-    ["/budget/sort", "budget.sortTitle", left ? t("budget.furtherSort", { n: left }) : t("budget.furtherSorted")],
-    ["/budget/reports", "budget.reports", t("budget.furtherReports")],
-    ["/budget/year", "budget.yearReview", t("budget.furtherYear")],
-    ["/budget/forecast", "budget.whatIf", t("budget.furtherWhatIf")],
-    ["/budget/shared", "budget.sharing", net > 0 ? t("budget.furtherOwed", { amount: euro(net) }) : net < 0 ? t("budget.furtherOwing", { amount: euro(-net) }) : t("budget.furtherShared")],
-  ] as const;
+  const m = o.months.at(-1);
+  const rows: [href: string, key: Parameters<typeof t>[0], text: string, thing: ReactNode][] = [
+    ["/budget/savings", "budget.savings", savings?.accounts.length ? t("budget.furtherSavings", { amount: euro(savings.total, { round: true }), year: euro(savings.expected, { round: true }) }) : t("budget.furtherNoSavings"), <Heap n={savings?.accounts.length ? 6 : 1} className="h-[4.200rem]" />],
+    ["/budget/sort", "budget.sortTitle", left ? t("budget.furtherSort", { n: left }) : t("budget.furtherSorted"), <Slips n={left} className="h-[4.700rem]" />],
+    ["/budget/reports", "budget.reports", t("budget.furtherReports"), <Balance lean={m ? (m.spent - m.income) / Math.max(1, m.spent, m.income) : 0} className="h-24" />],
+    ["/budget/year", "budget.yearReview", t("budget.furtherYear"), <Ledger className="h-[4.700rem]" />],
+    ["/budget/forecast", "budget.whatIf", t("budget.furtherWhatIf"), <Ball className="h-20" />],
+    ["/budget/shared", "budget.sharing", net > 0 ? t("budget.furtherOwed", { amount: euro(net) }) : net < 0 ? t("budget.furtherOwing", { amount: euro(-net) }) : t("budget.furtherShared"), <Purses className="h-[4.700rem]" />],
+  ];
   return (
     <section>
       <SectionTitle>{t("budget.further")}</SectionTitle>
-      <ul>
-        {rows.map(([href, key, text]) => (
-          <li key={href} className="row">
-            <Link href={href} className="group grid min-h-14 items-center gap-x-8 py-3 sm:grid-cols-[12rem_minmax(0,1fr)]">
-              <span className="text-[17px] text-ivory-100 group-hover:text-ivory-50">{t(key)}</span>
-              <span className="text-sm text-ivory-400">{text}</span>
+      <ul className="grid grid-cols-2 gap-y-10 md:grid-cols-3 xl:grid-cols-6">
+        {rows.map(([href, key, text, thing]) => (
+          <li key={href}>
+            <Link href={href} className="group block h-full">
+              <span className="flex h-[6.700rem] items-end justify-center">
+                <span className="v-lift flex items-end justify-center">{thing}</span>
+              </span>
+              <span className="v-ledge block" aria-hidden="true" />
+              <span className="block px-2 pt-3 text-center">
+                <span className="title block text-[16px] text-ivory-100 group-hover:text-ivory-50">{t(key)}</span>
+                <span className="mx-auto mt-1 block max-w-[22ch] text-[13px] leading-snug text-ivory-400">{text}</span>
+              </span>
             </Link>
           </li>
         ))}
@@ -156,10 +205,13 @@ function Further() {
   );
 }
 
-/** What is left, as a rule: solid what is free, hatched what is already promised. Opening it shows the sum. */
-function Hero({ o, actions }: { o: BudgetOverview; actions: ReactNode }) {
+const NONE: never[] = [];
+/** What is left, then what it makes for each day until the pay; the sum opens under it. */
+function Hero({ o, actions, onNote }: { o: BudgetOverview; actions: ReactNode; onNote: (cents: number) => void }) {
   const t = useT();
   const [open, setOpen] = useState(false);
+  const [price, setPrice] = useState("");
+  const days = useInsights().data?.days ?? NONE;
   const { summary: s, detail: d } = o;
   const kept = d.subscriptionsTotal + d.envelopesTotal - Math.min(0, d.planned);
   const held = Math.max(1, s.balance + Math.max(0, d.planned));
@@ -171,32 +223,44 @@ function Hero({ o, actions }: { o: BudgetOverview; actions: ReactNode }) {
         <h1 className="title text-[19px] text-ivory-200">{t("budget.remaining")}</h1>
         <div className="flex items-center gap-1">{actions}</div>
       </div>
-      <p className={`mt-3 md:mt-1 ${s.remaining < 0 ? "text-loss-500" : "text-ivory-50"}`}>
-        <BigMoney cents={s.remaining} className="text-[clamp(5.2rem,17vw,11.5rem)]" />
-      </p>
-      <p className="voice mt-5 max-w-[40ch] text-[clamp(1.15rem,2vw,1.6rem)] text-ivory-300">
-        {today
-          ? t("budget.untilToday")
-          : s.remaining > 0
-            ? t(s.daysLeft === 1 ? "budget.until1" : "budget.until", { date: fmtDay(s.nextPayday), n: s.daysLeft, amount: euro(s.perDay, { round: s.perDay >= 1000 }) })
-            : t("budget.untilShort", { date: fmtDay(s.nextPayday), n: s.daysLeft })}
-      </p>
-      {!today && s.remaining > 0 && s.daysLeft > 1 && (
-        <p className="mt-3 text-[17px] text-ivory-100">{s.today >= 100 ? t("budget.todayLeft", { amount: euro(s.today, { round: s.today >= 1000 }) }) : s.today >= 0 ? t("budget.todayDone") : t("budget.todayOver", { amount: euro(-s.today, { round: s.today <= -1000 }) })}</p>
-      )}
-      <button type="button" className="group mt-8 block w-full text-left" aria-expanded={open} aria-controls="budget-sum" onClick={() => setOpen(!open)}>
-        <span className="relative block h-5 w-full overflow-hidden rounded-[2px] md:h-6" aria-hidden="true">
-          <span className="hatch absolute inset-0 text-ivory-600" />
-          <span className="absolute inset-y-0 left-0 bg-ivory-100" style={{ width: `${free * 100}%` }} />
-          {free > 0 && free < 1 && <span className="absolute inset-y-0 w-[3px] bg-ink-950" style={{ left: `calc(${free * 100}% - 1px)` }} />}
-        </span>
-        <span className="mt-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 text-[13px] text-ivory-400">
-          <span>{t("budget.ruleFree")}</span>
-          <span>{kept > 0 ? t("budget.ruleKept", { amount: euro(kept, { round: true }) }) : t("budget.ruleNone")}</span>
-        </span>
-        <span className="link mt-3 inline-block group-hover:text-ivory-50">{t(open ? "budget.hideSum" : "budget.showSum")}</span>
-      </button>
-      {open && <Sum id="budget-sum" d={d} payday={s.nextPayday} />}
+      <div className="mt-3 grid items-end gap-x-12 gap-y-5 md:mt-1 lg:grid-cols-[auto_minmax(16rem,1fr)]">
+        <p className={s.remaining < 0 ? "text-loss-500" : "text-ivory-50"}>
+          <BigMoney cents={s.remaining} className="text-[clamp(5.2rem,15vw,10.5rem)]" />
+        </p>
+        <div className="lg:pb-5">
+          <p className="voice max-w-[34ch] text-[clamp(1.1rem,1.7vw,1.4rem)] leading-snug text-ivory-300">
+            {today
+              ? t("budget.untilToday")
+              : s.remaining > 0
+                ? t(s.daysLeft === 1 ? "budget.until1" : "budget.until", { date: fmtDay(s.nextPayday), n: s.daysLeft, amount: euro(s.perDay, { round: s.perDay >= 1000 }) })
+                : t("budget.untilShort", { date: fmtDay(s.nextPayday), n: s.daysLeft })}
+          </p>
+          {!today && s.remaining > 0 && s.daysLeft > 1 && (
+            <p className="mt-2 text-[17px] text-ivory-50">{s.today >= 100 ? t("budget.todayLeft", { amount: euro(s.today, { round: s.today >= 1000 }) }) : s.today >= 0 ? t("budget.todayDone") : t("budget.todayOver", { amount: euro(-s.today, { round: s.today <= -1000 }) })}</p>
+          )}
+        </div>
+      </div>
+      {!today && <Counter o={o} days={days} price={Math.max(0, typedCents(price) ?? 0)} className="mt-10 md:mt-12" />}
+      <div className="mt-9 grid gap-x-16 gap-y-10 lg:grid-cols-2">
+        <Afford o={o} price={price} onPrice={setPrice} onNote={onNote} />
+        <div>
+          <button type="button" className="group block w-full text-left" aria-expanded={open} aria-controls="budget-sum" onClick={() => setOpen(!open)}>
+            <span className="flex items-baseline justify-between gap-6">
+              <span className="title text-[19px] text-ivory-50">{t("vault.free")}</span>
+              <span className="link text-sm group-hover:text-ivory-50">{t(open ? "budget.hideSum" : "budget.showSum")}</span>
+            </span>
+            <span className="relative mt-4 block h-9 w-full" aria-hidden="true">
+              <span className="hatch absolute inset-0 text-ivory-500/80 shadow-[inset_0_0_0_1px_rgb(var(--ivory-500)/.5)]" />
+              {free > 0 && <span className="v-ingot-bar !top-0 !h-full transition-[filter] group-hover:brightness-110" style={{ width: `${Math.max(2, free * 100)}%` }} />}
+            </span>
+            <span className="mt-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 text-[14px] text-ivory-300">
+              <span>{t("budget.ruleFree")}</span>
+              <span>{kept > 0 ? t("budget.ruleKept", { amount: euro(kept, { round: true }) }) : t("budget.ruleNone")}</span>
+            </span>
+          </button>
+          {open && <Sum id="budget-sum" d={d} payday={s.nextPayday} />}
+        </div>
+      </div>
     </section>
   );
 }
@@ -249,29 +313,35 @@ function Sum({ id, d, payday }: { id: string; d: BudgetRemaining; payday: string
   );
 }
 
+/** Notes pegged on a string: the crimson ones are wrong, the others can wait. */
 function Attention({ items }: { items: BudgetOverview["summary"]["attention"] }) {
   const t = useT();
   const [all, setAll] = useState(false);
   const shown = all ? items : items.slice(0, 4);
   return (
     <section>
-      <SectionTitle>{t("budget.attention")}</SectionTitle>
-      <ul>
+      <SectionTitle
+        action={
+          items.length > 4 && (
+            <button className={linkClass} onClick={() => setAll(!all)}>
+              {all ? t("budget.less") : t("budget.moreN", { n: items.length - 4 })}
+            </button>
+          )
+        }
+      >
+        {t("budget.attention")}
+      </SectionTitle>
+      <ul className="v-notes">
         {shown.map((a, i) => (
-          <li key={`${a.kind}${i}`} className="row">
-            <Link href={a.href} className="group flex min-h-12 items-center gap-4 py-2.5 text-[15px]">
-              <span className={`h-5 w-1 shrink-0 rounded-[2px] ${a.level === "warn" ? "bg-crimson-500" : "bg-ink-600"}`} aria-hidden="true" />
-              <span className="min-w-0 flex-1 text-ivory-200 group-hover:text-ivory-50">{a.title}</span>
-              <span className="link shrink-0 max-sm:sr-only">{t(`budget.att.${a.kind}`)}</span>
+          <li key={`${a.kind}${i}`} className="v-note-slot" style={{ "--i": i } as CSSProperties}>
+            <Link href={a.href} className={`v-note ${a.level === "warn" ? "is-warn" : ""}`}>
+              <span className="v-peg" aria-hidden="true" />
+              <span className="block flex-1 text-[15px] font-medium leading-snug">{a.title}</span>
+              <span className="mt-4 block text-[13px] font-semibold underline decoration-1 underline-offset-4">{t(`budget.att.${a.kind}`)}</span>
             </Link>
           </li>
         ))}
       </ul>
-      {items.length > 4 && (
-        <button className="link relative before:absolute before:-inset-x-1 before:-inset-y-2.5 mt-3" onClick={() => setAll(!all)}>
-          {all ? t("budget.less") : t("budget.moreN", { n: items.length - 4 })}
-        </button>
-      )}
     </section>
   );
 }
@@ -300,7 +370,7 @@ function Spending({ o }: { o: BudgetOverview }) {
     <section>
       <SectionTitle>{t("budget.byCategory")}</SectionTitle>
       <Say>{average ? t("budget.byCategoryLine", { amount: euro(total, { round: true }), average: euro(average, { round: true }) }) : t("budget.byCategoryFirst", { amount: euro(total, { round: true }) })}</Say>
-      <CategoryBars rows={o.categories} limit={all ? undefined : 7} />
+      <Ingots rows={all ? o.categories : o.categories.slice(0, 7)} />
       {o.categories.length > 7 && (
         <button className="link relative before:absolute before:-inset-x-1 before:-inset-y-2.5 mt-4" onClick={() => setAll(!all)}>
           {all ? t("budget.less") : t("common.seeAll")}
