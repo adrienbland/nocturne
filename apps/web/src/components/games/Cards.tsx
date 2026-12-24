@@ -220,7 +220,7 @@ export default function Cards({ trial, hud, live, end }: GameProps) {
     beast(g, k, now, phone ? 90 : 190);
     g.save();
     g.scale(1.12, 1.12);
-    if (phone) g.translate(20, 0);
+    if (phone) g.translate(46, 0);
     g.fillStyle = "rgb(0 0 0 / .5)";
     g.beginPath();
     g.ellipse(a.hero.x + 8, 5, 78, 8, 0, 0, 7);
