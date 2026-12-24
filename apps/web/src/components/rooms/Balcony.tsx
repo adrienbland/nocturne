@@ -15,6 +15,7 @@ import { useTown } from "../realm/moon/place";
 import { openNight } from "../realm/secrets/overlays";
 import { citadel, heaven, mist, range, road, wood } from "./country";
 import { Lantern } from "./lantern";
+import { useHere } from "../home/awake";
 import { at, Room, useBeat, useRoom, type RoomObject } from "./Room";
 
 /**
@@ -176,7 +177,7 @@ export function Balcony() {
   const day = useToday().data;
   const deadlines = useDeadlines().data ?? day?.deadlines;
   const habits = useHabits().data ?? day?.habits;
-  const beat = useBeat(4200);
+  const beat = useBeat(4200, useHere());
   const town = useTown();
   const minute = useTenMinutes();
   const contracts = day?.contracts ?? [];

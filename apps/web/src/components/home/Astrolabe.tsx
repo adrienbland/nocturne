@@ -296,9 +296,9 @@ function Next({ list }: { list: Coming[] }) {
   const days = inDays(c);
   const body = (
     <>
-      <span className="block text-[15px] text-ivory-300">{on ? t("home.nowOn") : t("home.next")}</span>
+      <span className="block text-[15px] text-ivory-300">{on ? t(c.end ? "sky.nowUntil" : "home.nowOn") : t("home.next")}</span>
       <span className="figure mt-1.5 block text-[3.5rem] leading-[0.85] text-ivory-50">{days > 1 ? days : hm(on && c.end ? c.end : c.at)}</span>
-      <span className="mt-1.5 block text-sm text-ivory-300">{days > 1 ? `${t("home.days")}, ${when(c)}` : on && c.end ? t("sky.end") : days === 1 ? t("home.tomorrow") : c.end ? t("home.until", { t: hm(c.end) }) : ""}</span>
+      <span className="mt-1.5 block text-sm text-ivory-300">{days > 1 ? `${t("home.days")}, ${when(c)}` : on && c.end ? "" : days === 1 ? t("home.tomorrow") : c.end ? t("home.until", { t: hm(c.end) }) : ""}</span>
       <span className="title mt-2.5 line-clamp-3 text-[1.05rem] leading-tight text-ivory-50 [overflow-wrap:anywhere]">{c.title}</span>
       {c.where && <span className="mt-1 line-clamp-1 text-[13px] text-ivory-300">{c.where}</span>}
     </>
