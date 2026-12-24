@@ -37,6 +37,7 @@ const FORGE: Record<string, Spot> = {
 const deep: Record<string, Spot> = { "/projects": { x: 210, h: "band", phone: 470 }, "/code": { x: 2660, h: "band", phone: 540 } };
 const forgeSpots = () => {
   const [, top] = /^(\/projects|\/code)\/./.exec(location.pathname) ?? [];
+  if (location.pathname === "/code" && location.search.includes("repo=")) return { ...FORGE, "/code": deep["/code"]! };
   return top ? { ...FORGE, [decodeURIComponent(location.pathname)]: deep[top]! } : FORGE;
 };
 
