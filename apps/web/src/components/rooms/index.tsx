@@ -15,11 +15,14 @@ const load = {
   school: () => import("./Library"),
   forge: () => import("./Smithy"),
   money: () => import("./Vault"),
+  lab: () => import("./Observatory"),
 };
 const Balcony = lazy(() => load.today().then((m) => ({ default: m.Balcony })));
 const Tower = lazy(() => load.server().then((m) => ({ default: m.Tower })));
 const LibraryRoom = lazy(() => load.school().then((m) => ({ default: m.LibraryRoom })));
 const VaultRoom = lazy(() => load.money().then((m) => ({ default: m.VaultRoom })));
+
+const Observatory = lazy(() => load.lab().then((m) => ({ default: m.Observatory })));
 
 const Smithy = lazy(() => load.forge().then((m) => ({ default: m.Smithy })));
 
@@ -35,6 +38,18 @@ const deep: Record<string, Spot> = { "/projects": { x: 210, h: "band", phone: 47
 const forgeSpots = () => {
   const [, top] = /^(\/projects|\/code)\/./.exec(location.pathname) ?? [];
   return top ? { ...FORGE, [decodeURIComponent(location.pathname)]: deep[top]! } : FORGE;
+};
+
+/** A world or a system being watched only keeps a strip of the dome. */
+const LAB: Record<string, Spot> = {
+  "/languages": { x: 0, h: "full", phone: 560 },
+  "/typing": { x: 860, phone: 640 },
+  "/simulations": { x: 1720, phone: 520 },
+  "/models": { x: 2580, phone: 740 },
+};
+const labSpots = () => {
+  const deep = /^\/simulations\/./.test(location.pathname) || /^\/languages\/./.test(location.pathname);
+  return deep ? { ...LAB, [decodeURIComponent(location.pathname)]: location.pathname.startsWith("/s") ? ({ x: 1860, h: "band", phone: 500 } as Spot) : ({ x: 120, h: "low", phone: 560 } as Spot) } : LAB;
 };
 
 /** A book in hand: the eye stands before the shelf of its block, one step further for each number. */
@@ -80,6 +95,12 @@ export const ROOMS: Record<string, Place | undefined> = {
     room: Smithy,
     get spots() {
       return forgeSpots();
+    },
+  },
+  lab: {
+    room: Observatory,
+    get spots() {
+      return labSpots();
     },
   },
   server: {
