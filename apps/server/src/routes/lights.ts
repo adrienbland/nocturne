@@ -1,7 +1,7 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
-import type { KeyboardLights, LightMoment, LightPicture, LightSettings } from "@nocturne/shared";
+import type { KeyboardLights, LightMoment, LightPicture, LightScene, LightSettings } from "@nocturne/shared";
 import { LightHub, SCENES, cleanMessage } from "../services/lights.js";
-import { DEMO, DEMO_MS, LightScenes } from "../services/light-scenes.js";
+import { DEMO, DEMO_MS, LightScenes, sceneDemo } from "../services/light-scenes.js";
 import { AgentError } from "../services/agent.js";
 import type { Hub } from "./module.js";
 
@@ -46,12 +46,19 @@ export function registerLightRoutes(hub: Hub) {
     },
   );
 
-  app.post<{ Body: { output: string } }>(
+  /** One keyboard, or what a scene looks like everywhere. */
+  app.post<{ Body: { output?: string; scene?: LightScene } }>(
     "/api/lights/test",
-    { schema: { body: { type: "object", required: ["output"], additionalProperties: false, properties: { output: { type: "string", maxLength: 60 } } } } },
+    {
+      schema: {
+        body: { type: "object", minProperties: 1, maxProperties: 1, additionalProperties: false, properties: { output: { type: "string", maxLength: 60 }, scene: { type: "string", enum: [...SCENES] } } },
+      },
+    },
     async (req, reply) => {
-      if (req.body.output === "laptop") await lights.laptopStatus();
-      return lights.test(req.body.output, DEMO, DEMO_MS) ? { ms: DEMO_MS } : reply.code(409).send({ error: "Ce clavier n'est pas connecté." });
+      const { output, scene } = req.body;
+      if (output === "laptop") await lights.laptopStatus();
+      const show = scene ? sceneDemo(scene) : { steps: DEMO, ms: DEMO_MS };
+      return lights.test(output ?? "*", show.steps, show.ms) ? { ms: show.ms } : reply.code(409).send({ error: "Ce clavier n'est pas connecté." });
     },
   );
 

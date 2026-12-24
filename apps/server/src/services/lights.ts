@@ -23,8 +23,9 @@ const DEFAULTS: LightSettings = {
 export const EXPIRES_MS = 5 * 60_000;
 /** A picture that stays is said again: the relay gives up a keyboard nobody speaks about for 5 minutes. */
 const REPEAT_MS = 60_000;
-const PER_SECOND = 30;
-const BURST = 6;
+/** One writing takes a keyboard about 20 ms, and its maker asks for some rest between two. */
+const PER_SECOND = 16;
+const BURST = 4;
 
 const HEX = /^#[0-9a-f]{6}$/i;
 const CODE = /^[A-Za-z0-9]{1,20}$/;
@@ -119,7 +120,7 @@ const scale = (m: LightMessage, k: number): LightMessage => {
 
 type Send = (m: LightMessage) => void;
 
-/** At most 30 messages a second. Of the pictures that wait, only the last one matters. */
+/** At most 16 messages a second. Of the pictures that wait, only the last one matters. */
 class Output {
   private tokens = BURST;
   private at = Date.now();
@@ -474,22 +475,35 @@ export class LightHub {
     }
   }
 
-  /** A few seconds of colours on one keyboard, chosen or not. False when it is not there. */
-  test(id: string, demo: { at: number; m: LightPicture | LightEffect }[], total: number): boolean {
-    const mine = this.outputs().filter((o) => o.id === id);
-    for (const { out } of mine) {
-      out.heldUntil = Date.now() + total;
-      for (const { at, m } of demo)
-        setTimeout(() => {
-          const x = this.level(m);
+  /**
+   * A few seconds of colours: on one keyboard, chosen or not, or ("*") on the chosen ones and on the
+   * screen. False when nothing is there to show them.
+   */
+  test(id: string, steps: { at: number; m: LightPicture | LightEffect }[], total: number): boolean {
+    const all = id === "*";
+    const mine = this.outputs().filter((o) => (all ? this.enabled(o.id) : o.id === id));
+    const seen = all ? [...this.viewers] : [];
+    const until = Date.now() + total;
+    for (const { out } of mine) out.heldUntil = until;
+    for (const { at, m } of steps)
+      setTimeout(() => {
+        const x = this.level(m);
+        for (const { out } of mine) {
+          // Another test began meanwhile.
+          if (out.heldUntil !== until) continue;
           if ("flash" in x || "wave" in x) out.play(x, true);
           else out.show(x as LightPicture, true);
-        }, at).unref();
-      setTimeout(() => {
-        out.heldUntil = 0;
-        out.show(this.shown && this.enabled(id) ? this.level(this.shown) : null);
-      }, total).unref();
-    }
-    return mine.length > 0;
+        }
+        for (const v of seen) if (this.viewers.has(v)) v(m);
+      }, at).unref();
+    setTimeout(() => {
+      for (const o of mine) {
+        if (o.out.heldUntil !== until) continue;
+        o.out.heldUntil = 0;
+        o.out.show(this.shown && this.enabled(o.id) ? this.level(this.shown) : null);
+      }
+      for (const v of seen) if (this.viewers.has(v)) v(this.shown ?? { off: true });
+    }, total).unref();
+    return mine.length + seen.length > 0;
   }
 }

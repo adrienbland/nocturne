@@ -3,7 +3,9 @@ import { test } from "node:test";
 import { accuracy, backspace, backspaceWord, curve, finished, newRun, rightChars, type } from "../../web/src/components/learn/typing/engine.js";
 import { canType, COLOURS, FINGERS, fingerOf, HOME, KEY, KEYS, strokesFor, WIDTH, zoneOf } from "../../web/src/components/learn/typing/keyboard.js";
 import { currentLesson, freeText, learnedAt, LESSONS, lessonText, random, weaknesses, weakText } from "../../web/src/components/learn/typing/lessons.js";
-import { LightSender, picture } from "../../web/src/components/learn/typing/lights.js";
+import { frame } from "../src/services/lights.js";
+import { colourOf } from "../../web/src/components/lights/render.js";
+import { effectOf, milestone, picture } from "../../web/src/components/learn/typing/lights.js";
 import { fingerText, GAMES, LETTERS_KNOWN, makePlan, onBeat, ownText, sessionSteps, spoken, stepSpec, survival, weakestFinger } from "../../web/src/components/learn/typing/plans.js";
 import { SNIPPETS } from "../../web/src/components/learn/typing/snippets.js";
 import { EN_SENTENCES, EN_WORDS, FR_SENTENCES, FR_WORDS } from "../../web/src/components/learn/typing/words.js";
@@ -144,33 +146,23 @@ test("lights: the picture follows the mode, zones get one colour each", () => {
   for (const c of Object.values(guide.keys)) assert.match(c, /^#[0-9a-f]{6}$/);
 });
 
-test("lights: latest picture only, spaced out, given back on failure", async () => {
-  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-  const sent: string[] = [];
-  let restored = 0;
-  let failed = 0;
-  const s = new LightSender({ put: async (b) => (sent.push(b), wait(5)), restore: () => restored++, failed: () => failed++ }, 40);
-  for (let i = 0; i < 50; i++) s.show({ keys: { KeyA: `#0000${String(i).padStart(2, "0")}` }, base: "#000000" });
-  await wait(20);
-  assert.equal(sent.length, 1);
-  assert.match(sent[0]!, /#000049/);
-  s.show({ keys: {}, base: "#111111" });
-  s.show({ keys: {}, base: "#222222" });
-  await wait(80);
-  assert.equal(sent.length, 2);
-  assert.match(sent[1]!, /#222222/);
-  s.rest();
-  assert.equal(restored, 1);
-  s.stop();
-  s.show({ keys: {}, base: "#333333" });
-  await wait(60);
-  assert.equal(sent.length, 2);
+test("lights: what answers a stroke", () => {
+  const h = { ok: true, code: "KeyF", want: "KeyF", word: false, combo: 3 };
+  assert.equal(effectOf(h), null);
+  const red = effectOf({ ...h, ok: false, want: "KeyG", combo: 0 }) as { flash: { keys: string[] } };
+  assert.ok(red.flash.keys.includes("KeyF") && !red.flash.keys.includes("KeyG"));
+  assert.deepEqual((effectOf({ ...h, word: true }) as typeof red).flash.keys, ["Space"]);
+  assert.equal((effectOf({ ...h, combo: 50, word: true }) as unknown as { wave: { from: string } }).wave.from, "KeyF");
+  assert.deepEqual([19, 20, 50, 99, 100, 150, 200].filter(milestone), [20, 50, 100, 200]);
+});
 
-  const bad = new LightSender({ put: async () => Promise.reject(new Error("down")), restore: () => restored++, failed: () => failed++ }, 1);
-  bad.show({ keys: {}, base: "#000000" });
-  await wait(20);
-  assert.equal(failed, 1);
-  assert.equal(restored, 2);
+test("lights: the screen draws what the laptop shows", () => {
+  const p = picture("fingers", { perKey: true }, null, new Set());
+  for (const e of [{ flash: { color: "#ff0000", ms: 200, keys: ["KeyA"] } }, { wave: { color: "#ffffff", ms: 900, from: "KeyF" } }, { wave: { color: "#ffb400", ms: 900 } }])
+    for (const at of [0, 60, 300, 700]) {
+      const there = frame(p, e, at);
+      for (const k of KEYS.filter((k) => k.code !== "Fn")) assert.equal(colourOf(k.code, p, e, at), there.keys[k.code] ?? there.base, `${k.code} ${at}`);
+    }
 });
 
 const input = (o: object = {}) => ({

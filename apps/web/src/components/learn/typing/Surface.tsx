@@ -2,6 +2,7 @@ import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayou
 import { useT } from "../../../i18n";
 import { accuracy, backspace, backspaceWord, finished, newRun, rightChars, type, wpm, type Run } from "./engine";
 import { COLOURS, strokesFor, type Stroke } from "./keyboard";
+import type { Hit } from "./lights";
 
 /**
  * Where one types. A hidden field takes the text through `beforeinput` and composition events, so
@@ -31,6 +32,8 @@ interface Props {
   perfect?: boolean;
   /** Where the caret is, after every key. */
   onAt?: (at: number) => void;
+  /** Every stroke, as it is judged. */
+  onHit?: (h: Hit) => void;
   onReplay?: () => void;
   stopOnError: boolean;
   onFinish: (run: Run, durationMs: number) => void;
@@ -70,7 +73,7 @@ const Word = memo(function Word({ chars, start, typed, blocked, code, masked, bl
 /** Always something to delete, or some browsers send no event for Backspace. */
 const FILL = "xx xx";
 
-export const Surface = forwardRef<SurfaceHandle, Props>(function Surface({ text, code, seconds, limit, pace, beat, sound, masked = false, blind = false, perfect = false, onAt, onReplay, stopOnError, onFinish, onRestart, onNext, onKeys, onOtherLayout }, ref) {
+export const Surface = forwardRef<SurfaceHandle, Props>(function Surface({ text, code, seconds, limit, pace, beat, sound, masked = false, blind = false, perfect = false, onAt, onHit, onReplay, stopOnError, onFinish, onRestart, onNext, onKeys, onOtherLayout }, ref) {
   const t = useT();
   const run = useRef<Run>(newRun(text));
   const [, draw] = useState(0);
@@ -87,9 +90,10 @@ export const Surface = forwardRef<SurfaceHandle, Props>(function Surface({ text,
   const lastCode = useRef("");
   const odd = useRef(0);
   const down = useRef(new Set<string>());
+  const row = useRef({ combo: 0, clean: true });
   const ghost = useRef<HTMLSpanElement>(null);
-  const props = useRef({ onFinish, onRestart, onNext, onKeys, onOtherLayout, onAt, onReplay, stopOnError, limit });
-  props.current = { onFinish, onRestart, onNext, onKeys, onOtherLayout, onAt, onReplay, stopOnError, limit };
+  const props = useRef({ onFinish, onRestart, onNext, onKeys, onOtherLayout, onAt, onHit, onReplay, stopOnError, limit });
+  props.current = { onFinish, onRestart, onNext, onKeys, onOtherLayout, onAt, onHit, onReplay, stopOnError, limit };
 
   useImperativeHandle(ref, () => ({ focus: () => field.current?.focus({ preventScroll: true }) }));
 
@@ -142,7 +146,14 @@ export const Surface = forwardRef<SurfaceHandle, Props>(function Surface({ text,
     (data: string, now: number) =>
       step(now, (r) => {
         for (const c of data.replace(/\r\n?/g, "\n").replace(/[’]/g, "'").replace(/\u00a0/g, " ")) {
+          const want = r.target[r.typed.length];
+          if (want === undefined) break;
           const ok = type(r, c, now, { stopOnError: props.current.stopOnError, autoIndent: code });
+          const seam = !want.trim();
+          row.current.combo = ok ? row.current.combo + 1 : 0;
+          if (!ok) row.current.clean = false;
+          props.current.onHit?.({ ok, code: lastCode.current, want: strokesFor(want)[0]?.code ?? null, word: ok && seam && row.current.clean, combo: row.current.combo });
+          if (ok && seam) row.current.clean = true;
           if (ok && /[a-z]/.test(c) && /^Key|^Semicolon$/.test(lastCode.current) && strokesFor(c)[0]?.code !== lastCode.current && ++odd.current === 6) props.current.onOtherLayout();
         }
       }),

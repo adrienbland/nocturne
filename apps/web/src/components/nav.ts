@@ -82,6 +82,7 @@ export const SPACES: Space[] = [
       { path: "/server/network", label: "nav.network", icon: "shield", key: "n" },
       { path: "/server/access", label: "nav.access", icon: "terminal" },
       { path: "/server/automations", label: "nav.automations", icon: "bolt", key: "a" },
+      { path: "/lights", label: "nav.lights", icon: "keyboard" },
       { path: "/server/log", label: "nav.log", icon: "file" },
     ],
   },

@@ -49,6 +49,29 @@ export const DEMO: { at: number; m: LightPicture | LightEffect }[] = [
 ];
 export const DEMO_MS = 5000;
 
+/** What each scene looks like, in a few seconds, for the page of the lights. */
+export function sceneDemo(scene: LightScene, now = new Date()): { steps: { at: number; m: LightPicture | LightEffect }[]; ms: number } {
+  const dark = (c: string): LightPicture => ({ base: dim(c, 0.05), keys: {} });
+  switch (scene) {
+    case "typing":
+      return { steps: DEMO, ms: DEMO_MS };
+    case "focus":
+      return { steps: Array.from({ length: 27 }, (_, i) => ({ at: i * 110, m: focusPicture(i / 26) })), ms: 3800 };
+    case "deadline":
+      return { steps: Array.from({ length: 25 }, (_, i) => ({ at: i * 120, m: deadlinePicture(60 - i * 2.5) })), ms: 3800 };
+    case "build":
+      return { steps: [{ at: 0, m: buildPicture() }, { at: 200, m: wave(LED.ember, 1200) }, { at: 1900, m: wave(LED.sage, 1100) }], ms: 3400 };
+    case "alert":
+      return { steps: [{ at: 0, m: alertPicture() }, { at: 30, m: flash(LED.crimson, 500) }], ms: 2600 };
+    case "games":
+      return { steps: [{ at: 0, m: dark(LED.sage) }, { at: 50, m: wave(LED.sage, 1000, "KeyF") }, { at: 1500, m: wave(LED.blue, 1000, "KeyJ") }], ms: 2900 };
+    case "realm":
+      return { steps: [{ at: 0, m: dark(LED.gold) }, { at: 50, m: wave(LED.crimson, 600) }, { at: 1000, m: wave(LED.gold, 1000) }, { at: 2100, m: wave(LED.ivory, 1200) }], ms: 3600 };
+    case "mood":
+      return { steps: [{ at: 0, m: moodPicture(now) }], ms: 3000 };
+  }
+}
+
 /** What an event of the hub looks like; null: it stays quiet. */
 export function onEvent(e: Pick<HubEvent, "type" | "level">): { scene: LightScene; do: "running" | "over" | "alert" | "effects"; effects: LightEffect[] } | null {
   const [area = "", what = ""] = [e.type.split(".")[0], e.type.split(".").slice(1).join(".")];

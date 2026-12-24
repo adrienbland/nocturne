@@ -136,6 +136,11 @@ export function SettingsPage({ onLogout }: { onLogout: () => void }) {
         <SwitchRow label={t("settings.sound")} checked={p.sound} onChange={(sound) => setPrefs({ sound })} />
       </Group>
       <NotifyAndDesktop />
+      <Group title={t("lights.settings")} lead={t("lights.settingsLead")}>
+        <Link href="/lights" className="pill-line">
+          {t("lights.settingsOpen")}
+        </Link>
+      </Group>
       <MoodlePanel />
       <ConnectionsPanel />
       <TwoFactorPanel />

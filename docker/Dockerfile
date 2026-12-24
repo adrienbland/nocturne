@@ -15,6 +15,8 @@ COPY apps/web/package.json apps/web/
 RUN pnpm install --frozen-lockfile
 COPY packages/ packages/
 COPY apps/ apps/
+# The relay of the keyboard lights: its source goes into the installer the page gives.
+COPY pc/ pc/
 RUN pnpm build \
  && pnpm --filter @nocturne/server deploy --prod /out \
  && rm -rf /out/dist && cp -r apps/server/dist /out/dist

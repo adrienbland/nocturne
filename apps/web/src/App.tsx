@@ -9,6 +9,7 @@ import { Shell } from "./components/Shell";
 import { Skeleton } from "./components/ui";
 import { UpdatePrompt } from "./components/UpdatePrompt";
 import { AskHost, ContextMenuHost, Toaster } from "./components/ContextMenu";
+import { LightMoments } from "./components/lights/Moments";
 import { Reminders } from "./components/Reminders";
 import { Realm } from "./components/realm/Realm";
 import { XpLayer } from "./components/XpLayer";
@@ -53,6 +54,7 @@ const ROUTES: [string, ComponentType][] = [
   ["/code", page(() => import("./pages/Code"), "CodePage")],
   ["/journal", page(() => import("./pages/Journal"), "JournalPage")],
   ["/server/*?", page(() => import("./pages/Server"), "ServerPage")],
+  ["/lights", page(() => import("./pages/Lights"), "LightsPage")],
   ["/languages/*?", page(() => import("./pages/Languages"), "LanguagesPage")],
   ["/typing", page(() => import("./pages/Typing"), "TypingPage")],
   ["/simulations/*?", page(() => import("./pages/Simulations"), "SimulationsPage")],
@@ -116,6 +118,7 @@ function Gate() {
       <NotificationsDrawer />
       <XpLayer />
       <Realm />
+      <LightMoments />
       <UpdatePrompt />
       <ContextMenuHost />
       <AskHost />

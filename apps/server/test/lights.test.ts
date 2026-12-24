@@ -50,7 +50,7 @@ test("lights: rows fill and empty", () => {
   assert.equal(onEvent({ type: "note.captured", level: "info" }), null);
 });
 
-test("lights: who wins, what expires, thirty messages a second, the quiet hours", (t) => {
+test("lights: who wins, what expires, sixteen messages a second, the quiet hours", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: new Date("2026-01-15T15:00:00").getTime() });
   const db = openDatabase(":memory:");
   const hub = new LightHub(db, null);
@@ -73,7 +73,7 @@ test("lights: who wins, what expires, thirty messages a second, the quiet hours"
     hub.show("typing", "a", pic(`#0000${(i % 256).toString(16).padStart(2, "0")}`));
     t.mock.timers.tick(10);
   }
-  assert.ok(got.length <= 3 * 30 + 6 && got.length > 60, `${got.length} in 3 s`);
+  assert.ok(got.length <= 3 * 16 + 5 && got.length > 40, `${got.length} in 3 s`);
   t.mock.timers.tick(100);
   assert.deepEqual(got.at(-1), pic("#00002b"), "the last picture always arrives");
 

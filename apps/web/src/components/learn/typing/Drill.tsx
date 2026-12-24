@@ -1,6 +1,7 @@
 import type { TypingOverview, TypingRunInput, TypingRunResult } from "@nocturne/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { Link } from "wouter";
 import { useT } from "../../../i18n";
 import { api } from "../../../lib/api";
 import { emitXp } from "../../../lib/xp";
@@ -12,13 +13,13 @@ import { Hands } from "./Hands";
 import { KEY, strokesFor, type Stroke } from "./keyboard";
 import { activeFingers, Keyboard } from "./Keyboard";
 import { learnedAt, LESSONS } from "./lessons";
-import type { LightMode } from "./lights";
+import type { Hit, LightMode } from "./lights";
 import { onBeat, type Plan } from "./plans";
 import { setTyping, touchOnly, useTypingPrefs } from "./prefs";
 import { Results, type Finished } from "./Results";
 import { Signal, useSignal } from "./signal";
 import { Surface, type SurfaceHandle } from "./Surface";
-import { useKeyboardInfo, useLights } from "./useLights";
+import { useKeyboardInfo, useLights, useLitKeyboards } from "./useLights";
 
 /** One exercise from the first key to its result: the text, the keyboard, the hands, the lights, the score. */
 export function Drill({
@@ -47,7 +48,7 @@ export function Drill({
   const p = useTypingPrefs();
   const [next] = useState(() => new Signal<Stroke | null>(null));
   const [down] = useState(() => new Signal<ReadonlySet<string>>(new Set()));
-  const [lightsFailed, setLightsFailed] = useState(false);
+  const hit = useRef<(h: Hit) => void>(() => undefined);
   const [result, setResult] = useState<Finished | null>(null);
   const [otherLayout, setOtherLayout] = useState(false);
   const [round, setRound] = useState(0);
@@ -85,6 +86,7 @@ export function Drill({
       ms,
     };
     setResult(done);
+    if (done.accuracy >= 95 && run.strokes >= 30) hit.current({ ok: true, code: "", want: null, word: false, combo: 0, end: true });
     onDone?.(done);
     if (run.strokes < 10) return;
     save.mutate({
@@ -140,7 +142,7 @@ export function Drill({
   const headline = result ? verdict(plan, result, save.data ?? null, t) : undefined;
   return (
     <>
-      <Lights next={next} learned={learned} off={!!plan.blind} onFailed={setLightsFailed} />
+      <Lights next={next} learned={learned} off={!!plan.blind} hit={hit} />
       {result ? (
         <Results
           result={result}
@@ -183,6 +185,7 @@ export function Drill({
                 place.current = at;
                 say(false);
               }}
+              onHit={(h) => hit.current(h)}
               onReplay={plan.says ? () => say(true) : undefined}
               onFinish={finish}
               onRestart={restart}
@@ -195,7 +198,7 @@ export function Drill({
           </div>
           <aside className="space-y-7 xl:pt-8">
             {side}
-            {!plan.blind && <Options failed={lightsFailed} />}
+            {!plan.blind && <Options />}
           </aside>
         </div>
       )}
@@ -220,10 +223,15 @@ function verdict(plan: Plan, r: Finished, saved: TypingRunResult | null, t: Retu
 }
 
 /** Lights the real keyboard; draws nothing. */
-function Lights({ next, learned, off, onFailed }: { next: Signal<Stroke | null>; learned: ReadonlySet<string>; off: boolean; onFailed: (v: boolean) => void }) {
+function Lights({ next, learned, off, hit }: { next: Signal<Stroke | null>; learned: ReadonlySet<string>; off: boolean; hit: MutableRefObject<(h: Hit) => void> }) {
   const mode = useTypingPrefs().lights;
-  const failed = useLights(off ? "off" : mode, useSignal(next), learned);
-  useEffect(() => onFailed(failed), [failed, onFailed]);
+  const effects = useTypingPrefs().effects;
+  const play = useLights(off ? "off" : mode, next, learned);
+  useEffect(() => {
+    // Without effects a stroke still keeps the picture alive.
+    hit.current = effects ? play : (h) => play({ ...h, ok: true, word: false, combo: 0, end: false });
+    return () => void (hit.current = () => undefined);
+  }, [play, effects, hit]);
   return null;
 }
 
@@ -264,18 +272,22 @@ function NextKey({ next }: { next: Stroke | null }) {
   );
 }
 
-function Options({ failed }: { failed: boolean }) {
+function Options() {
   const t = useT();
   const p = useTypingPrefs();
   const info = useKeyboardInfo();
-  const on = info.data?.available;
+  const { outs, perKey, off } = useLitKeyboards();
+  const on = outs.length > 0;
   const [setup, setSetup] = useState(false);
   const modes: LightMode[] = ["fingers", "guide", "progress", "off"];
   return (
     <section aria-label={t("typing.options")}>
       <h2 className="title text-[17px] text-ivory-50">{t("typing.lights")}</h2>
       <p className="mb-3 mt-1.5 text-[13px] leading-relaxed text-ivory-300">
-        {info.isLoading ? "" : failed ? t("typing.lightsFailed") : on ? t(info.data!.perKey ? "typing.lightsWhich" : "typing.lightsZones") : t("typing.lightsNone")}
+        {on ? t(perKey ? "typing.lit.on" : "typing.lit.zones", { l: outs.map((o) => o.name).join(", ") }) : info.isLoading ? "" : t(off ? "typing.lit.sceneOff" : "typing.lit.none")}{" "}
+        <Link href="/lights" className="link">
+          {t("typing.lit.settings")}
+        </Link>
       </p>
       {on && (
         <div role="radiogroup" aria-label={t("typing.lights")} className="mb-2 grid grid-cols-2 gap-1.5">
@@ -293,14 +305,15 @@ function Options({ failed }: { failed: boolean }) {
           ))}
         </div>
       )}
-      {(on || info.data?.reason === "no-access") && (
-        <button className={`mb-3 ${on && !info.data?.chosen ? "pill-red" : "pill-line"}`} onClick={() => setSetup(true)}>
+      {(info.data?.available || info.data?.reason === "no-access") && !(info.data.available && info.data.chosen) && (
+        <button className="pill-line mb-3" onClick={() => setSetup(true)}>
           {t("server.kb.open")}
         </button>
       )}
       {setup && <KeyboardSetup onClose={() => setSetup(false)} />}
       {on && <p className="mb-3 min-h-9 text-[13px] text-ivory-400">{t(`typing.light.${p.lights}.hint`)}</p>}
-      <div className="max-xl:grid max-xl:gap-x-10 max-xl:sm:grid-cols-3">
+      <div className="max-xl:grid max-xl:gap-x-10 max-xl:sm:grid-cols-2">
+        {on && p.lights !== "off" && <SwitchRow label={t("typing.effects")} hint={t("typing.effectsHint")} checked={p.effects} onChange={(effects) => setTyping({ effects })} />}
         <SwitchRow label={t("typing.showLetters")} checked={p.letters} onChange={(letters) => setTyping({ letters })} />
         <SwitchRow label={t("typing.showHands")} checked={p.hands} onChange={(hands) => setTyping({ hands })} />
         <SwitchRow label={t("typing.stopOnError")} checked={p.stopOnError} onChange={(stopOnError) => setTyping({ stopOnError })} />

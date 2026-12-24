@@ -1,6 +1,7 @@
+import type { LightEffect } from "@nocturne/shared";
 import { COLOURS, HOME, KEYS, zoneOf, type Finger, type Stroke } from "./keyboard";
 
-/** The lights of the real keyboard: what to show, and how to send it without ever holding up typing. */
+/** The lights of the real keyboard: what to show under the text, and what answers a stroke. */
 
 export type LightMode = "fingers" | "guide" | "progress" | "off";
 export interface KeyboardInfo {
@@ -57,71 +58,32 @@ function zones(mode: Exclude<LightMode, "off">, next: Stroke | null, learned: Re
   return { keys: Object.fromEntries(real.map((k) => [k.code, colours[zoneOf(k.code)]!])), base: OFF };
 }
 
+/** What just happened under the fingers. */
+export interface Hit {
+  ok: boolean;
+  /** The key pressed, and the one that was right. */
+  code: string;
+  want: string | null;
+  /** This stroke ended a word typed without a mistake. */
+  word: boolean;
+  /** Right strokes in a row. */
+  combo: number;
+  /** The run is over, and it was a good one. */
+  end?: boolean;
+}
+
+const GOLD = "#ffb400";
+/** Told by the lights: 20, 50, then every hundred. */
+export const milestone = (combo: number) => combo === 20 || combo === 50 || (combo > 0 && combo % 100 === 0);
+
 /**
- * Sends the latest picture only, one request at a time, at most one every `gap` ms. Nobody waits
- * for it. After a failure it gives the keyboard back and stops.
+ * A mistake: the keyboard turns red for an instant, except the key that was right. A word without a
+ * mistake: the space bar shines. A long row of right strokes: a wave leaves the key.
  */
-export class LightSender {
-  private wanted: string | null = null;
-  private sent: string | null = null;
-  private busy = false;
-  private timer: ReturnType<typeof setTimeout> | null = null;
-  private lastAt = -Infinity;
-  private stopped = false;
-  private lit = false;
-
-  constructor(
-    private io: { put: (body: string) => Promise<unknown>; restore: () => void; failed: () => void; now?: () => number },
-    private gap = 70,
-  ) {}
-
-  show(p: Picture) {
-    if (this.stopped) return;
-    this.wanted = JSON.stringify(p);
-    this.plan();
-  }
-
-  private plan() {
-    if (this.busy || this.timer || this.stopped || this.wanted === null || this.wanted === this.sent) return;
-    const now = this.io.now ?? Date.now;
-    const wait = Math.max(0, this.lastAt + this.gap - now());
-    this.timer = setTimeout(() => {
-      this.timer = null;
-      const body = this.wanted;
-      if (body === null || this.stopped) return;
-      this.lastAt = now();
-      this.busy = true;
-      this.lit = true;
-      this.sent = body;
-      this.io.put(body).then(
-        () => {
-          this.busy = false;
-          // Turned off while the request was on its way: put the lights back once more.
-          if (this.wanted === null || this.stopped) this.io.restore();
-          else this.plan();
-        },
-        () => {
-          this.busy = false;
-          if (this.stopped) return this.io.restore();
-          this.stop();
-          this.io.failed();
-        },
-      );
-    }, wait);
-  }
-
-  /** Usual lighting back; `show` may light it again. */
-  rest() {
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = null;
-    this.wanted = null;
-    this.sent = null;
-    if (this.lit) this.io.restore();
-    this.lit = false;
-  }
-
-  stop() {
-    this.rest();
-    this.stopped = true;
-  }
+export function effectOf(h: Hit): LightEffect | null {
+  if (h.end) return { wave: { color: GOLD, ms: 1200 } };
+  if (!h.ok) return { flash: { color: "#ff0000", ms: 180, keys: real.map((k) => k.code).filter((c) => c !== h.want) } };
+  if (milestone(h.combo)) return { wave: { color: h.combo >= 100 ? GOLD : "#ffffff", ms: 800, from: h.code } };
+  if (h.word) return { flash: { color: GOLD, ms: 160, keys: ["Space"] } };
+  return null;
 }

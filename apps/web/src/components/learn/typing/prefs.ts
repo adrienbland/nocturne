@@ -10,6 +10,8 @@ export interface TypingPrefs {
   letters: boolean;
   hands: boolean;
   lights: LightMode;
+  /** The lights answer mistakes, whole words and long rows of right strokes. */
+  effects: boolean;
   textLang: "fr" | "en";
   textKind: "words" | "sentences" | "cards" | "own";
   /** The student's own text, pasted. */
@@ -37,6 +39,7 @@ let state: TypingPrefs = {
   letters: true,
   hands: true,
   lights: touchOnly() ? "off" : "fingers",
+  effects: true,
   textLang: "fr",
   textKind: "sentences",
   own: "",

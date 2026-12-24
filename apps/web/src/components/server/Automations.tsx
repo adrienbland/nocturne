@@ -403,7 +403,7 @@ function Editor({ draft, busy, onClose, onSave, onDrop }: { draft: Draft; busy: 
 
 /* ── Phone and keys ─────────────────────────────────────── */
 
-type Scope = "read" | "actions" | "capture" | "events" | "server" | "budget" | "search" | "share";
+type Scope = "read" | "actions" | "capture" | "events" | "server" | "budget" | "search" | "share" | "lights";
 interface Key {
   id: string;
   name: string;
@@ -421,6 +421,7 @@ const SCOPES: [Scope, MessageKey][] = [
   ["search", "watch.k.search"],
   ["share", "watch.k.share"],
   ["events", "server.k.events"],
+  ["lights", "lights.settings"],
 ];
 
 export function KeysView() {
