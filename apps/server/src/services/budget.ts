@@ -551,11 +551,14 @@ export class Budget {
     const learned = this.model().ranked(raw, cents, fits);
     return [...new Set([...all.map((c) => c.categoryId), ...learned, ...this.usual().filter(fits)])].filter((id) => id !== not && kinds.has(id)).slice(0, 3);
   }
-  /** Categories by how often the user picks them. */
+  /** Categories by how often they come back. */
   private usual(): string[] {
     return this.cached("usual", () => {
       const n = new Map(this.categories().map((c) => [c.id, 0]));
-      for (const e of this.examples()) n.set(e.categoryId, (n.get(e.categoryId) ?? 0) + 1);
+      // Before anything is said, what was recognised tells the habits; a choice of the user weighs far more.
+      const seen = this.db.prepare("SELECT category_id AS c, COUNT(*) AS n FROM budget_ops WHERE deleted_at IS NULL AND category_id IS NOT NULL AND date > ? GROUP BY category_id").all(addDays(this.today(), -365)) as { c: string; n: number }[];
+      for (const x of seen) if (n.has(x.c)) n.set(x.c, x.n);
+      for (const e of this.examples()) n.set(e.categoryId, (n.get(e.categoryId) ?? 0) + 20);
       return [...n].sort((a, b) => b[1] - a[1]).map(([id]) => id);
     });
   }
@@ -571,7 +574,8 @@ export class Budget {
     const out = new Map<string, { key: string; raw: string; cents: number }>();
     for (const o of this.toSort()) {
       const key = shopKey(o.raw, o.cents);
-      if (!asked.has(key) && !out.has(key)) out.set(key, { key, raw: o.raw, cents: o.cents });
+      // A guess that already has a reason is worth more than the opinion of a small model.
+      if (!asked.has(key) && !out.has(key) && !this.candidates(o.raw, o.cents).some((c) => c.confidence >= LIKELY && c.why.kind !== "ai")) out.set(key, { key, raw: o.raw, cents: o.cents });
     }
     return [...out.values()];
   }
@@ -1443,11 +1447,13 @@ export class Budget {
       for (const p of all) if (p.cents < 0 && p.date <= today && p.brand && p.service && SUBSCRIPTIONS.has(p.service)) groups.set(p.key, [...(groups.get(p.key) ?? []), p]);
       for (const [key, ps] of groups) {
         const last = ps[ps.length - 1]!;
-        if (ps.length > 2 || ps.some((p) => claimed.has(p.id) || found.has(p.id)) || daysBetween(last.date, today) > 40) continue;
+        const yearly = ps.length === 1 && -last.cents >= 4000 && OPTIONAL.has(last.categoryId ?? "") && last.service !== "gym";
+        // A yearly one is told all year long: it is before it renews that it is worth knowing.
+        if (ps.length > 2 || ps.some((p) => claimed.has(p.id) || found.has(p.id)) || daysBetween(last.date, today) > (yearly ? 380 : 40)) continue;
         const gap = ps[1] ? daysBetween(ps[0]!.date, last.date) : 30;
         if (gap < 25 || gap > 36) continue;
         const trial = ps.length === 1 && -last.cents <= 100;
-        const period: BudgetPeriod = ps.length === 1 && -last.cents >= 4000 && OPTIONAL.has(last.categoryId ?? "") && last.service !== "gym" ? "year" : "month";
+        const period: BudgetPeriod = yearly ? "year" : "month";
         out.push(this.rec({ id: autoId(last.cents, key, true), label: last.label, match: key, cents: last.cents, anyAmount: true, categoryId: last.categoryId, status: "detected", manual: false, ...none, trialEnd: trial ? addDays(last.date, 30) : null, early: true }, { period, anchor: last.date, day: Number(last.date.slice(8)) }, ps, ""));
       }
       return out;

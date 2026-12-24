@@ -40,7 +40,7 @@ export function useWhy() {
   const t = useT();
   return (w: BudgetWhy | null, confidence?: number | null) => {
     if (!w) return "";
-    const said = w.kind === "ai" && w.text ? t("budget.why.aiText", { text: w.text }) : t(`budget.why.${w.kind}`, { text: w.text });
+    const said = w.kind === "ai" && w.text ? t("budget.why.aiText", { text: w.text.replace(/[.\s]+$/, "") }) : t(`budget.why.${w.kind}`, { text: w.text });
     return confidence ? `${said} ${t("budget.sureAt", { n: Math.round(confidence * 100) })}` : said;
   };
 }

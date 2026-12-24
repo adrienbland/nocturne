@@ -361,11 +361,12 @@ export function MonthBars({ values }: { values: number[] }) {
 }
 
 /** Everything owned at the end of each month; the savings alone under it. */
-export function WorthChart({ points }: { points: BudgetReport["worth"] }) {
+export function WorthChart({ points, name }: { points: BudgetReport["worth"]; name?: string }) {
   const t = useT();
+  const all = name ?? t("budget.worthAll");
   const [ref, width] = useWidth<HTMLDivElement>();
   const h = 230;
-  const pad = { t: 18, b: 26, r: width < 560 ? 6 : 92 };
+  const pad = { t: 18, b: 26, r: width < 560 ? 6 : 112 };
   const n = points.length;
   const x = (i: number) => 2 + (n < 2 ? 0 : (i / (n - 1)) * (width - pad.r - 4));
   const some = points.some((p) => p.savings !== 0);
@@ -382,24 +383,26 @@ export function WorthChart({ points }: { points: BudgetReport["worth"] }) {
   const close = Math.abs(ya - yb) < 16;
   return (
     <div>
-      <div ref={ref} className="relative touch-pan-y select-none" {...cur.props} aria-label={t("budget.worth")} aria-valuetext={((q) => `${fmtMonth(q.month)} : ${euro(q.cents, { round: true })}${some ? `, ${t("budget.worthSavings")} ${euro(q.savings, { round: true })}` : ""}`)(p ?? last)}>
+      <div ref={ref} className="relative touch-pan-y select-none" {...cur.props} aria-label={name ?? t("budget.worth")} aria-valuetext={((q) => `${fmtMonth(q.month)} : ${euro(q.cents, { round: true })}${some ? `, ${t("budget.worthSavings")} ${euro(q.savings, { round: true })}` : ""}`)(p ?? last)}>
         {width > 0 && (
           <svg width={width} height={h} className="block overflow-visible" aria-hidden="true">
             {ticks(lo, hi, 3).map((v) => (
               <g key={v}>
                 <line x1="0" x2={width - pad.r} y1={y(v)} y2={y(v)} stroke={v === 0 ? C.axis : C.grid} />
-                <text x="0" y={y(v) - 5} className="num" fontSize="12" fill={C.soft}>
-                  {euro(v, { round: true })}
-                </text>
               </g>
             ))}
             {some && <path d={line("savings")} fill="none" stroke={C.soft} strokeWidth="1.5" strokeDasharray="1 4" strokeLinecap="round" />}
             <path d={line("cents")} fill="none" stroke={C.ivory} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+            {ticks(lo, hi, 3).map((v) => (
+              <text key={v} x="0" y={y(v) - 5} className="num" fontSize="12" fill={C.soft} stroke={C.ink} strokeWidth="4" strokeLinejoin="round" paintOrder="stroke">
+                {euro(v, { round: true })}
+              </text>
+            ))}
             <circle cx={x(n - 1)} cy={ya} r="4" fill={C.ivory} stroke={C.ink} strokeWidth="2" />
             {width >= 560 && (
               <>
                 <text x={x(n - 1) + 10} y={ya + (close ? -4 : 4)} fontSize="12" fill={C.ivory}>
-                  {t("budget.worthAll")}
+                  {all}
                 </text>
                 {some && (
                   <text x={x(n - 1) + 10} y={yb + (close ? 12 : 4)} fontSize="12" fill={C.soft}>
@@ -427,7 +430,7 @@ export function WorthChart({ points }: { points: BudgetReport["worth"] }) {
         {p && cur.i !== null && (
           <Tip x={x(cur.i)} width={width}>
             <p className="mb-1 text-ivory-100 first-letter:uppercase">{fmtMonth(p.month)}</p>
-            <TipLine label={t("budget.worthAll")} strong>
+            <TipLine label={all} strong>
               {euro(p.cents, { round: true })}
             </TipLine>
             {some && <TipLine label={t("budget.worthSavings")}>{euro(p.savings, { round: true })}</TipLine>}

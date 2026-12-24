@@ -218,7 +218,10 @@ test("the invented year and a half: sorted, its subscriptions found, its figures
   assert.ok(i.changes.length > 0 && i.days.length > 100);
   const y = story.year(2026);
   assert.equal(y.income - y.spent, sum(f.incomes) - sum(f.groups));
-  assert.ok(y.previous && y.most.length === 5 && y.partial);
+  assert.ok(y.most.length === 5 && y.partial);
+  assert.equal(y.previous, null); // followed since July 2025 only: nothing fair to compare with
+  assert.ok(!/loyer/i.test(y.biggest!.label) && !y.topDay!.labels.some((l) => /loyer/i.test(l)));
+  assert.equal(get("Amazon Prime").period, "year"); // paid once, last January
   const days = b.overview().forecast;
   assert.ok(days.every((d) => d.low <= d.likely && d.likely <= d.high));
   assert.ok(days.at(-1)!.high - days.at(-1)!.low >= days[1]!.high - days[1]!.low);

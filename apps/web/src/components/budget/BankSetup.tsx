@@ -121,7 +121,7 @@ function Account({ b, onNext, onKey }: { b: BudgetBankState; onNext: () => void;
           {t("budget.openSite")}
         </Out>
         <button className="pill-line" onClick={() => (b.setup.certificate ? onNext() : make.mutate(undefined))} disabled={(!admin.open && !b.setup.certificate) || make.isPending}>
-          {t("budget.haveAccount")}
+          {t(make.isPending ? "budget.making" : "budget.haveAccount")}
         </button>
       </div>
       <p className="mt-10 max-w-[58ch] text-[13px] leading-relaxed text-ivory-500">

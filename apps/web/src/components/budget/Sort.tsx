@@ -112,7 +112,7 @@ export function Sort() {
           {t(done ? "budget.sortDone" : "budget.sortNothing", { n: done })}
         </Empty>
       ) : (
-        <div className="grid gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,34rem)_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,34rem)_minmax(0,1fr)]">
           <div>
             <Swipe key={card.id} onRight={accept} onLeft={cards.length > 1 ? () => put(card) : null} yes={"shop" in card ? name(card.shop.proposal) : t("budget.confirm")}>
               {"shop" in card ? <ShopCard s={card.shop} options={options} onChoose={(c) => choose(card.shop, c)} onOther={() => setPicking(card.shop.key)} /> : <MoveCard m={card.move} names={card.move.accounts.map((a) => accounts.find((x) => x.id === a)?.name ?? "…")} onChoose={(i) => settle(card.move, i === null ? null : card.move.accounts[i]!)} />}

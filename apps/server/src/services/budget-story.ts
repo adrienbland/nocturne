@@ -160,7 +160,8 @@ export class BudgetStory {
   year(wanted?: number): BudgetYear {
     const today = this.budget.today();
     const now = Number(today.slice(0, 4));
-    const first = Number(((this.db.prepare("SELECT MIN(date) AS d FROM budget_ops WHERE deleted_at IS NULL").get() as { d: string | null }).d ?? today).slice(0, 4));
+    const start = (this.db.prepare("SELECT MIN(date) AS d FROM budget_ops WHERE deleted_at IS NULL").get() as { d: string | null }).d ?? today;
+    const first = Number(start.slice(0, 4));
     const years = Array.from({ length: Math.max(1, now - first + 1) }, (_, i) => now - i);
     // In January there is nothing to look back on yet: the year before is.
     const year = wanted && years.includes(wanted) ? wanted : years.includes(now - 1) && today.slice(5) < "02-01" ? now - 1 : now;
@@ -170,7 +171,8 @@ export class BudgetStory {
     const totals = (ls: Line[]) => ({ income: ls.filter((l) => l.flow === "income").reduce((n, l) => n + l.n, 0), spent: -ls.filter((l) => l.flow === "expense").reduce((n, l) => n + l.n, 0) });
     const spent = lines.filter((l) => l.flow === "expense");
     const back = `${year - 1}${to.slice(4)}`;
-    const old = first < year ? this.lines(`${year - 1}-01-01`, back) : [];
+    // A year followed from the summer on is not one to compare with.
+    const old = start < `${year - 1}-02-01` ? this.lines(`${year - 1}-01-01`, back) : [];
     const group = new Map(this.budget.categories().map((c) => [c.id, c.group]));
     const groups = new Map<string, { cents: number; previous: number }>();
     const add = (l: Line, k: "cents" | "previous") => {
@@ -196,8 +198,11 @@ export class BudgetStory {
     }
     const known = new Set((this.db.prepare("SELECT CASE raw_label WHEN '' THEN label ELSE raw_label END AS raw, amount_cents AS n FROM budget_ops WHERE deleted_at IS NULL AND date < ?").all(from) as { raw: string; n: number }[]).map((o) => brandOf(o.raw, o.n) ?? labelKey(o.raw)));
     const list = [...shops.values()].filter((s) => s.cents > 0);
-    const top = [...days].sort((a, b) => b[1].cents - a[1].cents)[0];
-    const big = spent.filter((l) => l.n < 0).sort((a, b) => a.n - b.n)[0];
+    // The rent would win every time: only what was chosen counts for the peaks.
+    const chosen = new Map<string, Line[]>();
+    for (const l of spent) if (!FIXED.has(l.c ?? "")) chosen.set(l.date, [...(chosen.get(l.date) ?? []), l]);
+    const top = [...chosen].map(([date, ls]) => ({ date, ls, cents: -ls.reduce((n, l) => n + l.n, 0) })).sort((a, b) => b.cents - a.cents)[0];
+    const big = [...chosen.values()].flat().filter((l) => l.n < 0).sort((a, b) => a.n - b.n)[0];
     const out = ({ label, brand, count, cents }: Shop) => ({ label, brand, count, cents });
     const rec = new Set(this.budget.recurringPayments(true));
     const length = daysBetween(first === year ? (lines[0]?.date ?? from) : from, to) + 1;
@@ -212,7 +217,7 @@ export class BudgetStory {
       operations: new Set(lines.map((l) => l.id)).size,
       quietDays: Math.max(0, length - [...days.values()].filter((d) => d.ls.some((l) => l.n < 0)).length),
       days: length,
-      topDay: top ? { date: top[0], cents: top[1].cents, labels: [...new Set(top[1].ls.sort((a, b) => a.n - b.n).map((l) => l.label))].slice(0, 3) } : null,
+      topDay: top && top.cents > 0 ? { date: top.date, cents: top.cents, labels: [...new Set(top.ls.sort((a, b) => a.n - b.n).map((l) => l.label))].slice(0, 3) } : null,
       biggest: big ? { label: big.label, brand: brandOf(big.raw, big.n), date: big.date, cents: -big.n } : null,
       often: [...list].sort((a, b) => b.count - a.count).slice(0, 5).map(out),
       most: [...list].sort((a, b) => b.cents - a.cents).slice(0, 5).map(out),

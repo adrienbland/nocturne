@@ -106,7 +106,7 @@ Free Now|transit|FREE NOW,FREENOW
 Lime|transit|LIME RIDE,~LIME
 Dott|transit|DOTT
 Vélib'|transit|VELIB
-TotalEnergies Station|car|TOTAL ACCESS,TOTALENERGIES STATION,RELAIS TOTAL,STATION TOTAL,TOTAL STATION,TOTAL MARKETING,~TOTAL
+TotalEnergies Station|car|TOTAL ACCESS,TOTALENERGIES STATION,TOTALENERGIES RELAIS,TOTALENERGIES ACCESS,RELAIS TOTALENERGIES,RELAIS TOTAL,STATION TOTAL,TOTAL STATION,TOTAL MARKETING,~TOTAL
 Esso|car|ESSO,ESSO EXPRESS
 Shell|car|SHELL
 BP|car|STATION BP,BP EXPRESS
@@ -533,6 +533,8 @@ export function merchantOf(raw: string, cents = -1): Found | null {
   let e = (cents > 0 ? find(IN) : null) ?? find(OUT);
   // "VIREMENT JULES MARTIN" goes to a person, not to a shop: only what is paid by transfer is looked for.
   if (e && /^(VIR|VIREMENT|VRT)\b/.test(words.join(" ")) && !BY_TRANSFER.has(e.category)) e = null;
+  // The same name sells power and petrol: by card, it is a petrol station.
+  if (e?.name === "TotalEnergies" && words.some((w) => w === "CARTE" || w === "CB")) e = OUT.get("TOTAL")?.find((x) => x.words === "TOTAL ACCESS") ?? e;
   const out = e && { name: e.name, category: e.category, service: e.service, mixed: e.mixed, weak: e.weak };
   cache.set(key, out);
   return out;

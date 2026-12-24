@@ -46,14 +46,18 @@ export interface Spending {
 }
 /**
  * Since `since`: 50 € or more, over three times the usual amount of its category and more than anything
- * seen there in the six months before. With fewer than eight payments to compare, nothing is said.
+ * seen there in the six months before. With fewer than eight payments to compare, nothing is said. A shop
+ * one goes to often is compared with itself: a full trolley is not unusual because bread costs little.
  */
 export function unusual(rows: Spending[], since: string): (Spending & { usual: number })[] {
   const past = new Map<string | null, number[]>();
+  const shops = new Map<string, number[]>();
+  for (const r of rows) if (r.date <= since) shops.set(r.label, [...(shops.get(r.label) ?? []), -r.cents]);
   for (const r of rows) if (r.date <= since) past.set(r.categoryId, [...(past.get(r.categoryId) ?? []), -r.cents]);
   return rows.flatMap((r) => {
-    const seen = past.get(r.categoryId);
-    if (r.date <= since || -r.cents < 5000 || !seen || seen.length < 8) return [];
+    const shop = shops.get(r.label) ?? [];
+    const seen = shop.length >= 4 ? shop : past.get(r.categoryId);
+    if (r.date <= since || -r.cents < 5000 || !seen || seen.length < (seen === shop ? 4 : 8)) return [];
     const sorted = [...seen].sort((a, b) => a - b);
     const usual = sorted[Math.floor(sorted.length / 2)]!;
     return -r.cents > usual * 3 && -r.cents > sorted[sorted.length - 1]! ? [{ ...r, usual }] : [];

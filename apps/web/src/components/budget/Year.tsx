@@ -88,11 +88,11 @@ function Story({ y, dim }: { y: BudgetYear; dim: boolean }) {
         </ul>
         {y.previous && y.groups.some((g) => g.previous) && <p className="mt-3 text-[13px] text-ivory-500">{t("budget.yearMark", { year: y.year - 1 })}</p>}
       </section>
-      <div className="grid gap-x-16 gap-y-16 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-x-16 gap-y-16 lg:grid-cols-2">
         <Shops title={t("budget.yearOften")} list={y.often} span={span} by="count" />
         <Shops title={t("budget.yearMost")} list={y.most} span={span} by="cents" />
       </div>
-      <div className="grid gap-x-16 gap-y-12 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-x-16 gap-y-12 lg:grid-cols-2">
         {(y.topDay || y.biggest) && (
           <section>
             <SectionTitle>{t("budget.yearPeaks")}</SectionTitle>

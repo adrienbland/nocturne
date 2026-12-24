@@ -105,7 +105,7 @@ function Changes() {
     <section>
       <SectionTitle>{t("budget.pace")}</SectionTitle>
       <Say>{t(Math.abs(gap) < 1000 ? "budget.paceSame" : gap > 0 ? "budget.paceMore" : "budget.paceLess", { amount: euro(Math.abs(gap), { round: true }) })}</Say>
-      <div className="grid gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <PaceChart i={i} />
         {i.changes.length > 0 && (
           <ul>

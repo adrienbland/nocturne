@@ -225,7 +225,7 @@ function Lives({ items, months }: { items: BudgetRecurring[]; months: BudgetSubs
   return (
     <section>
       <SectionTitle>{t("budget.lives")}</SectionTitle>
-      <div className="grid gap-x-16 gap-y-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+      <div className="grid grid-cols-1 gap-x-16 gap-y-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
         <div className="min-w-0">
           <ul className="space-y-3">
             {(all ? known : known.slice(0, 12)).map((r) => {

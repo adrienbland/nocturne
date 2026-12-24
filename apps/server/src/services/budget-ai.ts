@@ -63,7 +63,7 @@ export function question(batch: Shop[], categories: BudgetCategory[]): { role: "
       content: `Tu classes les opérations d'un compte bancaire français.
 Catégories (numéro : nom) :
 ${usable.map((c, i) => `${i + 1} : ${c.name}${c.kind === "income" ? " (argent reçu)" : ""}`).join("\n")}
-Pour chaque opération, donne la catégorie la plus probable d'après le nom du commerçant. "sur" va de 0 à 1 ; en dessous de 0.5, mets 0 comme catégorie. "raison" : cinq à dix mots, en français.
+Pour chaque opération, donne la catégorie la plus probable d'après le nom du commerçant. "sur" va de 0 à 1 ; en dessous de 0.5, mets 0 comme catégorie. Un nom de société ou de personne qui ne dit rien du métier : catégorie 0, n'invente pas. "raison" : cinq à dix mots, en français.
 Réponds seulement en JSON : {"operations":[{"n":1,"categorie":3,"sur":0.8,"raison":"boulangerie de quartier"}]}`,
     },
     // Digits say nothing of a shop and may be a card or a contract.

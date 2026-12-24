@@ -85,7 +85,7 @@ export function SavingsPage() {
           {worth.filter((w) => w.cents).length > 1 && (
             <section>
               <SectionTitle>{t("budget.savingsCurve")}</SectionTitle>
-              <WorthChart points={worth} />
+              <WorthChart points={worth} name={t("budget.savings")} />
             </section>
           )}
         </div>
