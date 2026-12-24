@@ -377,6 +377,7 @@ export interface LibrarySearchHit {
 // One file per area of the hub
 export * from "./budget.js";
 export * from "./forge.js";
+export * from "./git-tree.js";
 export * from "./learn.js";
 export * from "./lang.js";
 export * from "./lab.js";

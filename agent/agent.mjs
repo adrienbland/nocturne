@@ -14,6 +14,7 @@ import { WebSocketServer } from "ws";
 import * as containers from "./containers.mjs";
 import * as docker from "./docker.mjs";
 import * as forge from "./forge.mjs";
+import { githubMirror } from "./forge-tree.mjs";
 import * as host from "./host.mjs";
 import * as keyboard from "./keyboard.mjs";
 import * as lab from "./lab.mjs";
@@ -283,25 +284,9 @@ async function heatmap() {
 
 /* ── GitHub (gh, logged in as this user) ── */
 
-/* Every branch of a GitHub repository, without cloning it into the dev folder:
-   a bare, blob-less mirror (history only) kept in the cache and fetched at most once a minute. */
-const MIRRORS = join(homedir(), ".cache", "nocturne", "gh-mirrors");
-const fetchedAt = new Map();
-const GH_CRED = ["-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"];
+/* Every branch of a GitHub repository, without cloning it into the dev folder: from its mirror. */
 async function ghGraph(slug, n) {
-  const dir = join(MIRRORS, slug.replace("/", "__") + ".git");
-  if (!existsSync(dir)) {
-    await mkdir(MIRRORS, { recursive: true });
-    await gh(["repo", "clone", slug, dir, "--", "--bare", "--filter=blob:none", "--quiet"], { timeout: 300_000 });
-    fetchedAt.set(dir, Date.now());
-  } else if (Date.now() - (fetchedAt.get(dir) ?? 0) > 60_000) {
-    const f = await run("git", [...GH_CRED, "-C", dir, "fetch", "--prune", "--quiet", "origin", "+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"], {
-      timeout: 120_000,
-    });
-    if (!f.ok) throw new Bad((f.stderr || "fetch failed").trim().slice(0, 500), 502);
-    fetchedAt.set(dir, Date.now());
-  }
-  const r = await run("git", ["-C", dir, ...LOG_ARGS(n)]);
+  const r = await run("git", ["-C", await githubMirror(slug), ...LOG_ARGS(n)]);
   if (!r.ok) throw new Bad((r.stderr || "log failed").trim().slice(0, 500), 502);
   return parseLog(r.stdout);
 }

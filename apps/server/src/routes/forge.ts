@@ -10,6 +10,7 @@ import { registerForgeGithubRoutes } from "./forge-github.js";
 import { registerForgeJournalRoutes } from "./forge-journal.js";
 import { body, forgeKit, nameParams, repoPath, type Id, type Name } from "./forge-kit.js";
 import { registerForgeToolRoutes } from "./forge-tools.js";
+import { registerForgeTreeRoutes } from "./forge-tree.js";
 import type { Hub } from "./module.js";
 import { dateSchema, idParams, titleSchema } from "./schemas.js";
 
@@ -392,5 +393,6 @@ export function registerForgeRoutes(hub: Hub) {
 
   registerForgeGithubRoutes(kit);
   registerForgeToolRoutes(kit);
+  registerForgeTreeRoutes(kit);
   registerForgeJournalRoutes(kit, journal);
 }

@@ -6,6 +6,7 @@ import { spawn } from "node:child_process";
 import { createWriteStream, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { basename, delimiter, dirname, extname, join, sep } from "node:path";
+import { answer as history } from "./forge-tree.mjs";
 
 const LOG_MAX = 5_000_000;
 const RUN_MAX_MS = 4 * 3_600_000;
@@ -462,6 +463,17 @@ async function linked(url) {
   }
   return out;
 }
+/** The token travels in the environment of one command: not on its command line, not in .git/config. */
+async function gitEnv(b) {
+  const { login } = await call(b, "GET", "/user");
+  return {
+    GIT_CONFIG_COUNT: "2",
+    GIT_CONFIG_KEY_0: `http.${b.url}/.extraHeader`,
+    GIT_CONFIG_VALUE_0: `Authorization: Basic ${Buffer.from(`${login}:${b.token}`).toString("base64")}`,
+    GIT_CONFIG_KEY_1: "credential.helper",
+    GIT_CONFIG_VALUE_1: "",
+  };
+}
 async function push(b) {
   ownRepo(b.repo);
   if (!okSlug(b.slug)) throw bad("Dépôt refusé.");
@@ -471,15 +483,7 @@ async function push(b) {
     const r = await ctx.git(b.repo, ["remote", "add", REMOTE, url]);
     if (!r.ok) throw bad((r.stderr || "git remote a échoué").trim().slice(0, 300));
   } else if (cleanUrl(have.stdout) !== url) throw bad(`Ce dépôt a déjà un remote « ${REMOTE} » vers ${cleanUrl(have.stdout)}.`, 409);
-  const { login } = await call(b, "GET", "/user");
-  // The token travels in the environment of this one command: not on its command line, not in .git/config.
-  const env = {
-    GIT_CONFIG_COUNT: "2",
-    GIT_CONFIG_KEY_0: `http.${b.url}/.extraHeader`,
-    GIT_CONFIG_VALUE_0: `Authorization: Basic ${Buffer.from(`${login}:${b.token}`).toString("base64")}`,
-    GIT_CONFIG_KEY_1: "credential.helper",
-    GIT_CONFIG_VALUE_1: "",
-  };
+  const env = await gitEnv(b);
   const r = await ctx.git(b.repo, ["push", REMOTE, "refs/heads/*:refs/heads/*", "refs/tags/*:refs/tags/*"], { timeout: 600_000, env });
   const said = (r.stderr || r.stdout).trim().replaceAll(b.token, "…").slice(0, 1500);
   if (!r.ok) throw bad(/rejected|non-fast-forward/.test(said) ? "Forgejo a des commits que ce dossier n'a pas : récupère-les d'abord." : said || "git push a échoué.", 502);
@@ -527,6 +531,10 @@ async function forgejo(b) {
       if (!okSlug(b.slug)) throw bad("Dépôt refusé.");
       await call(b, "POST", `/repos/${b.slug}/mirror-sync`);
       return { synced: true };
+    case "tree":
+    case "tree-commit":
+    case "tree-diff":
+      return history(b.op, { ...b, kind: "forgejo", env: await gitEnv(b) });
     default:
       throw bad("unknown", 404);
   }
