@@ -237,7 +237,7 @@ function Choices({ tab, data, part, onPart }: { tab: "text" | "code" | "weak"; d
     return (
       <div className="mb-5">
         <div className="scrollbar-none overflow-x-auto max-md:fade-x">
-          <Choice label={t("typing.codeLang")} value={p.code} options={[...(Object.entries(CODE_LANGS) as [CodeLang, string][]), ["own" as const, t("typing.ownCode")] as const]} onChange={(code) => setTyping({ code })} />
+          <Choice className="!max-w-none" label={t("typing.codeLang")} value={p.code} options={[...(Object.entries(CODE_LANGS) as [CodeLang, string][]), ["own" as const, t("typing.ownCode")] as const]} onChange={(code) => setTyping({ code })} />
         </div>
         {p.code === "own" && <Own key="code" value={p.ownCode} label={t("typing.ownCode")} hint={t("typing.ownCodeHint")} ready={(s) => ownCode(s).length >= 20} onUse={(own) => setTyping({ ownCode: own })} mono />}
       </div>
@@ -251,7 +251,7 @@ function Choices({ tab, data, part, onPart }: { tab: "text" | "code" | "weak"; d
       {!(tab === "text" && (p.textKind === "cards" || own || reading)) && <LangChoice />}
       {tab === "text" && (
         <div className="scrollbar-none max-w-full overflow-x-auto">
-          <Choice
+          <Choice className="!max-w-none"
             label={t("typing.kind")}
             value={p.textKind}
             options={[
