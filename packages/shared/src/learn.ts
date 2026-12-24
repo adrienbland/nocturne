@@ -2,7 +2,7 @@
 
 /* ── Typing ── */
 
-export type TypingMode = "course" | "text" | "code" | "weak" | "finger" | "perfect" | "survival" | "ghost" | "blind" | "dictation" | "rhythm";
+export type TypingMode = "course" | "text" | "code" | "weak" | "finger" | "perfect" | "survival" | "ghost" | "blind" | "dictation" | "rhythm" | "climb" | "memory" | "pair" | "numbers" | "book";
 /** Per character typed: how often right, how often missed, and the time of the right ones. */
 export interface KeyStat {
   /** The expected character ("e", "{") or, for a pair, the two of them ("es"). */
@@ -69,7 +69,7 @@ export interface TypingBest {
   lang: string | null;
   goal: string;
   wpm: number;
-  /** What the record is about: right characters for "perfect" and "survival", words per minute otherwise. */
+  /** What the record is about: right characters for "perfect", "survival" and "climb", words per minute otherwise. */
   score: number;
   accuracy: number;
   date: string;
@@ -78,6 +78,9 @@ export interface TypingOverview {
   lessons: TypingLessonState[];
   today: { runs: number; minutes: number };
   streak: number;
+  /** The longest row of days so far. */
+  bestStreak: number;
+  goals: TypingGoals;
   /** Days with at least one run, oldest first, 90 days. */
   days: TypingDay[];
   bests: TypingBest[];
@@ -88,6 +91,32 @@ export interface TypingOverview {
   recent: TypingRun[];
   /** Self-checks of the last 14 days: runs answered, and the share (0 to 1) with the right fingers. */
   fingers: { answered: number; kept: number };
+}
+/** Zero: no goal of that kind. */
+export interface TypingGoals {
+  /** Minutes of typing a day. */
+  minutes: number;
+  /** Words per minute to reach. */
+  wpm: number;
+}
+export interface TypingWeek {
+  /** Its Monday. */
+  week: string;
+  runs: number;
+  minutes: number;
+  /** Speed and accuracy on real texts only (drills are slow on purpose); null in a week without any. */
+  wpm: number | null;
+  accuracy: number | null;
+}
+/** The long run, read when the progress page opens. */
+export interface TypingProgress {
+  /** 26 weeks at most, oldest first, those without a run left out. */
+  weeks: TypingWeek[];
+  /** The same weeks key by key: [Monday, key, hits, misses, ms, timed]. */
+  keys: [string, string, number, number, number, number][];
+  /** 26 weeks of days with at least one run. */
+  days: { date: string; minutes: number }[];
+  total: { runs: number; minutes: number; chars: number; since: string | null };
 }
 export interface TypingRunResult {
   run: TypingRun;

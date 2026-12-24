@@ -4,7 +4,7 @@ import { Waiting } from "../services/lang-wait.js";
 import { extractWords, talk } from "../services/learn-ai.js";
 import { parseList } from "../services/learn-import.js";
 import { Languages, LearnError, LEVELS, typingPhrases } from "../services/learn-languages.js";
-import { badRun, saveRun, setFingers, TYPING_MODES, typingOverview, typingSummary } from "../services/learn-typing.js";
+import { badRun, saveRun, setFingers, setTypingGoals, TYPING_MODES, typingOverview, typingProgress, typingSummary } from "../services/learn-typing.js";
 import type { Hub } from "./module.js";
 import { idParams } from "./schemas.js";
 
@@ -46,6 +46,8 @@ export function registerLearnRoutes(hub: Hub) {
   /* ── Typing ── */
 
   app.get("/api/learn/typing", async () => typingOverview(db));
+  app.get("/api/learn/typing/progress", async () => typingProgress(db));
+  app.put<{ Body: { minutes?: number; wpm?: number } }>("/api/learn/typing/goals", { schema: { body: object({ minutes: int(0, 120), wpm: int(0, 200) }) } }, async (req) => setTypingGoals(db, req.body));
   app.get("/api/learn/typing/phrases", async () => typingPhrases(db));
 
   app.post<{ Body: TypingRunInput }>(
@@ -77,8 +79,8 @@ export function registerLearnRoutes(hub: Hub) {
       if (r.record && r.run.mode !== "course")
         bus.publish({
           type: "learn.typing_record",
-          title: ["perfect", "survival"].includes(r.run.mode)
-            ? `Record de frappe : ${req.body.chars} caractères ${r.run.mode === "perfect" ? "sans une faute" : "en survie"}.`
+          title: ["perfect", "survival", "climb"].includes(r.run.mode)
+            ? `Record de frappe : ${req.body.chars} caractères ${r.run.mode === "perfect" ? "sans une faute" : r.run.mode === "climb" ? "en montée" : "en survie"}.`
             : `Record de frappe : ${Math.round(r.run.wpm)} mots par minute, ${Math.round(r.run.accuracy)} % de précision.`,
           level: "success",
           data: { wpm: r.run.wpm, previous: r.previousBest, mode: r.run.mode, goal: r.run.goal },

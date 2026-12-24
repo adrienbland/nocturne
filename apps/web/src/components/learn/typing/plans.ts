@@ -1,19 +1,25 @@
 import type { KeyStat, TypingBest, TypingMode, TypingPhrases } from "@nocturne/shared";
 import { byFinger } from "./advice";
+import { BOOK_IDS, BOOKS, type BookId } from "./books";
 import { canType, fingerOf, type Finger } from "./keyboard";
-import { freeText, LESSONS, lessonText, random, weakText } from "./lessons";
+import { freeText, LESSONS, lessonText, random, weaknesses, weakText } from "./lessons";
 import { SNIPPETS, type CodeLang } from "./snippets";
 import { EN_SENTENCES, EN_WORDS, FR_SENTENCES, FR_WORDS } from "./words";
 
 /** What one exercise is made of. The page, the games and the guided session all go through here. */
 
-export const GAMES = ["perfect", "survival", "ghost", "blind", "dictation", "rhythm"] as const;
+export const GAMES = ["perfect", "survival", "ghost", "blind", "dictation", "rhythm", "climb", "memory"] as const;
 export type Game = (typeof GAMES)[number];
 export type TextLang = "fr" | "en";
 export type Spec =
   | { kind: "lesson"; index: number }
   | { kind: "text"; lang: TextLang; from: "words" | "sentences" | "cards"; goal: string }
   | { kind: "own"; text: string }
+  | { kind: "ownCode"; text: string }
+  | { kind: "book"; book: BookId; part: number }
+  | { kind: "numbers"; lang: TextLang; goal: string }
+  /** Two letters in a row: these ones, or the slowest measured. */
+  | { kind: "pairs"; pairs?: string[]; lang: TextLang; goal: string }
   | { kind: "code"; lang: CodeLang }
   | { kind: "weak"; lang: TextLang; goal: string }
   | { kind: "finger"; finger: Finger; lang: TextLang; goal: string }
@@ -29,13 +35,18 @@ export interface Plan {
   code: boolean;
   seconds: number | null;
   limit?: (right: number) => number;
+  /** Words per minute of the second caret. */
   pace?: number;
+  /** Where a caret that speeds up is after so many ms: it ends the run when it catches up. */
+  chase?: (ms: number) => number;
   beat?: number;
   masked?: boolean;
   blind?: boolean;
   perfect?: boolean;
   /** Dictation: what is said, and from which character on. */
   says?: { at: number; text: string }[];
+  /** Memory: where each sentence begins; it goes out of sight once begun. */
+  recall?: number[];
 }
 export interface Sources {
   phrases?: TypingPhrases;
@@ -57,6 +68,91 @@ export function ownText(s: string, max = 2000): string {
     .replace(/æ/g, "ae");
   const clean = [...plain].map((c) => (/\s/.test(c) ? " " : canType(c) ? c : "")).join("").replace(/ +/g, " ").trim();
   return clean.length <= max ? clean : clean.slice(0, clean.lastIndexOf(" ", max) || max);
+}
+
+/** Pasted code, made typable: lines and indentation stay, tabs become spaces. */
+export function ownCode(s: string, max = 1500): string {
+  const lines = s
+    .normalize("NFC")
+    .replace(/\r\n?/g, "\n")
+    .replace(/\t/g, "    ")
+    .replace(/[’‘]/g, "'")
+    .replace(/[“”]/g, '"')
+    .split("\n")
+    .map((l) => [...l].filter((c) => canType(c)).join("").trimEnd());
+  // Indented as a block inside something else: brought back to the margin.
+  const full = lines.filter((l) => l);
+  const margin = full.length ? Math.min(...full.map((l) => l.length - l.trimStart().length)) : 0;
+  let out = "";
+  for (const l of lines) {
+    if (out && out.length + l.length > max) break;
+    out += `${l.slice(margin)}\n`;
+  }
+  return out.replace(/\n{3,}/g, "\n\n").replace(/^\n+|\n+$/g, "").slice(0, max * 2);
+}
+
+/** The pairs to work on: slow or missed, letters only; the commonest of the language while nothing is measured. */
+export function slowPairs(pairs: KeyStat[], lang: TextLang, n = 6): string[] {
+  const own = weaknesses(pairs.filter((p) => /^\p{Ll}{2}$/u.test(p.key) && canType(p.key)), 4)
+    .slice(0, n)
+    .map((p) => p.key);
+  const usual = lang === "en" ? ["th", "he", "in", "er", "an", "re"] : ["es", "le", "en", "on", "re", "qu"];
+  return [...new Set([...own, ...usual])].slice(0, n);
+}
+/** A pair alone, then in words that hold it, one pair after the other. */
+export function pairText(pairs: string[], words: readonly string[], count: number, rnd: () => number): string {
+  const out: string[] = [];
+  const banks = pairs.map((p) => words.filter((w) => w.length > 2 && w.includes(p) && canType(w)));
+  for (let i = 0; out.length < count; i = (i + 1) % pairs.length) {
+    const [p, bank] = [pairs[i]!, banks[i]!];
+    out.push(p + p);
+    const left = [...bank];
+    for (let k = 0; k < 5; k++) out.push(left.length ? left.splice(Math.floor(rnd() * left.length), 1)[0]! : p);
+  }
+  return out.slice(0, count).join(" ");
+}
+
+/** Digits as they are met: dates, prices, hours, versions, sums. */
+export function numberText(lang: TextLang, count: number, rnd: () => number): string {
+  const n = (a: number, b: number) => a + Math.floor(rnd() * (b - a + 1));
+  const two = (x: number) => String(x).padStart(2, "0");
+  const fr = lang === "fr";
+  const months = fr ? ["janvier", "mars", "avril", "mai", "juin", "juillet", "septembre", "octobre"] : ["January", "March", "April", "May", "June", "July", "September", "October"];
+  const kinds = [
+    () => (fr ? `le ${n(2, 31)} ${months[n(0, 7)]} ${n(1789, 2030)}` : `${months[n(0, 7)]} ${n(1, 31)}, ${n(1789, 2030)}`),
+    () => (fr ? `${n(1, 99)},${two(n(0, 99))} €` : `$${n(1, 99)}.${two(n(0, 99))}`),
+    () => (fr ? `${n(7, 23)} h ${two(n(1, 59))}` : `${n(1, 12)}:${two(n(0, 59))} pm`),
+    () => `${two(n(1, 28))}/${two(n(1, 12))}/${n(1990, 2030)}`,
+    () => `v${n(1, 24)}.${n(0, 19)}.${n(0, 9)}`,
+    () => `${n(2, 99)} + ${n(2, 99)} = ${n(100, 198)}`,
+    () => (fr ? `${n(5, 95)} %` : `${n(5, 95)}%`),
+    () => `${n(12, 980)} ${fr ? ["pages", "km", "lignes", "grammes"][n(0, 3)] : ["pages", "miles", "lines", "grams"][n(0, 3)]}`,
+    () => `(${n(1, 9)}, ${n(1, 9)})`,
+  ];
+  const out: string[] = [];
+  let [words, last] = [0, -1];
+  while (words < count) {
+    let k = n(0, kinds.length - 1);
+    if (k === last) k = (k + 1) % kinds.length;
+    last = k;
+    const s = kinds[k]!();
+    out.push(s);
+    words += s.split(" ").length;
+  }
+  return out.join(fr ? " ; " : "; ");
+}
+
+/** Climb: it starts at 60 % of the record and gains as much again every minute; twelve characters ahead to begin with. */
+export const LEAD = 12;
+export function climb(record: number) {
+  const v = Math.max(9, record * 0.6) / 12_000; // characters per ms
+  const a = v / 60_000;
+  return {
+    /** Characters it has covered after so many ms. */
+    chase: (ms: number) => v * ms + (a * ms * ms) / 2 - LEAD,
+    /** When it reaches the caret of someone with so many right characters. */
+    limit: (right: number) => (-v + Math.sqrt(v * v + 2 * a * (right + LEAD))) / a,
+  };
 }
 
 /** Words that keep one finger busy: the more of its letters, the likelier. */
@@ -99,11 +195,18 @@ export function makePlan(spec: Spec, seed: number, src: Sources): Plan {
   const base = { code: false, seconds: null };
   if (spec.kind === "lesson") return { ...base, mode: "course", goal: "lesson", lesson: spec.index, text: lessonText(spec.index, seed) };
   if (spec.kind === "own") return { ...base, mode: "text", goal: "own", text: ownText(spec.text) };
+  if (spec.kind === "ownCode") return { ...base, mode: "code", goal: "own", code: true, text: ownCode(spec.text) };
+  if (spec.kind === "book") {
+    const b = BOOKS[spec.book];
+    return { ...base, mode: "book", goal: spec.book, lang: b.lang, text: b.parts[spec.part % b.parts.length]! };
+  }
   if (spec.kind === "code") return { ...base, mode: "code", goal: "snippet", lang: spec.lang, code: true, text: SNIPPETS[spec.lang][seed % SNIPPETS[spec.lang].length]! };
 
   const bank = spec.lang === "en" ? EN_WORDS : FR_WORDS;
   const sentences = [...(spec.lang === "en" ? EN_SENTENCES : FR_SENTENCES), ...(src.phrases?.[spec.lang] ?? [])].filter(canType);
   if (spec.kind === "weak") return { ...base, mode: "weak", goal: spec.goal, lang: spec.lang, seconds: secondsIn(spec.goal), text: weakText(src.keys, src.pairs, bank, wordsIn(spec.goal), rnd) };
+  if (spec.kind === "pairs") return { ...base, mode: "pair", goal: spec.goal, lang: spec.lang, seconds: secondsIn(spec.goal), text: pairText(spec.pairs?.length ? spec.pairs : slowPairs(src.pairs, spec.lang), bank, wordsIn(spec.goal), rnd) };
+  if (spec.kind === "numbers") return { ...base, mode: "numbers", goal: spec.goal, lang: spec.lang, seconds: secondsIn(spec.goal), text: numberText(spec.lang, wordsIn(spec.goal), rnd) };
   if (spec.kind === "finger") return { ...base, mode: "finger", goal: `${spec.finger}-${spec.goal}`, lang: spec.lang, seconds: secondsIn(spec.goal), text: fingerText(spec.finger, bank, wordsIn(spec.goal), rnd) };
   if (spec.kind === "text") {
     const cards = spec.from === "cards" ? (src.phrases?.cards ?? []).filter(canType) : [];
@@ -117,6 +220,19 @@ export function makePlan(spec: Spec, seed: number, src: Sources): Plan {
       return { ...g, perfect: true, text: freeText(bank, sentences, 300, rnd) };
     case "survival":
       return { ...g, limit: survival, text: freeText(bank, null, 500, rnd) };
+    case "climb":
+      return { ...g, ...climb(ghostPace(src.bests, spec.lang)), text: freeText(bank, sentences, 500, rnd) };
+    case "memory": {
+      const left = sentences.filter((s) => s.length > 14 && s.length < 60);
+      const recall: number[] = [];
+      let text = "";
+      while (recall.length < 5 && left.length) {
+        if (text) text += " ";
+        recall.push([...text].length);
+        text += left.splice(Math.floor(rnd() * left.length), 1)[0]!;
+      }
+      return { ...g, recall, text };
+    }
     case "ghost":
       return { ...g, pace: ghostPace(src.bests, spec.lang), text: freeText(bank, sentences, 50, rnd) };
     case "blind":
@@ -149,7 +265,7 @@ export function onBeat(times: number[], beat: number): number {
 
 /* ── Guided session ── */
 
-export type Step = "review" | "lesson" | "weak" | "finger" | "sentences" | "code" | "english" | "rhythm" | "dictation" | "survival" | "perfect";
+export type Step = "review" | "lesson" | "weak" | "finger" | "sentences" | "code" | "english" | "rhythm" | "dictation" | "survival" | "perfect" | "pairs" | "book" | "climb";
 /** All the letters are taught from this lesson on: real sentences make sense. */
 export const LETTERS_KNOWN = LESSONS.findIndex((l) => l.id === "eacute");
 
@@ -160,8 +276,8 @@ export function sessionSteps(minutes: 5 | 10 | 15, current: number, voice: boole
     return all.slice(current === 0 ? 1 : 0, minutes === 5 ? 4 : minutes === 10 ? 7 : 10);
   }
   if (minutes === 5) return ["weak", "finger", "sentences", "perfect"];
-  if (minutes === 10) return ["lesson", "weak", "finger", "sentences", "code", "rhythm", "perfect"];
-  return ["lesson", "weak", "finger", "rhythm", "sentences", "code", "english", voice ? "dictation" : "weak", "survival", "perfect"];
+  if (minutes === 10) return ["lesson", "weak", "pairs", "sentences", "code", "rhythm", "perfect"];
+  return ["lesson", "weak", "finger", "pairs", "rhythm", "sentences", "code", "book", voice ? "dictation" : "english", "climb", "perfect"];
 }
 
 /** The finger that misses most; the left little finger as long as nothing is measured. */
@@ -183,6 +299,13 @@ export function stepSpec(step: Step, o: { current: number; passed: number; keys:
       return { kind: "weak", lang: "fr", goal: "25w" };
     case "finger":
       return { kind: "finger", finger: weakestFinger(o.keys), lang: "fr", goal: "25w" };
+    case "pairs":
+      return { kind: "pairs", lang: "fr", goal: "25w" };
+    case "book": {
+      const books = BOOK_IDS.filter((b) => BOOKS[b].lang === "fr");
+      const b = books[o.seed % books.length]!;
+      return { kind: "book", book: b, part: Math.floor(o.seed / 7) % BOOKS[b].parts.length };
+    }
     case "sentences":
       return { kind: "text", lang: "fr", from: "sentences", goal: "60s" };
     case "english":

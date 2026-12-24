@@ -1,12 +1,14 @@
 import type { TypingRunResult } from "@nocturne/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Choice } from "../Choice";
 import { useT } from "../../../i18n";
 import { api } from "../../../lib/api";
 import { Stat } from "../../ui";
 import { LineChart } from "../charts";
 import { advise } from "./advice";
+import { tiredness } from "./rest";
+import { Pause } from "./Comfort";
 import type { Run } from "./engine";
 import { weaknesses } from "./lessons";
 
@@ -58,6 +60,8 @@ export function Results({
   });
   const fingers = answer.variables ?? kept;
   const keys = [...result.run.keys.values()];
+  const [tired] = useState(tiredness);
+  const [pause, setPause] = useState(false);
   const missed = weaknesses(keys, 1)
     .filter((k) => k.missRate > 0)
     .slice(0, 6);
@@ -134,6 +138,15 @@ export function Results({
           <p className="mt-3 max-w-[60ch] first:mt-0 text-sm leading-relaxed text-ivory-300" role="status">
             {t(`typing.advice.${advice.key}`, { finger: advice.finger ? t(`typing.finger.${advice.finger}`) : "" })}
           </p>
+          {tired && (
+            <p className="mt-2 max-w-[60ch] text-sm leading-relaxed text-ivory-300">
+              {t(tired.why === "tired" ? "typing.rest.tired" : "typing.rest.long", { n: tired.minutes })}{" "}
+              <button className="link" onClick={() => setPause(true)}>
+                {t("typing.rest.go")}
+              </button>
+            </p>
+          )}
+          {pause && <Pause onClose={() => setPause(false)} />}
         </div>
         <div className="flex gap-2">
           {next && (

@@ -1,19 +1,23 @@
-import type { KeyStat, TypingOverview } from "@nocturne/shared";
+import type { KeyStat, TypingOverview, TypingProgress } from "@nocturne/shared";
+import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Choice } from "../Choice";
 import { useT } from "../../../i18n";
-import { Empty, SectionTitle, Stat } from "../../ui";
-import { LineChart } from "../charts";
+import { api } from "../../../lib/api";
+import { usePrefs } from "../../../lib/prefs";
+import { Empty, SectionTitle, Skeleton, Stat } from "../../ui";
 import { byFinger } from "./advice";
+import { book } from "./books";
 import { COLOURS, FINGERS, KEY, strokesFor, type Finger } from "./keyboard";
 import { Keyboard, type Tint } from "./Keyboard";
 import { weaknesses } from "./lessons";
+import { Pairs } from "./Pairs";
 import { lessonName } from "./Path";
 import { GAMES, type Game } from "./plans";
 import { keyName } from "./Results";
+import { fingersBefore } from "./progress";
 import { CODE_LANGS, type CodeLang } from "./snippets";
-
-const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+import { Calendar, Goals, Weeks } from "./Weeks";
 
 /** The characters added up on the key that types them ("e", "E", "ê" are three keys and one). */
 function perKey(keys: KeyStat[]) {
@@ -31,10 +35,13 @@ function perKey(keys: KeyStat[]) {
   return m;
 }
 
-export function Stats({ data, onWeak }: { data: TypingOverview; onWeak?: () => void }) {
+export function Stats({ data, onWeak, onPairs }: { data: TypingOverview; onWeak?: () => void; onPairs?: (pairs: string[]) => void }) {
   const t = useT();
+  const { lang } = usePrefs();
+  const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(lang, { day: "numeric", month: "short" });
+  const progress = useQuery({ queryKey: ["learn", "typing", "progress"], queryFn: () => api<TypingProgress>("/api/learn/typing/progress"), staleTime: 60_000 }).data;
+  const before = useMemo(() => (progress ? fingersBefore(progress.keys, Date.now()) : new Map<Finger, number>()), [progress]);
   const [by, setBy] = useState<"errors" | "latency">("errors");
-  const [measure, setMeasure] = useState<"wpm" | "accuracy">("wpm");
   const keys = useMemo(() => perKey(data.keys), [data.keys]);
   const tint = useMemo(() => {
     const out = new Map<string, Tint>();
@@ -53,9 +60,8 @@ export function Stats({ data, onWeak }: { data: TypingOverview; onWeak?: () => v
   }, [keys, by, t]);
   if (!data.recent.length) return <Empty title={t("typing.noStats")}>{t("typing.noStatsLead")}</Empty>;
   const fingers = byFinger(data.keys);
-  const weak = weaknesses(data.keys).slice(0, 5);
-  const pairs = weaknesses(data.pairs, 3).slice(0, 5);
-  const slowest = Math.max(1, ...fingers.map((f) => f.latency ?? 0));
+  const weak = weaknesses(data.keys).slice(0, 6);
+  const slowest = Math.max(1, ...fingers.map((f) => f.latency ?? 0), ...before.values());
   const best = Math.max(0, ...data.bests.filter((b) => b.mode !== "perfect").map((b) => b.wpm));
   const last = data.days[data.days.length - 1]!;
   return (
@@ -64,28 +70,18 @@ export function Stats({ data, onWeak }: { data: TypingOverview; onWeak?: () => v
         <Stat value={best ? Math.round(best) : "–"} unit={t("typing.wpm")} label={t("typing.best")} />
         <Stat value={Math.round(last.wpm)} unit={t("typing.wpm")} label={t("typing.lastDay", { d: day(last.date) })} />
         <Stat value={data.streak} label={t(data.streak === 1 ? "typing.streak1" : "typing.streakN")} />
+        <Stat value={data.bestStreak} label={t("typing.bestStreak")} />
         {data.fingers.answered > 0 && <Stat value={`${Math.round(data.fingers.kept * 100)} %`} label={t("typing.fingersKept", { n: data.fingers.answered })} />}
       </div>
 
-      {data.days.length > 1 && (
-        <section>
-          <SectionTitle
-            action={
-              <Choice
-                label={t("typing.measure")}
-                value={measure}
-                options={[
-                  ["wpm", t("typing.speed")],
-                  ["accuracy", t("typing.accuracy")],
-                ]}
-                onChange={setMeasure}
-              />
-            }
-          >
-            {t("typing.overTime")}
-          </SectionTitle>
-          <LineChart points={data.days.map((d) => ({ label: day(d.date), value: d[measure] }))} unit={measure === "wpm" ? t("typing.wpm") : "%"} label={t("typing.overTime")} height={200} dots />
-        </section>
+      <Goals data={data} progress={progress} />
+      {progress ? (
+        <>
+          <Weeks progress={progress} />
+          <Calendar progress={progress} goal={data.goals.minutes} />
+        </>
+      ) : (
+        <Skeleton className="h-64" />
       )}
 
       <section>
@@ -116,37 +112,28 @@ export function Stats({ data, onWeak }: { data: TypingOverview; onWeak?: () => v
           </span>
           {t(by === "errors" ? "typing.manyErrors" : "typing.slow")}
         </p>
-        <div className="mt-5 grid gap-6 sm:grid-cols-2">
-          {(
-            [
-              ["typing.weakKeys", weak],
-              ["typing.weakPairs", pairs],
-            ] as const
-          ).map(([title, list]) => (
-            <div key={title}>
-              <h3 className="mb-2 text-sm text-ivory-400">{t(title)}</h3>
-              {list.length ? (
-                <ul>
-                  {list.map((k) => (
-                    <li key={k.key} className="row num flex h-10 items-center gap-4 text-sm">
-                      <span className="w-14 font-mono text-[17px] text-ivory-50">{keyName(k.key, t)}</span>
-                      <span className="flex-1 text-ivory-300">{t("typing.missRate", { n: Math.round(k.missRate * 100) })}</span>
-                      <span className="text-ivory-400">{k.latency ? `${Math.round(k.latency)} ms` : ""}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-sm text-ivory-500">{t("typing.notEnough")}</p>
-              )}
-            </div>
-          ))}
-        </div>
+        <h3 className="mb-1 mt-6 text-sm text-ivory-400">{t("typing.weakKeys")}</h3>
+        {weak.length ? (
+          <ul className="grid gap-x-12 sm:grid-cols-2">
+            {weak.map((k) => (
+              <li key={k.key} className="row num flex h-10 items-center gap-4 text-sm">
+                <span className="w-14 font-mono text-[17px] text-ivory-50">{keyName(k.key, t)}</span>
+                <span className="flex-1 text-ivory-300">{t("typing.missRate", { n: Math.round(k.missRate * 100) })}</span>
+                <span className="text-ivory-400">{k.latency ? `${Math.round(k.latency)} ms` : ""}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-ivory-500">{t("typing.notEnough")}</p>
+        )}
         {onWeak && weak.length > 0 && (
           <button className="pill-line mt-4" onClick={onWeak}>
             {t("typing.trainWeak")}
           </button>
         )}
       </section>
+
+      <Pairs stats={data.pairs} onTrain={onPairs} />
 
       <section>
         <SectionTitle>{t("typing.byFinger")}</SectionTitle>
@@ -160,6 +147,7 @@ export function Stats({ data, onWeak }: { data: TypingOverview; onWeak?: () => v
                 <span className="relative h-2 min-w-0 flex-1 overflow-hidden rounded-r-[4px]">
                   <span className="hatch absolute inset-0 text-ink-600" />
                   <span className="absolute inset-y-0 left-0 rounded-r-[4px]" style={{ background: COLOURS[f].screen, width: `${(100 * (s?.latency ?? 0)) / slowest}%` }} />
+                  {before.has(f) && <span className="absolute inset-y-0 w-[3px] bg-ivory-50 shadow-[0_0_0_1px_#0E0E10]" title={t("typing.fingerBefore", { ms: Math.round(before.get(f)!) })} style={{ left: `calc(${(100 * before.get(f)!) / slowest}% - 3px)` }} />}
                 </span>
                 <span className="num w-28 shrink-0 text-right text-[13px] text-ivory-300">
                   {s?.latency ? t("typing.fingerLine", { ms: Math.round(s.latency), e: Math.round((100 * s.misses) / s.strokes) }) : "–"}
@@ -168,10 +156,10 @@ export function Stats({ data, onWeak }: { data: TypingOverview; onWeak?: () => v
             );
           })}
         </ul>
-        <p className="mt-2 text-[13px] text-ivory-500">{t("typing.byFingerNote")}</p>
+        <p className="mt-2 text-[13px] text-ivory-500">{t("typing.byFingerNote")}{before.size > 0 && ` ${t("typing.byFingerBefore")}`}</p>
       </section>
 
-      <div className="grid gap-12 lg:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-2">
         <section>
           <SectionTitle>{t("typing.bests")}</SectionTitle>
           {data.bests.length ? (
@@ -209,7 +197,10 @@ export function Stats({ data, onWeak }: { data: TypingOverview; onWeak?: () => v
 function runName(r: { mode: string; lang: string | null; goal: string; lesson?: string | null }, t: ReturnType<typeof useT>): string {
   if (r.mode === "course") return t("typing.runCourse", { l: lessonName(r.lesson ?? "", t) });
   const goal = r.goal.endsWith("w") ? t("typing.wordsN", { n: r.goal.slice(0, -1) }) : r.goal.endsWith("s") ? `${r.goal.slice(0, -1)} s` : "";
-  if (r.mode === "code") return t("typing.runCode", { l: CODE_LANGS[r.lang as CodeLang] ?? "" });
+  if (r.mode === "code") return r.goal === "own" ? t("typing.ownCode") : t("typing.runCode", { l: CODE_LANGS[r.lang as CodeLang] ?? "" });
+  if (r.mode === "book") return book(r.goal)?.title ?? t("typing.books");
+  if (r.mode === "pair") return `${t("typing.pairs")}, ${goal}`;
+  if (r.mode === "numbers") return `${t("typing.numbers")}, ${goal}`;
   const f = /^([lr][prmi])-/.exec(r.goal);
   if (r.mode === "finger" && f) return t("typing.runFinger", { f: t(`typing.finger.${f[1] as Finger}`) });
   if ((GAMES as readonly string[]).includes(r.mode)) return `${t(`typing.game.${r.mode as Game}`)}${r.goal.startsWith("rhythm-") ? `, ${r.goal.slice(7)}` : ""}${r.lang === "en" ? ` (${t("typing.english")})` : ""}`;

@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useT } from "../../../i18n";
 import { Stat } from "../../ui";
 import { Choice } from "../Choice";
+import { Comfort } from "./Comfort";
 import { useVoice } from "../languages/speech";
 import { Drill } from "./Drill";
 import { currentLesson } from "./lessons";
@@ -63,34 +64,37 @@ export function Session({ data, sources, onGames }: { data: TypingOverview; sour
 
   if (!run)
     return (
-      <section className="grid gap-x-16 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
-        <div>
-          <p className="voice max-w-[34ch] text-[clamp(1.4rem,2.6vw,2.1rem)] leading-snug text-ivory-50">{t(passed.size ? "typing.session.lead" : "typing.session.leadFirst")}</p>
-          <p className="mt-3 max-w-[58ch] text-[15px] leading-relaxed text-ivory-300">
-            {passed.size === LESSONS.length ? t("typing.session.allLessons") : t("typing.session.where", { n: passed.size, m: LESSONS.length, l: lessonName(LESSONS[current]!.id, t) })}
-          </p>
-          <div className="mt-7 flex flex-wrap items-center gap-4">
-            <Choice label={t("typing.length")} value={p.minutes} options={([5, 10, 15] as const).map((n) => [n, t("typing.minutesN", { n })] as const)} onChange={(minutes) => setTyping({ minutes })} />
-            <button className="pill-red" onClick={start}>
-              {t("typing.session.start")}
-            </button>
+      <>
+        <section className="grid gap-x-16 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
+          <div>
+            <p className="voice max-w-[34ch] text-[clamp(1.4rem,2.6vw,2.1rem)] leading-snug text-ivory-50">{t(passed.size ? "typing.session.lead" : "typing.session.leadFirst")}</p>
+            <p className="mt-3 max-w-[58ch] text-[15px] leading-relaxed text-ivory-300">
+              {passed.size === LESSONS.length ? t("typing.session.allLessons") : t("typing.session.where", { n: passed.size, m: LESSONS.length, l: lessonName(LESSONS[current]!.id, t) })}
+            </p>
+            <div className="mt-7 flex flex-wrap items-center gap-4">
+              <Choice label={t("typing.length")} value={p.minutes} options={([5, 10, 15] as const).map((n) => [n, t("typing.minutesN", { n })] as const)} onChange={(minutes) => setTyping({ minutes })} />
+              <button className="pill-red" onClick={start}>
+                {t("typing.session.start")}
+              </button>
+            </div>
           </div>
-        </div>
-        <ol>
-          {grouped(steps).map(({ s, n }, i) => (
-            <li key={i} className="row flex min-h-14 items-center gap-4 py-2.5">
-              <span className="figure w-6 shrink-0 text-xl text-ivory-500">{i + 1}</span>
-              <span className="min-w-0">
-                <span className="block text-[15px] text-ivory-100">
-                  {t(`typing.step.${s}`)}
-                  {n > 1 && <span className="num text-ivory-400"> × {n}</span>}
+          <ol>
+            {grouped(steps).map(({ s, n }, i) => (
+              <li key={i} className="row flex min-h-14 items-center gap-4 py-2.5">
+                <span className="figure w-6 shrink-0 text-xl text-ivory-500">{i + 1}</span>
+                <span className="min-w-0">
+                  <span className="block text-[15px] text-ivory-100">
+                    {t(`typing.step.${s}`)}
+                    {n > 1 && <span className="num text-ivory-400"> × {n}</span>}
+                  </span>
+                  <span className="block text-[13px] leading-snug text-ivory-400">{t(`typing.step.${s}.why`)}</span>
                 </span>
-                <span className="block text-[13px] leading-snug text-ivory-400">{t(`typing.step.${s}.why`)}</span>
-              </span>
-            </li>
-          ))}
-        </ol>
-      </section>
+              </li>
+            ))}
+          </ol>
+        </section>
+        <Comfort />
+      </>
     );
 
   if (run.at >= run.steps.length) {
@@ -136,7 +140,7 @@ function Running({ run, keep, current, passed, sources }: { run: Progress; keep:
   const step = run.steps[run.at]!;
   const [seed, setSeed] = useState(run.seed + run.at);
   // Settled when the step begins: a result changes the figures, not the exercise it came from.
-  const [spec] = useState(() => stepSpec(step, { current, passed, keys: sources.keys, code: p.code, tempo: p.tempo, seed: run.seed + run.at }));
+  const [spec] = useState(() => stepSpec(step, { current, passed, keys: sources.keys, code: p.code === "own" ? "js" : p.code, tempo: p.tempo, seed: run.seed + run.at }));
   const [frozen] = useState(sources);
   const plan = useMemo(() => makePlan(spec, seed, { ...frozen, phrases: frozen.phrases ?? sources.phrases }), [spec, seed, frozen, sources.phrases]);
   const again = useCallback(() => setSeed(newSeed()), []);

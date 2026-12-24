@@ -21,6 +21,10 @@ interface Props {
   limit?: (right: number) => number;
   /** A second caret that moves on at this speed, in words per minute. */
   pace?: number;
+  /** A caret that speeds up: where it is after so many ms. */
+  chase?: (ms: number) => number;
+  /** Memory: where each sentence starts. Only the one about to be typed can be read; it hides with its first letter. */
+  recall?: number[];
   /** A tick every so many milliseconds, from the first key on. */
   beat?: number;
   sound?: boolean;
@@ -73,7 +77,7 @@ const Word = memo(function Word({ chars, start, typed, blocked, code, masked, bl
 /** Always something to delete, or some browsers send no event for Backspace. */
 const FILL = "xx xx";
 
-export const Surface = forwardRef<SurfaceHandle, Props>(function Surface({ text, code, seconds, limit, pace, beat, sound, masked = false, blind = false, perfect = false, onAt, onHit, onReplay, stopOnError, onFinish, onRestart, onNext, onKeys, onOtherLayout }, ref) {
+export const Surface = forwardRef<SurfaceHandle, Props>(function Surface({ text, code, seconds, limit, pace, chase, recall, beat, sound, masked = false, blind = false, perfect = false, onAt, onHit, onReplay, stopOnError, onFinish, onRestart, onNext, onKeys, onOtherLayout }, ref) {
   const t = useT();
   const run = useRef<Run>(newRun(text));
   const [, draw] = useState(0);
@@ -107,7 +111,7 @@ export const Surface = forwardRef<SurfaceHandle, Props>(function Surface({ text,
     return out;
   }, [text]);
 
-  const hidden = masked || blind;
+  const hidden = masked || blind || !!recall;
   const announce = useCallback(() => {
     const r = run.current;
     const want = r.target[r.typed.length];
@@ -248,15 +252,15 @@ export const Surface = forwardRef<SurfaceHandle, Props>(function Surface({ text,
 
   // The ghost and the beat follow the clock, not the keys, and draw without React.
   useEffect(() => {
-    if (!pace) return;
+    if (!pace && !chase) return;
     place(ghost.current, 0);
     const id = setInterval(() => {
       const r = run.current;
       if (r.startedAt === null || done.current || pausedAt.current !== null) return;
-      place(ghost.current, Math.min(r.target.length - 1, Math.floor(((performance.now() - r.startedAt) / 60_000) * pace * 5)));
+      place(ghost.current, Math.min(r.target.length - 1, Math.max(0, Math.floor(chase ? chase(performance.now() - r.startedAt) : ((performance.now() - r.startedAt) / 60_000) * pace! * 5))));
     }, 100);
     return () => clearInterval(id);
-  }, [pace, place]);
+  }, [pace, chase, place]);
   const pulse = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (!beat) return;
@@ -289,6 +293,9 @@ export const Surface = forwardRef<SurfaceHandle, Props>(function Surface({ text,
   const finger = want === undefined ? undefined : strokesFor(want)[0]?.finger;
   const started = run.current.startedAt !== null;
   const typed = run.current.typed;
+  const starts = recall?.filter((s) => s <= at).at(-1) ?? 0;
+  const ends = recall?.find((s) => s > at) ?? Infinity;
+  const veiled = (from: number) => masked || (!!recall && !(at === starts && from >= starts && from < ends));
   return (
     <div>
       <div className="num mb-2 flex h-6 items-baseline gap-5 text-sm text-ivory-400" aria-live="off">
@@ -318,13 +325,13 @@ export const Surface = forwardRef<SurfaceHandle, Props>(function Surface({ text,
                   typed={at <= w.start ? "" : typed.slice(w.start, w.start + n).join("")}
                   blocked={run.current.blocked && at >= w.start && at < w.start + n}
                   code={code}
-                  masked={masked}
+                  masked={veiled(w.start)}
                   blind={blind}
                 />
               );
             })}
-            {pace && <span ref={ghost} aria-hidden="true" className="pointer-events-none absolute left-0 top-0 flex w-0 items-center" style={{ height: "var(--line)", transition: "transform 100ms linear" }}>
-              <span className="absolute h-[1.35em] w-[3px] -translate-x-[2px] rounded-full bg-ivory-100/40" />
+            {(pace || chase) && <span ref={ghost} aria-hidden="true" className="pointer-events-none absolute left-0 top-0 flex w-0 items-center" style={{ height: "var(--line)", transition: "transform 100ms linear" }}>
+              <span className={`absolute h-[1.35em] w-[3px] -translate-x-[2px] rounded-full ${chase ? "bg-crimson-500" : "bg-ivory-100/40"}`} />
             </span>}
             <span
               ref={caret}

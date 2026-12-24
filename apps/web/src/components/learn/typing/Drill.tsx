@@ -8,6 +8,7 @@ import { emitXp } from "../../../lib/xp";
 import { SwitchRow } from "../../ui";
 import { KeyboardSetup } from "../../server/KeyboardSetup";
 import { speak, useVoice } from "../languages/speech";
+import { ran } from "./rest";
 import { accuracy, curve, rightChars, wpm, type Run } from "./engine";
 import { Hands } from "./Hands";
 import { KEY, strokesFor, type Stroke } from "./keyboard";
@@ -85,6 +86,7 @@ export function Drill({
       chars,
       ms,
     };
+    ran(ms, done.accuracy);
     setResult(done);
     if (done.accuracy >= 95 && run.strokes >= 30) hit.current({ ok: true, code: "", want: null, word: false, combo: 0, end: true });
     onDone?.(done);
@@ -174,13 +176,15 @@ export function Drill({
               seconds={plan.seconds}
               limit={plan.limit}
               pace={plan.pace}
+              chase={plan.chase}
+              recall={plan.recall}
               beat={plan.beat}
               sound={p.sound}
               masked={plan.masked}
               blind={plan.blind}
               perfect={plan.perfect}
               // A letter that is not seen has to be found before the next one makes sense.
-              stopOnError={plan.masked || (p.stopOnError && !plan.blind && !plan.perfect)}
+              stopOnError={plan.masked || !!plan.recall || (p.stopOnError && !plan.blind && !plan.perfect)}
               onAt={(at) => {
                 place.current = at;
                 say(false);
@@ -209,6 +213,8 @@ export function Drill({
 /** The sentence above the figures, for the exercises which are not only about speed. */
 function verdict(plan: Plan, r: Finished, saved: TypingRunResult | null, t: ReturnType<typeof useT>): string | undefined {
   const before = saved?.previousBest;
+  if (plan.chase) return t(saved?.record ? "typing.end.climbRecord" : "typing.end.climb", { v: Math.round((plan.chase(r.ms) - plan.chase(r.ms - 1000)) * 12), n: r.chars });
+  if (plan.recall) return t("typing.end.memory", { n: r.run.strokes - r.run.right });
   if (plan.perfect || plan.limit) {
     const n = r.chars;
     if (plan.perfect && r.run.strokes === r.run.right) return t("typing.end.flawless", { n });

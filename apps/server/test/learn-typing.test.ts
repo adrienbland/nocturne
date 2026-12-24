@@ -6,11 +6,14 @@ import { currentLesson, freeText, learnedAt, LESSONS, lessonText, random, weakne
 import { frame } from "../src/services/lights.js";
 import { colourOf } from "../../web/src/components/lights/render.js";
 import { effectOf, milestone, picture } from "../../web/src/components/learn/typing/lights.js";
-import { fingerText, GAMES, LETTERS_KNOWN, makePlan, onBeat, ownText, sessionSteps, spoken, stepSpec, survival, weakestFinger } from "../../web/src/components/learn/typing/plans.js";
+import { book, BOOK_IDS, BOOKS } from "../../web/src/components/learn/typing/books.js";
+import { needsRest, practise, type Stretch } from "../../web/src/components/learn/typing/rest.js";
+import { fingersBefore, fingerWeeks, pairMap, reach } from "../../web/src/components/learn/typing/progress.js";
+import { climb, fingerText, GAMES, LETTERS_KNOWN, makePlan, numberText, onBeat, ownCode, ownText, pairText, sessionSteps, slowPairs, spoken, stepSpec, survival, weakestFinger } from "../../web/src/components/learn/typing/plans.js";
 import { SNIPPETS } from "../../web/src/components/learn/typing/snippets.js";
 import { EN_SENTENCES, EN_WORDS, FR_SENTENCES, FR_WORDS } from "../../web/src/components/learn/typing/words.js";
 import { openDatabase } from "../src/db/database.js";
-import { badRun, metrics, saveRun, setFingers, typingOverview, typingSummary } from "../src/services/learn-typing.js";
+import { badRun, longestStreak, metrics, saveRun, setFingers, setTypingGoals, typingOverview, typingProgress, typingSummary } from "../src/services/learn-typing.js";
 
 test("finger map: every AZERTY key has one finger, rows are as wide as each other", () => {
   assert.equal(new Set(KEYS.map((k) => k.code)).size, KEYS.length);
@@ -294,4 +297,106 @@ test("the records of the games won by length count characters", () => {
   assert.equal(r.record, true);
   assert.equal(typingOverview(db).bests[0]!.score, 120);
   assert.equal(typingSummary(db).bestWpm, null);
+});
+
+test("books: every passage can be typed as it is", () => {
+  for (const id of BOOK_IDS)
+    BOOKS[id].parts.forEach((text, part) => {
+      assert.ok(canType(text) && !/ {2}| \n|\n /.test(text) && text.length > 60, `${id} ${part}`);
+      const p = makePlan({ kind: "book", book: id, part }, 1, SRC);
+      assert.equal(p.text, text);
+      assert.match(p.goal, /^[a-z0-9-]{1,40}$/);
+    });
+  assert.equal(book("nope"), undefined);
+});
+
+test("one's own code: lines and indentation kept, margin and tabs removed", () => {
+  assert.equal(ownCode("\n\t\tif (a) {\r\n\t\t\treturn “x”;  \r\n\t\t}\n\n\n\n\t\tb();\n"), 'if (a) {\n    return "x";\n}\n\nb();');
+  assert.equal(ownCode(""), "");
+  assert.ok(ownCode("let a = 1;\n".repeat(1000)).length <= 1500);
+});
+
+test("pairs: the slow ones first, then the usual ones; every word holds its pair", () => {
+  const k = (key: string, ms: number, misses = 0) => ({ key, hits: 20, misses, ms: ms * 20, timed: 20 });
+  const stats = [k("es", 100), k("le", 110), k("qu", 400), k("ou", 120), k("Ab", 900), k("e.", 900)];
+  assert.equal(slowPairs(stats, "fr")[0], "qu");
+  assert.ok(!slowPairs(stats, "fr").includes("Ab"));
+  assert.deepEqual(slowPairs([], "en", 2), ["th", "he"]);
+  const words = pairText(["qu", "es"], FR_WORDS, 12, random(3)).split(" ");
+  assert.equal(words[0], "ququ");
+  assert.ok(words.slice(0, 6).every((w) => w.includes("qu")) && words.slice(6).every((w) => w.includes("es")));
+  const m = pairMap(stats);
+  assert.equal(m.median, 120);
+  assert.equal(m.pairs.size, 4);
+});
+
+test("numbers can be typed, in both languages", () => {
+  for (const lang of ["fr", "en"] as const) for (let s = 0; s < 30; s++) assert.ok(canType(numberText(lang, 40, random(s))));
+});
+
+test("climb: the caret behind speeds up, and catches up when it says", () => {
+  const c = climb(50);
+  for (const right of [0, 40, 200, 900]) assert.ok(Math.abs(c.chase(c.limit(right)) - right) < 0.01, String(right));
+  assert.ok(c.chase(0) < 0 && c.limit(0) > 3000);
+  // At the record's speed one lasts more than a minute, at half of it much less.
+  const lasts = (wpm: number) => {
+    let ms = 0;
+    while (c.chase(ms) < (wpm * 5 * ms) / 60_000) ms += 100;
+    return ms;
+  };
+  assert.ok(lasts(50) > 60_000 && lasts(25) < 30_000);
+});
+
+test("memory: each sentence starts where it says", () => {
+  const p = makePlan({ kind: "game", game: "memory", lang: "fr" }, 5, SRC);
+  assert.equal(p.recall!.length, 5);
+  for (const at of p.recall!) assert.ok(at === 0 || (p.text[at - 1] === " " && /\p{Lu}/u.test(p.text[at]!)));
+});
+
+test("rest: offered after a long stretch or when mistakes climb, never after a break", () => {
+  let s: Stretch | null = null;
+  let now = 0;
+  const run = (acc: number, pause = 5_000) => ((now += pause + 60_000), (s = practise(s, now, 60_000, acc)));
+  for (const a of [97, 98, 97]) run(a);
+  assert.equal(needsRest(s), null);
+  for (const a of [92, 91, 92]) run(a);
+  assert.equal(needsRest(s)!.why, "tired");
+  run(95, 10 * 60_000);
+  assert.equal(needsRest(s), null);
+  for (let i = 0; i < 12; i++) run(96);
+  assert.equal(needsRest(s)!.why, "long");
+});
+
+test("reach: a straight line, or a plain word when there is none", () => {
+  const w = (i: number, wpm: number | null) => ({ week: `2026-0${i < 4 ? 6 : 7}-${String(i < 4 ? 1 + i * 7 : (i - 4) * 7 + 6).padStart(2, "0")}`, runs: 1, minutes: 10, wpm, accuracy: 95 });
+  assert.equal(reach([w(0, 30), w(1, 31)], 50).state, "few");
+  assert.equal(reach([w(0, 50)], 50).state, "done");
+  assert.equal(reach([w(0, 30), w(1, 30), w(2, 30)], 50).state, "flat");
+  const r = reach([w(0, 30), w(1, 32), w(2, null), w(3, 36)], 40);
+  // Two words more a week, four to go: two weeks after 22 June.
+  assert.deepEqual(r, { state: "on", date: "2026-07-06", gain: 2 });
+});
+
+test("progress: weeks from Monday, real texts for the speed, fingers held against the month before", () => {
+  const db = openDatabase(":memory:");
+  const now = new Date("2026-07-01T12:00:00"); // a Wednesday
+  const run = (day: string, mode: "text" | "weak", chars: number, ms = 100) =>
+    saveRun(db, { mode, goal: "60s", lang: "fr", typed: chars, correct: chars, chars, durationMs: 60_000, curve: [], keys: [{ key: "e", hits: 40, misses: 2, ms: 40 * ms, timed: 40 }], pairs: [] }, new Date(`${day}T12:00:00`));
+  run("2025-01-01", "text", 100);
+  run("2026-05-17", "text", 150, 200); // a Sunday
+  run("2026-05-18", "text", 200, 200); // the Monday after
+  run("2026-06-29", "weak", 50);
+  run("2026-07-01", "weak", 60);
+  const p = typingProgress(db, now);
+  assert.deepEqual(p.weeks.map((w) => [w.week, w.runs, w.wpm]), [["2026-05-11", 1, 30], ["2026-05-18", 1, 40], ["2026-06-29", 2, null]]);
+  assert.equal(p.total.runs, 5);
+  assert.equal(p.total.chars, 560);
+  assert.equal(p.total.since, "2025-01-01");
+  assert.equal(p.days.length, 4);
+  assert.deepEqual(fingerWeeks(p.keys, "lm").map((w) => Math.round(w.ms!)), [200, 200, 100]);
+  assert.equal(fingersBefore(p.keys, now.getTime()).get("lm"), 200);
+  assert.equal(longestStreak(["2026-02-27", "2026-02-28", "2026-03-01", "2026-03-05"]), 3);
+  assert.equal(longestStreak([]), 0);
+  assert.deepEqual(setTypingGoals(db, { wpm: 60 }), { minutes: 10, wpm: 60 });
+  assert.deepEqual(typingOverview(db, now).goals, { minutes: 10, wpm: 60 });
 });
