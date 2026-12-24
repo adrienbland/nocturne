@@ -1,6 +1,7 @@
 // The laptop's own keyboard lights (N-KEY devices, USB vendor 0b05), one colour per key or per zone.
 // Packet layouts as documented by the asusctl and OpenRGB projects. Needs write access to one
 // hidraw node (scripts/host-setup.sh adds the udev rule); without it the area says so.
+import { execFile } from "node:child_process";
 import { accessSync, closeSync, constants, mkdirSync, openSync, readdirSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -64,11 +65,20 @@ function device() {
   return null;
 }
 
+/** What this model is known to have (asusctl's list): the G512L is lit by four zones, not by keys. */
+function usual() {
+  try {
+    return /G512L|G712L|G532L/.test(readFileSync("/sys/class/dmi/id/board_name", "utf8")) ? "zones-basic" : "keys";
+  } catch {
+    return "keys";
+  }
+}
+
 export function status() {
   const path = device();
   if (!path) return { available: false, perKey: false, zones: 0, kind: null, chosen: false, reason: "no-device" };
   const c = conf();
-  const kind = KINDS.includes(c.kind) ? c.kind : "keys";
+  const kind = KINDS.includes(c.kind) ? c.kind : usual();
   let ok = true;
   try {
     accessSync(path, constants.W_OK);
@@ -103,7 +113,22 @@ const send = (b) => {
     throw new ctx.Bad(`keyboard: ${e.message}`, 502);
   }
 };
-const brightness = (n) => send(packet(0xba, 0xc5, 0xc4, n));
+/**
+ * The brightness belongs to the kernel (report 5a, root only): UPower sets it for us. Without this the
+ * colours arrive on a keyboard that is off, and nothing is seen. The packet stays for hosts without UPower.
+ */
+const brightness = (n) =>
+  new Promise((done) => {
+    const kbd = "org.freedesktop.UPower.KbdBacklight";
+    execFile("busctl", ["--system", "call", "org.freedesktop.UPower", "/org/freedesktop/UPower/KbdBacklight", kbd, "SetBrightness", "i", String(n)], { timeout: 3000 }, (e) => {
+      if (e) {
+        try {
+          send(packet(0xba, 0xc5, 0xc4, n));
+        } catch {}
+      }
+      done();
+    });
+  });
 const readBacklight = () => {
   const dir = "/sys/class/leds";
   try {
@@ -155,7 +180,7 @@ function show(kind, keys, base) {
   if (sig === lit) return;
   if (lit === null) {
     backlight ??= readBacklight(); // not the brightness we set ourselves a moment ago
-    brightness(3);
+    void brightness(3);
     if (kind !== "zones-basic") send(packet(0xbc));
   }
   for (const p of picture(kind, keys, base)) send(p);
@@ -170,7 +195,7 @@ function restore() {
   if (r) send(packet(0xb3, 0, r.mode ?? 0, ...rgb(r.color ?? "#d7263d"), 0xe1));
   send(packet(0xb5));
   send(packet(0xb4));
-  if (backlight !== null) brightness(backlight);
+  if (backlight !== null) void brightness(backlight);
   backlight = null;
 }
 

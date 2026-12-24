@@ -7,13 +7,15 @@ import { Dialog } from "../ui";
 import { useSend } from "./kit";
 
 type Kind = NonNullable<KeyboardLights["kind"]>;
-const TRIES: Kind[] = ["keys", "zones", "zones-basic"];
+const ALL: Kind[] = ["keys", "zones", "zones-basic"];
 
 /** Finds how this keyboard wants to be lit: it sends a picture, the user says what they see. */
 export function KeyboardSetup({ onClose }: { onClose: () => void }) {
   const t = useT();
   const q = useQuery({ queryKey: ["keyboard"], queryFn: () => api<KeyboardLights>("/api/keyboard") });
   const [i, setI] = useState(-1);
+  // The kind this model is known for is tried first.
+  const TRIES = q.data?.kind ? [q.data.kind, ...ALL.filter((k) => k !== q.data!.kind)] : ALL;
   const test = useSend((kind: Kind) => api("/api/keyboard/test", { body: { kind } }), []);
   const keep = useSend((kind: Kind) => api("/api/keyboard/kind", { body: { kind } }), ["keyboard"], onClose);
   const go = (n: number) => {
