@@ -1,34 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import type { Count, Honeypot, ListeningPort, Traffic } from "@nocturne/shared";
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { Link } from "wouter";
 import { useT, type MessageKey } from "../../i18n";
 import { api } from "../../lib/api";
-import { Empty, LoadError, SectionTitle, Segmented, Skeleton, Stat } from "../ui";
+import { Bars } from "../charts";
+import { Empty, LoadError, SectionTitle, Skeleton, Stat } from "../ui";
 import { clock, dayClock, useAgo } from "./kit";
-
-type Part = "traffic" | "doors" | "pot";
-
-export function NetworkView() {
-  const t = useT();
-  const [part, setPart] = useState<Part>("traffic");
-  return (
-    <>
-      <Segmented
-        label={t("nav.network")}
-        className="mb-8"
-        value={part}
-        options={[
-          ["traffic", t("server.n.traffic")],
-          ["doors", t("server.n.doors")],
-          ["pot", t("server.n.pot")],
-        ]}
-        onChange={setPart}
-      />
-      {part === "traffic" ? <TrafficPart /> : part === "doors" ? <Doors /> : <Pot />}
-    </>
-  );
-}
 
 /** A ranked list: the name, its count, a bar for the eye. */
 function Ranked({ title, rows, mono }: { title: string; rows: Count[]; mono?: boolean }) {
@@ -54,7 +32,7 @@ function Ranked({ title, rows, mono }: { title: string; rows: Count[]; mono?: bo
   );
 }
 
-function TrafficPart() {
+export function TrafficView() {
   const t = useT();
   const ago = useAgo();
   const q = useQuery({ queryKey: ["net-traffic"], queryFn: () => api<{ traffic: Traffic | null }>("/api/server/network/traffic"), refetchInterval: 30_000, retry: false });
@@ -68,7 +46,6 @@ function TrafficPart() {
       </Empty>
     );
   const serious = n.alerts.filter((a) => a.severity === 1).length;
-  const max = Math.max(...n.hours.map((h) => h.events), 1);
   return (
     <>
       <div className="mb-8 flex flex-wrap items-end gap-x-12 gap-y-6">
@@ -76,21 +53,9 @@ function TrafficPart() {
         <Stat value={n.alerts.length - serious} label={t("server.n.minor")} />
         <Stat value={n.hours.reduce((a, h) => a + h.events, 0).toLocaleString()} label={t("server.n.seen")} />
       </div>
-      <figure className="mb-10">
-        <div className="flex h-28 items-end gap-[3px] border-b border-ivory-100/10" role="img" aria-label={t("server.n.hours")}>
-          {n.hours.map((h) => (
-            <span key={h.at} className="group relative flex-1" style={{ height: `${Math.max(2, (h.events / max) * 100)}%` }}>
-              <span className={`absolute inset-0 ${h.alerts ? "bg-crimson-500" : "bg-ivory-300/70 group-hover:bg-ivory-100"}`} />
-              <span className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden -translate-x-1/2 whitespace-nowrap rounded bg-ink-800 px-2 py-1 text-xs text-ivory-100 group-hover:block">
-                {clock(h.at)}, {h.events.toLocaleString()}
-              </span>
-            </span>
-          ))}
-        </div>
-        <figcaption className="mt-2 flex justify-between text-xs text-ivory-500">
-          <span>{n.hours[0] && clock(n.hours[0].at)}</span>
-          <span>{n.last && t("server.n.last", { t: ago(n.last) })}</span>
-        </figcaption>
+      <figure className="mb-11">
+        <Bars label={t("server.n.hours")} say={(v) => v.toLocaleString()} height={170} points={n.hours.map((h) => ({ at: clock(h.at), v: h.events, bad: h.alerts > 0, note: h.alerts ? t("tower.net.alerts", { n: h.alerts }) : undefined }))} />
+        <figcaption className="mt-1 text-right text-xs text-ivory-500">{n.last && t("server.n.last", { t: ago(n.last) })}</figcaption>
       </figure>
       <SectionTitle>{t("server.n.alerts")}</SectionTitle>
       {n.alerts.length ? (
@@ -130,36 +95,65 @@ const REACH_T: Record<ListeningPort["reach"], [MessageKey, MessageKey]> = {
 };
 
 /** Every port something listens on, from the most to the least exposed. */
-function Doors() {
+export function DoorsView() {
   const t = useT();
   const q = useQuery({ queryKey: ["net-ports"], queryFn: () => api<{ ports: ListeningPort[] }>("/api/server/network"), refetchInterval: 60_000, retry: false });
   if (q.isError) return <LoadError onRetry={() => void q.refetch()} />;
   if (!q.data) return <Skeleton className="h-96" />;
   return (
     <>
-      {REACH.map((r) => {
-        const list = q.data.ports.filter((p) => p.reach === r);
-        if (!list.length) return null;
-        const [title, lead] = REACH_T[r];
-        return (
-          <section key={r} className="mb-10">
-            <div className="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-              <h2 className="title text-[19px] text-ivory-50">{t(title)}</h2>
-              <p className="text-sm text-ivory-400">{t(lead)}</p>
-            </div>
-            <ul className="grid gap-x-8 sm:grid-cols-2 lg:grid-cols-3">
-              {list.map((p) => (
-                <li key={`${p.proto}${p.port}`} className="flex items-baseline gap-3 border-t border-ivory-100/[.075] py-2">
-                  <span className="figure w-16 text-xl text-ivory-50">{p.port}</span>
-                  <span className="min-w-0 flex-1 truncate text-sm text-ivory-300">{p.who ?? <span className="text-ivory-500">{t("server.n.system")}</span>}</span>
-                  {p.proto === "udp" && <span className="text-xs text-ivory-500">udp</span>}
-                </li>
-              ))}
-            </ul>
-          </section>
-        );
-      })}
+      <PortSeek ports={q.data.ports} />
+      {/* walls one inside the other: the outer one is what the whole world can touch */}
+      <div className="ramparts">
+        {REACH.map((r, depth) => {
+          const list = q.data.ports.filter((p) => p.reach === r);
+          if (!list.length) return null;
+          const [title, lead] = REACH_T[r];
+          return (
+            <section key={r} className="rampart" style={{ "--deep": depth } as CSSProperties}>
+              <div className="md:w-60 md:shrink-0">
+                <h2 className="title text-[19px] text-ivory-50">{t(title)}</h2>
+                <p className="mt-1 max-w-[34ch] text-[13.5px] leading-snug text-ivory-400">{t(lead)}</p>
+              </div>
+              <ul className="grid min-w-0 flex-1 grid-cols-[repeat(auto-fill,minmax(8.6rem,1fr))] gap-x-6">
+                {list.map((p) => (
+                  <li key={`${p.proto}${p.port}`} className="flex min-w-0 items-baseline gap-2.5 py-1.5" title={p.who ?? undefined}>
+                    <span className="figure text-[1.35rem] text-ivory-50">{p.port}</span>
+                    <span className="min-w-0 flex-1 truncate text-[13px] text-ivory-400">
+                      {p.who ?? t("server.n.system")}
+                      {p.proto === "udp" && " udp"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })}
+      </div>
     </>
+  );
+}
+
+/** Is this port taken, by whom, and which is the next free one. */
+function PortSeek({ ports }: { ports: ListeningPort[] }) {
+  const t = useT();
+  const [v, setV] = useState("");
+  const n = Number(v);
+  const ok = /^\d+$/.test(v) && n > 0 && n < 65_536;
+  const taken = new Map(ports.map((p) => [p.port, p]));
+  const who = ok ? taken.get(n) : undefined;
+  let next = n;
+  while (ok && taken.has(next) && next < 65_535) next++;
+  return (
+    <div className="mb-9 flex flex-wrap items-center gap-x-6 gap-y-3">
+      <label className="flex items-center gap-3 text-[15px] text-ivory-300">
+        {t("tower.port.ask")}
+        <input className="field num w-28" inputMode="numeric" maxLength={5} placeholder="8080" value={v} onChange={(e) => setV(e.target.value.trim())} />
+      </label>
+      <p className="voice text-[18px]" role="status">
+        {ok && (who ? <span className="text-ember-400">{t("tower.port.taken", { who: who.who ?? t("server.n.system"), n: next })}</span> : <span className="text-ivory-50">{t("tower.port.free")}</span>)}
+      </p>
+    </div>
   );
 }
 
@@ -204,7 +198,7 @@ function Visits({ sessions }: { sessions: Honeypot["sessions"] }) {
   );
 }
 
-function Pot() {
+export function PotView() {
   const t = useT();
   const q = useQuery({ queryKey: ["net-pot"], queryFn: () => api<{ honeypot: Honeypot | null }>("/api/server/network/honeypot"), refetchInterval: 30_000, retry: false });
   const [open, setOpen] = useState<string | null>(null);

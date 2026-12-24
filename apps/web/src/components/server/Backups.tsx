@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useT } from "../../i18n";
 import { api } from "../../lib/api";
+import { fmtShortDate, todayLocal } from "../../lib/date";
 import { copyText, toast } from "../../lib/menu";
 import { Icon } from "../Icon";
 import { Dialog, LoadError, SectionTitle, Skeleton, Switch, SwitchRow } from "../ui";
@@ -17,6 +18,8 @@ const HEAVY = /cinema|downloads|medias|library|resources|assets|roms|\/logs?$|re
 const essential = (i: BackupItem) => PRECIOUS.test(`${i.name} ${i.containers.join(" ")}`) && !HEAVY.test(i.name);
 const short = (i: BackupItem) => (i.kind === "folder" ? i.name.split("/").slice(-3).join("/") : i.name);
 
+const useSnapshots = (on: boolean) => useQuery({ queryKey: ["backups", "snapshots"], queryFn: () => api<Snapshot[]>("/api/server/backups/snapshots"), enabled: on, retry: false, staleTime: 60_000 });
+
 export function BackupsView() {
   const t = useT();
   const ago = useAgo();
@@ -25,6 +28,7 @@ export function BackupsView() {
   const [picking, setPicking] = useState(false);
   const [find, setFind] = useState("");
   const [secret, setSecret] = useState(false);
+  const snaps = useSnapshots(admin.open && !!q.data?.ready);
   const go = useSend((what: "setup" | "run" | "check") => api<Job>(`/api/server/backups/${what}`, { method: "POST" }), ["backups", "server-jobs"]);
   const save = useSend((s: BackupSettings) => api("/api/server/backups", { method: "PUT", body: s }), ["backups"]);
   if (q.isError) return <LoadError onRetry={() => void q.refetch()} />;
@@ -96,6 +100,7 @@ export function BackupsView() {
                       </span>
                       {i.containers.length > 0 && <span className="block truncate text-[13px] text-ivory-500">{t("watch.b.usedBy", { n: i.containers.join(", ") })}</span>}
                     </span>
+                    {!picking && snaps.data && <Fortnight list={snaps.data.filter((x) => x.path === i.path)} />}
                     {picking && <Switch label={i.name} checked={!!on} disabled={!admin.open} onChange={() => toggle(i.id)} />}
                   </div>
                   {picking && on && i.containers.length > 0 && (
@@ -147,6 +152,31 @@ export function BackupsView() {
   );
 }
 
+/** The last fourteen days of one thing: solid when a copy was made, hatched when not. */
+function Fortnight({ list }: { list: Snapshot[] }) {
+  const t = useT();
+  const made = new Set(list.map((s) => todayLocal(new Date(s.at))));
+  const days = Array.from({ length: 14 }, (_, i) => {
+    const d = new Date();
+    d.setHours(12, 0, 0, 0);
+    d.setDate(d.getDate() - 13 + i);
+    return d;
+  });
+  const n = days.filter((d) => made.has(todayLocal(d))).length;
+  return (
+    <span className="flex shrink-0 gap-[3px]" role="img" aria-label={t("tower.fortnight", { n })} title={t("tower.fortnight", { n })}>
+      {days.map((d) => {
+        const on = made.has(todayLocal(d));
+        return (
+          <span key={d.getTime()} title={`${fmtShortDate(d.toISOString())}${on ? "" : `, ${t("tower.nocopy")}`}`} className={`relative h-5 w-[7px] overflow-hidden rounded-[1px] sm:w-2.5 ${on ? "bg-ivory-200" : "shadow-[inset_0_0_0_1px_rgb(var(--ink-600))]"}`}>
+            {!on && <span className="hatch absolute inset-0 text-ink-600" />}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
 function Password({ onClose }: { onClose: () => void }) {
   const t = useT();
   const q = useQuery({ queryKey: ["backup-password"], queryFn: () => api<{ password: string | null; file: string }>("/api/server/backups/password"), gcTime: 0, staleTime: 0 });
@@ -165,7 +195,7 @@ function Password({ onClose }: { onClose: () => void }) {
 
 function Versions({ items, dir, open }: { items: BackupItem[]; dir: string; open: boolean }) {
   const t = useT();
-  const q = useQuery({ queryKey: ["backups", "snapshots"], queryFn: () => api<Snapshot[]>("/api/server/backups/snapshots"), enabled: open, retry: false, staleTime: 60_000 });
+  const q = useSnapshots(open);
   const [folder, setFolder] = useState<Snapshot | null>(null);
   const [shown, setShown] = useState<string | null>(null);
   const groups = new Map<string, Snapshot[]>();

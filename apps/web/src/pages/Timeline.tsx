@@ -4,7 +4,7 @@ import { Link, useLocation, useSearch } from "wouter";
 import { Icon } from "../components/Icon";
 import { WeekTimetable } from "../components/School";
 import { YearPath } from "../components/YearPath";
-import { Empty, LoadError, PageHeader, Segmented, Skeleton } from "../components/ui";
+import { Empty, LoadError, PageHeader, Segmented, Skeleton, Tabs } from "../components/ui";
 import { plain, splitTitle } from "../lib/titles";
 import { useT, type MessageKey } from "../i18n";
 import { getPrefs } from "../lib/prefs";
@@ -109,12 +109,11 @@ export function TimelinePage() {
   return (
     <>
       <PageHeader title={t("nav.timeline")} lead={t("path.lead")} />
-      <Segmented
+      <Tabs
         label={t("path.views")}
         value={view}
         options={views}
         onChange={(v) => navigate(v === "path" ? "/timeline" : `/timeline?v=${v}`, { replace: true })}
-        className="mb-9"
       />
       {view === "path" ? <YearPath /> : view === "week" ? <WeekTimetable /> : <CalendarView />}
     </>

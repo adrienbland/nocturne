@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useT } from "../../../i18n";
 import { api } from "../../../lib/api";
 import { usePrefs } from "../../../lib/prefs";
-import { Columns } from "../../learn/charts";
+import { Bars } from "../../charts";
 import { Empty, LoadError, SectionTitle, Skeleton, Stat } from "../../ui";
 import { dayNames } from "./Hours";
 import { url } from "./shared";
@@ -37,7 +37,7 @@ export function Played({ s }: { s: GameServer }) {
       </div>
       <section>
         <SectionTitle>{t("gm.p.byDay")}</SectionTitle>
-        <Columns label={t("gm.p.byDay")} unit="min" points={h.days.map((d) => ({ label: day(d.day), value: d.minutes }))} />
+        <Bars label={t("gm.p.byDay")} say={span} now points={h.days.map((d) => ({ at: day(d.day), v: d.minutes }))} />
       </section>
       <div className="grid gap-x-14 gap-y-12 lg:grid-cols-2">
         <section>

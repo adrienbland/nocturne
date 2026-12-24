@@ -1,94 +1,31 @@
-import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
-import { niceMax } from "../../learn/charts";
+import { useMemo } from "react";
+import { Curve as Engraved, type Point } from "../../charts";
 
 export interface Spot {
   at: number;
   v: number | null;
 }
-/** One quantity over time: a line that breaks where the server was off, the value under the pointer. */
-export function Curve({ spots, from, to, label, fmt, top, height = 132, step }: { spots: Spot[]; from: number; to: number; label: string; fmt: (v: number) => string; top?: number; height?: number; step: number }) {
-  const box = useRef<SVGSVGElement>(null);
-  const [W, setW] = useState(480);
-  const [near, setNear] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    const o = new ResizeObserver(() => setW(Math.max(160, box.current?.clientWidth ?? 0)));
-    if (box.current) o.observe(box.current);
-    return () => o.disconnect();
-  }, []);
-  const known = useMemo(() => spots.filter((s): s is { at: number; v: number } => s.v !== null), [spots]);
-  const max = Math.max(top ?? 0, ...known.map((s) => s.v), 1);
-  const ceil = top && max <= top ? top : niceMax(max);
-  const [H, b] = [height, 18];
-  const x = (at: number) => ((at - from) / Math.max(1, to - from)) * W;
-  const y = (v: number) => H - b - (v / ceil) * (H - b - 8);
-  const { line, area } = useMemo(() => {
-    let [line, area] = ["", ""];
-    let start = 0;
-    known.forEach((s, i) => {
-      const fresh = !i || s.at - known[i - 1]!.at > step * 2.5;
-      if (fresh) start = s.at;
-      line += `${fresh ? "M" : "L"}${x(s.at).toFixed(1)} ${y(s.v).toFixed(1)}`;
-      const last = !known[i + 1] || known[i + 1]!.at - s.at > step * 2.5;
-      area += `${fresh ? `M${x(s.at).toFixed(1)} ${H - b}L` : "L"}${x(s.at).toFixed(1)} ${y(s.v).toFixed(1)}${last ? `L${x(s.at).toFixed(1)} ${H - b}L${x(start).toFixed(1)} ${H - b}Z` : ""}`;
-    });
-    return { line, area };
-  }, [known, W, ceil, from, to]); // eslint-disable-line react-hooks/exhaustive-deps
-  const move = (e: PointerEvent) => {
-    if (!known.length) return;
-    const r = box.current!.getBoundingClientRect();
-    const at = from + ((e.clientX - r.left) / r.width) * (to - from);
-    setNear(known.reduce((best, s, i) => (Math.abs(s.at - at) < Math.abs(known[best]!.at - at) ? i : best), 0));
-  };
-  const far = to - from > 26 * 3_600_000;
-  const when = (at: number) => new Date(at).toLocaleString(undefined, far ? { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" } : to - from < 600_000 ? { hour: "2-digit", minute: "2-digit", second: "2-digit" } : { hour: "2-digit", minute: "2-digit" });
-  const s = near !== null ? known[near] : undefined;
-  const now = known.at(-1);
+/** One quantity of a game server over time, on the engraved curve: a slot a step, empty where the server was off. */
+export function Curve({ spots, from, to, label, fmt, top, height = 150, step }: { spots: Spot[]; from: number; to: number; label: string; fmt: (v: number) => string; top?: number; height?: number; step: number }) {
+  const points = useMemo(() => {
+    const far = to - from > 86_400_000 * 1.5;
+    const when = (at: number) => new Date(at).toLocaleString(undefined, far ? { weekday: "short", hour: "2-digit", minute: "2-digit" } : { hour: "2-digit", minute: "2-digit", ...(to - from < 600_000 ? { second: "2-digit" } : {}) });
+    const n = Math.min(400, Math.max(2, Math.floor((to - from) / step) + 1));
+    const list: Point[] = Array.from({ length: n }, (_, i) => ({ at: when(from + ((to - from) * i) / (n - 1)), v: null }));
+    for (const s of spots) if (s.v !== null) list[Math.min(n - 1, Math.max(0, Math.round(((s.at - from) / Math.max(1, to - from)) * (n - 1))))]!.v = s.v;
+    // Two measures seldom fall on two neighbouring slots exactly: one empty slot is not a stop.
+    for (let i = 1; i < n - 1; i++) if (list[i]!.v === null && list[i - 1]!.v !== null && list[i + 1]!.v !== null) list[i]!.v = (list[i - 1]!.v! + list[i + 1]!.v!) / 2;
+    return list;
+  }, [spots, from, to, step]);
+  const now = spots.filter((s) => s.v !== null).at(-1)?.v ?? null;
+  const max = Math.max(0, ...spots.map((s) => s.v ?? 0));
   return (
     <figure className="min-w-0">
-      <figcaption className="mb-2 flex items-baseline justify-between gap-3 text-[13px] text-ivory-400">
-        <span>{label}</span>
-        <span className="num text-ivory-100">
-          {s ? <span className="mr-2 text-ivory-400">{when(s.at)}</span> : null}
-          {s ? fmt(s.v) : now ? fmt(now.v) : "–"}
-        </span>
+      <figcaption className="mb-2 flex items-baseline justify-between gap-3 text-[14px] text-ivory-300">
+        {label}
+        <span className="figure text-xl text-ivory-50">{now === null ? "–" : fmt(now)}</span>
       </figcaption>
-      <svg
-        ref={box}
-        viewBox={`0 0 ${W} ${H}`}
-        style={{ height: H }}
-        className="num block w-full touch-pan-y"
-        role="img"
-        tabIndex={0}
-        aria-label={`${label} : ${now ? fmt(now.v) : "–"}`}
-        onPointerMove={move}
-        onPointerLeave={() => setNear(null)}
-        onBlur={() => setNear(null)}
-        onKeyDown={(e) => {
-          const d = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
-          if (d && known.length) (e.preventDefault(), setNear(Math.min(known.length - 1, Math.max(0, (near ?? known.length - 1) + d))));
-        }}
-      >
-        <line x1="0" x2={W} y1={y(ceil)} y2={y(ceil)} stroke="#26262B" />
-        <line x1="0" x2={W} y1={y(ceil / 2)} y2={y(ceil / 2)} stroke="#1D1D21" />
-        <line x1="0" x2={W} y1={H - b} y2={H - b} stroke="#3F3F46" />
-        <text x="0" y={y(ceil) + 13} fontSize="11" fill="#7C7870">
-          {fmt(ceil)}
-        </text>
-        <path d={area} fill="#E6DFD1" opacity=".08" />
-        <path d={line} fill="none" stroke="#E6DFD1" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" />
-        <text x="0" y={H - 3} fontSize="11" fill="#7C7870">
-          {when(from)}
-        </text>
-        <text x={W} y={H - 3} textAnchor="end" fontSize="11" fill="#7C7870">
-          {when(to)}
-        </text>
-        {s && (
-          <>
-            <line x1={x(s.at)} x2={x(s.at)} y1="8" y2={H - b} stroke="#54545C" />
-            <circle cx={x(s.at)} cy={y(s.v)} r="4.5" fill="#D7263D" stroke="#0E0E10" strokeWidth="2" />
-          </>
-        )}
-      </svg>
+      <Engraved label={label} say={fmt} points={points} height={height} max={top && max <= top ? top : undefined} />
     </figure>
   );
 }

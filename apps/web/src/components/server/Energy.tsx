@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useT, type MessageKey } from "../../i18n";
 import { api } from "../../lib/api";
 import { Icon } from "../Icon";
-import { LoadError, Meter, SectionTitle, Segmented, Skeleton, Stat, SwitchRow } from "../ui";
+import { LoadError, SectionTitle, Segmented, Skeleton, Stat, SwitchRow } from "../ui";
 import { useAdmin } from "./admin";
 import { useAgo, useSend } from "./kit";
 
@@ -58,7 +58,14 @@ export function EnergyView() {
               {b.health !== null && <Stat value={Math.round(b.health * 100)} unit="%" tone={b.health < 0.6 ? "late" : undefined} label={t("server.w.health")} />}
               {b.cycles !== null && <Stat value={b.cycles} label={t("server.w.cycles")} />}
             </div>
-            <Meter value={(b.level ?? 0) / 100} label={t("server.w.battery")} tone="ivory" marks={10} className="h-3" />
+            <div className="battery" role="meter" aria-label={t("server.w.battery")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={b.level ?? 0}>
+              <span className="battery-fill" data-low={(b.level ?? 100) < 20 || undefined} style={{ transform: `scaleX(${(b.level ?? 0) / 100})` }} />
+              {b.limit !== null && b.limit < 100 && (
+                <span className="battery-limit" style={{ left: `${b.limit}%` }}>
+                  <span className="num">{b.limit} %</span>
+                </span>
+              )}
+            </div>
             {b.limit !== null && (
               <div className="mt-7">
                 <p className="mb-1 text-[15px] text-ivory-100">{t("server.w.limit")}</p>

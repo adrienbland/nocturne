@@ -21,7 +21,9 @@ const Containers = view(() => import("../components/server/Containers"), "Contai
 const DockerUpdates = view(() => import("../components/server/docker/Updates"), "UpdatesView");
 const DockerStorage = view(() => import("../components/server/docker/Storage"), "DockerStorageView");
 const Stacks = view(() => import("../components/server/Stacks"), "StacksView");
-const Network = view(() => import("../components/server/Network"), "NetworkView");
+const Traffic = view(() => import("../components/server/Network"), "TrafficView");
+const Doors = view(() => import("../components/server/Network"), "DoorsView");
+const Pot = view(() => import("../components/server/Network"), "PotView");
 const Automations = view(() => import("../components/server/Automations"), "AutomationsView");
 const Keys = view(() => import("../components/server/Automations"), "KeysView");
 const DiscordTab = view(() => import("../components/server/Discord"), "DiscordView");
@@ -62,7 +64,14 @@ const PAGES: Record<string, Page> = {
     ],
   },
   "/server/games": { lead: "server.games.lead", tabs: [["games", "srv.tab.games", Games]] },
-  "/server/network": { lead: "server.network.lead", tabs: [["network", "nav.network", Network]] },
+  "/server/network": {
+    lead: "server.network.lead",
+    tabs: [
+      ["traffic", "server.n.traffic", Traffic],
+      ["doors", "server.n.doors", Doors],
+      ["pot", "server.n.pot", Pot],
+    ],
+  },
   "/server/access": {
     lead: "server.access.lead",
     tabs: [

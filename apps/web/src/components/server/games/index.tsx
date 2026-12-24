@@ -6,7 +6,7 @@ import { api } from "../../../lib/api";
 import { askText, copyText } from "../../../lib/menu";
 import { Icon } from "../../Icon";
 import { Logo } from "../../Logo";
-import { Empty, Meter, Skeleton, Tabs } from "../../ui";
+import { Empty, Meter, SectionTitle, Skeleton, Tabs } from "../../ui";
 import { AdminGate, bytes, useAdmin } from "../admin";
 import { StateDot, useAgo, useSend } from "../kit";
 import { Auto } from "./Auto";
@@ -43,15 +43,26 @@ export function GamesView() {
   if (!q.data) return <Skeleton className="h-64" />;
   const open = q.data.servers.find((s) => s.id === search.get("g"));
   if (open) return <One key={open.id} s={open} g={q.data} tab={TABS.find((x) => x === search.get("v")) ?? "now"} />;
-  const list = [...q.data.servers].sort((a, b) => Number(b.state !== "offline") - Number(a.state !== "offline"));
+  const awake = (s: GameServer) => s.state !== "offline" || moving(s);
+  const [up, down] = [q.data.servers.filter(awake), q.data.servers.filter((s) => !awake(s))];
   return (
     <>
       <Room g={q.data} />
-      <ul className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-2">
-        {list.map((s) => (
+      <ul className={`grid grid-cols-[minmax(0,1fr)] gap-5 ${up.length > 1 ? "lg:grid-cols-2" : ""}`}>
+        {up.map((s) => (
           <Card key={s.id} s={s} g={q.data} />
         ))}
       </ul>
+      {down.length > 0 && (
+        <section className={up.length ? "mt-11" : ""}>
+          <SectionTitle>{t("tower.games.asleep")}</SectionTitle>
+          <ul>
+            {down.map((s) => (
+              <Asleep key={s.id} s={s} g={q.data} />
+            ))}
+          </ul>
+        </section>
+      )}
       <Host g={q.data} />
     </>
   );
@@ -96,15 +107,13 @@ function Address({ s }: { s: GameServer }) {
 function Card({ s, g }: { s: GameServer; g: GamesState }) {
   const t = useT();
   const ago = useAgo();
-  const on = s.state === "running" || moving(s);
-  const full = s.state === "offline" ? crowd(s, g) : null;
   return (
-    <li className={`${on ? "panel" : "panel-quiet"} flex flex-col p-5`}>
+    <li className="panel flex flex-col p-5 sm:p-7">
       <header className="flex items-center gap-3.5">
-        <Logo kind="app" name={GAME[s.kind] || s.name} hint={s.kind} size={40} />
+        <Logo kind="app" name={GAME[s.kind] || s.name} hint={s.kind} size={52} />
         <div className="min-w-0 flex-1">
-          <h2 className="title truncate text-xl">
-            <Link href={`${HOME}?g=${s.id}`} className={`hover:text-ivory-50 ${on ? "text-ivory-50" : "text-ivory-200"}`}>
+          <h2 className="title truncate text-[1.55rem]">
+            <Link href={`${HOME}?g=${s.id}`} className="text-ivory-50 hover:text-white">
               {s.name}
             </Link>
           </h2>
@@ -123,15 +132,7 @@ function Card({ s, g }: { s: GameServer; g: GamesState }) {
               <Use label={t("server.g.mem")} text={s.needs ? `${bytes(s.memory)} / ${bytes(s.needs)}` : bytes(s.memory)} value={(s.memory ?? 0) / (s.needs ?? g.host?.total ?? 1)} />
             </div>
           </>
-        ) : full ? (
-          <p className="max-w-[46ch] text-sm leading-relaxed text-ember-400">
-            {full.others[0] ? t("gm.crowd.short", { n: bytes(full.needs), l: bytes(full.left), o: full.others[0].name, u: bytes(full.others[0].memory) }) : t("gm.crowd.alone", { n: bytes(full.needs), l: bytes(full.left) })}
-          </p>
-        ) : (
-          <p className="max-w-[46ch] text-sm leading-relaxed text-ivory-400">
-            {s.state === "offline" && s.needs ? t("gm.fits", { n: bytes(s.needs) }) : ""} {s.rule.autoStop && s.state === "offline" ? t("gm.stopsAlone", { n: s.rule.autoStop }) : ""}
-          </p>
-        )}
+        ) : null}
       </div>
       <footer className="mt-4 flex flex-wrap items-center justify-between gap-2">
         <Power s={s} g={g} />
@@ -139,6 +140,44 @@ function Card({ s, g }: { s: GameServer; g: GamesState }) {
           {t("gm.open")}
         </Link>
       </footer>
+    </li>
+  );
+}
+/** A server that sleeps is one line: what it would need, and the way to wake it. */
+function Asleep({ s, g }: { s: GameServer; g: GamesState }) {
+  const t = useT();
+  const full = s.state === "offline" ? crowd(s, g) : null;
+  return (
+    <li className="row flex flex-wrap items-center gap-x-5 gap-y-3 py-4">
+      <span className="opacity-60 grayscale">
+        <Logo kind="app" name={GAME[s.kind] || s.name} hint={s.kind} size={40} />
+      </span>
+      <div className="min-w-0 flex-1 basis-64">
+        <div className="flex flex-wrap items-center gap-x-4">
+          <h2 className="title truncate text-lg">
+            <Link href={`${HOME}?g=${s.id}`} className="text-ivory-200 hover:text-ivory-50">
+              {s.name}
+            </Link>
+          </h2>
+          <Address s={s} />
+        </div>
+        {full ? (
+          <p className="max-w-[60ch] text-sm leading-relaxed text-ember-400">
+            {full.others[0] ? t("gm.crowd.short", { n: bytes(full.needs), l: bytes(full.left), o: full.others[0].name, u: bytes(full.others[0].memory) }) : t("gm.crowd.alone", { n: bytes(full.needs), l: bytes(full.left) })}
+          </p>
+        ) : (
+          <p className="max-w-[60ch] text-sm leading-relaxed text-ivory-400">
+            {s.needs ? t("gm.fits", { n: bytes(s.needs) }) : ""} {s.rule.autoStop ? t("gm.stopsAlone", { n: s.rule.autoStop }) : ""}
+          </p>
+        )}
+      </div>
+      <State s={s} />
+      <div className="flex flex-wrap items-center gap-2">
+        <Power s={s} g={g} />
+        <Link href={`${HOME}?g=${s.id}`} className="pill-ghost">
+          {t("gm.open")}
+        </Link>
+      </div>
     </li>
   );
 }

@@ -712,6 +712,9 @@
 }
 
 /* Native dropdown lists follow the theme (Windows draws them light otherwise). */
+input[type="range"] {
+  accent-color: #d7263d;
+}
 select option,
 select optgroup {
   background-color: #15131a;
@@ -763,6 +766,76 @@ select optgroup {
   .stone-block[aria-pressed="true"] {
     color: rgb(var(--ink-950));
     background: rgb(var(--ivory-100));
+  }
+}
+
+/* ── Network: walls one inside the other; Energy: the cell ── */
+@layer components {
+  .rampart {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem 2.5rem;
+    margin-left: calc(var(--deep) * clamp(0.25rem, 1.6vw, 1.6rem));
+    padding: 1.4rem 1.2rem 1.5rem 1.5rem;
+    border-left: 7px solid rgb(var(--ivory-300) / calc(0.95 - var(--deep) * 0.2));
+    background: linear-gradient(90deg, rgb(var(--ivory-100) / calc(0.075 - var(--deep) * 0.014)), transparent 70%);
+  }
+  .rampart + .rampart {
+    margin-top: 4px;
+  }
+  @media (min-width: 768px) {
+    .rampart {
+      flex-direction: row;
+    }
+  }
+  .battery {
+    position: relative;
+    height: 4.2rem;
+    margin: 0 0.8rem 2.2rem 0;
+    padding: 5px;
+    border-radius: 7px;
+    background: repeating-linear-gradient(118deg, transparent 0 5px, rgb(var(--ivory-100) / 0.1) 5px 6px) content-box;
+    box-shadow:
+      inset 0 0 0 2px rgb(var(--ivory-300)),
+      inset 0 9px 12px rgb(0 0 0 / 0.4);
+  }
+  .battery::after {
+    content: "";
+    position: absolute;
+    left: 100%;
+    top: 28%;
+    height: 44%;
+    width: 0.55rem;
+    border-radius: 0 4px 4px 0;
+    background: rgb(var(--ivory-300));
+  }
+  .battery-fill {
+    display: block;
+    height: 100%;
+    transform-origin: 0 50%;
+    background:
+      repeating-linear-gradient(90deg, transparent 0 calc(10% - 3px), rgb(var(--ink-950)) calc(10% - 3px) 10%),
+      linear-gradient(rgb(var(--ivory-50)), rgb(var(--ivory-300)));
+    transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .battery-fill[data-low] {
+    background: rgb(var(--crimson-500));
+  }
+  .battery-limit {
+    position: absolute;
+    top: -6px;
+    bottom: -9px;
+    width: 2px;
+    background: rgb(var(--crimson-500));
+  }
+  .battery-limit > span {
+    position: absolute;
+    top: 100%;
+    transform: translateX(-50%);
+    padding-top: 0.2rem;
+    white-space: nowrap;
+    font-size: 12.5px;
+    color: rgb(var(--crimson-400));
   }
 }
 
