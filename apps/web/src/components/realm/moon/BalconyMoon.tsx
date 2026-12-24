@@ -8,7 +8,7 @@ import "./moon.css";
 
 const TICKS = 96;
 /** The way to the next level, over her like the path she takes: lit up to where one is. */
-const Path = memo(function Path({ r, level }: { r: number; level: number }) {
+export const Path = memo(function Path({ r, level }: { r: number; level: number }) {
   const R = r + Math.max(9, r * 0.11);
   const box = R + 16;
   const from = -118;

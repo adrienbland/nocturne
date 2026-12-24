@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState } from "react";
-import { Etching } from "../components/Etching";
+import { Threshold } from "../components/realm/moon/Threshold";
 import { useT } from "../i18n";
 import { api, ApiError } from "../lib/api";
 import { setSky } from "../lib/sky";
@@ -12,35 +12,33 @@ export function Login({ onSuccess }: { onSuccess: () => void }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [tried, setTried] = useState(0);
 
   // The light stands right behind the moon.
   useLayoutEffect(() => setSky(0.55), []);
 
   return (
-    <main className="relative z-[1] flex min-h-dvh flex-col items-center justify-center overflow-x-clip px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))]">
-      <div className="over-moon">
-        <Etching lines={104} className="moon" />
-        <h1 className="word display-wide text-ivory-50" data-text="NOCTURNE">
-          <span>NOCTURNE</span>
-        </h1>
-      </div>
-      <p className="voice mb-7 mt-3 text-center text-[clamp(1.1rem,2.4vw,1.5rem)] text-ivory-200 md:mt-5">{t("auth.title")}</p>
-      <div className="w-full max-w-[21rem]">
+    <Threshold open={open} tried={tried} level={needCode ? 0.5 + Math.min(1, code.replace(/\D/g, "").length / 6) / 2 : Math.min(1, password.length / 16) * 0.5} onIn={onSuccess}>
+      <main className="gate-words">
+        <h1 className="display-wide gate-name">NOCTURNE</h1>
+        <p className="voice gate-voice">{t("auth.title")}</p>
         <form
-          className="space-y-3"
+          className="gate-lock space-y-3"
           onSubmit={async (e) => {
             e.preventDefault();
             setBusy(true);
             setError(null);
             try {
               await api("/api/auth/login", { body: needCode ? { password, code } : { password } });
-              onSuccess();
+              setOpen(true);
             } catch (err) {
               const twoFactor = err instanceof ApiError && (err.body as { twoFactor?: boolean } | null)?.twoFactor;
               if (twoFactor && !needCode) {
                 setNeedCode(true);
                 return;
               }
+              setTried((n) => n + 1);
               setError(
                 err instanceof ApiError
                   ? err.status === 429
@@ -104,11 +102,11 @@ export function Login({ onSuccess }: { onSuccess: () => void }) {
               {error}
             </p>
           )}
-          <button className="pill-red h-12 w-full text-base" disabled={busy || !password || (needCode && !code)}>
+          <button className="pill-red h-12 w-full text-base" disabled={busy || open || !password || (needCode && !code)}>
             {t("auth.submit")}
           </button>
         </form>
-      </div>
-    </main>
+      </main>
+    </Threshold>
   );
 }

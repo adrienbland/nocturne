@@ -34,10 +34,12 @@ export interface View {
   y: number;
   r: number;
   k: number;
+  /** The ground line, when it does not follow her. */
+  horizon?: number;
   /** Where words stand: no name of the sky is written there. */
   quiet?: { x: number; y: number; w: number; h: number };
 }
-export function Firmament({ ms, place, view, figures, fr, children }: { ms: number; place: Place; view: View; figures: boolean; fr: boolean; children: ReactNode }) {
+export function Firmament({ ms, place, view, figures, fr, children }: { ms: number; place: Place; view: View; /** The lines between the stars, with their names or without. */ figures: boolean | "lines"; fr: boolean; children: ReactNode }) {
   const sky = useRef<HTMLCanvasElement>(null);
   const ground = useRef<HTMLDivElement>(null);
   const now = useRef({ ms, to: ms, raf: 0 });
@@ -58,7 +60,7 @@ export function Firmament({ ms, place, view, figures, fr, children }: { ms: numb
     const l = lights(t, place);
     const day = Math.max(0, Math.min(1, (l.sun.alt + 12) / 16));
     // With no scale, the ground is taken away.
-    const horizon = flat ? h + 400 : view.y + l.moon.alt * view.k;
+    const horizon = view.horizon ?? (flat ? h + 400 : view.y + l.moon.alt * view.k);
     const v = g.createLinearGradient(0, Math.min(0, horizon - 700), 0, Math.max(200, horizon));
     const m = (a: number[], b: number[]) => `rgb(${a.map((x, i) => Math.round(x + (b[i]! - x) * day)).join(",")})`;
     v.addColorStop(0, m([8, 8, 12], [26, 27, 34]));
@@ -101,7 +103,7 @@ export function Firmament({ ms, place, view, figures, fr, children }: { ms: numb
       g.fillStyle = `rgba(196,206,232,${0.5 * share})`;
       g.font = "300 13px 'Archivo Variable', Archivo, sans-serif";
       g.textAlign = "center";
-      for (const f of figureNames(fr)) {
+      for (const f of figures === true ? figureNames(fr) : []) {
         const p = at(f.ra, f.dec);
         if (p && near(p[0], p[1]) && free(p[0], p[1]) && Math.hypot(p[0] - view.x, p[1] - view.y) > view.r * 1.25) g.fillText(f.name, p[0], p[1]);
       }
@@ -125,7 +127,7 @@ export function Firmament({ ms, place, view, figures, fr, children }: { ms: numb
         g.moveTo(x, y - q);
         g.lineTo(x, y + q);
         g.stroke();
-        if (figures && s.name && Math.hypot(x - view.x, y - view.y) > view.r * 1.2) {
+        if (figures === true && s.name && Math.hypot(x - view.x, y - view.y) > view.r * 1.2) {
           g.fillStyle = `rgba(242,237,227,${0.72 * share})`;
           g.textAlign = "left";
           g.font = "500 12px 'Archivo Variable', Archivo, sans-serif";
@@ -133,7 +135,7 @@ export function Firmament({ ms, place, view, figures, fr, children }: { ms: numb
         }
       }
     }
-    if (ground.current) ground.current.style.transform = `translate3d(${(-l.moon.az * 0.35).toFixed(1)}px, ${Math.min(h + 160, horizon - 150).toFixed(1)}px, 0)`;
+    if (ground.current) ground.current.style.transform = `translate3d(${(view.horizon ? 0 : -l.moon.az * 0.35).toFixed(1)}px, ${Math.min(h + 160, horizon - 150).toFixed(1)}px, 0)`;
   };
 
   useEffect(() => {

@@ -710,3 +710,141 @@
     align-items: end;
   }
 }
+
+/* ── The gate one comes in by ── */
+.gate {
+  position: relative;
+  z-index: 1;
+  min-height: 100dvh;
+  overflow: hidden;
+  background: #0b0b0d;
+}
+.gate-scene {
+  position: fixed;
+  inset: 0;
+  height: 100lvh;
+  isolation: isolate;
+  overflow: hidden;
+  perspective: 1500px;
+}
+.gate-scene .obs-land {
+  left: calc(50% - 740px);
+}
+.gate-moon {
+  position: absolute;
+}
+.gate-wall {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.gate-leaf {
+  position: absolute;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+  transform-origin: 0 50%;
+}
+.gate-leaf.is-right {
+  transform-origin: 100% 50%;
+}
+.gate-road {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.gate-leaf .iron {
+  stroke: #09090b;
+}
+.gate-leaf .shine {
+  stroke: rgb(226 221 211 / 0.55);
+  stroke-width: 0.9;
+}
+.gate-leaf .shine.is-low {
+  stroke: rgb(226 221 211 / 0.28);
+}
+.gate-leaf .head {
+  fill: #09090b;
+  stroke: rgb(226 221 211 / 0.55);
+  stroke-width: 0.9;
+}
+.gate.is-open .gate-leaf {
+  transition: transform 0.95s cubic-bezier(0.45, 0, 0.3, 1);
+}
+.gate.is-open .is-left {
+  transform: rotateY(-98deg);
+}
+.gate.is-open .is-right {
+  transform: rotateY(98deg);
+}
+.gate-lantern {
+  position: absolute;
+  width: 80px;
+  height: 124px;
+  pointer-events: none;
+}
+.gate-words {
+  position: relative;
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 1.25rem max(3.6rem, calc(env(safe-area-inset-bottom) + 2rem));
+  pointer-events: none;
+  transition:
+    opacity 0.2s,
+    transform 0.3s;
+}
+.gate-words > * {
+  pointer-events: auto;
+}
+.gate.is-open .gate-words {
+  opacity: 0;
+  transform: scale(1.06);
+}
+.gate-name {
+  font-size: calc(var(--a) * 0.266);
+  line-height: 0.9;
+  white-space: nowrap;
+  color: #fbf8f1;
+  paint-order: stroke;
+  -webkit-text-stroke: 0.13em #0b0b0d;
+  pointer-events: none;
+}
+.gate-lock {
+  position: relative;
+  width: min(100%, 22.5rem);
+  margin-top: 1rem;
+  padding: 1.15rem 1.25rem 1.25rem;
+  border-radius: 5px;
+  background: linear-gradient(#1d1c21, #111114);
+  box-shadow:
+    inset 0 1px 0 rgb(242 237 227 / 0.4),
+    inset 0 0 0 1px rgb(242 237 227 / 0.14),
+    0 0 0 5px #0b0b0d,
+    0 18px 40px rgb(0 0 0 / 0.7);
+}
+/* Four rivets. */
+.gate-lock::before {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 3px 3px, #8d8b90 2.2px, transparent 3px),
+    radial-gradient(circle at calc(100% - 3px) 3px, #8d8b90 2.2px, transparent 3px),
+    radial-gradient(circle at 3px calc(100% - 3px), #8d8b90 2.2px, transparent 3px),
+    radial-gradient(circle at calc(100% - 3px) calc(100% - 3px), #8d8b90 2.2px, transparent 3px);
+}
+.gate-voice {
+  margin-top: 0.7rem;
+  font-size: clamp(1.1rem, 2.2vw, 1.4rem);
+  color: rgb(var(--ivory-100));
+  text-shadow:
+    0 0 8px #0b0b0d,
+    0 0 3px #0b0b0d;
+}
