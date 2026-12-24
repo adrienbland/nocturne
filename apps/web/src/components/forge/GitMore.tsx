@@ -1,12 +1,11 @@
-import type { GitCommitDetail, GitState } from "@nocturne/shared";
+import type { GitState } from "@nocturne/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useT } from "../../i18n";
 import { api } from "../../lib/api";
-import { fmtAgo, fmtDateTime } from "../../lib/date";
+import { fmtAgo } from "../../lib/date";
 import { askText, toast, type MenuEntry } from "../../lib/menu";
 import { MenuButton } from "../ContextMenu";
-import { Icon } from "../Icon";
 import { useAdmin } from "../server/admin";
 import { DiffView } from "../server/Git";
 import { Confirm } from "../server/kit";
@@ -68,64 +67,6 @@ export function Halted({ state, act, busy, onDiff }: { state: GitState; act: Git
         <Confirm title={t("forge.git.abort")} action={t("forge.git.abort")} onClose={() => setLeaving(false)} onYes={() => act({ action: "abort" })}>
           <p>{t("forge.git.abortLead")}</p>
         </Confirm>
-      )}
-    </section>
-  );
-}
-
-/* ── One commit ── */
-
-export function CommitView({ repo, hash, act, onClose }: { repo: string; hash: string; act: GitAct; onClose: () => void }) {
-  const t = useT();
-  const admin = useAdmin();
-  const q = useQuery({ queryKey: ["git", repo, "commit", hash], queryFn: () => api<GitCommitDetail>(gitUrl(repo, `commit?hash=${hash}`)), staleTime: Infinity, retry: false });
-  const diff = useQuery({ queryKey: ["git", repo, "commit-diff", hash], queryFn: () => api<{ text: string }>(`/api/git/${repo}/diff?commit=${hash}`), enabled: admin.open, staleTime: Infinity, retry: false });
-  const c = q.data;
-  const [subject = "", ...rest] = (c?.message ?? "").split("\n");
-  const name = async (title: string) => (await askText({ title, value: "" }))?.trim();
-  return (
-    <section>
-      <button className="link inline-flex min-h-10 items-center gap-1.5 text-sm" onClick={onClose}>
-        <Icon name="back" className="size-4" /> {t("git.backToGraph")}
-      </button>
-      {q.isError && <p className="text-sm text-ivory-300">{q.error.message}</p>}
-      {!c ? (
-        <Skeleton className="h-40" />
-      ) : (
-        <>
-          <div className="mt-1 flex items-start gap-3">
-            <h3 className="title min-w-0 flex-1 break-words text-lg text-ivory-50">{subject}</h3>
-            <MenuButton
-              label={t("forge.gh.menu", { name: subject })}
-              build={() => [
-                { label: t("forge.git.revert"), disabled: !admin.open, run: () => act({ action: "revert", hash: c.hash }) },
-                { label: t("forge.git.cherryPick"), disabled: !admin.open, run: () => act({ action: "cherry-pick", hash: c.hash }) },
-                "sep",
-                { label: t("forge.git.branchHere"), icon: "branch", disabled: !admin.open, run: () => void name(t("forge.git.branchHere")).then((n) => n && act({ action: "branch", name: n, from: c.hash })) },
-                { label: t("forge.git.tagHere"), disabled: !admin.open, run: () => void name(t("forge.git.tagHere")).then((n) => n && act({ action: "tag", name: n, hash: c.hash })) },
-                { label: t("forge.git.copyHash"), run: () => copy(c.hash, t("forge.copied")) },
-              ]}
-            />
-          </div>
-          {rest.join("\n").trim() && <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-ivory-300">{rest.join("\n").trim()}</p>}
-          <p className="mt-2 flex flex-wrap gap-x-4 text-[13px] text-ivory-500">
-            <span className="num">{c.hash.slice(0, 10)}</span>
-            <span>{c.author}</span>
-            <span>{fmtDateTime(c.date)}</span>
-            {c.branches.length > 0 && <span className="break-all">{c.branches.slice(0, 4).join(", ")}</span>}
-          </p>
-          <ul className="mb-4 mt-3 text-sm">
-            {c.files.slice(0, 60).map((f) => (
-              <li key={f.path} className="flex items-baseline gap-3 py-1">
-                <span className="min-w-0 flex-1 break-all text-ivory-200">{f.path}</span>
-                <span className="num shrink-0 text-xs">
-                  {f.added === null ? <span className="text-ivory-500">{t("forge.git.binary")}</span> : <><span className="text-sage-400">+{f.added}</span> <span className="text-crimson-400">−{f.deleted}</span></>}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {diff.data ? <DiffView title={c.hash.slice(0, 10)} text={diff.data.text.slice(Math.max(0, diff.data.text.search(/^diff --/m)))} /> : !admin.open && <p className="text-[13px] text-ivory-500">{t("git.readOnly")}</p>}
-        </>
       )}
     </section>
   );

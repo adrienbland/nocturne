@@ -14,7 +14,10 @@ import { useTab } from "../forge/common";
 import { useJobs } from "../lab/models/api";
 import { NewPull } from "../forge/github/Threads";
 import { hubLink } from "../forge/github/shared";
-import { Aside, BranchList, CommitView, gitUrl, Halted, Hunks, useGitState } from "../forge/GitMore";
+import { Aside, BranchList, gitUrl, Halted, Hunks, useGitState } from "../forge/GitMore";
+import { Recent } from "../forge/tree/Recent";
+import { Tree } from "../forge/tree/Tree";
+import type { Source } from "../forge/tree/api";
 import { tell } from "../realm/moments";
 import { LoadError, Skeleton, SwitchRow, Tabs } from "../ui";
 import { useAdmin } from "./admin";
@@ -37,15 +40,6 @@ interface FileState {
   unstaged: boolean;
   code: string;
 }
-export interface Commit {
-  hash: string;
-  parents: string[];
-  refs: string[];
-  subject: string;
-  author: string;
-  date: string;
-}
-
 /** "/git?repo=…&file=…": straight to a repository, with the changes of one file. */
 export function GitView() {
   const t = useT();
@@ -139,16 +133,15 @@ function Heatmap() {
 
 /** What the first Git routes do; the rest goes to the fuller ones. */
 const PLAIN = new Set(["stage", "unstage", "discard", "commit", "checkout", "fetch"]);
-type Shown = { kind: "file"; path: string; staged: boolean } | { kind: "text"; title: string; text: string } | { kind: "commit"; hash: string } | null;
+type Shown = { kind: "file"; path: string; staged: boolean } | { kind: "text"; title: string; text: string } | null;
 
 function RepoView({ repo, file, onBack }: { repo: Repo; file: string | null; onBack: () => void }) {
   const t = useT();
   const qc = useQueryClient();
   const admin = useAdmin();
   const [, go] = useLocation();
-  const [tab, setTab] = useTab(["work", "branches", "aside"] as const, "work");
+  const [tab, setTab] = useTab(["work", "tree", "branches", "aside"] as const, file ? "work" : "tree");
   const status = useQuery({ queryKey: ["git", repo.name, "status"], queryFn: () => api<Repo & { files: FileState[] }>(`/api/git/${repo.name}/status`), refetchInterval: 15_000 });
-  const log = useQuery({ queryKey: ["git", repo.name, "log"], queryFn: () => api<Commit[]>(`/api/git/${repo.name}/log?n=150`) });
   const state = useGitState(repo.name);
   const [shown, setShown] = useState<Shown>(null);
   const [message, setMessage] = useState("");
@@ -189,7 +182,7 @@ function RepoView({ repo, file, onBack }: { repo: Repo; file: string | null; onB
     }).catch(() => undefined);
   };
   const show = async (s: Shown | { kind: "diff"; title: string; query: string }) => {
-    if (!admin.open && s && s.kind !== "commit") return void toast(t("git.readOnly"), { tone: "info" });
+    if (!admin.open && s) return void toast(t("git.readOnly"), { tone: "info" });
     if (s?.kind === "diff") {
       try {
         setShown({ kind: "text", title: s.title, text: (await api<{ text: string }>(`/api/git/${repo.name}/diff?${s.query}`)).text });
@@ -228,6 +221,9 @@ function RepoView({ repo, file, onBack }: { repo: Repo; file: string | null; onB
         ? { title: t("forge.git.removeNew"), lead: t("forge.git.removeNewLead", { file: f }), run: () => act({ action: "remove", path: f }) }
         : { title: t("git.discard"), lead: t("git.discardConfirm", { file: f }), run: () => act({ action: "discard", files: [f] }) },
     );
+  const source: Source = { kind: "local", name: repo.name, ...(slug ? { web: (h: string) => `https://github.com/${slug}/commit/${h}` } : {}) };
+  const start = new URLSearchParams(useSearch()).get("commit");
+  const openCommit = (h: string) => go(`/git?repo=${encodeURIComponent(repo.name)}&commit=${h}`);
   const commit = (push: boolean) => act(amend ? { action: "amend", message } : { action: "commit", message }, ...(push ? [{ action: "push" }] : []));
 
   return (
@@ -303,12 +299,14 @@ function RepoView({ repo, file, onBack }: { repo: Repo; file: string | null; onB
         value={tab}
         onChange={setTab}
         options={[
-          ["work", t("forge.git.tab.work")],
+          ["tree", t("tree.tab")],
+          ["work", `${t("forge.git.tab.work")}${files.length ? ` (${files.length})` : ""}`],
           ["branches", `${t("forge.branches")}${local.length ? ` (${local.length})` : ""}`],
           ["aside", `${t("forge.git.tab.aside")}${g?.stashes.length ? ` (${g.stashes.length})` : ""}`],
         ]}
       />
-      {tab !== "work" && !g && (state.isError ? <p className="text-sm text-ivory-300">{state.error.message}</p> : <Skeleton className="h-48" />)}
+      {tab === "tree" && <Tree key={start ?? ""} source={source} start={start} here={{ dirty: files.length, act, onWork: () => setTab("work"), onPull: slug ? setPulling : null }} />}
+      {tab !== "work" && tab !== "tree" && !g && (state.isError ? <p className="text-sm text-ivory-300">{state.error.message}</p> : <Skeleton className="h-48" />)}
       {tab === "branches" && g && <BranchList state={g} act={act} onPull={slug ? setPulling : null} />}
       {tab === "aside" && g && <Aside repo={repo.name} state={g} act={act} dirty={files.length > 0} />}
       {tab === "work" && (
@@ -364,14 +362,12 @@ function RepoView({ repo, file, onBack }: { repo: Repo; file: string | null; onB
           </div>
 
           <div ref={detail} className="min-w-0 scroll-mt-20">
-            {shown?.kind === "commit" ? (
-              <CommitView key={shown.hash} repo={repo.name} hash={shown.hash} act={act} onClose={() => setShown(null)} />
-            ) : shown?.kind === "file" ? (
+            {shown?.kind === "file" ? (
               <Hunks key={`${shown.path}${shown.staged}`} repo={repo.name} path={shown.path} staged={shown.staged} act={act} busy={run.isPending} onClose={() => setShown(null)} />
             ) : shown ? (
               <DiffView title={shown.title} text={shown.text} onClose={() => setShown(null)} />
             ) : (
-              <Graph commits={log.data ?? []} onOpen={(c) => void show({ kind: "commit", hash: c.hash })} />
+              <Recent source={source} dirty={files.length} onOpen={openCommit} />
             )}
           </div>
         </div>
@@ -483,90 +479,6 @@ export function DiffView({ title, text, onClose }: { title?: string; text: strin
           <div className="p-3 text-ivory-500">{t("git.noDiff")}</div>
         )}
       </pre>
-    </section>
-  );
-}
-
-/** The commit graph: one lane per open line of history, merges drawn between lanes. */
-export function Graph({ commits, onOpen }: { commits: Commit[]; onOpen: (c: Commit) => void }) {
-  const t = useT();
-  const rows = useMemo(() => {
-    const lanes: (string | null)[] = [];
-    return commits.map((c) => {
-      let lane = lanes.indexOf(c.hash);
-      if (lane < 0) {
-        lane = lanes.indexOf(null);
-        if (lane < 0) lane = lanes.length;
-      }
-      const before = [...lanes];
-      // Other lanes waiting for this same commit join it here.
-      const joins = before.map((h, i) => (h === c.hash && i !== lane ? i : -1)).filter((i) => i >= 0);
-      for (const j of joins) lanes[j] = null;
-      lanes[lane] = c.parents[0] ?? null;
-      const forks: number[] = [];
-      for (const p of c.parents.slice(1)) {
-        let k = lanes.indexOf(p);
-        if (k < 0) {
-          k = lanes.indexOf(null);
-          if (k < 0) k = lanes.length;
-          lanes[k] = p;
-        }
-        forks.push(k);
-      }
-      while (lanes.length && lanes[lanes.length - 1] === null) lanes.pop();
-      return { c, lane, before, after: [...lanes], joins, forks };
-    });
-  }, [commits]);
-  const W = 14;
-  // A finger needs more room than a mouse.
-  const H = useMemo(() => (matchMedia("(pointer: coarse)").matches ? 42 : 30), []);
-  const colors = ["#D7263D", "#7CCBA8", "#EE8A3A", "#B5B0A8", "#F0707F", "#4FA884"];
-  const width = Math.max(1, ...rows.map((r) => Math.max(r.before.length, r.after.length, r.lane + 1))) * W + 8;
-  return (
-    <section className="overflow-hidden rounded-xl border border-ink-700 bg-ink-900/40" aria-label={t("git.graph")}>
-      <ul className="max-h-[70vh] overflow-y-auto">
-        {rows.map(({ c, lane, before, after, joins, forks }) => (
-          <li key={c.hash} className="flex items-center hover:bg-ink-800/50">
-            <svg width={width} height={H} className="shrink-0" aria-hidden>
-              {before.map(
-                (h, i) =>
-                  h && (
-                    <line key={`b${i}`} x1={8 + i * W} y1={0} x2={8 + (joins.includes(i) ? lane : i) * W} y2={H / 2} stroke={colors[i % 6]} strokeWidth="1.6" />
-                  ),
-              )}
-              {after.map(
-                (h, i) =>
-                  h && (
-                    <line
-                      key={`a${i}`}
-                      x1={8 + (forks.includes(i) || i === lane ? lane : i) * W}
-                      y1={H / 2}
-                      x2={8 + i * W}
-                      y2={H}
-                      stroke={colors[i % 6]}
-                      strokeWidth="1.6"
-                    />
-                  ),
-              )}
-              <circle cx={8 + lane * W} cy={H / 2} r={c.parents.length > 1 ? 4.5 : 3.5} fill={colors[lane % 6]} stroke="#0E0E10" strokeWidth="1.5" />
-            </svg>
-            <button style={{ height: H }} className="flex min-w-0 flex-1 items-center gap-2 pr-3 text-left text-sm" onClick={() => onOpen(c)}>
-              {c.refs
-                .filter((r) => !r.startsWith("origin/HEAD"))
-                .map((r) => (
-                  <span
-                    key={r}
-                    className={`num shrink-0 rounded px-1.5 text-[11px] ${r.startsWith("HEAD") ? "bg-crimson-900 text-crimson-200" : r.startsWith("tag:") ? "bg-ember-500/20 text-ember-400" : "bg-ink-800 text-ivory-300"}`}
-                  >
-                    {r.replace("HEAD -> ", "")}
-                  </span>
-                ))}
-              <span className="truncate text-ivory-200">{c.subject}</span>
-              <span className="ml-auto shrink-0 text-xs text-ivory-500">{fmtAgo(c.date)}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
     </section>
   );
 }

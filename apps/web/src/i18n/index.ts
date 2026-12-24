@@ -22,11 +22,12 @@ import * as sanctuary from "./modules/sanctuary";
 import * as relics from "./modules/relics";
 import * as constellation from "./modules/constellation";
 import * as logos from "./modules/logos";
+import * as tree from "./modules/tree";
 
 /** Each area keeps its own words in modules/ (French first, English checked against it). */
-const fr = { ...baseFr, ...shell.fr, ...budget.fr, ...forge.fr, ...server.fr, ...docker.fr, ...learn.fr, ...lang.fr, ...watch.fr, ...discord.fr, ...lab.fr, ...lights.fr, ...games.fr, ...typing.fr, ...realm.fr, ...creatures.fr, ...spells.fr, ...sanctuary.fr, ...relics.fr, ...constellation.fr, ...logos.fr };
+const fr = { ...baseFr, ...shell.fr, ...budget.fr, ...forge.fr, ...server.fr, ...docker.fr, ...learn.fr, ...lang.fr, ...watch.fr, ...discord.fr, ...lab.fr, ...lights.fr, ...games.fr, ...typing.fr, ...realm.fr, ...creatures.fr, ...spells.fr, ...sanctuary.fr, ...relics.fr, ...constellation.fr, ...logos.fr, ...tree.fr };
 export type MessageKey = keyof typeof fr;
-const en: Record<MessageKey, string> = { ...baseEn, ...shell.en, ...budget.en, ...forge.en, ...server.en, ...docker.en, ...learn.en, ...lang.en, ...watch.en, ...discord.en, ...lab.en, ...lights.en, ...games.en, ...typing.en, ...realm.en, ...creatures.en, ...spells.en, ...sanctuary.en, ...relics.en, ...constellation.en, ...logos.en };
+const en: Record<MessageKey, string> = { ...baseEn, ...shell.en, ...budget.en, ...forge.en, ...server.en, ...docker.en, ...learn.en, ...lang.en, ...watch.en, ...discord.en, ...lab.en, ...lights.en, ...games.en, ...typing.en, ...realm.en, ...creatures.en, ...spells.en, ...sanctuary.en, ...relics.en, ...constellation.en, ...logos.en, ...tree.en };
 const dicts = { fr, en };
 
 function format(s: string, vars: Record<string, string | number> | undefined, lang: "fr" | "en"): string {

@@ -9,11 +9,11 @@ import { Actions } from "../forge/github/Actions";
 import { Releases } from "../forge/github/Releases";
 import { HUB_TABS, hubLink, type HubTab } from "../forge/github/shared";
 import { Threads } from "../forge/github/Threads";
+import { Tree } from "../forge/tree/Tree";
 import { Icon } from "../Icon";
 import { Logo } from "../Logo";
 import { Skeleton, Tabs } from "../ui";
 import { useAdmin } from "./admin";
-import { Graph, type Commit } from "./Git";
 
 /** GitHub, through the server's own gh login: repositories, PRs, issues, Actions, fork & clone. */
 
@@ -136,19 +136,11 @@ function RepoPanel({ repo }: { repo: string }) {
         </a>
       </header>
       <Tabs label={repo} value={tab} onChange={(x) => go(hubLink(repo, x))} options={HUB_TABS.map((x) => [x, t(TAB[x])] as const)} />
-      {tab === "graph" && <Branches repo={repo} />}
+      {tab === "graph" && <Tree source={{ kind: "github", name: repo, web: (h) => `https://github.com/${repo}/commit/${h}` }} />}
       {tab === "actions" && <Actions slug={repo} id={id} />}
       {tab === "pulls" && <Threads slug={repo} kind="pulls" id={id} />}
       {tab === "issues" && <Threads slug={repo} kind="issues" id={id} />}
       {tab === "releases" && <Releases slug={repo} />}
     </section>
   );
-}
-
-function Branches({ repo }: { repo: string }) {
-  const t = useT();
-  const q = useQuery({ queryKey: ["gh", repo, "graph"], queryFn: () => api<Commit[]>(`/api/github/graph?repo=${encodeURIComponent(repo)}&n=400`), retry: false });
-  if (q.isError) return <p className="text-sm text-ivory-300">{q.error.message}</p>;
-  if (!q.data) return <p className="text-sm text-ivory-400">{t("gh.graphLoading")}</p>;
-  return <Graph commits={q.data} onOpen={(c) => window.open(`https://github.com/${repo}/commit/${c.hash}`, "_blank", "noopener")} />;
 }

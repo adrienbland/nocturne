@@ -6,6 +6,7 @@
  * then whatever only a merge still holds. A strand keeps one lane from its tip to the commit it left
  * from, so a branch never moves; the first strand has lane 0 to itself. A merge joins the lane of what
  * it merges when the next commit there is the right one, and gets a lane of its own when it is not.
+ * `own` is the commit worked on: its strand wears the colour of "you are here", wherever it is.
  * Lanes are given in the order they are needed: loading older commits does not move the newer ones.
  */
 
@@ -23,6 +24,7 @@ export interface Strand {
   /** Known by a branch, or only by the merge that took it in. */
   live: boolean;
   lane: number;
+  /** 0 to 5, or MAIN, or OWN. */
   tone: number;
   /** Rows of its first and last commits. */
   first: number;
@@ -52,8 +54,10 @@ export interface Layout {
   width: number;
 }
 
-/** Lane 0 has a tone to itself; the others share these. */
+/** The tones the branches share; the first strand and the one worked on have theirs. */
 export const TONES = 6;
+export const MAIN = -1;
+export const OWN = -2;
 
 const hashOf = (s: string) => {
   let h = 2166136261;
@@ -76,7 +80,7 @@ export function rowsOf(list: readonly Node[]): Map<string, number> {
   return at;
 }
 
-export function lay(list: readonly Node[], tips: readonly Tip[], at = rowsOf(list)): Layout {
+export function lay(list: readonly Node[], tips: readonly Tip[], at = rowsOf(list), own?: string): Layout {
   const n = list.length;
   const strand = new Int32Array(n).fill(-1);
   const strands: Strand[] = [];
@@ -176,6 +180,7 @@ export function lay(list: readonly Node[], tips: readonly Tip[], at = rowsOf(lis
 
   /* Lanes, in the order they are needed: the lowest one that is free. */
   const all = [...needs, ...links.values()].sort((a, b) => a.from - b.from || a.k - b.k);
+  const mine = own !== undefined && at.has(own) ? strand[at.get(own)!]! : -1;
   const until: number[] = [];
   const worn: number[] = [];
   const main = tips.length && at.has(tips[0]!.h) ? 0 : -1;
@@ -186,7 +191,8 @@ export function lay(list: readonly Node[], tips: readonly Tip[], at = rowsOf(lis
     while (until.length < lane) until.push(-1);
     until[lane] = need.to;
     need.lane = lane;
-    if (lane === 0 && main === 0) need.tone = -1;
+    if (need.strand >= 0 && need.strand === mine) need.tone = OWN;
+    else if (lane === 0 && main === 0) need.tone = MAIN;
     else {
       // The same name keeps its colour, unless a neighbour already wears it.
       let tone = hashOf(need.name) % TONES;

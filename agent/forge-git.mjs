@@ -291,6 +291,9 @@ async function action(b) {
       const name = ref(b.name);
       return g(["switch", "--track", name]);
     }
+    case "detach":
+      // To look at the files as they were: no branch moves.
+      return g(["switch", "--detach", hash()]);
     case "merge":
       return g(["merge", "--no-edit", ...(b.noFf ? ["--no-ff"] : []), ref(b.name)]);
     case "rebase":

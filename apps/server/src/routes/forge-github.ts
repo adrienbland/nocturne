@@ -15,7 +15,7 @@ const slugParams = {
 } as const;
 
 const GIT_ACTIONS = [
-  "hunk", "remove", "amend", "undo", "revert", "cherry-pick", "abort", "continue", "resolve", "branch", "branch-rename", "branch-delete", "remote-delete", "track", "merge", "rebase",
+  "hunk", "remove", "amend", "undo", "revert", "cherry-pick", "abort", "continue", "resolve", "branch", "branch-rename", "branch-delete", "remote-delete", "track", "detach", "merge", "rebase",
   "pull", "push", "tag", "tag-delete", "tag-push", "stash", "stash-apply", "stash-pop", "stash-drop", "remote-add", "remote-remove",
 ] as const;
 const HUB_ACTIONS = [
