@@ -9,10 +9,14 @@ import { MenuButton } from "../../ContextMenu";
 import { bytes, useAdmin } from "../../server/admin";
 import { Confirm } from "../../server/kit";
 import { Dialog, Empty, Field, Skeleton, SwitchRow } from "../../ui";
+import { strike } from "../smith/strike";
 import { BranchSelect, gk, hubUrl, Prose, useHub, useRefs } from "./shared";
 
 /** "v1.2.3" → "v1.2.4": the next one, most of the time. */
 export const nextTag = (tag?: string) => (tag ? tag.replace(/(\d+)(?!.*\d)/, (n) => String(Number(n) + 1)) : "v0.1.0");
+
+/** A version is out: the anvil. */
+const forged = (tag: string, slug: string, t: ReturnType<typeof useT>) => strike({ title: tag, line: t("smith.hub.out", { name: slug.split("/")[1]! }), great: true });
 
 export function Releases({ slug }: { slug: string }) {
   const t = useT();
@@ -20,7 +24,11 @@ export function Releases({ slug }: { slug: string }) {
   const q = useQuery({ queryKey: gk.one(slug, "releases"), queryFn: () => api<GhRelease[]>(hubUrl(slug, "releases")), retry: false });
   const [making, setMaking] = useState(false);
   const [dropping, setDropping] = useState<GhRelease | null>(null);
-  const act = useHub(slug);
+  const act = useHub(slug, (_, b) => {
+    const r = b.action === "release-publish" && q.data?.find((x) => x.id === b.id);
+    if (r) forged(r.tag, slug, t);
+    else toast(t("gh.done"));
+  });
   return (
     <>
       <div className="mb-3 flex">
@@ -31,9 +39,12 @@ export function Releases({ slug }: { slug: string }) {
       {q.isPending && <Skeleton className="h-40" />}
       {q.isError && <p className="text-sm text-ivory-300">{q.error.message.split("\n")[0]}</p>}
       {q.data && !q.data.length && <Empty title={t("forge.gh.noRelease")}>{t("forge.gh.noReleaseLead")}</Empty>}
-      <ul>
-        {q.data?.map((r) => (
-          <li key={r.id} className="row py-4">
+      <ul className="smith-seals">
+        {q.data?.map((r, i) => (
+          <li key={r.id} className="arrive relative pb-7 pl-16 sm:pl-24">
+            <span className="smith-seal" data-first={(i === 0 && !r.draft) || undefined} data-draft={r.draft || undefined} aria-hidden="true">
+              {(/\d+(?:\.\d+)*/.exec(r.tag)?.[0] ?? r.tag).slice(0, 7)}
+            </span>
             <div className="flex items-start gap-3">
               <div className="min-w-0 flex-1">
                 <h3 className="title break-words text-lg text-ivory-50">{r.name}</h3>
@@ -98,7 +109,7 @@ function NewRelease({ slug, last, onClose }: { slug: string; last?: string; onCl
   const [generate, setGenerate] = useState(true);
   const [draft, setDraft] = useState(false);
   const [prerelease, setPre] = useState(false);
-  const send = useHub(slug, () => (toast(t("forge.gh.released", { tag })), onClose()));
+  const send = useHub(slug, () => (toast(t("forge.gh.released", { tag })), !draft && forged(tag.trim(), slug, t), onClose()));
   return (
     <Dialog
       title={t("forge.gh.newRelease")}

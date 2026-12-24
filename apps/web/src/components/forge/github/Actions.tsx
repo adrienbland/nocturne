@@ -11,6 +11,7 @@ import { Icon } from "../../Icon";
 import { bytes, useAdmin } from "../../server/admin";
 import { Confirm } from "../../server/kit";
 import { Dialog, Empty, Field, Skeleton, SwitchRow } from "../../ui";
+import { Bars } from "../../charts";
 import { CiMark, ciTone } from "../common";
 import { BranchSelect, gk, hubLink, hubUrl, useHub, useRefs } from "./shared";
 
@@ -45,6 +46,7 @@ function Runs({ slug }: { slug: string }) {
     retry: false,
   });
   const act = useHub(slug);
+  const [, go] = useLocation();
   const one = flows.data?.find((w) => String(w.id) === workflow);
   // A run may show on two pages when a new one pushed the list down.
   const runs = [...new Map((q.data?.pages ?? []).flatMap((p) => p.runs).map((r) => [r.id, r])).values()];
@@ -82,10 +84,11 @@ function Runs({ slug }: { slug: string }) {
       {!admin.open && <p className="mb-3 text-[13px] text-ivory-500">{t("forge.needAdmin")}</p>}
       {q.isPending && <Skeleton className="h-48" />}
       {q.isError && <p className="text-sm text-ivory-300">{q.error.message.split("\n")[0]}</p>}
-      <ul>
+      <Pace runs={runs} onPick={(r) => go(hubLink(slug, "actions", r.id))} />
+      <ul className="space-y-2">
         {runs.map((r) => (
-          <li key={r.id} className="row">
-            <Link href={hubLink(slug, "actions", r.id)} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-3 py-3 hover:text-white">
+          <li key={r.id} className="smith-line arrive" data-tone={ciTone(r)}>
+            <Link href={hubLink(slug, "actions", r.id)} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-3 py-2.5 pl-5 pr-3.5 hover:text-white">
               <CiMark run={r} label={false} />
               <span className="min-w-0">
                 <span className="block break-words text-[15px] text-ivory-100">{r.title}</span>
@@ -112,6 +115,42 @@ function Runs({ slug }: { slug: string }) {
       )}
       {launch && <Launch slug={slug} flows={flows.data ?? []} first={workflow} onClose={() => setLaunch(false)} />}
     </>
+  );
+}
+
+/** The last runs side by side, by how long they took: what got slower, what broke. */
+function Pace({ runs, onPick }: { runs: GhRun[]; onPick: (r: GhRun) => void }) {
+  const t = useT();
+  const done = runs.filter((r) => !moving(r) && r.startedAt && r.conclusion !== "skipped" && r.conclusion !== "cancelled").slice(0, 24).reverse();
+  if (done.length < 4) return null;
+  const min = (r: GhRun) => Math.max(0, Date.parse(r.updatedAt) - Date.parse(r.startedAt!)) / 60_000;
+  const good = done.filter((r) => ciTone(r) === "ok");
+  const mid = good.map(min).sort((a, b) => a - b)[good.length >> 1];
+  return (
+    <section className="chart mb-6">
+      <p className="mb-2 flex flex-wrap items-baseline gap-x-5 text-sm text-ivory-300">
+        <span className="text-[15px] font-semibold text-ivory-50">{t("smith.hub.passed", { n: good.length, all: done.length })}</span>
+        {mid !== undefined && <span>{t("smith.hub.usual", { time: spell(mid) })}</span>}
+      </p>
+      <Bars label={t("smith.hub.pace")} height={120} say={spell} onPick={(i) => onPick(done[i]!)} points={done.map((r) => ({ at: String(r.number), v: min(r), bad: ciTone(r) === "failed", note: `${r.workflow}, ${fmtAgo(r.createdAt)}` }))} />
+    </section>
+  );
+}
+const spell = (min: number) => (min < 1 ? `${Math.round(min * 60)} s` : min < 10 && min % 1 ? `${min.toLocaleString(document.documentElement.lang || "fr", { maximumFractionDigits: 1 })} min` : `${Math.round(min)} min`);
+
+/** The steps of a job laid end to end, each as long as it lasted. */
+function StepBar({ steps, at, onPick }: { steps: GhStep[]; at: number | null; onPick: (n: number) => void }) {
+  const t = useT();
+  const long = (s: GhStep) => (s.startedAt && s.completedAt ? Math.max(0, Date.parse(s.completedAt) - Date.parse(s.startedAt)) / 1000 : 0);
+  const kept = steps.filter((s) => s.conclusion !== "skipped" && long(s) > 0);
+  if (kept.length < 2) return null;
+  return (
+    <div className="smith-steps mb-4" role="group" aria-label={t("smith.hub.steps")}>
+      {kept.map((s) => {
+        const name = `${s.name}, ${lasted(s.startedAt, s.completedAt)}`;
+        return <button key={s.number} style={{ flexGrow: long(s) }} aria-label={name} title={name} aria-pressed={at === s.number} data-bad={ciTone(s) === "failed" || undefined} onClick={() => onPick(s.number)} />;
+      })}
+    </div>
   );
 }
 
@@ -259,10 +298,10 @@ function Run({ slug, id }: { slug: string; id: number }) {
       </div>
 
       <div className="mt-6 grid gap-x-8 gap-y-5 lg:grid-cols-[13rem_minmax(0,1fr)]">
-        <ul aria-label={t("forge.gh.jobs")}>
+        <ul className="space-y-1.5" aria-label={t("forge.gh.jobs")}>
           {r.jobs.map((j) => (
-            <li key={j.id} className="row">
-              <button aria-pressed={job?.id === j.id} onClick={() => setOpen(j.id)} className={`flex min-h-11 w-full items-center gap-2.5 py-2 text-left text-sm ${job?.id === j.id ? "font-semibold text-ivory-50" : "text-ivory-300 hover:text-white"}`}>
+            <li key={j.id} className="smith-line" data-tone={ciTone(j)}>
+              <button aria-pressed={job?.id === j.id} onClick={() => setOpen(j.id)} className={`flex min-h-11 w-full items-center gap-2.5 py-2 pl-5 pr-3 text-left text-sm ${job?.id === j.id ? "font-semibold text-ivory-50" : "text-ivory-300 hover:text-white"}`}>
                 <CiMark run={j} label={false} />
                 <span className="min-w-0 flex-1 break-words">{j.name}</span>
                 <span className="num text-xs text-ivory-500">{lasted(j.startedAt, j.completedAt)}</span>
@@ -307,6 +346,8 @@ function Job({ slug, job, onRerun }: { slug: string; job: GhJob; onRerun: (() =>
   const t = useT();
   const admin = useAdmin();
   const done = job.status === "completed";
+  const [at, setAt] = useState<number | null>(null);
+  const list = useRef<HTMLOListElement>(null);
   const log = useQuery({ queryKey: gk.one(slug, "log", job.id, job.status), queryFn: () => api<GhJobLog>(hubUrl(slug, `jobs/${job.id}`)), enabled: done && admin.open, staleTime: Infinity, retry: false });
   return (
     <section>
@@ -322,24 +363,35 @@ function Job({ slug, job, onRerun }: { slug: string; job: GhJob; onRerun: (() =>
       {done && !admin.open && <p className="mb-2 text-[13px] text-ivory-400">{t("forge.gh.logAdmin")}</p>}
       {log.data?.gone && <p className="mb-2 text-[13px] text-ivory-400">{t("forge.gh.logGone")}</p>}
       {log.isError && <p className="mb-2 text-[13px] text-ivory-300">{log.error.message.split("\n")[0]}</p>}
-      <ol>
+      <StepBar
+        steps={job.steps}
+        at={at}
+        onPick={(n) => {
+          setAt(n);
+          list.current?.querySelector(`[data-step="${n}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+        }}
+      />
+      <ol ref={list}>
         {job.steps.map((s) => (
-          <Step key={s.number} step={s} text={log.data?.steps[s.number]} loading={log.isLoading} />
+          <Step key={s.number} step={s} text={log.data?.steps[s.number]} loading={log.isLoading} asked={at === s.number} />
         ))}
       </ol>
     </section>
   );
 }
 
-function Step({ step: s, text, loading }: { step: GhStep; text?: string; loading: boolean }) {
+function Step({ step: s, text, loading, asked }: { step: GhStep; text?: string; loading: boolean; asked: boolean }) {
   const failed = ciTone(s) === "failed" && s.status === "completed";
   const [open, setOpen] = useState(failed);
   useEffect(() => {
     if (failed) setOpen(true);
   }, [failed]);
+  useEffect(() => {
+    if (asked) setOpen(true);
+  }, [asked]);
   const quiet = s.conclusion === "skipped" || s.status === "queued" || s.status === "pending";
   return (
-    <li className="row">
+    <li className={`row ${asked ? "bg-ivory-100/[.06]" : ""}`} data-step={s.number}>
       <button className="flex min-h-11 w-full items-center gap-2.5 py-2 text-left text-sm" aria-expanded={open} disabled={!text && !loading} onClick={() => setOpen(!open)}>
         {quiet ? <span className="mx-0.5 size-2.5 shrink-0 rounded-full shadow-[inset_0_0_0_1.5px_#54545C]" aria-hidden="true" /> : <CiMark run={s} label={false} />}
         <span className={`min-w-0 flex-1 break-words ${quiet ? "text-ivory-500" : failed ? "font-semibold text-ivory-50" : "text-ivory-200"}`}>{s.name}</span>

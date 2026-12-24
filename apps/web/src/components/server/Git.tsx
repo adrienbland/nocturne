@@ -20,7 +20,7 @@ import { Tree } from "../forge/tree/Tree";
 import { useCalendar, Year } from "../forge/Year";
 import type { Source } from "../forge/tree/api";
 import { tell } from "../realm/moments";
-import { InRoom } from "../rooms/Room";
+import { Head } from "../forge/smith/Head";
 import { Habits, Tray, useDraft, useHabits } from "../forge/smith/Mould";
 import { Shield } from "../forge/smith/Shield";
 import { strike } from "../forge/smith/strike";
@@ -285,19 +285,7 @@ function RepoView({ repo, file, onBack }: { repo: Repo; file: string | null; onB
 
   return (
     <>
-      <InRoom>
-        <header className="room-low-words flex flex-wrap items-end gap-x-6 gap-y-3">
-          <div className="flex min-w-0 items-center gap-3 sm:gap-4">
-            <button className="pill-ghost size-10 shrink-0 px-0 max-sm:-ml-2" aria-label={t("git.all")} title={t("git.all")} onClick={onBack}>
-              <Icon name="back" className="size-[18px]" />
-            </button>
-            <span className="shrink-0" data-act>
-              <Logo kind="project" name={repo.name} size={wide ? 52 : 40} pick />
-            </span>
-            <h1 className={`display min-w-0 break-words ${repo.name.length > 14 ? "text-[clamp(1.5rem,3.4vw,2.6rem)]" : "text-[clamp(1.9rem,4.6vw,3.5rem)]"}`}>{repo.name}</h1>
-          </div>
-        </header>
-      </InRoom>
+      <Head name={repo.name} back={t("git.all")} onBack={onBack} />
       {!can && <AdminBar />}
       <div className="smith-bar mb-6 flex flex-wrap items-center gap-2">
         <select className="field h-10 w-auto min-w-0 max-w-full py-0 text-sm" value={status.data?.branch ?? ""} disabled={!can || run.isPending} onChange={(e) => act({ action: "checkout", ref: e.target.value })} aria-label={t("git.branch")}>

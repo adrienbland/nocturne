@@ -10,10 +10,12 @@ import { Releases } from "../forge/github/Releases";
 import { HUB_TABS, hubLink, type HubTab } from "../forge/github/shared";
 import { Threads } from "../forge/github/Threads";
 import { Tree } from "../forge/tree/Tree";
-import { Icon } from "../Icon";
 import { Logo } from "../Logo";
-import { Skeleton, Tabs } from "../ui";
-import { useAdmin } from "./admin";
+import { Head } from "../forge/smith/Head";
+import { Sign } from "../forge/smith/Sign";
+import "../forge/smith/smith.css";
+import { Empty, LoadError, PageHeader, Skeleton, Tabs } from "../ui";
+import { AdminBar, useAdmin } from "./admin";
 
 /** GitHub, through the server's own gh login: repositories, PRs, issues, Actions, fork & clone. */
 
@@ -53,64 +55,112 @@ export function GitHubView() {
     onSuccess: (r) => (toast(r.cloned ? t("gh.cloned", { name: r.cloned }) : t("gh.done")), void qc.invalidateQueries({ queryKey: ["git"] })),
     onError: (e) => toast(e instanceof ApiError ? e.message : String(e), { tone: "err" }),
   });
-  if (user.isError) return <p className="text-ivory-400">{t("gh.notConnected")}</p>;
+  const [language, setLanguage] = useState("");
+  const [, go] = useLocation();
+  const spoken = [...new Set((repos.data ?? []).flatMap((r) => r.primaryLanguage?.name ?? []))].sort();
+  const signs = shown.filter((r) => !language || r.primaryLanguage?.name === language);
+  if (user.isError)
+    return (
+      <>
+        <PageHeader title={t("nav.github")} />
+        <Empty title={t("smith.hub.closed")}>{t("gh.notConnected")}</Empty>
+      </>
+    );
+  const bring = async (a: "clone" | "fork-clone") => {
+    const repo = await askText({ title: t(a === "clone" ? "gh.cloneTitle" : "gh.forkTitle"), value: "", label: "owner/repo" });
+    const slug = repo
+      ?.trim()
+      .replace(/^https:\/\/github\.com\//, "")
+      .replace(/\.git$/, "");
+    if (slug) act.mutate({ action: a, repo: slug });
+  };
+  if (open)
+    return (
+      <>
+        <Head name={open.split("/")[1]!} back={t("git.all")} onBack={() => go("/github")} />
+        {!admin.open && <AdminBar />}
+        {/* On a phone, one thing at a time: the street, then the repository. */}
+        <div className={`grid gap-x-10 gap-y-6 ${whole ? "" : "lg:grid-cols-[15rem_minmax(0,1fr)]"}`}>
+          <nav className={`max-lg:hidden ${whole ? "hidden" : ""}`} aria-label={t("smith.hub.street")}>
+            <input className="field mb-3" type="search" aria-label={t("forge.gh.find")} placeholder={t("forge.gh.find")} value={words} onChange={(e) => setWords(e.target.value)} />
+            {!repos.data && !repos.isError && <Skeleton className="h-64" />}
+            <ul className="scrollbar-thin -mx-1 space-y-1.5 px-1 pb-2 lg:max-h-[75vh] lg:overflow-y-auto">
+              {shown.map((r) => (
+                <li key={r.nameWithOwner} className="smith-line" data-tone={open === r.nameWithOwner ? "running" : undefined}>
+                  <Link href={hubLink(r.nameWithOwner)} aria-current={open === r.nameWithOwner ? "true" : undefined} className={`flex min-h-12 items-center gap-2.5 py-1.5 pl-4 pr-2.5 ${open === r.nameWithOwner ? "text-ivory-50" : "text-ivory-300 hover:text-ivory-50"}`}>
+                    <Logo kind="project" name={r.name} size={24} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[15px] font-medium">{r.name}</span>
+                      <span className="block truncate text-xs text-ivory-400">{fmtAgo(r.pushedAt)}</span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <RepoPanel key={open} repo={open} />
+        </div>
+      </>
+    );
   return (
     <>
-      <div className={`mb-6 flex flex-wrap items-center gap-3 ${open ? "max-lg:hidden" : ""}`}>
-        {user.data && (
-          <a href={user.data.html_url} target="_blank" rel="noopener" className="flex items-center gap-2 text-ivory-200 hover:text-ivory-50">
-            <img src={user.data.avatar_url} alt="" className="size-8 rounded-full" />
-            {user.data.login}
-          </a>
+      <PageHeader
+        title={t("nav.github")}
+        action={
+          user.data && (
+            <a href={user.data.html_url} target="_blank" rel="noopener" className="flex min-h-10 items-center gap-2 text-ivory-200 hover:text-ivory-50">
+              <img src={user.data.avatar_url} alt="" className="size-8 rounded-full" />
+              {user.data.login}
+            </a>
+          )
+        }
+      />
+      {!admin.open && <AdminBar />}
+      <div className="mb-6 flex flex-wrap items-center gap-2">
+        <input className="field min-w-0 flex-1 basis-44 sm:max-w-xs" type="search" aria-label={t("forge.gh.find")} placeholder={t("forge.gh.find")} value={words} onChange={(e) => setWords(e.target.value)} />
+        {spoken.length > 1 && (
+          <select className="field w-auto min-w-0" aria-label={t("smith.hub.language")} value={language} onChange={(e) => setLanguage(e.target.value)}>
+            <option value="">{t("smith.hub.languages")}</option>
+            {spoken.map((l) => (
+              <option key={l}>{l}</option>
+            ))}
+          </select>
         )}
-        <div className="ml-auto flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 sm:ml-auto">
           <Link className="pill-ghost" href="/projects?t=forgejo">
             {t("forge.tab.forgejo")}
           </Link>
           {(["fork-clone", "clone"] as const).map((a) => (
-            <button
-              key={a}
-              className="pill-line"
-              disabled={!admin.open || act.isPending}
-              onClick={async () => {
-                const repo = await askText({ title: t(a === "clone" ? "gh.cloneTitle" : "gh.forkTitle"), value: "", label: "owner/repo" });
-                const slug = repo
-                  ?.trim()
-                  .replace(/^https:\/\/github\.com\//, "")
-                  .replace(/\.git$/, "");
-                if (slug) act.mutate({ action: a, repo: slug });
-              }}
-            >
+            <button key={a} className="pill-line" disabled={!admin.open || act.isPending} onClick={() => void bring(a)}>
               {t(a === "clone" ? "gh.clone" : "gh.fork")}
             </button>
           ))}
         </div>
       </div>
       {act.isPending && <p className="mb-3 text-sm text-ivory-400">{t("gh.working")}</p>}
-      {/* On a phone, one thing at a time: the list, then the repository. */}
-      <div className={`grid gap-x-10 gap-y-6 ${whole ? "" : "lg:grid-cols-[17rem_minmax(0,1fr)]"}`}>
-        <div className={whole ? "hidden" : open ? "max-lg:hidden" : ""}>
-          <input className="field mb-2" type="search" aria-label={t("forge.gh.find")} placeholder={t("forge.gh.find")} value={words} onChange={(e) => setWords(e.target.value)} />
-          {!repos.data && !repos.isError && <Skeleton className="h-64" />}
-          <ul className="lg:max-h-[75vh] lg:overflow-y-auto">
-            {shown.map((r) => (
-              <li key={r.nameWithOwner} className="row">
-                <Link href={hubLink(r.nameWithOwner)} aria-current={open === r.nameWithOwner ? "true" : undefined} className={`flex items-center gap-3 py-2.5 hover:text-white ${open === r.nameWithOwner ? "text-crimson-400" : "text-ivory-100"}`}>
-                  <Logo kind="project" name={r.name} size={28} />
-                  <span className="min-w-0 flex-1">
-                  <span className="flex items-baseline gap-3">
-                    <span className="min-w-0 flex-1 truncate text-[15px] font-medium">{r.name}</span>
-                    <span className="shrink-0 text-xs text-ivory-500">{fmtAgo(r.pushedAt)}</span>
-                  </span>
-                  <span className="mt-0.5 block truncate text-[13px] text-ivory-500">{[r.primaryLanguage?.name, r.isPrivate && t("gh.private"), r.isFork && "fork"].filter(Boolean).join(", ") || r.description}</span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+      {repos.isError && <LoadError onRetry={() => void repos.refetch()} />}
+      {!repos.data && !repos.isError && <Skeleton className="h-96" />}
+      {repos.data && !repos.data.length && (
+        <Empty title={t("smith.hub.none")} action={<button className="pill-red" disabled={!admin.open || act.isPending} onClick={() => void bring("clone")}>{t("gh.clone")}</button>}>
+          {t("smith.hub.noneLead")}
+        </Empty>
+      )}
+      {repos.data && repos.data.length > 0 && !signs.length && <Empty compact>{t("smith.hub.nothing")}</Empty>}
+      {signs.length > 0 && (
+        <ul className="smith-street night grid grid-cols-2 gap-x-5 gap-y-9 px-4 pb-9 pt-8 sm:gap-x-8 sm:px-8 lg:grid-cols-4" aria-label={t("smith.hub.street")}>
+          {signs.map((r, i) => (
+            <Sign key={r.nameWithOwner} name={r.name} href={hubLink(r.nameWithOwner)} at={r.pushedAt} big={i < 2} lock={r.isPrivate ? t("gh.private") : null} fork={r.isFork ? "fork" : null} language={r.primaryLanguage?.name ?? null}>
+              {i < 2 && r.description && <p className="mt-1 line-clamp-2 text-[14px] leading-snug text-ivory-200">{r.description}</p>}
+              <p className="text-[13px] text-ivory-300">{t("smith.hub.sent", { ago: fmtAgo(r.pushedAt) })}</p>
+            </Sign>
+          ))}
+        </ul>
+      )}
+      {admin.open && (
+        <div className="mt-12">
+          <AdminBar />
         </div>
-        {open ? <RepoPanel key={open} repo={open} /> : <p className="py-6 text-sm text-ivory-400 max-lg:hidden">{t("gh.pick")}</p>}
-      </div>
+      )}
     </>
   );
 }
@@ -126,18 +176,9 @@ function RepoPanel({ repo }: { repo: string }) {
   const id = Number(params.get("id")) || null;
   return (
     <section className="min-w-0" aria-label={repo}>
-      <header className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1">
-        <Link href="/github" className={`pill-ghost size-10 px-0 ${tab === "graph" ? "" : "lg:hidden"}`} aria-label={t("git.all")}>
-          <Icon name="back" className="size-[18px]" />
-        </Link>
-        <h2 className="title flex min-w-0 flex-1 items-center gap-3 break-words text-2xl text-ivory-50">
-          <Logo kind="project" name={repo.split("/")[1]!} size={32} pick />
-          {repo.split("/")[1]}
-        </h2>
-        <a href={`https://github.com/${repo}`} target="_blank" rel="noopener" className="link inline-flex min-h-10 items-center text-sm">
-          {t("forge.gh.openThere")}
-        </a>
-      </header>
+      <a href={`https://github.com/${repo}`} target="_blank" rel="noopener" className="link float-right inline-flex min-h-10 items-center text-sm max-sm:float-none max-sm:mb-2">
+        {t("forge.gh.openThere")}
+      </a>
       <Tabs label={repo} value={tab} onChange={(x) => go(hubLink(repo, x))} options={HUB_TABS.map((x) => [x, t(TAB[x])] as const)} />
       {tab === "graph" && <Tree source={{ kind: "github", name: repo, web: (h) => `https://github.com/${repo}/commit/${h}` }} />}
       {tab === "actions" && <Actions slug={repo} id={id} />}

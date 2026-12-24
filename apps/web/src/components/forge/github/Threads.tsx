@@ -49,10 +49,10 @@ function List({ slug, kind }: { slug: string; kind: Kind }) {
       </div>
       {q.isPending && <Skeleton className="h-40" />}
       {q.isError && <p className="text-sm text-ivory-300">{q.error.message.split("\n")[0]}</p>}
-      <ul>
+      <ul className="space-y-2">
         {rows.map((x) => (
-          <li key={x.number} className="row">
-            <Link href={hubLink(slug, kind, x.number)} className="grid grid-cols-[2.6rem_minmax(0,1fr)_auto] items-baseline gap-x-3 py-3 hover:text-white">
+          <li key={x.number} className="smith-line arrive" data-tone={x.state === "MERGED" ? "ok" : x.state === "OPEN" && !x.isDraft ? "running" : undefined}>
+            <Link href={hubLink(slug, kind, x.number)} className="grid grid-cols-[2.6rem_minmax(0,1fr)_auto] items-baseline gap-x-3 py-2.5 pl-5 pr-3.5 hover:text-white">
               <span className="num text-[13px] text-ivory-500">{x.number}</span>
               <span className="min-w-0">
                 <span className="block break-words text-[15px] text-ivory-100">{x.title}</span>
