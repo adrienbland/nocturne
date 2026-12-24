@@ -4,10 +4,13 @@ import { Link, useLocation, useSearchParams } from "wouter";
 import { useT } from "../../i18n";
 import { Icon } from "../Icon";
 import { Empty, LoadError, PageHeader, SectionTitle, Segmented, Skeleton } from "../ui";
-import { MonthBars, MonthsChart, WorthChart } from "./charts";
 import { addMonth, euro, fmtDay, fmtMonth, fmtPercent, linkClass, monthEnd, operationsLink, thisMonth, useAccounts, useFlow, useInsights, useReport } from "./data";
-import { BigMoney, Shop, useCategoryName } from "./parts";
-import { HeatMap, LivingChart, MoneyFlow } from "./story";
+import { BigMoney, useCategoryName } from "./parts";
+import { Living, Months, Worth } from "./vault/Drawn";
+import { Days, MoneyFlow } from "./vault/Flow";
+import { Scale } from "./vault/pieces";
+import { Lockers, Podium } from "./vault/Shares";
+import { useTally } from "./vault/tally";
 
 const SPANS = { month: 1, quarter: 3, months12: 12, year: 12, custom: 0 } as const;
 type Span = keyof typeof SPANS;
@@ -117,7 +120,7 @@ export function Reports() {
           {r.months.length > 1 && (
             <section>
               <SectionTitle>{t("budget.months")}</SectionTitle>
-              <MonthsChart months={r.months} onPick={(m) => go(`/budget/reports?span=month&at=${m}`)} />
+              <Months months={r.months} onPick={(m) => go(`/budget/reports?span=month&at=${m}`)} />
             </section>
           )}
           {!p.account && <Flow from={p.from} to={p.to} />}
@@ -130,7 +133,7 @@ export function Reports() {
             <section>
               <SectionTitle>{t("budget.worth")}</SectionTitle>
               <p className="voice -mt-1 mb-6 max-w-[48ch] text-[17px] text-ivory-300">{worthLine(t, r)}</p>
-              <WorthChart points={r.worth} />
+              <Worth points={r.worth} />
             </section>
           )}
           {p.span === "months12" && p.to === thisMonth() && !p.account && <Habits />}
@@ -170,13 +173,13 @@ function Habits() {
         <section>
           <SectionTitle>{t("budget.living")}</SectionTitle>
           <p className="voice -mt-1 mb-6 max-w-[50ch] text-[17px] text-ivory-300">{t("budget.livingLine", { fixed: mean("fixed"), variable: mean("variable") })}</p>
-          <LivingChart months={months} now={i.month} />
+          <Living months={months} />
         </section>
       )}
       {i.days.length > 20 && (
         <section>
           <SectionTitle>{t("budget.heat")}</SectionTitle>
-          <HeatMap i={i} />
+          <Days i={i} />
         </section>
       )}
     </>
@@ -202,11 +205,37 @@ function Result({ r, compared }: { r: BudgetReport; compared: boolean }) {
       )}
     </tr>
   );
+  const [then, setThen] = useState(false);
+  const old = then && compared;
+  const [came, went] = old ? [r.previousIncome, r.previousSpent] : [r.income, r.spent];
+  const most = Math.max(1, r.income, r.spent, ...(compared ? [r.previousIncome, r.previousSpent] : []));
+  const [a, b] = [useTally(came), useTally(went)];
   return (
-    <section>
+    <section className="grid items-center gap-x-16 gap-y-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
+      <div className="mx-auto w-full max-w-[31rem]">
+        <Scale lean={(went - came) / Math.max(1, came, went)} left={came / most} right={went / most} />
+        <div className="mt-5 grid grid-cols-2 text-center" aria-live="polite">
+          {([[t("budget.income"), a], [t("budget.spent"), b]] as const).map(([label, v]) => (
+            <p key={label}>
+              <span className="block text-[14px] text-ivory-400">{label}</span>
+              <span className="figure block text-[clamp(1.8rem,3vw,2.5rem)] text-ivory-50">{euro(v, { round: true })}</span>
+            </p>
+          ))}
+        </div>
+        {compared && (
+          <Segmented
+            label={t("vault.weigh")}
+            value={then ? "then" : "now"}
+            options={[["now", t("budget.reportNow")], ["then", t("budget.reportThen")]] as const}
+            onChange={(v) => setThen(v === "then")}
+            className="mx-auto mt-5 flex w-full max-w-[18rem]"
+          />
+        )}
+      </div>
+      <div>
       <h2 className="text-[15px] text-ivory-300">{t(kept >= 0 ? "budget.reportKept" : "budget.reportLost")}</h2>
       <p className={`mt-2 ${kept < 0 ? "text-loss-500" : "text-ivory-50"}`}>
-        <BigMoney cents={Math.abs(kept)} className="text-[clamp(3.6rem,10vw,7rem)]" />
+        <BigMoney cents={Math.abs(kept)} className="text-[clamp(3.6rem,8.5vw,6.4rem)]" />
       </p>
       {r.savingsRate !== null && (
         <p className="voice mt-4 max-w-[46ch] text-[17px] text-ivory-300">
@@ -244,51 +273,39 @@ function Result({ r, compared }: { r: BudgetReport; compared: boolean }) {
           {t("budget.comparedWith", { from: fmtDay(r.previous.from, { day: "numeric", month: "long", year: "numeric" }), to: fmtDay(r.previous.to, { day: "numeric", month: "long", year: "numeric" }) })} {r.partial && t("budget.comparedPartial")}
         </p>
       )}
+      </div>
     </section>
   );
 }
 
-/** One line per category: how much, its shape month after month, and what changed. Opens its operations. */
+/** A door per category, as wide as its share: how much, its shape month after month, and what changed. Opens its operations. */
 function Categories({ title, rows, r, account, compared, total, income = false }: { title: string; rows: BudgetReportRow[]; r: BudgetReport; account: string; compared: boolean; total: number; income?: boolean }) {
   const t = useT();
   const { name } = useCategoryName();
   const [all, setAll] = useState(false);
   if (!rows.length) return null;
-  const limit = income ? 6 : 10;
-  const shape = r.months.length > 1 && !income;
+  const limit = income ? 6 : 11;
+  const shape = r.months.length > 1;
   return (
     <section>
       <SectionTitle>{title}</SectionTitle>
-      <ul>
-        {(all ? rows : rows.slice(0, limit)).map((x) => {
+      <Lockers
+        list={(all ? rows : rows.slice(0, limit)).map((x) => {
           const gap = x.total - x.previous;
           const told = compared && Math.abs(gap) > Math.max(1000, Math.abs(x.previous) / 10);
-          const share = total > 0 ? x.total / total : 0;
-          return (
-            <li key={x.categoryId ?? "none"} className="row">
-              <Link
-                href={operationsLink({ category: x.categoryId ?? "none", from: r.from, to: r.to, account })}
-                className={`group grid items-center gap-x-6 gap-y-1.5 py-3 ${shape ? "grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_12.5rem]" : "grid-cols-[minmax(0,1fr)_auto]"}`}
-                aria-label={`${name(x.categoryId)} : ${euro(x.total, { round: true })}${compared ? `, ${t("budget.reportThen")} ${euro(x.previous, { round: true })}` : ""}`}
-              >
-                <span className="min-w-0">
-                  <span className="block truncate text-[15px] text-ivory-200 group-hover:text-ivory-50">{name(x.categoryId)}</span>
-                  <span className="block text-[13px] text-ivory-500">{share > 0.005 ? t("budget.shareOf", { n: fmtPercent(share) }) : ""}</span>
-                </span>
-                {shape && (
-                  <span className="max-md:col-span-2 max-md:row-start-2">
-                    <MonthBars values={x.months} />
-                  </span>
-                )}
-                <span className="num text-right">
-                  <span className="block text-[15px] text-ivory-50">{euro(x.total, { round: true })}</span>
-                  {told && <span className={`block text-[13px] ${gap > 0 === income ? "text-sage-400" : "text-ember-400"}`}>{euro(gap, { round: true, sign: true })}</span>}
-                </span>
-              </Link>
-            </li>
-          );
+          const share = total > 0 ? Math.max(0, x.total / total) : 0;
+          return {
+            id: x.categoryId ?? "none",
+            name: name(x.categoryId),
+            href: operationsLink({ category: x.categoryId ?? "none", from: r.from, to: r.to, account }),
+            cents: x.total,
+            share,
+            shareText: share > 0.005 ? fmtPercent(share) : "",
+            gap: told ? <span className={`num text-[13px] ${gap > 0 === income ? "text-sage-400" : "text-ember-400"}`}>{euro(gap, { round: true, sign: true })}</span> : undefined,
+            months: shape ? x.months : undefined,
+          };
         })}
-      </ul>
+      />
       {rows.length > limit && (
         <button className={`${linkClass} mt-4`} onClick={() => setAll(!all)}>
           {all ? t("budget.less") : t("budget.moreN", { n: rows.length - limit })}
@@ -306,28 +323,20 @@ function Merchants({ r, account }: { r: BudgetReport; account: string }) {
   return (
     <section>
       <SectionTitle>{t("budget.merchants")}</SectionTitle>
-      <ol>
-        {(all ? r.merchants : r.merchants.slice(0, 8)).map((m) => (
-          <li key={m.key} className="row">
-            <Link href={operationsLink({ q: m.key, from: r.from, to: r.to, account })} className="group grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-4 py-3">
-              <Shop brand={m.brand} label={m.label} size={32} />
-              <span className="min-w-0">
-                <span className="block truncate text-[15px] text-ivory-200 group-hover:text-ivory-50">{m.label}</span>
-                <span className="block truncate text-[13px] text-ivory-500">
-                  {name(m.categoryId)}, {t(m.count > 1 ? "budget.timesN" : "budget.times1", { n: m.count })}
-                </span>
-              </span>
-              <span className="num text-right text-[15px] text-ivory-50">
-                {euro(m.total, { round: true })}
-                {m.count > 1 && <span className="block text-[13px] text-ivory-500">{t("budget.eachTime", { amount: euro(Math.round(m.total / m.count), { round: true }) })}</span>}
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ol>
-      {r.merchants.length > 8 && (
+      <Podium
+        list={(all ? r.merchants : r.merchants.slice(0, 9)).map((m) => ({
+          key: m.key,
+          label: m.label,
+          brand: m.brand,
+          value: m.total,
+          big: euro(m.total, { round: true }),
+          small: m.count > 1 ? `${t("budget.timesN", { n: m.count })}, ${t("budget.eachTime", { amount: euro(Math.round(m.total / m.count), { round: true }) })}` : `${name(m.categoryId)}, ${t("budget.times1", { n: 1 })}`,
+          href: operationsLink({ q: m.key, from: r.from, to: r.to, account }),
+        }))}
+      />
+      {r.merchants.length > 9 && (
         <button className={`${linkClass} mt-4`} onClick={() => setAll(!all)}>
-          {all ? t("budget.less") : t("budget.moreN", { n: r.merchants.length - 8 })}
+          {all ? t("budget.less") : t("budget.moreN", { n: r.merchants.length - 9 })}
         </button>
       )}
     </section>

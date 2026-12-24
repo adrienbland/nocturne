@@ -7,7 +7,7 @@ import { Dialog, Field, LoadError, SectionTitle, Segmented, Skeleton, SwitchRow 
 import { centsInput, errorText, euro, fmtDay, fmtDayShort, fmtMonth, linkClass, monthEnd, operationsLink, send, thisMonth, typedCents, useAccounts, useBudgetAction, useInsights, useOverview, useRecurring, useSavings, useSettings, useShared, useSorting } from "./data";
 import { OperationDialog } from "./OperationForm";
 import { BigMoney, MoneyInput, Shop, useCategoryName } from "./parts";
-import { useChange } from "./story";
+import { useChange } from "./vault/Flow";
 import { Afford, Counter } from "./vault/Counter";
 import { Ingots, Months, Pace, Tide } from "./vault/Drawn";
 import { Coin, Scale } from "./vault/pieces";
