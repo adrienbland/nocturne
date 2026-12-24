@@ -305,7 +305,7 @@ test("game servers: players counted by the real protocol, stopped only when sure
     power: async (_i: string, s: string) => void done.push(s),
   } as unknown as Ptero;
   let online: number | null = 0;
-  const games = new Games(db, new EventBus(db), ptero, async () => (online === null ? Promise.reject(new Error("x")) : { online, max: 5, names: [] }), async () => undefined);
+  const games = new Games(db, new EventBus(db), ptero, async () => (online === null ? Promise.reject(new Error("x")) : { online, max: 5, names: [] }), async () => undefined, async () => Promise.reject(new Error("x")));
   const at = (m: number) => new Date(2026, 0, 1, 12, m);
   await games.tick(at(0));
   await games.tick(at(59));

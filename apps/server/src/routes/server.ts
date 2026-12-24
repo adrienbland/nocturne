@@ -14,12 +14,12 @@ import { DISCORD_CHANNELS, type DiscordChannel } from "../services/connections.j
 import { COLORS } from "../services/discord.js";
 import { Eco, type EcoSettings } from "../services/eco.js";
 import type { HubEvent } from "../services/events.js";
-import { Games } from "../services/games.js";
-import { Ptero, type Signal } from "../services/ptero.js";
+import type { Signal } from "../services/ptero.js";
 import { search } from "../services/search.js";
 import { SHARE_MAX, Shares } from "../services/shares.js";
 import type { Hub } from "./module.js";
 import { registerDiscordRoutes } from "./discord.js";
+import { registerGameRoutes } from "./games.js";
 import { registerLightRoutes } from "./lights.js";
 import { registerV1 } from "./v1.js";
 import { registerWatchRoutes } from "./watch.js";
@@ -36,8 +36,7 @@ const TIME = { type: "string", pattern: "^([01]\\d|2[0-3]):[0-5]\\d$" } as const
 
 export function registerServerRoutes(hub: Hub) {
   const { app, db, agent, bus, needAdmin, audit } = hub;
-  const ptero = new Ptero(hub.connections);
-  const games = new Games(db, bus, ptero);
+  const { ptero, games } = registerGameRoutes(hub);
   const eco = new Eco(db, bus, agent);
   const shares = new Shares(db, hub.dataDir);
   const backups = new Backups(db, bus, agent);
@@ -219,32 +218,6 @@ export function registerServerRoutes(hub: Hub) {
     },
   );
 
-  /* ── Game servers that stop by themselves ── */
-
-  app.get("/api/server/games", async () => ({ rules: games.rules(), seen: Object.fromEntries(games.seen) }));
-  const GAME_ID = { schema: { params: { type: "object", properties: { id: { type: "string", pattern: "^[a-z0-9]{8}$" } } } } } as const;
-  app.get<{ Params: { id: string } }>("/api/server/games/:id/backups", GAME_ID, async (req, reply) => via(reply, () => ptero.backups(req.params.id)));
-  app.post<{ Params: { id: string } }>("/api/server/games/:id/backups", GAME_ID, async (req, reply) => {
-    if (needAdmin(req, reply)) return reply;
-    audit(req.ip, "game.backup", req.params.id);
-    return via(reply, async () => (await ptero.backup(req.params.id), { ok: true }));
-  });
-  app.put<{ Params: { id: string }; Body: { autoStop: number; backup?: boolean } }>(
-    "/api/server/games/:id",
-    {
-      schema: {
-        params: { type: "object", properties: { id: { type: "string", pattern: "^[a-z0-9]{8}$" } } },
-        body: { type: "object", required: ["autoStop"], additionalProperties: false, properties: { autoStop: { type: "integer", minimum: 0, maximum: 1440 }, backup: { type: "boolean" } } },
-      },
-    },
-    async (req, reply) => {
-      if (needAdmin(req, reply)) return reply;
-      audit(req.ip, "game.autostop", `${req.params.id} ${req.body.autoStop}`);
-      games.setRule(req.params.id, { autoStop: req.body.autoStop, backup: req.body.backup ?? false });
-      return games.rules();
-    },
-  );
-
   /* ── Events ── */
 
   app.get<{ Querystring: { type?: string; before?: string } }>("/api/server/events", async (req) =>
@@ -291,7 +264,7 @@ export function registerServerRoutes(hub: Hub) {
         await ptero.backup(need(p.id, "le serveur de jeu"));
         return "La copie du monde a commencé.";
       }
-      await ptero.power(need(p.id, "le serveur de jeu"), need(p.do, "l'action") as Signal);
+      await games.power(need(p.id, "le serveur de jeu"), need(p.do, "l'action") as Signal);
       return p.do === "start" ? "Le serveur démarre." : "Demande envoyée.";
     },
     eco: async (p) => {
@@ -497,7 +470,6 @@ export function registerServerRoutes(hub: Hub) {
   hub.every(1, "eco", () => eco.tick());
   hub.every(1, "schedule", () => rules.tick());
   hub.every(1, "backup", () => backups.tick());
-  hub.every(1, "games", () => games.tick());
   hub.every(10, "shares", () => shares.clean());
   hub.every(5, "stacks", async () => {
     if (!agent || !autoSync()) return;
@@ -570,7 +542,7 @@ export function registerServerRoutes(hub: Hub) {
     accounts: v1.accounts,
     find: (q) => search(db, agent, q),
     games: async () => (ptero.configured() ? ptero.servers() : []),
-    power: async (id, signal) => void (await ptero.power(id, signal as Signal)),
+    power: async (id, signal) => void (await games.power(id, signal as Signal)),
     eco: async (what) => (await actions.eco({ do: what }, NOTHING)) || "Fait.",
     ecoOn: () => eco.state().why !== null,
     matters: async (type, title) => {

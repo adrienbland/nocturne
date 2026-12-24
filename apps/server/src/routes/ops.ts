@@ -2,15 +2,13 @@ import { ping } from "../services/uptime.js";
 import type Database from "better-sqlite3";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { randomUUID } from "node:crypto";
-import WebSocket from "ws";
 import type { AppConfig } from "../config.js";
 import { type ConnectionStore, DISCORD_CHANNELS, type DiscordChannel, isDiscordWebhook } from "../services/connections.js";
 import { COLORS, type Discord } from "../services/discord.js";
-import { Ptero } from "../services/ptero.js";
 import { getState, setState } from "../lib/state.js";
 import { audit, isAdmin } from "./auth.js";
 
-/** Settings' connections (Discord, Pterodactyl), the game servers' deck, and the app portals. */
+/** Settings' connections (Discord, Pterodactyl) and the app portals. */
 
 export interface Portal {
   id: string;
@@ -90,102 +88,6 @@ export function registerOpsRoutes(app: FastifyInstance, config: AppConfig, db: D
       }
     },
   );
-
-  /* ── Pterodactyl (client API, the key of your panel account) ── */
-
-  const panel = new Ptero(store);
-  const ptero = <T>(path: string, init?: RequestInit) => panel.call<T>(path, init);
-  const pfail = (reply: FastifyReply, e: unknown) => reply.code((e as { status?: number }).status ?? 502).send({ error: (e as Error).message });
-
-  app.get("/api/ptero/servers", async (_req, reply) => {
-    try {
-      const list = await ptero<{
-        data: { attributes: { identifier: string; name: string; description: string; limits: { memory: number; disk: number; cpu: number }; node: string } }[];
-      }>("?per_page=50");
-      const servers = await Promise.all(
-        list.data.map(async ({ attributes: a }) => {
-          const res = await ptero<{
-            attributes: { current_state: string; resources: { cpu_absolute: number; memory_bytes: number; disk_bytes: number; uptime: number } };
-          }>(`/servers/${a.identifier}/resources`).catch(() => null);
-          return {
-            id: a.identifier,
-            name: a.name,
-            description: a.description,
-            limits: a.limits,
-            state: res?.attributes.current_state ?? "unknown",
-            cpu: res?.attributes.resources.cpu_absolute ?? null,
-            memory: res?.attributes.resources.memory_bytes ?? null,
-            disk: res?.attributes.resources.disk_bytes ?? null,
-            uptime: res?.attributes.resources.uptime ?? null,
-          };
-        }),
-      );
-      return { servers };
-    } catch (e) {
-      return pfail(reply, e);
-    }
-  });
-
-  app.post<{ Params: { id: string }; Body: { signal: "start" | "stop" | "restart" | "kill" } }>(
-    "/api/ptero/:id/power",
-    { schema: { body: { type: "object", required: ["signal"], properties: { signal: { type: "string", enum: ["start", "stop", "restart", "kill"] } } } } },
-    async (req, reply) => {
-      if (needAdmin(req, reply)) return;
-      if (!/^[a-z0-9]{8}$/.test(req.params.id)) return reply.code(400).send({ error: "Bad server." });
-      audit(db, req.ip, `ptero.${req.body.signal}`, req.params.id);
-      try {
-        await ptero(`/servers/${req.params.id}/power`, { method: "POST", body: JSON.stringify({ signal: req.body.signal }) });
-        discord.send("homelab", { title: `Serveur de jeu : ${req.body.signal}`, description: req.params.id, color: COLORS.ivory }).catch(() => undefined);
-        return { sent: true };
-      } catch (e) {
-        return pfail(reply, e);
-      }
-    },
-  );
-
-  app.post<{ Params: { id: string }; Body: { command: string } }>(
-    "/api/ptero/:id/command",
-    { schema: { body: { type: "object", required: ["command"], properties: { command: { type: "string", minLength: 1, maxLength: 500 } } } } },
-    async (req, reply) => {
-      if (needAdmin(req, reply)) return;
-      if (!/^[a-z0-9]{8}$/.test(req.params.id)) return reply.code(400).send({ error: "Bad server." });
-      audit(db, req.ip, "ptero.command", `${req.params.id} ${req.body.command}`);
-      try {
-        await ptero(`/servers/${req.params.id}/command`, { method: "POST", body: JSON.stringify({ command: req.body.command }) });
-        return { sent: true };
-      } catch (e) {
-        return pfail(reply, e);
-      }
-    },
-  );
-
-  /** The live console: the panel's websocket, opened by the server, relayed to the page. */
-  app.get<{ Params: { id: string } }>("/api/ptero/:id/console", { websocket: true }, async (socket, req) => {
-    if (!isAdmin(db, config, req) || !/^[a-z0-9]{8}$/.test(req.params.id)) return socket.close(4403, "admin");
-    try {
-      const creds = await ptero<{ data: { token: string; socket: string } }>(`/servers/${req.params.id}/websocket`);
-      const origin = store.get().pterodactyl.url!;
-      const up = new WebSocket(creds.data.socket, { origin });
-      up.on("open", () => up.send(JSON.stringify({ event: "auth", args: [creds.data.token] })));
-      up.on("message", async (raw) => {
-        const m = JSON.parse(raw.toString()) as { event: string; args?: string[] };
-        if (m.event === "auth success") up.send(JSON.stringify({ event: "send logs", args: [null] }));
-        else if (m.event === "console output" || m.event === "install output") socket.send(JSON.stringify({ line: m.args?.[0] ?? "" }));
-        else if (m.event === "status") socket.send(JSON.stringify({ state: m.args?.[0] }));
-        else if (m.event === "stats") socket.send(JSON.stringify({ stats: JSON.parse(m.args?.[0] ?? "{}") }));
-        else if (m.event === "token expiring") {
-          const again = await ptero<{ data: { token: string } }>(`/servers/${req.params.id}/websocket`).catch(() => null);
-          if (again) up.send(JSON.stringify({ event: "auth", args: [again.data.token] }));
-        }
-      });
-      up.on("close", () => socket.close());
-      up.on("error", (e) => (socket.send(JSON.stringify({ line: `Console injoignable : ${String(e.message)}` })), socket.close()));
-      socket.on("close", () => up.close());
-    } catch (e) {
-      socket.send(JSON.stringify({ line: (e as Error).message }));
-      socket.close();
-    }
-  });
 
   /* ── Portals: your apps, checked from the server ── */
 
