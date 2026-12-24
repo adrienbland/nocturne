@@ -2,6 +2,11 @@ import type { LabJobId, LabJobInput, LabSourceId, LabSourcePair, LabSourcePrevie
 import type Database from "better-sqlite3";
 import type { Agent } from "./agent.js";
 import { LONG, promptKey } from "./lab-data.js";
+import { commands, english, receipts, rules } from "./lab-made.js";
+import { features } from "./lab-math.js";
+import { DIALOGUES } from "./lang-dialogues.js";
+import { EN_TEXTS } from "./lang-texts-en.js";
+import { EN_DECK } from "./learn-deck-en.js";
 
 /**
  * Examples made from what the hub already holds. Everything is only read, here and on this machine.
@@ -14,12 +19,27 @@ export const SYSTEM: Record<LabJobId, string> = {
   capture: "Tu ranges des notes. Réponds en trois lignes : Titre, Dossier, Tags.",
   alert: "Tu tries les messages d'un serveur. Réponds par « important » ou « normal ».",
   ask: "",
+  command: "Tu traduis une demande en une seule commande Linux, qui lit ou relance, sans rien expliquer.",
+  rule: "Tu transformes une phrase en automatisation. Réponds ligne par ligne : Quand, Contient, Heure, Jours, Action, Avec. N'écris que les lignes utiles.",
+  receipt: "Tu lis un ticket de caisse. Réponds en trois lignes : Magasin, Date, Montant.",
+  english: "You correct the English of a French speaker. Write only the corrected sentence, and leave a correct sentence as it is.",
+  sheet: "Tu fais des fiches de révision. À partir du passage, écris une à trois fiches : une ligne « Q : », une ligne « R : ».",
+  quiz: "Tu écris une question de quiz sur le passage : la question, puis « Bonne réponse : », puis « Pourquoi : ».",
+  name: "Tu donnes un nom court et clair à un document. Réponds seulement par ce nom.",
+  review: "Tu relis du code C++ ou C#. En une phrase, dis ce que cette correction répare.",
+  reply: "Tu écris un brouillon de réponse, à ma façon.",
+  mail: "Tu tries des messages. Réponds par « important », « à faire », « à lire » ou « pour information ».",
+  file: "Tu ranges un document. Réponds seulement par le nom du dossier.",
 };
-export const SOURCES: Record<LabSourceId, LabJobId> = { budget: "category", cards: "ask", commits: "commit", notes: "capture", events: "alert" };
-const CARDS = "Tu réponds aux questions de cours, en quelques mots.";
-export const systemOf = (s: LabSourceId) => (s === "cards" ? CARDS : SYSTEM[SOURCES[s]]);
+export const SOURCES: Record<LabSourceId, LabJobId> = { budget: "category", cards: "ask", commits: "commit", notes: "capture", events: "alert", files: "file", folders: "file", names: "name", mails: "mail", sheets: "sheet", quiz: "quiz", fixes: "review", commands: "command", rules: "rule", receipts: "receipt", english: "english", replies: "reply", tasks: "ask" };
+/** Written by a program: said wherever they are shown. */
+export const MADE: readonly LabSourceId[] = ["commands", "rules", "receipts", "english"];
+/** As closed as the files they come from. */
+export const CLOSED: readonly LabSourceId[] = ["commits", "notes", "folders", "names", "fixes"];
+const OWN: Partial<Record<LabSourceId, string>> = { cards: "Tu réponds aux questions de cours, en quelques mots.", tasks: "Tu dis combien de minutes prendra une tâche. Réponds par un nombre." };
+export const systemOf = (s: LabSourceId) => OWN[s] ?? SYSTEM[SOURCES[s]];
 /** Below this, a set teaches little: said before the training, never hidden. */
-export const ENOUGH: Record<LabSourceId, number> = { budget: 60, cards: 40, commits: 60, notes: 60, events: 60 };
+export const ENOUGH: Record<LabSourceId, number> = { budget: 60, cards: 40, commits: 60, notes: 60, events: 60, files: 40, folders: 60, names: 60, mails: 60, sheets: 40, quiz: 40, fixes: 40, commands: 150, rules: 150, receipts: 100, english: 150, replies: 60, tasks: 30 };
 const MOST = 5000;
 
 const one = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -31,7 +51,42 @@ export const ask: { [J in LabJobId]: (i: LabJobInput[J]) => string } = {
   capture: (i) => noteText(i.text),
   alert: (i) => `${i.type} | ${one(i.title).slice(0, 300)}`,
   ask: (i) => i.prompt.trim(),
+  command: (i) => one(i.text).slice(0, 300),
+  rule: (i) => one(i.text).slice(0, 400),
+  receipt: (i) => i.text.trim().slice(0, 1200),
+  english: (i) => one(i.text).slice(0, 500),
+  sheet: (i) => i.text.trim().slice(0, 1000),
+  quiz: (i) => i.text.trim().slice(0, 1000),
+  name: (i) => noteText(i.text).slice(0, 700),
+  review: (i) => diffSummary(i.diff),
+  reply: (i) => i.text.trim().slice(0, 1200),
+  mail: (i) => one(i.text).slice(0, 300),
+  file: (i) => i.text.trim().slice(0, 700),
 };
+const words = (t: string) => new Set(features(t).filter((w) => !w.includes(" ") && w !== "#"));
+/** A course cut in passages of a readable length, titles kept with what follows them. */
+export function passages(text: string, size = 800): string[] {
+  const out: string[] = [];
+  let now = "";
+  for (const part of text.split(/\n(?=#|\n|[-*] |\d+\. )/)) {
+    if (now && now.length + part.length > size) (out.push(now.trim()), (now = ""));
+    now += `${now ? "\n" : ""}${part.trim()}`.slice(0, size);
+  }
+  if (now.trim()) out.push(now.trim());
+  return out.filter((p) => p.length > 60);
+}
+/** The passage that speaks of the same thing, when one clearly does. */
+function about(list: { bag: Set<string> }[], text: string): number {
+  const q = words(text);
+  let [best, top] = [-1, 0];
+  list.forEach((p, i) => {
+    let n = 0;
+    for (const w of q) if (p.bag.has(w)) n++;
+    if (n > top) ((top = n), (best = i));
+  });
+  return top >= Math.min(3, Math.max(2, q.size * 0.35)) ? best : -1;
+}
+const tidyPath = (s: string) => s.replace(/\.\w{2,5}$/, "").replace(/[_-]+/g, " ").trim();
 
 /** What a commit changed, in a few lines: files, sizes, and the first words of each change. */
 export function diffSummary(patch: string, room = 1100): string {
@@ -125,6 +180,15 @@ export interface Ctx {
   notes: { root: string; folder: string };
 }
 
+const ASSISTED = /^co-authored-by:.*(claude|copilot|gpt|gemini|codex|cursor|\bbot\b)/im;
+export interface Note {
+  folder: string;
+  title: string;
+  head: string;
+  body: string;
+}
+export const readNotes = async ({ agent, notes }: Pick<Ctx, "agent" | "notes">) => (await agent!.get<{ notes: Note[] }>("/lab/notes", notes)).notes;
+
 const read: Record<LabSourceId, (c: Ctx, o: { units?: string[]; repo?: string; assistant?: boolean }) => Promise<Found> | Found> = {
   budget({ db }) {
     const names = categoryNames(db);
@@ -153,7 +217,7 @@ const read: Record<LabSourceId, (c: Ctx, o: { units?: string[]; repo?: string; a
     let short = 0;
     const pairs: LabSourcePair[] = [];
     for (const c of r.commits) {
-      if (!o.assistant && /^co-authored-by:.*(claude|copilot|gpt|gemini|codex|cursor|\bbot\b)/im.test(c.message)) {
+      if (!o.assistant && ASSISTED.test(c.message)) {
         assistant++;
         continue;
       }
@@ -182,7 +246,123 @@ const read: Record<LabSourceId, (c: Ctx, o: { units?: string[]; repo?: string; a
     }
     return { pairs, assistant: 0, short };
   },
+  async folders(c) {
+    const r = await readNotes(c);
+    let short = 0;
+    const n = new Map<string, number>();
+    const top = (f: string) => f.split("/").slice(0, 2).join("/");
+    for (const x of r) n.set(top(x.folder), (n.get(top(x.folder)) ?? 0) + 1);
+    const pairs = r.flatMap((x) => {
+      const prompt = `${x.title}\n${noteText(x.body, x.title)}`.slice(0, 700);
+      // A folder with one or two notes cannot be learned: nothing to compare.
+      if (!x.folder || n.get(top(x.folder))! < 3 || prompt.length < 30) return (short++, []);
+      return [{ key: `${x.folder}/${x.title}`, prompt, answer: top(x.folder) }];
+    });
+    return { pairs, assistant: 0, short };
+  },
+  async names(c) {
+    const r = await readNotes(c);
+    const pairs = r.map((x) => ({ key: `${x.folder}/${x.title}`, prompt: noteText(x.body, x.title).slice(0, 700), answer: x.title.replace(/^\d{4}-\d\d-\d\d( \d\dh\d\d)?\s*/, "") || x.title }));
+    const good = pairs.filter((p) => p.prompt.length >= 60);
+    return { pairs: good, assistant: 0, short: pairs.length - good.length };
+  },
+  files({ db }) {
+    const rows = db.prepare("SELECT key, path FROM moodle_items WHERE path IS NOT NULL AND kind IN ('file', 'parcours') LIMIT ?").all(MOST) as { key: string; path: string }[];
+    const cut = rows.map((r) => ({ key: r.key, parts: r.path.split("/").filter((p) => p !== "index.html") })).filter((r) => r.parts.length > 1);
+    const pairs = cut.map((r) => ({ key: r.key, prompt: tidyPath(r.parts.at(-1)!), answer: r.parts[0] === "Divers" && r.parts.length > 2 ? r.parts[1]! : r.parts[0]! }));
+    return { pairs, assistant: 0, short: rows.length - cut.length };
+  },
+  mails({ db }) {
+    const mails = db.prepare("SELECT id, subject, excerpt, status FROM mail_items ORDER BY received_at DESC LIMIT 1000").all() as { id: string; subject: string; excerpt: string; status: string }[];
+    const news = db.prepare("SELECT id, kind, title, detail FROM activity WHERE kind IN ('deadline', 'exam', 'file', 'grade', 'prosit', 'timetable') ORDER BY at DESC LIMIT 2000").all() as { id: string; kind: string; title: string; detail: string | null }[];
+    const first: Record<string, string> = { deadline: "à faire", exam: "important", file: "à lire", prosit: "à lire", grade: "pour information", timetable: "pour information" };
+    return {
+      pairs: [
+        ...mails.map((m) => ({ key: `m:${m.id}`, prompt: ask.mail({ text: `${m.subject} | ${m.excerpt.replace(/_{4,}/g, " ")}` }), answer: m.status === "created" || m.status === "past" ? "important" : "pour information" })),
+        ...news.map((a) => ({ key: `a:${a.id}`, prompt: ask.mail({ text: `${a.title}${a.detail && !/^\d{4}-/.test(a.detail) ? ` | ${a.detail}` : ""}` }), answer: first[a.kind]! })),
+      ],
+      assistant: 0,
+      short: 0,
+    };
+  },
+  sheets({ db }) {
+    const pairs: LabSourcePair[] = [];
+    let short = 0;
+    for (const u of db.prepare("SELECT unit_id id, fiche FROM revision WHERE fiche IS NOT NULL").all() as { id: string; fiche: string }[]) {
+      const cut = passages(u.fiche).map((text) => ({ text, bag: words(text), cards: [] as string[] }));
+      for (const c of db.prepare("SELECT front, back FROM flashcards WHERE source_note = ?").all(u.id) as { front: string; back: string }[]) {
+        const i = about(cut, `${c.front} ${c.back}`);
+        if (i < 0) short++;
+        else if (cut[i]!.cards.length < 3) cut[i]!.cards.push(`Q : ${one(c.front)}\nR : ${one(c.back)}`);
+      }
+      cut.forEach((p, i) => p.cards.length && pairs.push({ key: `${u.id}:${i}`, prompt: p.text, answer: p.cards.join("\n") }));
+    }
+    return { pairs, assistant: 0, short };
+  },
+  quiz({ db }) {
+    const pairs: LabSourcePair[] = [];
+    let short = 0;
+    for (const u of db.prepare("SELECT unit_id id, fiche, quiz_json FROM revision WHERE fiche IS NOT NULL AND quiz_json IS NOT NULL").all() as { id: string; fiche: string; quiz_json: string }[]) {
+      const cut = passages(u.fiche).map((text) => ({ text, bag: words(text) }));
+      let list: { question?: string; answer?: unknown; explain?: string }[] = [];
+      try {
+        list = JSON.parse(u.quiz_json) as typeof list;
+      } catch {
+        /* an old quiz */
+      }
+      const taken = new Set<number>();
+      for (const q of Array.isArray(list) ? list : []) {
+        const right = Array.isArray(q.answer) ? q.answer.join(", ") : String(q.answer ?? "");
+        const i = q.question ? about(cut, `${q.question} ${right}`) : -1;
+        if (i < 0 || taken.has(i)) {
+          short++;
+          continue;
+        }
+        taken.add(i);
+        // Where it was found is not part of the explanation.
+        pairs.push({ key: `${u.id}:${i}`, prompt: cut[i]!.text, answer: `${one(q.question!)}\nBonne réponse : ${one(right)}\nPourquoi : ${one((q.explain ?? "").replace(/\s*\(Sources?[^)]*\)/gi, ""))}` });
+      }
+    }
+    return { pairs, assistant: 0, short };
+  },
+  async fixes(c, o) {
+    const r = await c.agent!.get<{ repos: string[]; commits: { repo: string; hash: string; message: string; patch: string }[] }>("/lab/commits", { repo: o.repo, n: "400" });
+    let [assistant, short] = [0, 0];
+    const pairs: LabSourcePair[] = [];
+    for (const x of r.commits) {
+      if (!/^diff --git .*\.(cpp|cc|cxx|hpp|h|cs)$/m.test(x.patch)) continue;
+      if (!o.assistant && ASSISTED.test(x.message)) {
+        assistant++;
+        continue;
+      }
+      if (!/\b(fix|corrig|répar|bug|plant|crash|fuite|leak|evite|évite)/i.test(x.message)) {
+        short++;
+        continue;
+      }
+      pairs.push({ key: x.hash, prompt: diffSummary(x.patch), answer: one(x.message.split("\n")[0]!).slice(0, 200) });
+    }
+    return { pairs, assistant, short, repos: r.repos };
+  },
+  commands: ({ db }) => ({ pairs: commands(containerNames(db)), assistant: 0, short: 0 }),
+  rules: ({ db }) => ({ pairs: rules(containerNames(db)), assistant: 0, short: 0 }),
+  receipts: () => ({ pairs: receipts(), assistant: 0, short: 0 }),
+  english: () => ({ pairs: english(ENGLISH()), assistant: 0, short: 0 }),
+  // Nobody wrote these down yet: the person does, a few at a time.
+  replies: () => ({ pairs: [], assistant: 0, short: 0 }),
+  tasks: ({ db }) => ({ pairs: taskTimes(db).map((t) => ({ key: t.prompt, prompt: t.prompt, answer: String(Math.round(t.value)) })), assistant: 0, short: 0 }),
 };
+/** Correct sentences the hub ships with, for the languages. */
+const ENGLISH = (): string[] => [
+  ...EN_TEXTS.split("\n").flatMap((l) => (/^[A-Z“"']/.test(l) && l.includes("|") ? [l.split("|")[0]!] : [])),
+  ...Object.values(EN_DECK).flatMap((d) => d.split("\n").flatMap((l) => (l.split("|").length >= 3 ? [l.split("|")[2]!.replace(/[{}]/g, "")] : []))),
+  ...(DIALOGUES.en ?? "").split("\n").flatMap((l) => (l.includes("|") ? [l.split("|")[0]!.replace(/^\w+\s*:\s*/, "").trim()] : [])),
+];
+/** Containers seen for a while: not one that only passed by with a name made up by Docker. */
+export const containerNames = (db: Database.Database) =>
+  (db.prepare("SELECT n.name FROM docker_names n WHERE (SELECT COUNT(*) FROM (SELECT 1 FROM docker_samples s WHERE s.name_id = n.id LIMIT 60)) >= 60 ORDER BY n.name").all() as { name: string }[]).map((r) => r.name);
+/** How long things really took: the focus sessions of one same contract, added up. */
+export const taskTimes = (db: Database.Database) =>
+  db.prepare("SELECT c.title prompt, SUM(f.minutes) value FROM focus_sessions f JOIN daily_contracts c ON c.id = f.contract_id WHERE f.status = 'completed' GROUP BY f.contract_id HAVING value > 0 LIMIT 5000").all() as { prompt: string; value: number }[];
 
 export type SourceOptions = Parameters<(typeof read)["cards"]>[1];
 export async function preview(c: Ctx, id: LabSourceId, o: SourceOptions = {}, known = new Set<string>()): Promise<LabSourcePreview> {
@@ -218,5 +398,7 @@ export function countOf(db: Database.Database, id: LabSourceId): number | null {
   if (id === "budget") return n("SELECT COUNT(*) n FROM budget_ops WHERE category_id IS NOT NULL AND cat_source IN ('user', 'rule') AND deleted_at IS NULL AND kind = 'normal' AND is_split = 0");
   if (id === "cards") return n("SELECT COUNT(*) n FROM flashcards");
   if (id === "events") return n("SELECT COUNT(*) n FROM hub_events");
-  return null;
+  if (id === "mails") return n("SELECT (SELECT COUNT(*) FROM mail_items) + (SELECT COUNT(*) FROM activity WHERE kind IN ('deadline', 'exam', 'file', 'grade', 'prosit', 'timetable')) n");
+  if (id === "files") return n("SELECT COUNT(*) n FROM moodle_items WHERE path IS NOT NULL AND kind IN ('file', 'parcours')");
+  return CLOSED.includes(id) ? null : (read[id]({ db, agent: null, notes: { root: "", folder: "" } }, {}) as Found).pairs.length;
 }

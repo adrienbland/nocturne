@@ -71,7 +71,7 @@ export interface LabDataset {
   source: LabSourceId | null;
 }
 /** What the hub already holds and can turn into examples. */
-export type LabSourceId = "budget" | "cards" | "commits" | "notes" | "events";
+export type LabSourceId = "budget" | "cards" | "commits" | "notes" | "events" | "files" | "folders" | "names" | "mails" | "sheets" | "quiz" | "fixes" | "commands" | "rules" | "receipts" | "english" | "replies" | "tasks";
 export interface LabPair {
   prompt: string;
   answer: string;
@@ -140,7 +140,7 @@ export interface LabBase {
   cached: boolean;
   licence: string;
 }
-export type LabJobKind = "setup" | "train" | "install";
+export type LabJobKind = "setup" | "train" | "install" | "export";
 export type LabJobStatus = "running" | "done" | "failed" | "stopped";
 export interface LabPoint {
   step: number;
@@ -200,6 +200,31 @@ export interface LabRun {
   installError: string | null;
   /** Bytes on disk. */
   size: number;
+  /** Measured along the way; missing in the trainings made before. */
+  track?: LabTrack[];
+  /** The examples it learned worst: often a mistake in the answer. */
+  hard?: (LabPair & { loss: number })[];
+  /** By held-out question: how sure it was of its answer, 0 to 1. */
+  sure?: number[];
+  /** Tokens per second on average, and seconds of real training. */
+  pace?: { speed: number; seconds: number } | null;
+  /** It was cut and can go on from this step. */
+  resume?: number | null;
+  /** Its file for llama.cpp or Ollama elsewhere. */
+  exported?: { file: string; size: number } | null;
+}
+/** One reading of the instruments. */
+export interface LabTrack {
+  step: number;
+  lr: number;
+  /** Size of the correction asked for. */
+  grad: number;
+  speed: number | null;
+  temp: number | null;
+  /** Watts. */
+  power: number | null;
+  /** Bytes. */
+  memory: number | null;
 }
 export interface LabArch {
   layers: number;
@@ -212,7 +237,7 @@ export interface LabArch {
 }
 export interface LabHostState {
   env: { ready: boolean; installing: boolean; progress: number; line: string; error: string | null; size: number; download: number; disk: number };
-  gpu: { name: string; temp: number; used: number; total: number; busy: number; by: { kind: "lab" | "ollama" | "other"; name: string; used: number }[] } | null;
+  gpu: { name: string; temp: number; used: number; total: number; busy: number; watts?: number | null; by: { kind: "lab" | "ollama" | "other"; name: string; used: number }[] } | null;
   /** Load of the processor, 0 to 1. */
   load: number;
   /** The machine saves energy: its processor is slow, and so are trainings. */
@@ -227,7 +252,7 @@ export interface LabHostState {
 // ── Jobs, versions, scores ──
 
 /** What a model can be plugged into. */
-export type LabJobId = "category" | "commit" | "capture" | "alert" | "ask";
+export type LabJobId = "category" | "commit" | "capture" | "alert" | "ask" | "command" | "rule" | "receipt" | "english" | "sheet" | "quiz" | "name" | "review" | "reply" | "mail" | "file";
 export type LabVerdict = "kept" | "corrected" | "dismissed";
 export interface LabSuggestion {
   id: string;
@@ -243,11 +268,22 @@ export interface LabJobInput {
   capture: { text: string };
   alert: { type: string; title: string };
   ask: { prompt: string };
+  command: { text: string };
+  rule: { text: string };
+  receipt: { text: string };
+  english: { text: string };
+  sheet: { text: string };
+  quiz: { text: string };
+  name: { text: string };
+  review: { diff: string };
+  reply: { text: string };
+  mail: { text: string };
+  file: { text: string };
 }
 export interface LabJobState {
   job: LabJobId;
-  /** The model at work, or null. */
-  line: { id: string; name: string; model: string | null; version: number | null } | null;
+  /** The model at work, or null. `small`: one of those that run on the processor. */
+  line: { id: string; name: string; model: string | null; version: number | null; small?: boolean } | null;
   asked: number;
   kept: number;
   corrected: number;
@@ -295,7 +331,7 @@ export interface LabVersion {
   scores: LabScore[];
 }
 /** Who takes the exam: the base model, the trained one, the version before, a big local one, the most frequent answer, the nearest example. */
-export type LabRival = "base" | "lora" | "previous" | "big" | "frequent" | "nearest";
+export type LabRival = "base" | "lora" | "previous" | "big" | "frequent" | "nearest" | "small" | "rule";
 export interface LabScore {
   who: LabRival;
   model: string;

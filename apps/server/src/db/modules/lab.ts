@@ -1,3 +1,5 @@
+import { MODELS_SCHEMA } from "./models.js";
+
 /** Simulations (saved brains) and model trainings (datasets, runs). */
 export const LAB_SCHEMA = `
   CREATE TABLE lab_brains (
@@ -122,4 +124,5 @@ export const LAB_MORE_SCHEMA = `
     at TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS lab_records_world ON lab_records(world, score);
+  ${MODELS_SCHEMA}
 `;

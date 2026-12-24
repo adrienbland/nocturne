@@ -4,10 +4,10 @@ import { randomUUID } from "node:crypto";
 import { getState } from "../lib/state.js";
 import { AgentError } from "../services/agent.js";
 import { CAPTURE_DEFAULT } from "../services/capture.js";
-import { JOBS, jobStates, judge, suggest } from "../services/lab-jobs.js";
+import { JOBS, jobStates, judge, plug, suggest, uses } from "../services/lab-jobs.js";
 import { LabError, Loop, type TrainOrder } from "../services/lab-loop.js";
 import type { Sets } from "../services/lab-sets.js";
-import { countOf, preview, SOURCES, systemOf, type SourceOptions } from "../services/lab-sources.js";
+import { CLOSED, countOf, preview, SOURCES, systemOf, type SourceOptions } from "../services/lab-sources.js";
 import type { Hub } from "./module.js";
 import { idParams, titleSchema } from "./schemas.js";
 
@@ -30,6 +30,8 @@ const INPUTS: Record<LabJobId, object> = {
   capture: { type: "object", required: ["text"], additionalProperties: false, properties: { text: str(20_000) } },
   alert: { type: "object", required: ["type", "title"], additionalProperties: false, properties: { type: str(100), title: str(500) } },
   ask: { type: "object", required: ["prompt"], additionalProperties: false, properties: { prompt: str(8000) } },
+  review: { type: "object", required: ["diff"], additionalProperties: false, properties: { diff: str(400_000) } },
+  ...(Object.fromEntries((["command", "rule", "receipt", "english", "sheet", "quiz", "name", "reply", "mail", "file"] as const).map((j) => [j, { type: "object", required: ["text"], additionalProperties: false, properties: { text: str(20_000) } }])) as Record<"command" | "rule" | "receipt" | "english" | "sheet" | "quiz" | "name" | "reply" | "mail" | "file", object>),
 };
 
 export function registerLabModels(hub: Hub, sets: Sets) {
@@ -64,7 +66,7 @@ export function registerLabModels(hub: Hub, sets: Sets) {
   app.post<{ Params: { id: LabSourceId }; Body: SourceOptions }>("/api/lab/sources/:id/preview", { schema: { params: sourceParams, body: { type: "object", additionalProperties: false, properties: options } } }, async (req, reply) => {
     const { id } = req.params;
     // Code of every repository, notes of every folder: as closed as the files themselves.
-    if ((id === "commits" || id === "notes") && (noAgent(reply) || hub.needAdmin(req, reply))) return;
+    if (CLOSED.includes(id) && (noAgent(reply) || hub.needAdmin(req, reply))) return;
     const set = madeFrom(id);
     return safely(reply, () => preview(everywhere(), id, req.body, set ? sets.known(set.id) : undefined));
   });
@@ -86,7 +88,7 @@ export function registerLabModels(hub: Hub, sets: Sets) {
     async (req, reply) => {
       const { id } = req.params;
       const { name, into, drop = [], fix = {}, ...o } = req.body;
-      if ((id === "commits" || id === "notes") && (noAgent(reply) || hub.needAdmin(req, reply))) return;
+      if (CLOSED.includes(id) && (noAgent(reply) || hub.needAdmin(req, reply))) return;
       if (into && !sets.one(into)) return missing(reply);
       return safely(reply, async () => {
         const p = await preview(everywhere(), id, o);
@@ -239,11 +241,13 @@ export function registerLabModels(hub: Hub, sets: Sets) {
   /* ── Models at work ── */
 
   app.get("/api/lab/jobs", async () => jobStates(db));
-  app.put<{ Params: { job: LabJobId }; Body: { line: string | null } }>("/api/lab/jobs/:job", { schema: { params: jobParams, body: { type: "object", required: ["line"], additionalProperties: false, properties: { line: { type: ["string", "null"], maxLength: 64 } } } } }, async (req, reply) => {
+  app.get("/api/lab/uses", async () => uses(db));
+  app.put<{ Params: { job: LabJobId }; Body: { line?: string | null; small?: string } }>("/api/lab/jobs/:job", { schema: { params: jobParams, body: { type: "object", additionalProperties: false, properties: { line: { type: ["string", "null"], maxLength: 64 }, small: { type: "string", maxLength: 64 } } } } }, async (req, reply) => {
     const { job } = req.params;
-    if (!req.body.line) db.prepare("DELETE FROM lab_plugs WHERE job = ?").run(job);
-    else if (!db.prepare("SELECT 1 FROM lab_lines WHERE id = ?").get(req.body.line)) return missing(reply);
-    else db.prepare("INSERT INTO lab_plugs (job, line_id, at) VALUES (?, ?, ?) ON CONFLICT(job) DO UPDATE SET line_id = excluded.line_id, at = excluded.at").run(job, req.body.line, new Date().toISOString());
+    const { line, small } = req.body;
+    if (line && !db.prepare("SELECT 1 FROM lab_lines WHERE id = ?").get(line)) return missing(reply);
+    if (small && !db.prepare("SELECT 1 FROM lab_small WHERE id = ? AND kind = 'class'").get(small)) return missing(reply);
+    plug(db, job, line ? { line } : small ? { small } : null);
     return jobStates(db).find((j) => j.job === job);
   });
   for (const job of JOBS)
