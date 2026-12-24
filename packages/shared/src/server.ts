@@ -102,7 +102,7 @@ export interface KeyboardLights {
   reason?: string;
 }
 export interface SearchHit {
-  kind: "contract" | "deadline" | "exam" | "class" | "card" | "mail" | "project" | "task" | "event" | "note" | "container";
+  kind: "contract" | "deadline" | "exam" | "class" | "card" | "mail" | "project" | "task" | "series" | "event" | "note" | "container";
   title: string;
   detail: string;
   /** An address in the app; for a note, its path in the vault. */

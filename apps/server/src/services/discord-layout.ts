@@ -43,6 +43,7 @@ export const LAYOUT: { name: string; channels: ChannelSpec[] }[] = [
       { key: "school", name: "ecole", topic: "Échéances, examens et rattrapages.", events: ["school.", "exam."] },
       { key: "budget", name: "budget", topic: "Opérations reçues, enveloppes, abonnements.", events: ["budget."] },
       { key: "learning", name: "progression", topic: "Rangs, boss, reliques, langues et clavier.", events: ["learn.", "rpg.", "relic."] },
+      { key: "reading", name: "lectures", topic: "Les nouveaux chapitres de ce que tu suis.", events: ["reading."] },
       { key: "lab", name: "labo", topic: "Entraînements de modèles et simulations.", events: ["lab."] },
       { key: "notes", name: "notes", topic: "Les notes capturées.", events: ["note."] },
       { key: "misc", name: "divers", topic: "Tout ce qui vient d'ailleurs, par une clé de l'API.", events: [] },
