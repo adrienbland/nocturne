@@ -48,6 +48,9 @@ function options(text: string): { start: number; end: number; items: { key: stri
   push(i);
   return { start, end: i, items };
 }
+/** Minecraft writes é as \\u00e9: shown as the letter, written back its way. */
+const letters = (v: string) => v.replace(/\\u([0-9a-f]{4})/gi, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
+const codes = (v: string) => v.replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 const unquote = (v: string) => (/^".*"$/s.test(v) ? v.slice(1, -1) : v);
 
 export function readSettings(format: Format, text: string): Entry[] {
@@ -58,7 +61,7 @@ export function readSettings(format: Format, text: string): Entry[] {
     const head = format === "ini" && /^\s*\[(.+)\]\s*$/.exec(line);
     if (head) section = head[1]!;
     const m = /^\s*([^#;=\s[][^=]*?)\s*=(.*)$/.exec(line);
-    if (m && !head) out.push({ section, key: m[1]!, value: m[2]!.trim() });
+    if (m && !head) out.push({ section, key: m[1]!, value: format === "properties" ? letters(m[2]!.trim()) : m[2]!.trim() });
   }
   return out;
 }
@@ -80,7 +83,8 @@ export function writeSettings(format: Format, text: string, changes: Entry[]): s
   }
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const lines = text.split(/\r?\n/);
-  for (const c of changes) {
+  for (const asked of changes) {
+    const c = format === "properties" ? { ...asked, value: codes(asked.value) } : asked;
     let section = "";
     let last = -1;
     let done = false;

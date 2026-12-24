@@ -14,7 +14,7 @@ const GitHub = view(() => import("../components/server/GitHub"), "GitHubView");
 const Terminal = view(() => import("../components/server/Terminal"), "TerminalView");
 const Desktop = view(() => import("../components/server/Desktop"), "DesktopView");
 const Files = view(() => import("../components/server/Files"), "FilesView");
-const Games = view(() => import("../components/server/Ops"), "GamesView");
+const Games = view(() => import("../components/server/games"), "GamesView");
 const Apps = view(() => import("../components/server/Ops"), "AppsView");
 const Audit = view(() => import("../components/server/Ops"), "AuditView");
 const Containers = view(() => import("../components/server/Containers"), "ContainersView");

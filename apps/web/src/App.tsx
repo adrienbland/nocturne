@@ -32,6 +32,7 @@ const page = <K extends string>(load: () => Promise<Record<K, ComponentType>>, n
 const Lost = page(() => import("./components/realm/secrets/LostPage"), "LostPage");
 const CodeWorkspace = lazy(() => import("./pages/Code").then((m) => ({ default: m.CodeWorkspace })));
 const SharedPage = lazy(() => import("./pages/Shared").then((m) => ({ default: m.SharedPage })));
+const PlayPage = lazy(() => import("./pages/Play").then((m) => ({ default: m.PlayPage })));
 const UnitPage = lazy(() => import("./pages/Courses").then((m) => ({ default: m.UnitPage })));
 
 /** A page that has pages below it ("/budget/*") reads the rest of the address itself. */
@@ -136,6 +137,13 @@ export function App() {
           {(p: { id: string }) => (
             <Suspense fallback={null}>
               <SharedPage id={p.id} />
+            </Suspense>
+          )}
+        </Route>
+        <Route path="/play/:token">
+          {(p: { token: string }) => (
+            <Suspense fallback={null}>
+              <PlayPage token={p.token} />
             </Suspense>
           )}
         </Route>

@@ -41,6 +41,10 @@ test("games: settings files keep everything that was not touched", () => {
   assert.equal(p, PROPERTIES.replace("max-players=10", "max-players=20").replace("level-seed=\n", "level-seed=\nnew-one=a=b\n"));
   assert.equal(readSettings("properties", p).find((e) => e.key === "new-one")!.value, "a=b");
 
+  const m = writeSettings("properties", PROPERTIES, [{ section: "", key: "motd", value: "Été §a" }]);
+  assert.match(m, /^motd=\\u00c9t\\u00e9 \\u00a7a$/m);
+  assert.equal(readSettings("properties", m).find((e) => e.key === "motd")!.value, "Été §a");
+
   const pal = readSettings("palworld", PALWORLD);
   assert.deepEqual(pal.map((e) => e.key), ["Difficulty", "DayTimeSpeedRate", "ServerName", "AdminPassword", "ServerPassword", "ServerPlayerMaxNum", "CrossplayPlatforms", "RESTAPIEnabled", "RESTAPIPort"]);
   assert.equal(pal[2]!.value, "Chez nous, le soir");
