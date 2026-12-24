@@ -83,7 +83,7 @@ export function ProjectList() {
             </p>
           )}
           <Bench key={bench?.name} project={bench} ci={bench && ci.data?.[bench.name]} pinned={Boolean(pin && bench?.name === pin)} onFree={() => put(null)} />
-          <div className="mb-4 mt-12 flex flex-wrap items-center gap-x-4 gap-y-3">
+          <div className={`mb-4 mt-12 flex flex-wrap items-center gap-x-4 gap-y-3 ${all.length ? "" : "hidden"}`}>
             <h2 className="title mr-auto text-[19px] text-ivory-50">{t("smith.rack")}</h2>
             {all.length > 7 && <input className="field w-auto max-sm:w-full" type="search" aria-label={t("smith.find")} placeholder={t("smith.find")} value={words} onChange={(e) => setWords(e.target.value)} />}
             <Segmented label={t("smith.sort")} value={sort} onChange={setSort} options={SORTS.map((x) => [x, t(`smith.sort.${x}`)] as const)} />
@@ -106,7 +106,24 @@ export function ProjectList() {
               ))}
             </FlipList>
           ) : (
-            <Empty>{t(all.length ? "forge.noneFilter" : "forge.none")}</Empty>
+            all.length ? (
+              <Empty compact>{t("forge.noneFilter")}</Empty>
+            ) : (
+              <section className="smith-bench night px-6 pb-[4.4rem] pt-8 sm:px-10 sm:pt-12">
+                <h2 className="title text-[clamp(1.8rem,4vw,3rem)] text-ivory-50">{t("smith.cold")}</h2>
+                <p className="voice mt-3 max-w-[44ch] text-lg text-ivory-300">{t("smith.coldLead")}</p>
+                <div className="mt-6 flex flex-wrap gap-2 max-md:mb-24">
+                  <button className="pill-red" disabled={!q.data.agent} onClick={() => setAdding(true)}>
+                    {t("forge.new")}
+                  </button>
+                  <Link className="pill-line" href="/github">
+                    {t("smith.cold.clone")}
+                  </Link>
+                </div>
+                <span className="smith-hearth" aria-hidden="true" />
+                <Fire heat={0} className="smith-fire h-40 max-md:h-24" />
+              </section>
+            )
           )}
         </>
       )}

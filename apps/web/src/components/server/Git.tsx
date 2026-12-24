@@ -59,6 +59,27 @@ export function GitView() {
   if (!repos.data) return <>{head}<Skeleton className="h-80" /></>;
   const repo = repos.data.find((r) => r.name === asked.get("repo"));
   if (repo) return <RepoView key={repo.name} repo={repo} file={asked.get("file")} onBack={() => go("/git")} />;
+  if (!repos.data.length)
+    return (
+      <>
+        {head}
+        <Empty
+          title={t("smith.git.none")}
+          action={
+            <span className="flex flex-wrap gap-2">
+              <Link className="pill-red" href="/projects">
+                {t("forge.new")}
+              </Link>
+              <Link className="pill-line" href="/github">
+                {t("smith.cold.clone")}
+              </Link>
+            </span>
+          }
+        >
+          {t("smith.git.noneLead")}
+        </Empty>
+      </>
+    );
   return <Wall repos={repos.data} activity={calendar.data} />;
 }
 

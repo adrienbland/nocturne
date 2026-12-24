@@ -108,6 +108,8 @@ export function Blade({ name, activity, last, height = 62, logo, className = "" 
             strokeWidth="1.600"
           />
           <path d={`M${guard + 1.500} ${c - H * 0.36}V${c + H * 0.36}`} stroke="#f7e6bd" strokeWidth="1.200" />
+          {/* Struck by night. */}
+          {last && new Date(last).getHours() < 5 && <path d={`M${B + H * 0.13} ${c - th * 0.62}a${H * 0.075} ${H * 0.075} 0 1 0 ${H * 0.07} ${H * 0.1}a${H * 0.06} ${H * 0.06} 0 0 1 ${-H * 0.07} ${-H * 0.1}z`} fill="#fff" fillOpacity=".9" stroke="#050506" strokeWidth=".8" />}
           <circle cx={r} cy={c} r={r - 1} fill="#17171a" stroke="#050506" strokeWidth="2" />
           <circle cx={r} cy={c} r={r - 2.500} fill="none" stroke="#a58a5c" strokeWidth="2.600" />
           <circle cx={r} cy={c} r={r - 2.500} fill="none" stroke="#f7e6bd" strokeWidth=".8" strokeDasharray={`${r * 1.6} ${r * 9}`} strokeDashoffset={r * -3.2} />

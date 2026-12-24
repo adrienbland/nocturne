@@ -4,6 +4,7 @@ import { useDeferredValue, useState } from "react";
 import { Link } from "wouter";
 import { Icon } from "../components/Icon";
 import { fk, sayError, spent, useCount, useTab } from "../components/forge/common";
+import { Book, locale, monthName, useAsText, Work, type Act } from "../components/forge/Book";
 import { JournalWrite } from "../components/forge/JournalWrite";
 import { AdminBar } from "../components/server/admin";
 import { Dialog, Empty, Field, LoadError, PageHeader, PhaseDisc, Segmented, Skeleton, SwitchRow } from "../components/ui";
@@ -11,12 +12,10 @@ import { renderMarkdown } from "../components/Viewer";
 import { useT } from "../i18n";
 import { api, ApiError } from "../lib/api";
 import { fmtDayMonth, fmtWeekday, todayLocal } from "../lib/date";
-import { toast } from "../lib/menu";
+import { copyText, toast } from "../lib/menu";
 import { moonPhase } from "../lib/moon";
-import { getPrefs } from "../lib/prefs";
 
 const VIEWS = ["days", "weeks", "month"] as const;
-const locale = () => (getPrefs().lang === "fr" ? "fr-FR" : "en-GB");
 const noon = (day: string) => new Date(`${day}T12:00:00`);
 const plus = (day: string, n: number) => {
   const d = noon(day);
@@ -30,8 +29,6 @@ const weekOf = (day: string) => {
   const n = Math.round((Date.parse(`${thursday}T00:00:00Z`) - Date.parse(`${thursday.slice(0, 4)}-01-01T00:00:00Z`)) / 86_400_000);
   return `${thursday.slice(0, 4)}-W${String(Math.floor(n / 7) + 1).padStart(2, "0")}`;
 };
-const monthName = (month: string) => noon(`${month}-15`).toLocaleDateString(locale(), { month: "long", year: "numeric" });
-
 export function JournalPage() {
   const t = useT();
   const q = useQuery({ queryKey: fk.journal, queryFn: () => api<ForgeJournal>("/api/forge/journal"), retry: false, refetchInterval: (x) => (x.state.data?.writing ? 3000 : false) });
@@ -100,12 +97,10 @@ export function JournalPage() {
             )
           ) : view === "month" ? (
             <Month {...act} />
-          ) : !d.entries.length ? (
-            <Empty title={t("forge.journal.empty")}>{t("forge.journal.emptyLead")}</Empty>
-          ) : view === "weeks" ? (
+          ) : view === "weeks" && d.entries.length ? (
             <Weeks journal={d} {...act} />
           ) : (
-            <Days entries={d.entries} {...act} />
+            <Book journal={d} {...act} />
           )}
         </>
       )}
@@ -114,28 +109,6 @@ export function JournalPage() {
       {writing && d && <JournalWrite initial={writing} chat={d.chat} writing={d.writing} onClose={() => setWriting(null)} />}
     </>
   );
-}
-
-interface Act {
-  onRead: (key: string) => void;
-  onWrite: (key: string) => void;
-}
-
-function Days({ entries, ...act }: { entries: ForgeJournalEntry[] } & Act) {
-  const months = new Map<string, ForgeJournalEntry[]>();
-  for (const e of entries) months.set(e.date.slice(0, 7), [...(months.get(e.date.slice(0, 7)) ?? []), e]);
-  return [...months].map(([month, list]) => (
-    <section key={month} className="mb-14" aria-labelledby={`m-${month}`}>
-      <h2 id={`m-${month}`} className="voice mb-2 text-xl text-ivory-400 first-letter:uppercase">
-        {monthName(month)}
-      </h2>
-      <ol>
-        {list.map((e) => (
-          <Night key={e.date} entry={e} {...act} />
-        ))}
-      </ol>
-    </section>
-  ));
 }
 
 /** What each project got in these days, the most worked first. */
@@ -158,8 +131,10 @@ function Tally({ entries }: { entries: ForgeJournalEntry[] }) {
           <Link href={`/projects/${p.name}`} className="min-w-0 truncate text-[15px] text-ivory-100 hover:text-white">
             {p.title}
           </Link>
-          <span className="h-2 max-sm:order-3 max-sm:col-span-2" aria-hidden="true">
-            <span className="block h-2 rounded-[2px] bg-ivory-300" style={{ width: `${(p.commits / top) * 100}%` }} />
+          <span className="max-sm:order-3 max-sm:col-span-2" aria-hidden="true">
+            <span className="smith-forging" data-done="" style={{ width: `${Math.max(4, (p.commits / top) * 100)}%` }}>
+              <span style={{ width: "100%" }} />
+            </span>
           </span>
           <span className="text-right text-[13px] text-ivory-400">
             {[p.commits > 0 && count("forge.journal.commits", p.commits), p.tasks > 0 && count("forge.tasks", p.tasks), p.focus > 0 && spent(p.focus)].filter(Boolean).join(", ")}
@@ -172,6 +147,8 @@ function Tally({ entries }: { entries: ForgeJournalEntry[] }) {
 
 function Weeks({ journal: d, onRead, onWrite }: { journal: ForgeJournal } & Act) {
   const t = useT();
+  const count = useCount();
+  const text = useAsText();
   const weeks = new Map<string, ForgeJournalEntry[]>();
   for (const e of d.entries) weeks.set(weekOf(e.date), [...(weeks.get(weekOf(e.date)) ?? []), e]);
   const written = new Map<string, ForgeJournalWeek>(d.weeks.map((w) => [w.week, w]));
@@ -181,12 +158,18 @@ function Weeks({ journal: d, onRead, onWrite }: { journal: ForgeJournal } & Act)
         const from = monday(list[0]!.date);
         const w = written.get(week);
         return (
-          <li key={week} className="row grid gap-x-10 gap-y-5 py-8 md:grid-cols-[11rem_minmax(0,1fr)]">
+          <li key={week} className="panel arrive mb-4 grid gap-x-10 gap-y-5 p-5 sm:p-7 md:grid-cols-[11rem_minmax(0,1fr)]">
             <div>
               <h2 className={`figure text-[3.6rem] ${week === weekOf(todayLocal()) ? "text-crimson-500" : "text-ivory-50"}`} aria-label={t("forge.journal.week", { n: Number(week.slice(6)) })}>
                 {Number(week.slice(6))}
               </h2>
               <p className="mt-2 text-sm text-ivory-400">{t("forge.journal.span", { from: fmtDayMonth(noon(from)), to: fmtDayMonth(noon(plus(from, 6))) })}</p>
+              <ul className="mt-4 flex gap-1.5" aria-label={t("room.smithy.nails.n", { n: list.length })}>
+                {Array.from({ length: 7 }, (_, i) => plus(from, i)).map((x) => {
+                  const e = list.find((y) => y.date === x);
+                  return <li key={x} className="smith-nail" data-in={e ? "" : undefined} title={`${fmtDayMonth(noon(x))}${e ? `, ${count("forge.journal.commits", e.commits)}` : ""}`} />;
+                })}
+              </ul>
             </div>
             <div className="min-w-0">
               {w?.summary ? <p className="mb-5 max-w-[68ch] text-[15.5px] leading-relaxed text-ivory-200">{w.summary}</p> : null}
@@ -199,6 +182,9 @@ function Weeks({ journal: d, onRead, onWrite }: { journal: ForgeJournal } & Act)
                 )}
                 <button className={w ? "pill-ghost" : "pill-line"} disabled={!d.agent} onClick={() => onWrite(week)}>
                   {t(w ? "forge.journal.again" : "forge.journal.writeWeek")}
+                </button>
+                <button className="pill-ghost" onClick={() => void copyText(text(list), t("smith.book.copied"))}>
+                  {t("smith.book.copy")}
                 </button>
                 {w?.edited && <span className="chip">{t("forge.journal.edited")}</span>}
               </div>
@@ -229,6 +215,7 @@ function Month(act: Act) {
   const chosen = day ? by.get(day) : undefined;
   return (
     <>
+      <div className="smith-plate night">
       <div className="mb-4 flex items-center gap-2">
         <h2 className="voice min-w-0 flex-1 text-xl text-ivory-300 first-letter:uppercase">{monthName(month)}</h2>
         <button className="pill-line size-10 px-0" aria-label={t("forge.journal.before")} onClick={() => go(-1)}>
@@ -254,13 +241,14 @@ function Month(act: Act) {
               aria-pressed={c === day}
               aria-label={`${fmtDayMonth(noon(c))}${e ? `, ${count("forge.journal.commits", e.commits)}` : ""}`}
               onClick={() => setDay(c)}
-              className={`relative flex h-14 flex-col justify-between overflow-hidden rounded-md p-1.5 text-left transition-colors sm:h-20 sm:p-2 ${c === day ? "bg-ivory-100/[.12]" : e ? "bg-ivory-100/[.045] hover:bg-ivory-100/[.09]" : ""}`}
+              className="smith-square"
             >
               <span className={`num text-sm ${c === today ? "font-semibold text-crimson-400" : e ? "text-ivory-50" : "text-ivory-600"}`}>{Number(c.slice(8))}</span>
-              {e && <span className="block h-1.5 rounded-[2px] bg-ivory-200" style={{ width: `${Math.max(12, Math.sqrt(e.commits / top) * 100)}%` }} />}
+              {e && <i style={{ scale: String(0.45 + Math.sqrt(e.commits / top) * 0.55) }} />}
             </button>
           );
         })}
+      </div>
       </div>
       <div className="mt-8">
         {chosen ? (
@@ -285,11 +273,10 @@ function Month(act: Act) {
 /** One day: its number, the moon of that night, and what was done on each project. */
 function Night({ entry: e, dated, onRead, onWrite }: { entry: ForgeJournalEntry; dated?: boolean } & Act) {
   const t = useT();
-  const count = useCount();
   const day = new Date(`${e.date}T21:00:00`);
   const today = e.date === todayLocal();
   return (
-    <li className="row grid gap-x-10 gap-y-5 py-8 md:grid-cols-[11rem_minmax(0,1fr)]">
+    <li className="panel arrive mb-4 grid gap-x-10 gap-y-5 p-5 sm:p-7 md:grid-cols-[11rem_minmax(0,1fr)]">
       <div className="flex items-end gap-4 md:sticky md:top-20 md:items-start md:self-start">
         <h3 className="flex items-end gap-3 md:block">
           <time dateTime={e.date} className={`figure block text-[4.6rem] md:text-[6rem] ${today ? "text-crimson-500" : "text-ivory-50"}`}>
@@ -304,22 +291,7 @@ function Night({ entry: e, dated, onRead, onWrite }: { entry: ForgeJournalEntry;
       </div>
       <div className="min-w-0 space-y-6">
         {e.projects.map((p) => (
-          <article key={p.name}>
-            <h4 className="flex flex-wrap items-baseline gap-x-3">
-              <Link href={`/projects/${p.name}`} className="title text-lg text-ivory-50 hover:text-white">
-                {p.title}
-              </Link>
-              <span className="text-[13px] text-ivory-500">{[p.commits.length > 0 && count("forge.journal.commits", p.commits.length), Boolean(p.focus) && spent(p.focus!)].filter(Boolean).join(", ")}</span>
-            </h4>
-            {p.summary && <p className="mt-1.5 max-w-[68ch] text-[15.5px] leading-relaxed text-ivory-200">{p.summary}</p>}
-            <CommitLines commits={p.commits} folded={Boolean(p.summary)} />
-            {p.tasks?.map((x, i) => (
-              <p key={i} className="mt-1.5 flex gap-3 text-sm text-ivory-200">
-                <Icon name="check" className="mt-0.5 size-4 w-10 shrink-0 text-ivory-500" />
-                <span className="min-w-0 break-words">{x}</span>
-              </p>
-            ))}
-          </article>
+          <Work key={p.name} project={p} />
         ))}
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
           <button className="link min-h-10" onClick={() => onRead(e.date)}>
@@ -336,29 +308,6 @@ function Night({ entry: e, dated, onRead, onWrite }: { entry: ForgeJournalEntry;
         </div>
       </div>
     </li>
-  );
-}
-
-function CommitLines({ commits, folded }: { commits: ForgeJournalEntry["projects"][number]["commits"]; folded: boolean }) {
-  const t = useT();
-  const [all, setAll] = useState(false);
-  const shown = all ? commits : commits.slice(0, folded ? 3 : 6);
-  return (
-    <>
-      <ul className="mt-2.5 space-y-1.5 text-sm text-ivory-400">
-        {shown.map((c) => (
-          <li key={c.hash} className="flex gap-3">
-            <time className="num w-10 shrink-0 text-ivory-500">{new Date(c.date).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</time>
-            <span className="min-w-0 break-words">{c.subject}</span>
-          </li>
-        ))}
-      </ul>
-      {commits.length > shown.length && (
-        <button className="link mt-1 min-h-10" onClick={() => setAll(true)}>
-          {t("forge.journal.more", { n: commits.length - shown.length })}
-        </button>
-      )}
-    </>
   );
 }
 

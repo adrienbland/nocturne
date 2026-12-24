@@ -940,3 +940,227 @@
   filter: brightness(1.2);
   box-shadow: inset 0 0 0 3px #f2ede3;
 }
+
+/* The book of the smith, open. */
+.smith-reading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+.smith-cover {
+  min-width: 0;
+  align-self: start;
+  padding: 0.7rem 0.7rem 0.4rem;
+  border-radius: 8px;
+  background:
+    linear-gradient(90deg, transparent calc(50% - 16px), rgb(0 0 0 / 0.45) calc(50% - 15px), rgb(255 200 180 / 0.08) 50%, rgb(0 0 0 / 0.45) calc(50% + 15px), transparent calc(50% + 16px)),
+    repeating-linear-gradient(38deg, rgb(0 0 0 / 0.16) 0 1px, transparent 1px 4px),
+    linear-gradient(#5a1420, #350a12);
+  box-shadow:
+    inset 0 0 0 1px #e2cd9f33,
+    0 0 0 1px #050506,
+    0 6px 0 rgb(0 0 0 / 0.5);
+}
+.smith-cover > :last-child {
+  color: #f2ede3;
+  --ivory-100: 242 237 227;
+  --ivory-200: 230 223 209;
+  --ivory-300: 201 195 182;
+}
+.smith-spread {
+  display: grid;
+  min-height: min(26rem, 60vh);
+}
+.smith-leaf {
+  min-width: 0;
+  padding: 1.4rem 1.25rem;
+}
+@media (min-width: 900px) {
+  .smith-spread {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  }
+  .smith-left {
+    padding: 2.4rem 2.6rem 2.4rem 2.4rem;
+    transform-origin: 100% 50%;
+    background: linear-gradient(90deg, transparent 82%, rgb(90 66 28 / 0.24));
+  }
+  .smith-right {
+    padding: 2.4rem 2.4rem 2.2rem 2.8rem;
+    transform-origin: 0 50%;
+    background: linear-gradient(90deg, rgb(90 66 28 / 0.3), transparent 9%);
+  }
+}
+@media (min-width: 1024px) {
+  .smith-spread {
+    min-height: 33rem;
+  }
+}
+@media (max-width: 1023px) {
+  .smith-marks {
+    order: -1;
+  }
+}
+@media (max-width: 899px) {
+  .smith-left {
+    border-bottom: 1px solid rgb(90 66 28 / 0.3);
+    transform-origin: 50% 100%;
+  }
+}
+.smith-blank {
+  min-height: 100%;
+  background: repeating-linear-gradient(transparent 0 2.1rem, rgb(90 66 28 / 0.2) 2.1rem calc(2.1rem + 1px));
+}
+.smith-blank > :is(h2, p) {
+  background: linear-gradient(90deg, #ece2cb 85%, transparent);
+}
+
+/* Its thumb index. */
+.smith-marks {
+  display: flex;
+  gap: 1rem;
+  overflow-x: auto;
+  padding: 0.25rem 0.1rem 0.6rem;
+}
+.smith-marks ul {
+  display: flex;
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+}
+.smith-marks h2 {
+  position: sticky;
+  left: 0;
+  width: max-content;
+}
+.smith-mark {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  justify-content: center;
+  overflow: hidden;
+  padding: 0 0.7rem;
+  font-size: 0.9rem;
+  color: rgb(var(--ivory-200));
+  background: linear-gradient(rgb(var(--ink-700) / 0.6), rgb(var(--ink-850) / 0.75));
+  box-shadow: inset 0 1px 0 rgb(var(--ivory-100) / 0.17), 0 2px 0 rgb(0 0 0 / 0.4);
+  border-radius: 3px;
+  transition: transform 0.24s cubic-bezier(0.25, 1.4, 0.4, 1);
+}
+.smith-mark i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  background: #f0853a;
+}
+.smith-mark[data-blank] {
+  color: rgb(var(--ivory-400));
+}
+.smith-mark[aria-current] {
+  color: #fff;
+  background: linear-gradient(#d7263d, #a31c30);
+}
+.smith-mark[aria-current] i {
+  background: #ffd79a;
+}
+@media (min-width: 1024px) {
+  .smith-reading {
+    grid-template-columns: minmax(0, 1fr) 11rem;
+    gap: 0;
+  }
+  .smith-cover {
+    z-index: 1;
+  }
+  .smith-marks {
+    flex-direction: column;
+    max-height: 46rem;
+    overflow: hidden auto;
+    padding: 0.8rem 0.6rem 0.5rem 0;
+  }
+  .smith-marks ul {
+    flex-direction: column;
+    gap: 0.3rem;
+  }
+  .smith-marks h2 {
+    padding-left: 0.9rem;
+  }
+  .smith-mark {
+    width: 100%;
+    min-height: 2.4rem;
+    justify-content: flex-start;
+    border-radius: 0 4px 4px 0;
+    margin-left: -4px;
+  }
+  .smith-mark:hover {
+    transform: translateX(5px);
+  }
+  .smith-mark[aria-current] {
+    transform: translateX(9px);
+    width: calc(100% - 9px);
+  }
+}
+
+/* The nails: a day written is driven in. */
+.smith-nail {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #0b0a0c;
+  box-shadow: inset 0 2px 3px #000, 0 1px 0 rgb(242 237 227 / 0.25);
+}
+.smith-nail[data-in],
+.smith-square i {
+  background: radial-gradient(circle at 34% 28%, #fff6e0, #c9a566 42%, #5e451e);
+  box-shadow: 0 0 0 1.5px #050506, 0 3px 4px rgb(0 0 0 / 0.6);
+}
+.smith-plate {
+  padding: 1rem;
+  border-radius: 6px;
+  color: rgb(var(--ivory-100));
+  background: repeating-linear-gradient(-62deg, rgb(242 237 227 / 0.025) 0 1px, transparent 1px 6px), linear-gradient(#26252a, #161518);
+  box-shadow: inset 0 0 0 1px rgb(242 237 227 / 0.1), 0 0 0 1px #050506, 0 3px 0 rgb(0 0 0 / 0.5);
+}
+@media (min-width: 640px) {
+  .smith-plate {
+    padding: 1.6rem 1.8rem;
+  }
+}
+.smith-square {
+  position: relative;
+  display: flex;
+  height: 3.6rem;
+  align-items: flex-start;
+  padding: 0.3rem 0.4rem;
+  border-radius: 3px;
+  background: rgb(0 0 0 / 0.25);
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.7), 0 1px 0 rgb(242 237 227 / 0.08);
+  transition: transform 0.2s cubic-bezier(0.25, 1.4, 0.4, 1);
+}
+.smith-square i {
+  position: absolute;
+  right: 12%;
+  bottom: 12%;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  transform-origin: 70% 70%;
+}
+@media (min-width: 640px) {
+  .smith-square {
+    height: 5.2rem;
+    padding: 0.45rem 0.6rem;
+  }
+  .smith-square i {
+    width: 2.6rem;
+    height: 2.6rem;
+  }
+}
+.smith-square:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+.smith-square[aria-pressed="true"] {
+  background: linear-gradient(#7c2114, #4a130c);
+  box-shadow: inset 0 0 0 1.5px #f0853a;
+}
