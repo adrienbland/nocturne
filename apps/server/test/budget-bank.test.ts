@@ -16,7 +16,7 @@ import { toRow } from "../src/services/budget-bank.js";
 /** A stand-in for Enable Banking, following its documented paths and field names. */
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const APP = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
-const fake = { requests: [] as string[], auth: null as Record<string, any> | null, mode: "ok" as "ok" | "expired" | "limit" | "loop", extra: [] as object[], sessions: 0 };
+const fake = { requests: [] as string[], auth: null as Record<string, any> | null, mode: "ok" as "ok" | "expired" | "limit" | "loop", app: { name: "test", active: true, environment: "PRODUCTION", redirect_urls: [] as string[] }, id: APP, key: publicKey.export({ type: "spki", format: "pem" }) as string, extra: [] as object[], sessions: 0 };
 const tx = (ref: string | null, amount: string, side: "CRDT" | "DBIT", date: string, text: string, status = "BOOK") => ({
   entry_reference: ref,
   transaction_amount: { amount, currency: "EUR" },
@@ -38,11 +38,11 @@ const server = createServer(async (req, res) => {
   const [h, p, s] = (req.headers.authorization ?? "").replace("Bearer ", "").split(".");
   const head = JSON.parse(Buffer.from(h!, "base64url").toString());
   const claims = JSON.parse(Buffer.from(p!, "base64url").toString());
-  const good = verify("RSA-SHA256", Buffer.from(`${h}.${p}`), createPublicKey(publicKey.export({ type: "spki", format: "pem" })), Buffer.from(s!, "base64url"));
-  if (!good || head.kid !== APP || head.alg !== "RS256" || claims.iss !== "enablebanking.com" || claims.aud !== "api.enablebanking.com" || claims.exp - claims.iat > 86_400) return send(401, { code: 401, message: "Unauthorized", error: "UNAUTHORIZED" });
+  const good = verify("RSA-SHA256", Buffer.from(`${h}.${p}`), createPublicKey(fake.key), Buffer.from(s!, "base64url"));
+  if (!good || head.kid !== fake.id || head.alg !== "RS256" || claims.iss !== "enablebanking.com" || claims.aud !== "api.enablebanking.com" || claims.exp - claims.iat > 86_400) return send(401, { code: 401, message: "Unauthorized", error: "UNAUTHORIZED" });
   const url = new URL(req.url!, "http://x");
   fake.requests.push(`${req.method} ${url.pathname}${url.search}`);
-  if (url.pathname === "/application") return send(200, { name: "test", active: true, environment: "PRODUCTION", redirect_urls: [] });
+  if (url.pathname === "/application") return send(200, fake.app);
   if (url.pathname === "/aspsps") return send(200, { aspsps: [{ name: "Banque Exemple", country: "FR", psu_types: ["personal"], maximum_consent_validity: 90 * 86_400, beta: false }, { name: "Pro", country: "FR", psu_types: ["business"] }] });
   if (url.pathname === "/auth") return ((fake.auth = await body(req)), send(200, { url: "https://bank.example.com/ok", authorization_id: "x" }));
   if (url.pathname === "/sessions") {
@@ -121,8 +121,18 @@ test("bank: credentials, consent, first sync, renewal, limits", async () => {
   const csv = Buffer.from(`Date;Libelle;Montant\n${localDateMinus(3).split("-").reverse().join("/")};VIR SALAIRE;1500,00\n`).toString("base64");
   assert.equal((await call("POST", "/import", { accountId: account.id, filename: "a.csv", content: csv })).json.import.added, 0);
 
+  // Asked by hand from the house, without the headers that say so: it counts as one of the four of the day.
+  const again4 = () => db.prepare("UPDATE budget_bank_sessions SET retry_after = NULL, last_error = NULL, reads = 0").run();
+  assert.equal((await call("GET", "/bank")).json.sessions[0].readsLeft, 2);
   fake.mode = "limit";
   assert.match((await call("POST", "/bank/sync")).json.errors[0], /limite/);
+  const before = fake.requests.length;
+  assert.match((await call("POST", "/bank/sync")).json.errors[0], /attendre/); // the bank said "too many": left alone
+  assert.equal(fake.requests.length, before);
+  again4();
+  db.prepare("UPDATE budget_bank_sessions SET reads = 4").run();
+  assert.match((await call("POST", "/bank/sync")).json.errors[0], /quatre lectures/);
+  again4();
   fake.mode = "loop";
   assert.equal((await call("POST", "/bank/sync")).json.errors.length, 1);
   fake.mode = "expired";
@@ -136,6 +146,7 @@ test("bank: credentials, consent, first sync, renewal, limits", async () => {
   assert.equal(again.json.added, 1);
   assert.deepEqual(again.json.state.sessions.map((s: { id: string }) => s.id), ["session-2"]);
 
+  again4();
   // Ten days before the end: one event, one line in what needs attention.
   db.prepare("UPDATE budget_bank_sessions SET valid_until = ?").run(new Date(Date.now() + 9 * 86_400_000).toISOString());
   await call("POST", "/bank/sync");
@@ -145,12 +156,43 @@ test("bank: credentials, consent, first sync, renewal, limits", async () => {
   assert.equal((await call("GET", "/operations")).json.total, 4);
 });
 
+test("bank: the assistant, from the key made here to a usable application, one plain answer per step", async () => {
+  const { db, call } = await setup();
+  const redirectUrl = "https://hub.example.com/budget/callback";
+  const id = "11111111-2222-3333-4444-555555555555";
+  const check = (appId?: string) => call("POST", "/bank/setup/check", { ...(appId ? { appId } : {}), redirectUrl });
+  assert.equal((await check(id)).status, 409); // no key yet
+  const made = await call("POST", "/bank/setup/key", {});
+  const cert = made.json.setup.certificate as string;
+  assert.match(cert, /BEGIN CERTIFICATE/);
+  assert.doesNotMatch(made.text, /PRIVATE/);
+  assert.doesNotMatch((db.prepare("SELECT value FROM app_state WHERE key LIKE 'budget.bank%'").get() as { value: string }).value, /PRIVATE/);
+  assert.equal((await call("POST", "/bank/setup/key", {})).json.setup.certificate, cert); // where one stopped
+  assert.match((await check(id)).json.error, /ne reconnaît pas/);
+  const old = [fake.id, fake.key, fake.app] as const;
+  fake.id = id;
+  fake.key = createPublicKey(cert).export({ type: "spki", format: "pem" }) as string;
+  try {
+    fake.app = { name: "Nocturne", active: false, environment: "PRODUCTION", redirect_urls: ["https://other.example.com/"] };
+    const one = (await check(id)).json;
+    assert.deepEqual([one.configured, one.setup.appId, one.setup.app.redirectOk, one.setup.app.active], [false, id, false, false]);
+    fake.app = { ...fake.app, redirect_urls: [redirectUrl] };
+    assert.deepEqual([(await check()).json.configured, (await call("GET", "/bank")).json.setup.app.redirectOk], [false, true]);
+    fake.app = { ...fake.app, active: true };
+    assert.equal((await check()).json.configured, true);
+    assert.equal((await call("GET", "/bank/institutions")).json.length, 1);
+  } finally {
+    [fake.id, fake.key, fake.app] = old;
+  }
+});
+
 test("bank: changing the key needs the admin mode; everything needs the session", async () => {
   const { app, call } = await setup(false);
   assert.equal((await app.inject({ method: "GET", url: "/api/budget/summary" })).statusCode, 401);
   assert.equal((await call("GET", "/summary")).status, 200);
   assert.equal((await call("PUT", "/bank/credentials", { appId: APP, key: pem })).status, 403);
   assert.equal((await call("DELETE", "/bank/credentials")).status, 403);
+  assert.equal((await call("POST", "/bank/setup/key", {})).status, 403);
 });
 
 test("bank rows: sign from the indicator, other currencies and pending payments left out", () => {

@@ -168,9 +168,10 @@ test("a guess is filled in only when sure, marked, then confirmed", () => {
   b.ingest(main, "csv", "", [row("2026-12-05", -3000, "CARTE 04/12 ATELIER MARTIN")]);
   const [o] = b.operations().items;
   assert.deepEqual([o!.categoryId, o!.source], ["care", "guess"]);
-  assert.equal(b.learning().toConfirm, 1);
+  assert.equal(o!.why?.kind, "same"); // sorted before by hand: nothing to ask
+  assert.equal(b.learning().toConfirm, 0);
   b.confirm([o!.id]);
-  assert.deepEqual([b.operation(o!.id).source, b.learning().toConfirm], ["user", 0]);
+  assert.equal(b.operation(o!.id).source, "user");
 });
 
 // ── Recurring ──

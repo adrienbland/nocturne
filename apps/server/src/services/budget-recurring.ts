@@ -11,6 +11,9 @@ export interface Payment {
   key: string;
   label: string;
   categoryId: string | null;
+  /** The shop, when it is known, and what it sells. */
+  brand?: string | null;
+  service?: string | null;
 }
 export interface Schedule {
   period: BudgetPeriod;

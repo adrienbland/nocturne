@@ -1,6 +1,5 @@
 import type { BudgetFlow } from "@nocturne/shared";
 import { labelKey } from "./budget-import.js";
-import { norm } from "./budget-money.js";
 
 /**
  * The small categoriser: multinomial naive Bayes over the words of a label and the size of the
@@ -21,6 +20,8 @@ export interface Guess {
 const ALPHA = 0.2;
 /** Fill the category in without asking only above this. */
 export const SURE = 0.9;
+/** Fill it in above this, marked as doubtful: it waits for one glance on the sorting page. */
+export const FILL = 0.6;
 /** Propose it, for one click, above this. */
 export const LIKELY = 0.4;
 export const MIN_EXAMPLES = 10;
@@ -84,6 +85,17 @@ export class Categoriser {
     return { categoryId: top.id, confidence: Math.round(posterior * evidence * coverage * 1000) / 1000 };
   }
 
+  /** The categories whose words or amounts look most like this one, whatever the certainty. */
+  ranked(raw: string, cents: number, allowed: (categoryId: string) => boolean): string[] {
+    const known = words(raw).filter((w) => this.vocab.has(w));
+    if (!known.length) return [];
+    return [...this.classes]
+      .filter(([id, c]) => allowed(id) && known.some((w) => c.count.has(w)))
+      .map(([id, c]) => ({ id, n: known.reduce((n, w) => n + (c.count.get(w) ?? 0) / this.vocab.get(w)!, 0) + ((c.count.get(bucket(cents)) ?? 0) / c.docs) * 0.5 }))
+      .sort((a, b) => b.n - a.n)
+      .map((c) => c.id);
+  }
+
   /** Five-fold check on the user's own labels: the share found again when hidden. */
   static accuracy(examples: Example[]): number | null {
     if (examples.length < 20) return null;
@@ -133,40 +145,3 @@ export const DEFAULT_CATEGORIES: { id: string; grp: string; name: string; kind: 
   ["other-income", "Revenus", "Autres revenus", "income"],
   ["saving", "Mouvements", "Épargne et virements internes", "transfer"],
 ].map(([id, grp, name, kind]) => ({ id: id!, grp: grp!, name: name!, kind: (kind ?? "expense") as BudgetFlow }));
-
-/** What common French labels mean before anything was learned. Marked as guessed, like the rest. */
-const HINTS: [RegExp, string, "-" | "+" | ""][] = [
-  [/\b(SALAIRE|PAIE|PAYE|REMUNERATION)\b/, "salary", "+"],
-  [/\b(CAF|CROUS|APL|BOURSE|PRIME D ACTIVITE|PRIME)\b/, "benefits", "+"],
-  [/\b(CPAM|MUTUELLE|SECU|SECURITE SOCIALE|REMBOURSEMENT)\b/, "refunds", "+"],
-  [/\b(LOYER|FONCIA|NEXITY|AGENCE IMMOBILIERE|RESIDENCE)\b/, "rent", "-"],
-  [/\b(EDF|ENGIE|TOTALENERGIES|EKWATEUR|OCTOPUS ENERGY|VEOLIA|SUEZ|EAU DE)\b/, "energy", "-"],
-  [/\b(CARREFOUR|AUCHAN|LECLERC|LIDL|ALDI|INTERMARCHE|MONOPRIX|FRANPRIX|CASINO|SUPER U|HYPER U|U EXPRESS|PICARD|BIOCOOP|BOULANGERIE)\b/, "groceries", "-"],
-  [/\b(RESTAURANT|MCDONALD|MCDO|BURGER|KFC|UBER EATS|UBEREATS|DELIVEROO|JUST EAT|PIZZA|SUSHI|KEBAB|TACOS|BRASSERIE|CAFE|STARBUCKS)\b/, "restaurants", "-"],
-  [/\b(CANTINE|CROUS|SODEXO|COMPASS|ELIOR|API RESTAURATION|SWILE|EDENRED)\b/, "canteen", "-"],
-  [/\b(BISTROT|BISTRO|BAR|PUB|PIZZERIA|CREPERIE|BOULANGERIE CAFE)\b/, "restaurants", "-"],
-  [/\b(RETRAIT|DAB)\b/, "cash", "-"],
-  [/\b(SNCF|RATP|TCL|NAVIGO|TRAINLINE|BLABLACAR|FLIXBUS|OUIGO|UBER|BOLT|LIME)\b/, "transit", "-"],
-  [/\b(TOTAL|ESSO|SHELL|STATION|PEAGE|VINCI AUTOROUTES|PARKING|INDIGO)\b/, "car", "-"],
-  [/\b(FREE|ORANGE|SFR|BOUYGUES|SOSH|RED BY SFR|B AND YOU)\b/, "phone", "-"],
-  [/\b(SPOTIFY|NETFLIX|DEEZER|DISNEY|PRIME VIDEO|CANAL|YOUTUBE|CRUNCHYROLL)\b/, "streaming", "-"],
-  [/\b(OPENAI|ANTHROPIC|GITHUB|OVH|GOOGLE|APPLE COM|ICLOUD|MICROSOFT|ADOBE|NOTION|HETZNER)\b/, "software", "-"],
-  [/\b(STEAM|STEAMGAMES|PLAYSTATION|NINTENDO|EPIC GAMES|XBOX|INSTANT GAMING)\b/, "games", "-"],
-  [/\b(CINEMA|UGC|PATHE|GAUMONT|THEATRE|CONCERT|MUSEE)\b/, "leisure", "-"],
-  [/\b(BASIC FIT|FITNESS|DECATHLON|SALLE DE SPORT|KEEPCOOL)\b/, "sport", "-"],
-  [/\b(AIRBNB|BOOKING|HOTEL|RYANAIR|EASYJET|AIR FRANCE)\b/, "travel", "-"],
-  [/\b(ZARA|H M|UNIQLO|KIABI|ZALANDO|VINTED|CELIO|JULES)\b/, "clothes", "-"],
-  [/\b(LDLC|MATERIEL NET|BOULANGER|DARTY|FNAC|TOP ACHAT)\b/, "tech", "-"],
-  [/\b(IKEA|LEROY MERLIN|CASTORAMA|MAISONS DU MONDE)\b/, "home", "-"],
-  [/\b(AMAZON|CDISCOUNT|ALIEXPRESS|ACTION|TEMU)\b/, "shopping", "-"],
-  [/\b(PHARMACIE|DOCTEUR|DR|LABORATOIRE|DENTISTE|OPTICIEN)\b/, "health", "-"],
-  [/\b(COIFFEUR|COIFFURE|SEPHORA)\b/, "care", "-"],
-  [/\b(COTISATION|COMMISSION|FRAIS BANCAIRES|AGIOS)\b/, "bank-fees", "-"],
-  [/\b(DGFIP|IMPOT|IMPOTS|TRESOR PUBLIC|AMENDE)\b/, "taxes", "-"],
-  [/\b(MAIF|MACIF|MAAF|GMF|MMA|ALAN|HARMONIE|LMDE|HEYME)\b/, "insurance", "-"],
-];
-export function hint(raw: string, cents: number): Guess | null {
-  const s = norm(raw);
-  const hit = HINTS.find(([re, , sign]) => (sign === "" || (sign === "+") === cents > 0) && re.test(s));
-  return hit ? { categoryId: hit[1], confidence: 0.75 } : null;
-}

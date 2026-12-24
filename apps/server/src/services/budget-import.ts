@@ -157,6 +157,36 @@ function byContent(t: CsvTable): BudgetMapping {
   return { headerRow: Math.max(-1, first - 1), date: Math.max(0, date), labels: label < 0 ? [] : [label], amount: Math.max(0, amount), debit: null, credit: null };
 }
 
+/**
+ * One file may hold several accounts one after the other, each with its own preamble and the same header
+ * line (Crédit Agricole does), and the purchases of a card with deferred debit after the account that pays it.
+ */
+export function readCsvs(t: CsvTable, m: BudgetMapping): Statement[] {
+  if (m.headerRow < 0) return [readCsv(t, m)];
+  const head = t.rows[m.headerRow]!.join("|");
+  const dated = (r: string[]) => parseDate(r[m.date] ?? "") !== null && r.filter(Boolean).length > 1;
+  const starts = t.rows.flatMap((r, i) => (i >= m.headerRow && r.join("|") === head ? [i] : []));
+  return starts.map((start, k) => {
+    const next = starts[k + 1] ?? t.rows.length;
+    // What follows the last dated line introduces the next account.
+    let end = next;
+    if (starts.length > 1 || t.rows.length > start + 1) while (end > start + 1 && !dated(t.rows[end - 1]!) && !t.rows[end - 1]!.some((c, i) => i !== m.date && [m.amount, m.debit, m.credit].includes(i) && parseCents(c) !== null)) end--;
+    let from = start;
+    while (from > (k ? starts[k - 1]! + 1 : 0) && !dated(t.rows[from - 1]!)) from--;
+    const preamble = t.rows.slice(from, start);
+    const s = readCsv({ rows: [...preamble, ...t.rows.slice(start, end)], lines: [...t.lines.slice(from, start), ...t.lines.slice(start, end)] }, { ...m, headerRow: preamble.length });
+    return { ...s, name: accountName(preamble) };
+  });
+}
+/** "Compte courant carte n° 84052696798" → "Compte courant ••6798". */
+function accountName(preamble: string[][]): string {
+  for (const r of [...preamble].reverse()) {
+    const x = /^(.*?)(?:\bcarte\s+)?n°\s*([\dX ]{4,})/i.exec(r.join(" ").trim());
+    if (x) return `${x[1]!.trim() || "Carte"} ••${x[2]!.replace(/\s/g, "").slice(-4)}`;
+  }
+  return "";
+}
+
 export function readCsv(t: CsvTable, m: BudgetMapping): Statement {
   const body = t.rows.slice(m.headerRow + 1);
   const order = dateOrder(body.map((r) => r[m.date] ?? ""));
@@ -180,7 +210,7 @@ function csvBalance(preamble: string[][]): Statement["balance"] {
   for (const r of preamble) {
     const line = r.join(" ");
     if (!/SOLDE/.test(norm(line))) continue;
-    const date = /\d{1,2}[/.-]\d{1,2}[/.-]\d{4}/.exec(line)?.[0];
+    const date = /\d{1,2}[/.-]\d{1,2}[/.-](?:\d{4}|\d{2}(?!\d))/.exec(line)?.[0];
     const amounts = line.replace(date ?? "", " ").match(/[-+]?\d[\d\s\u00a0\u202f.]*[.,]\d{2}(?!\d)/g);
     const day = date && parseDate(date);
     const cents = amounts?.length === 1 ? parseCents(amounts[0]!) : null;
@@ -269,7 +299,8 @@ const NOISE: RegExp[] = [
   /\b(FACTURE|FACT)\s+(CARTE|CB)\b/gi,
   /\b(PAIEMENT|ACHAT|ACHATS|RETRAIT|REMBOURST|REMBOURSEMENT|AVOIR|OPERATION|OP)\s+(PAR\s+)?(CARTE|CB)\b(\s+(BANCAIRE|SANS CONTACT))?/gi,
   /\b(PRLV|PRELEVEMENT|PRELEVT|PRELV)(\s+(SEPA|EUROPEEN|RECU|DE|EMIS))*\b/gi,
-  /\b(VIR|VIREMENT|VRT)(\s+(SEPA|INST|INSTANTANE|INSTANT|RECU|EMIS|EUROPEEN|PERMANENT|FAVEUR|TIERS|DE|WEB|VERS))*\b/gi,
+  /\b(VIR|VIREMENT|VRT)(\s+(SEPA|INST|INSTANTANE|INSTANT|RECU|EMIS|EUROPEEN|PERMANENT|EN VOTRE FAVEUR|FAVEUR|TIERS|DE|WEB|VERS))*\b/gi,
+  /\bRETRAIT\s+(AU\s+)?(DISTRIBUTEUR|DAB|GAB)\b(?=\s*\S)/gi,
   /\b(CARTE|CB|PSC|SANS CONTACT|TPE)\b(?=[\s*]*[X\d]|$)/gi,
   /\bCB\s*\*+\s*\d*/gi,
   /\b(CARTE|CB|PSC)\b/gi,

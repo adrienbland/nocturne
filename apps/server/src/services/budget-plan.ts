@@ -129,6 +129,8 @@ export interface ForecastInput {
   later: (month: string) => { categoryId: string; amount: number; spent: number }[];
   /** Usual spending per 90 days in the categories without an envelope. */
   usual90: number;
+  /** Standard deviation of a day's spending. */
+  noise?: number;
 }
 /** The balance at the end of each day to come, today first. */
 export function forecast(i: ForecastInput): BudgetForecastDay[] {
@@ -163,7 +165,10 @@ export function forecast(i: ForecastInput): BudgetForecastDay[] {
       const n = m === now ? total - day0 : daysInMonth(m);
       drift += share(monthly(m), n, m === now ? k : Number(date.slice(8))) + share(i.usual90, 90, k);
     }
-    out.push({ date, certain, likely: certain - drift, events: events.map((e) => ({ label: e.label, cents: e.cents })) });
+    // Days add up like a random walk; spending nothing at all is the best that can happen.
+    const width = Math.round(1.645 * (i.noise ?? 0) * Math.sqrt(k));
+    const likely = certain - drift;
+    out.push({ date, certain, likely, low: likely - width, high: Math.max(likely, Math.min(certain, likely + width)), events: events.map((e) => ({ label: e.label, cents: e.cents })) });
   }
   return out;
 }

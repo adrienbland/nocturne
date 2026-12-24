@@ -133,10 +133,8 @@ export interface BudgetLearning {
   categories: number;
   /** Share of the user's own labels found again when hidden from it, null under 20 examples. */
   accuracy: number | null;
-  /** Operations with a guessed category still to confirm. */
+  /** Operations with a guessed category Nocturne is not sure of. */
   toConfirm: number;
-  /** Among them, those it is not sure of. */
-  doubtful: number;
   uncategorised: number;
   threshold: number;
 }

@@ -80,12 +80,16 @@ test("duplicates: typed twice or shown twice by the bank; two alike in one file 
 
 test("sorting shop by shop: all its operations at once, and the next ones by rule", () => {
   const { b, main } = setup();
-  b.ingest(main, "csv", "", [row("2026-12-01", -700, "CARTE 01/12 ZORGLUB TRAITEUR"), row("2026-12-03", -800, "CARTE 03/12 ZORGLUB TRAITEUR"), row("2026-12-03", -300, "CARTE XYLO")]);
+  b.ingest(main, "csv", "", [row("2026-12-01", -700, "CARTE 01/12 ZORGLUB BIDULE"), row("2026-12-03", -800, "CARTE 03/12 ZORGLUB BIDULE"), row("2026-12-03", -300, "CARTE XYLO")]);
   const m = b.merchants()[0]!;
   assert.deepEqual([m.count, m.total, m.proposal], [2, -1500, null]);
-  assert.equal(b.sortMerchant(m.key, "canteen"), 2);
+  const done = b.sortMerchant(m.key, "canteen");
+  assert.deepEqual([done.changed, done.ids.length, typeof done.rule], [2, 2, "string"]);
+  assert.equal(b.unsortMerchant(done.ids, done.rule), 2);
+  assert.deepEqual([b.merchants().length, b.rules().length], [2, 0]);
+  b.sortMerchant(m.key, "canteen");
   assert.equal(b.merchants().length, 1);
-  b.ingest(main, "csv", "", [row("2026-12-08", -900, "CARTE 08/12 ZORGLUB TRAITEUR")]);
+  b.ingest(main, "csv", "", [row("2026-12-08", -900, "CARTE 08/12 ZORGLUB BIDULE")]);
   assert.equal(b.operations({ category: "canteen" }).total, 3);
 });
 

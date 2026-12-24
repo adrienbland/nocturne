@@ -17,6 +17,8 @@ import type {
   BudgetOverview,
   BudgetPeriod,
   BudgetReceipt,
+  BudgetSorted,
+  BudgetSubscriptions,
   BudgetRecurring,
   BudgetRule,
   BudgetScenario,
@@ -26,6 +28,7 @@ import type {
   BudgetSummary,
   BudgetTag,
   BudgetWhatIf,
+  BudgetWhy,
 } from "@nocturne/shared";
 import type Database from "better-sqlite3";
 import { createHash, randomUUID } from "node:crypto";
@@ -33,7 +36,8 @@ import { updateRow } from "../db/update.js";
 import { daysBetween, localDate } from "../lib/time.js";
 import type { EventBus } from "./events.js";
 import { cleanLabel, labelKey, type RawRow } from "./budget-import.js";
-import { Categoriser, DEFAULT_CATEGORIES, hint, LIKELY, SURE, type Example, type Guess } from "./budget-learn.js";
+import { Categoriser, DEFAULT_CATEGORIES, FILL, LIKELY, SURE, type Example, type Guess } from "./budget-learn.js";
+import { brandOf, merchantNamed, merchantOf, shopName, wordOf } from "./budget-merchants.js";
 import { addDays, addMonth, centsText, dayOf, daysInMonth, euros, monthOf, norm } from "./budget-money.js";
 import { duplicates, sharedBalances, unusual } from "./budget-insights.js";
 import { carryOver, forecast, leftToday, nextPayday, payday, reachedIn, remaining, withChanges, type Due } from "./budget-plan.js";
@@ -61,6 +65,8 @@ interface OpRow {
   category_id: string | null;
   cat_source: BudgetCategorySource | null;
   confidence: number | null;
+  why: string;
+  mirror: number;
   kind: "normal" | "adjust";
   origin: "manual" | "import";
   transfer_id: string | null;
@@ -85,6 +91,10 @@ interface RecRow {
   manual: number;
   ended_on: string | null;
   remind_days: number | null;
+  trial_end: string | null;
+  notice_days: number | null;
+  commit_until: string | null;
+  used_on: string | null;
 }
 interface Rec {
   dto: BudgetRecurring;
@@ -139,8 +149,26 @@ export interface IngestOptions {
 }
 
 const SETTINGS_KEY = "budget.settings";
-const DEFAULTS: SavedSettings = { payday: null, weekend: "before", lowBalance: 10_000, alertEnvelope: true, envelopeWarn: 85, alertRise: true, alertUnusual: true, renewalDays: 7, staleDays: 21 };
-const TRANSFER_WORDS = /\b(VIR|VIREMENT|VRT|TRANSFERT|EPARGNE|LIVRET|RETRAIT|DAB|VERSEMENT|ALIMENTATION|REMISE|RECHARGE|TOP UP)\b/;
+const DEFAULTS: SavedSettings = { payday: null, weekend: "before", lowBalance: 10_000, alertEnvelope: true, envelopeWarn: 85, alertRise: true, alertUnusual: true, renewalDays: 7, staleDays: 21, weekHours: 35 };
+/** Services one pays by subscription: a single payment is enough to propose it. */
+const SUBSCRIPTIONS = new Set(["music", "video", "books", "news", "cloud", "ai", "vpn", "passwords", "languages", "gym", "sports-app", "cinema", "mobile", "internet", "energy", "insurance", "health-insurance", "home-insurance", "creative", "office", "gaming", "dating", "donation", "courses"]);
+/** Two of these do the same job; two video services do not show the same films. */
+const TWINS = new Set(["music", "cloud", "ai", "vpn", "passwords", "gym", "office", "languages", "health-insurance", "mobile", "internet"]);
+/** What is paid once a year for good, and what only looks like it. */
+const YEARLY = new Set(["insurance", "home-insurance", "taxes", "studies", "bank-fees"]);
+const OCCASIONS = new Set(["travel", "transit", "shopping", "groceries", "restaurants", "leisure", "gifts"]);
+/** Bills: they have to be paid, they are not a choice of the month. */
+export const BILLS = new Set(["rent", "energy", "home-insurance", "insurance", "taxes", "bank-fees", "transit", "car", "studies"]);
+/** Where asking "do you still use it?" makes sense. */
+const OPTIONAL = new Set(["streaming", "software", "sport", "games", "leisure"]);
+const TRANSFER_WORDS = /\b(DEBIT DIFFERE|PRELEVEMENT CARTE|ENCOURS CARTE|VIR|VIREMENT|VRT|TRANSFERT|EPARGNE|LIVRET|RETRAIT|DAB|VERSEMENT|ALIMENTATION|REMISE|RECHARGE|TOP UP)\b/;
+/** A category Nocturne would give, how sure it is, and why. */
+type Judged = Guess & { why: BudgetWhy };
+const why = (kind: BudgetWhy["kind"], text: string): BudgetWhy => ({ kind, text: text.slice(0, 160) });
+const whyText = (w: BudgetWhy | null) => (w ? `${w.kind}|${w.text}` : "");
+const readWhy = (s: string): BudgetWhy | null => (s.includes("|") ? { kind: s.slice(0, s.indexOf("|")) as BudgetWhy["kind"], text: s.slice(s.indexOf("|") + 1) } : null);
+/** One shop, in one direction: what is sorted together. */
+export const shopKey = (raw: string, cents: number) => `${cents < 0 ? "-" : "+"}${labelKey(raw)}`;
 const sha = (s: string) => createHash("sha256").update(s).digest("base64url").slice(0, 32);
 const marks = (n: number) => Array(n).fill("?").join(",");
 const CHUNK = 500;
@@ -334,7 +362,9 @@ export class Budget {
       categoryId: r.category_id,
       source: r.category_id ? r.cat_source : null,
       confidence: r.category_id && r.cat_source === "guess" ? r.confidence : null,
-      proposal: r.category_id || r.transfer_id || r.is_split || r.kind === "adjust" ? null : this.guess(r.raw_label || r.label, r.amount_cents, LIKELY),
+      why: r.category_id && r.cat_source !== "user" ? readWhy(r.why) : null,
+      brand: brandOf(r.raw_label || r.label, r.amount_cents),
+      proposal: r.category_id || r.transfer_id || r.is_split || r.kind === "adjust" ? null : this.guess(r.raw_label || r.label, r.amount_cents),
       adjustment: r.kind === "adjust",
       manual: r.origin === "manual",
       transfer: r.other_id ? { operationId: r.other_id, accountId: r.other_account! } : null,
@@ -372,7 +402,7 @@ export class Budget {
     if (f.category === "none")
       and("((o.category_id IS NULL AND o.is_split = 0 AND o.transfer_id IS NULL AND o.kind = 'normal') OR (o.is_split = 1 AND EXISTS (SELECT 1 FROM budget_splits s WHERE s.op_id = o.id AND s.category_id IS NULL)))");
     else if (f.category) and("(o.category_id = ? OR EXISTS (SELECT 1 FROM budget_splits s WHERE s.op_id = o.id AND s.category_id = ?))", f.category, f.category);
-    if (f.status === "guess") and("o.cat_source = 'guess' AND o.category_id IS NOT NULL");
+    if (f.status === "guess") and(`o.cat_source = 'guess' AND o.category_id IS NOT NULL AND o.confidence < ${SURE}`);
     if (f.status === "transfer") and("o.transfer_id IS NOT NULL");
     if (f.status === "note") and("o.note != ''");
     if (f.status === "receipt") and("EXISTS (SELECT 1 FROM budget_receipts r WHERE r.op_id = o.id)");
@@ -412,6 +442,7 @@ export class Budget {
       if (b.tags?.length) this.setTags(id, b.tags);
       return id;
     });
+    if (!b.categoryId && !b.splits?.length) this.follow?.();
     return this.operation(id);
   }
   // Tags, receipts and changes on several operations.
@@ -494,37 +525,87 @@ export class Budget {
   /** What is still to sort, shop by shop: the most frequent first. */
   merchants(): BudgetMerchant[] {
     return this.cached("merchants", () => {
-      const groups = new Map<string, BudgetMerchant & { raw: string; cents: number; votes: Map<string, number> }>();
+      const groups = new Map<string, BudgetMerchant & { cents: number }>();
       for (const o of this.toSort()) {
-        const key = `${o.cents < 0 ? "-" : "+"}${labelKey(o.raw)}`;
-        const g = groups.get(key) ?? { key, label: o.label, count: 0, total: 0, lastDate: o.date, proposal: null, raw: o.raw, cents: o.cents, votes: new Map<string, number>() };
+        const key = shopKey(o.raw, o.cents);
+        const g = groups.get(key) ?? { key, label: o.label, count: 0, total: 0, lastDate: o.date, proposal: null, confidence: 0, why: null, brand: brandOf(o.raw, o.cents), raw: o.raw, others: [], cents: o.cents };
         groups.set(key, g);
         g.count++;
         g.total += o.cents;
-        if (o.category_id) g.votes.set(o.category_id, (g.votes.get(o.category_id) ?? 0) + 1);
+        if (o.category_id && !g.proposal) Object.assign(g, { proposal: o.category_id, confidence: o.confidence ?? 0, why: readWhy(o.why) });
       }
       return [...groups.values()]
         .sort((a, b) => b.count - a.count || Math.abs(b.total) - Math.abs(a.total))
         .slice(0, 100)
-        .map(({ raw, cents, votes, ...g }) => ({ ...g, proposal: [...votes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? this.guess(raw, cents, LIKELY)?.categoryId ?? null }));
+        .map(({ cents, ...g }) => {
+          const all = this.candidates(g.raw, cents);
+          const best = g.proposal ? null : all.find((c) => c.confidence >= LIKELY);
+          return { ...g, ...(best ? { proposal: best.categoryId, confidence: best.confidence, why: best.why } : {}), others: this.others(g.raw, cents, all, g.proposal ?? best?.categoryId ?? null) };
+        });
     });
   }
-  private toSort() {
+  /** Three more categories to choose from: other opinions first, then the ones used most in that direction. */
+  private others(raw: string, cents: number, all: Judged[], not: string | null): string[] {
+    const kinds = this.kinds();
+    const fits = (id: string) => (cents > 0 ? kinds.get(id) === "income" : kinds.get(id) === "expense");
+    const learned = this.model().ranked(raw, cents, fits);
+    return [...new Set([...all.map((c) => c.categoryId), ...learned, ...this.usual().filter(fits)])].filter((id) => id !== not && kinds.has(id)).slice(0, 3);
+  }
+  /** Categories by how often the user picks them. */
+  private usual(): string[] {
+    return this.cached("usual", () => {
+      const n = new Map(this.categories().map((c) => [c.id, 0]));
+      for (const e of this.examples()) n.set(e.categoryId, (n.get(e.categoryId) ?? 0) + 1);
+      return [...n].sort((a, b) => b[1] - a[1]).map(([id]) => id);
+    });
+  }
+  /** No category yet, or one it is not sure of. */
+  private toSort(all = false) {
     return this.db
-      .prepare("SELECT id, date, amount_cents AS cents, label, search, CASE raw_label WHEN '' THEN label ELSE raw_label END AS raw, category_id FROM budget_ops WHERE deleted_at IS NULL AND transfer_id IS NULL AND is_split = 0 AND kind = 'normal' AND (category_id IS NULL OR cat_source = 'guess') ORDER BY date DESC, rowid DESC")
-      .all() as { id: string; date: string; cents: number; label: string; search: string; raw: string; category_id: string | null }[];
+      .prepare(`SELECT id, date, amount_cents AS cents, label, search, CASE raw_label WHEN '' THEN label ELSE raw_label END AS raw, category_id, confidence, why FROM budget_ops WHERE deleted_at IS NULL AND transfer_id IS NULL AND is_split = 0 AND kind = 'normal' AND (category_id IS NULL OR (cat_source = 'guess'${all ? "" : ` AND confidence < ${SURE}`})) ORDER BY date DESC, rowid DESC`)
+      .all() as { id: string; date: string; cents: number; label: string; search: string; raw: string; category_id: string | null; confidence: number | null; why: string }[];
+  }
+  /** Shops nobody could name, for the local model: the raw label, and what identifies it. */
+  unknown(): { key: string; raw: string; cents: number }[] {
+    const asked = this.asked();
+    const out = new Map<string, { key: string; raw: string; cents: number }>();
+    for (const o of this.toSort()) {
+      const key = shopKey(o.raw, o.cents);
+      if (!asked.has(key) && !out.has(key)) out.set(key, { key, raw: o.raw, cents: o.cents });
+    }
+    return [...out.values()];
+  }
+  /** Of the last 90 days: how many were sorted without a doubt. */
+  sortedShare(): { sure: number; total: number } {
+    return this.cached("share", () =>
+      this.db
+        .prepare(`SELECT COUNT(*) AS total, COALESCE(SUM(transfer_id IS NOT NULL OR is_split = 1 OR (category_id IS NOT NULL AND (cat_source != 'guess' OR confidence >= ${SURE}))), 0) AS sure FROM budget_ops WHERE deleted_at IS NULL AND kind = 'normal' AND date > ?`)
+        .get(addDays(this.today(), -90)) as { sure: number; total: number },
+    );
   }
   /** One answer for a shop: its operations are sorted, and a rule sorts the next ones when its name allows it. */
-  sortMerchant(key: string, categoryId: string): number {
+  sortMerchant(key: string, categoryId: string): BudgetSorted {
     this.checkCategory(categoryId);
     return this.write(() => {
-      const mine = this.toSort().filter((o) => `${o.cents < 0 ? "-" : "+"}${labelKey(o.raw)}` === key);
+      const mine = this.toSort(true).filter((o) => shopKey(o.raw, o.cents) === key);
       const words = key.slice(1);
-      // A refund says little about the shop: rules follow the payments.
-      if (key.startsWith("-") && words.length >= 4 && mine.length && mine.every((o) => ` ${o.search} `.includes(` ${words} `)) && !this.rules().some((r) => r.contains === words))
-        this.db.prepare("INSERT INTO budget_rules (id, contains, category_id, created_at) VALUES (?, ?, ?, ?)").run(randomUUID(), words, categoryId, this.now().toISOString());
-      return this.setCategory(mine.map((o) => o.id), categoryId, "user");
+      const kind = this.kinds().get(categoryId);
+      let rule: string | null = null;
+      // A refund says little about the shop: rules follow the payments, and the regular incomes.
+      if ((key.startsWith("-") || kind === "income") && words.length >= 4 && mine.length && mine.every((o) => ` ${o.search} `.includes(` ${words} `)) && !this.rules().some((r) => r.contains === words))
+        this.db.prepare("INSERT INTO budget_rules (id, contains, category_id, created_at) VALUES (?, ?, ?, ?)").run((rule = randomUUID()), words, categoryId, this.now().toISOString());
+      const ids = mine.map((o) => o.id);
+      return { changed: this.setCategory(ids, categoryId, "user"), ids, rule };
     });
+  }
+  /** The answer was a slip: the rule goes, and the operations are judged again. */
+  unsortMerchant(ids: string[], rule: string | null) {
+    const n = this.write(() => {
+      if (rule) this.db.prepare("DELETE FROM budget_rules WHERE id = ?").run(rule);
+      return this.setCategory(ids, null, "user");
+    });
+    this.write(() => this.categorise(ids));
+    return n;
   }
   private setSplits(id: string, cents: number, splits: BudgetSplit[]) {
     this.db.prepare("DELETE FROM budget_splits WHERE op_id = ?").run(id);
@@ -547,6 +628,7 @@ export class Budget {
       if (this.db.prepare("SELECT 1 FROM budget_op_keys WHERE op_id = ?").get(id)) throw new BudgetError("Une opération importée reste dans son compte.", 409);
     }
     const cents = b.cents ?? o.amount_cents;
+    let spread = false;
     if (o.is_split && cents !== o.amount_cents && !b.splits && b.categoryId === undefined) throw new BudgetError("Cette opération est répartie : donne aussi les nouvelles parts.");
     this.write(() => {
       const label = b.label?.trim() ?? o.label;
@@ -556,33 +638,50 @@ export class Budget {
       if (b.categoryId !== undefined && !b.splits?.length) {
         if (o.is_split) this.setSplits(id, cents, []);
         this.setCategory([id], b.categoryId, "user");
+        spread = b.categoryId !== null;
       }
       if (b.cents !== undefined && b.cents !== o.amount_cents && this.db.prepare("SELECT 1 FROM budget_shared WHERE op_id = ?").get(id)) throw new BudgetError("Cette opération est partagée : change d'abord le partage.", 409);
       if (b.tags) this.setTags(id, b.tags);
       if (o.transfer_id && b.cents) this.db.prepare("UPDATE budget_ops SET amount_cents = ? WHERE transfer_id = ? AND id != ? AND deleted_at IS NULL").run(-b.cents, o.transfer_id, id);
     });
+    if (spread) this.spread([id]);
     return this.operation(id);
   }
-  private setCategory(ids: string[], categoryId: string | null, source: BudgetCategorySource, confidence: number | null = null) {
+  private setCategory(ids: string[], categoryId: string | null, source: BudgetCategorySource, confidence: number | null = null, reason: BudgetWhy | null = null) {
     let n = 0;
     if (this.ideas && categoryId && source === "user")
       for (const part of chunks(ids))
         for (const o of this.prepared(`SELECT CASE raw_label WHEN '' THEN label ELSE raw_label END AS raw, amount_cents AS cents FROM budget_ops WHERE id IN (${marks(part.length)})`).all(...part) as { raw: string; cents: number }[])
           this.ideas.chosen(o.raw, o.cents, categoryId);
     for (const part of chunks(ids))
-      n += this.prepared(`UPDATE budget_ops SET category_id = ?, cat_source = ?, confidence = ? WHERE id IN (${marks(part.length)}) AND deleted_at IS NULL AND +transfer_id IS NULL AND is_split = 0`)
-        .run(categoryId, categoryId && source, confidence, ...part).changes;
+      n += this.prepared(`UPDATE budget_ops SET category_id = ?, cat_source = ?, confidence = ?, why = ? WHERE id IN (${marks(part.length)}) AND deleted_at IS NULL AND +transfer_id IS NULL AND is_split = 0`)
+        .run(categoryId, categoryId && source, confidence, whyText(reason), ...part).changes;
     return n;
   }
   bulkCategory(ids: string[], categoryId: string | null) {
     this.checkCategory(categoryId);
-    return this.write(() => this.setCategory(ids, categoryId, "user"));
+    const n = this.write(() => this.setCategory(ids, categoryId, "user"));
+    this.spread(ids);
+    return n;
+  }
+  /** A correction teaches: what Nocturne had guessed for the same shops follows, unless the user's own choices disagree. */
+  private spread(ids: string[]) {
+    const keys = new Set(chunks(ids).flatMap((p) => (this.db.prepare(`SELECT CASE raw_label WHEN '' THEN label ELSE raw_label END AS raw, amount_cents AS cents FROM budget_ops WHERE id IN (${marks(p.length)})`).all(...p) as { raw: string; cents: number }[]).map((o) => shopKey(o.raw, o.cents))));
+    if (!keys.size) return;
+    this.write(() => {
+      const own = this.own();
+      for (const o of this.toSort(true)) {
+        const key = shopKey(o.raw, o.cents);
+        const mine = keys.has(key) ? own.get(key) : undefined;
+        if (mine && mine.id !== o.category_id) this.setCategory([o.id], mine.id, "guess", 0.95, why("same", o.label));
+      }
+    });
   }
   /** Guessed categories that are right: they become the user's own, and teach the categoriser. */
   confirm(ids: string[] | "all") {
     return this.write(() => {
-      const sql = "UPDATE budget_ops SET cat_source = 'user', confidence = NULL WHERE cat_source = 'guess' AND category_id IS NOT NULL AND deleted_at IS NULL";
-      return ids === "all" ? this.db.prepare(sql).run().changes : chunks(ids).reduce((n, p) => n + this.db.prepare(`${sql} AND id IN (${marks(p.length)})`).run(...p).changes, 0);
+      const sql = "UPDATE budget_ops SET cat_source = 'user', confidence = NULL, why = '' WHERE cat_source = 'guess' AND category_id IS NOT NULL AND deleted_at IS NULL";
+      return ids === "all" ? this.db.prepare(`${sql} AND confidence < ${SURE}`).run().changes : chunks(ids).reduce((n, p) => n + this.db.prepare(`${sql} AND id IN (${marks(p.length)})`).run(...p).changes, 0);
     });
   }
   /** Both halves of a transfer go together. Returns what was removed, for the undo. */
@@ -634,8 +733,32 @@ export class Budget {
   unlinkTransfer(id: string): BudgetOperation {
     const o = this.opRow(id);
     if (!o.transfer_id) throw new BudgetError("Ce n'est pas un virement interne.");
-    this.write(() => this.db.prepare("UPDATE budget_ops SET transfer_id = NULL, no_transfer = 1 WHERE transfer_id = ?").run(o.transfer_id));
+    if (o.mirror) throw new BudgetError("Sépare-les depuis l'autre compte : celle-ci a été écrite pour suivre la première.", 409);
+    this.write(() => {
+      // What had been written on the savings account only to follow it goes.
+      this.db.prepare("DELETE FROM budget_ops WHERE transfer_id = ? AND id != ? AND mirror = 1").run(o.transfer_id, id);
+      this.db.prepare("UPDATE budget_ops SET transfer_id = NULL, no_transfer = 1 WHERE transfer_id = ?").run(o.transfer_id);
+    });
     return this.operation(id);
+  }
+  /** Called when operations came in: the savings accounts follow (budget-savings.ts). Returns how many moved. */
+  follow: (() => number) | null = null;
+  /** The other half of a transfer seen on one side only, written on an account no bank reads. */
+  mirror(id: string, accountId: string) {
+    const o = this.opRow(id);
+    if (o.transfer_id || o.account_id === accountId) return;
+    this.write(() => {
+      const other = this.insertOp({ accountId, date: o.date, cents: -o.amount_cents, label: o.label });
+      this.db.prepare("UPDATE budget_ops SET mirror = 1 WHERE id = ?").run(other);
+      this.pair(id, other);
+    });
+  }
+  /** Interest worked out on 31 December, until the bank's own line replaces it. */
+  creditInterest(accountId: string, date: string, cents: number, label: string) {
+    this.write(() => {
+      const id = this.insertOp({ accountId, date, cents, label, categoryId: this.kinds().has("other-income") ? "other-income" : null, source: "rule" });
+      this.db.prepare("UPDATE budget_ops SET mirror = 2 WHERE id = ?").run(id);
+    });
   }
   /** What could be the other half: opposite amount, another account, ten days around. */
   transferCandidates(id: string): BudgetOperation[] {
@@ -722,13 +845,12 @@ export class Budget {
   /** Rules and model as they are now, for a long run. */
   private classifier() {
     const rules = this.rules();
-    const model = this.model();
-    const kinds = new Map(this.categories().map((c) => [c.id, c.kind]));
-    return (search: string, raw: string, cents: number): { id: string; source: "rule" | "guess"; confidence: number | null } | null => {
+    const known = { model: this.model(), own: this.own(), asked: this.asked(), kinds: this.kinds() };
+    return (search: string, raw: string, cents: number): { id: string; source: "rule" | "guess"; confidence: number | null; why: BudgetWhy } | null => {
       const rule = this.ruleFor(search, rules);
-      if (rule) return { id: rule.categoryId, source: "rule", confidence: null };
-      const g = this.guess(raw, cents, SURE, model, kinds);
-      return g && { id: g.categoryId, source: "guess", confidence: g.confidence };
+      if (rule) return { id: rule.categoryId, source: "rule", confidence: null, why: why("rule", rule.contains) };
+      const g = this.candidates(raw, cents, known)[0];
+      return g && g.confidence >= FILL ? { id: g.categoryId, source: "guess", confidence: g.confidence, why: g.why } : null;
     };
   }
   private ruleFor(search: string, rules = this.rules()): BudgetRule | undefined {
@@ -751,7 +873,7 @@ export class Budget {
         const rows = this.db
           .prepare("SELECT id, search FROM budget_ops WHERE deleted_at IS NULL AND transfer_id IS NULL AND is_split = 0 AND kind = 'normal' AND cat_source IS NOT 'user' AND category_id IS NOT ? AND instr(search, ?) > 0")
           .all(b.categoryId, contains) as { id: string; search: string }[];
-        changed = this.setCategory(rows.filter((r) => this.ruleFor(r.search, rules)?.id === rule.id).map((r) => r.id), b.categoryId, "rule");
+        changed = this.setCategory(rows.filter((r) => this.ruleFor(r.search, rules)?.id === rule.id).map((r) => r.id), b.categoryId, "rule", null, why("rule", contains));
       }
       return { rule, changed };
     });
@@ -768,34 +890,85 @@ export class Budget {
   private model() {
     return this.cached("model", () => new Categoriser(this.examples()));
   }
-  private guess(raw: string, cents: number, min: number, model = this.model(), kinds = this.cached("kinds", () => new Map(this.categories().map((c) => [c.id, c.kind])))): Guess | null {
+  private kinds() {
+    return this.cached("kinds", () => new Map(this.categories().map((c) => [c.id, c.kind])));
+  }
+  /** What the user always chose for a shop. */
+  private own() {
+    return this.cached("own", () => {
+      const seen = new Map<string, Map<string, number>>();
+      for (const e of this.examples()) {
+        const k = shopKey(e.raw, e.cents);
+        const m = seen.get(k) ?? new Map<string, number>();
+        seen.set(k, m.set(e.categoryId, (m.get(e.categoryId) ?? 0) + 1));
+      }
+      const out = new Map<string, { id: string }>();
+      for (const [k, m] of seen) {
+        const [first, second] = [...m].sort((a, b) => b[1] - a[1]);
+        // Chosen four times out of five at least: the odd one was an exception.
+        if (!second || first![1] >= 4 * [...m.values()].slice(1).reduce((a, b) => a + b, 0)) out.set(k, { id: first![0] });
+      }
+      return out;
+    });
+  }
+  /** The local model's answers, by shop; null when it had no idea. */
+  private asked() {
+    return this.cached("asked", () => new Map((this.db.prepare("SELECT key, category_id AS id, confidence, reason FROM budget_ai").all() as { key: string; id: string | null; confidence: number; reason: string }[]).map((r) => [r.key, r])));
+  }
+  /** Everyone's opinion on a label, the surest first: the user's own choices, what was learned, known shops, words, the local model. */
+  private candidates(raw: string, cents: number, k = { model: this.model(), own: this.own(), asked: this.asked(), kinds: this.kinds() }): Judged[] {
+    const out: Judged[] = [];
     // Money coming in may be a refund in any category; money going out is never income.
-    const g = model.guess(raw, cents, (id) => cents > 0 || kinds.get(id) !== "income");
-    if (g && g.confidence >= min) return g;
-    const h = hint(raw, cents);
-    if (h && kinds.has(h.categoryId) && (!g || g.confidence < h.confidence) && (min < SURE || !g)) return h;
+    const ok = (id: string) => k.kinds.has(id) && (cents > 0 || k.kinds.get(id) !== "income");
+    const add = (categoryId: string, confidence: number, w: BudgetWhy) => ok(categoryId) && out.push({ categoryId, confidence, why: w });
+    const key = shopKey(raw, cents);
+    const own = k.own.get(key);
+    if (own) add(own.id, 0.95, why("same", shopName(raw, cents)));
+    const g = k.model.guess(raw, cents, ok);
+    if (g) add(g.categoryId, g.confidence, why("learned", cleanLabel(raw)));
+    const m = merchantOf(raw, cents);
+    if (m) add(m.category, m.weak ? 0.62 : m.mixed ? 0.7 : 0.93, why("shop", m.name));
+    const w = wordOf(raw, cents);
+    if (w) add(w.categoryId, w.sure ? 0.92 : 0.75, why("word", w.word));
+    const ai = k.asked.get(key);
+    if (ai?.id) add(ai.id, ai.confidence, why("ai", ai.reason));
+    return out.sort((a, b) => b.confidence - a.confidence);
+  }
+  /** The best one for a label without a category, worth a click at least. */
+  private guess(raw: string, cents: number): Judged | null {
+    const g = this.candidates(raw, cents)[0];
+    if (g && g.confidence >= LIKELY) return g;
     // Only ever a proposal, never a category written on its own.
-    return min < SURE ? (this.ideas?.of(raw, cents) ?? null) : null;
+    const idea = this.ideas?.of(raw, cents);
+    return idea ? { ...idea, why: why("lab", "") } : null;
+  }
+  /** The local model's answers, kept: what they settle is filled in at once. */
+  answer(answers: { key: string; categoryId: string | null; confidence: number; reason: string }[]): number {
+    this.write(() => {
+      const put = this.db.prepare("INSERT OR REPLACE INTO budget_ai (key, category_id, confidence, reason, at) VALUES (?, ?, ?, ?, ?)");
+      for (const a of answers) put.run(a.key, a.categoryId, a.confidence, a.reason.slice(0, 160), this.now().toISOString());
+    });
+    return this.write(() => this.categorise(this.toSort().map((o) => o.id), undefined, true));
   }
   /** Rules first, then what was learned, then common names. Only what has no category yet. Returns how many were filled. */
   // The "+" keep SQLite on the ids: it would rather walk everything that has no category, at each call.
-  private categorise(ids: string[], classify = this.classifier()): number {
+  private categorise(ids: string[], classify = this.classifier(), again = false): number {
     let n = 0;
     for (const part of chunks(ids))
       for (const o of this.db
-        .prepare(`SELECT * FROM budget_ops WHERE id IN (${marks(part.length)}) AND +category_id IS NULL AND +transfer_id IS NULL AND is_split = 0 AND kind = 'normal' AND deleted_at IS NULL`)
+        .prepare(`SELECT * FROM budget_ops WHERE id IN (${marks(part.length)}) AND (+category_id IS NULL ${again ? `OR (+cat_source = 'guess' AND confidence < ${SURE})` : ""}) AND +transfer_id IS NULL AND is_split = 0 AND kind = 'normal' AND deleted_at IS NULL`)
         .all(...part) as (OpRow & { search: string })[]) {
         const c = classify(o.search, o.raw_label || o.label, o.amount_cents);
-        if (c) n += this.setCategory([o.id], c.id, c.source, c.confidence);
+        if (c && (c.confidence === null || c.confidence > (o.category_id ? (o.confidence ?? 0) : 0))) n += this.setCategory([o.id], c.id, c.source, c.confidence, c.why);
       }
     return n;
   }
   /** Learns again from the user's labels and goes over everything not settled, earlier guesses included. */
   relearn(): { filled: number; transfers: number } {
     this.touch();
-    const transfers = this.detectTransfers();
+    const transfers = this.detectTransfers() + (this.follow?.() ?? 0);
     const filled = this.write(() => {
-      this.db.prepare("UPDATE budget_ops SET category_id = NULL, cat_source = NULL, confidence = NULL WHERE cat_source = 'guess'").run();
+      this.db.prepare("UPDATE budget_ops SET category_id = NULL, cat_source = NULL, confidence = NULL, why = '' WHERE cat_source = 'guess'").run();
       return this.categorise((this.db.prepare("SELECT id FROM budget_ops WHERE category_id IS NULL AND deleted_at IS NULL").all() as { id: string }[]).map((r) => r.id));
     });
     return { filled, transfers };
@@ -808,11 +981,26 @@ export class Budget {
         examples: ex.length,
         categories: new Set(ex.map((e) => e.categoryId)).size,
         accuracy: Categoriser.accuracy(ex),
-        toConfirm: n("cat_source = 'guess' AND category_id IS NOT NULL"),
+        toConfirm: n(`cat_source = 'guess' AND category_id IS NOT NULL AND confidence < ${SURE}`),
         uncategorised: n("category_id IS NULL AND is_split = 0 AND transfer_id IS NULL AND kind = 'normal'"),
         threshold: SURE,
       };
     });
+  }
+
+  /** Once per version of the known shops: older operations get their clean names, and what was never settled is judged again. */
+  upgrade(version: string) {
+    if ((this.db.prepare("SELECT value FROM app_state WHERE key = 'budget.tidy'").get() as { value: string } | undefined)?.value === version) return;
+    this.write(() => {
+      const put = this.db.prepare("UPDATE budget_ops SET label = ?, search = ? WHERE id = ?");
+      for (const o of this.db.prepare("SELECT id, label, raw_label AS raw, note, amount_cents AS cents FROM budget_ops WHERE raw_label != '' AND deleted_at IS NULL").all() as { id: string; label: string; raw: string; note: string; cents: number }[]) {
+        const name = shopName(o.raw, o.cents);
+        // Only a name nobody changed by hand.
+        if (o.label !== name && o.label === cleanLabel(o.raw)) put.run(name, norm(`${name} ${o.raw} ${o.note}`), o.id);
+      }
+      this.db.prepare("INSERT OR REPLACE INTO app_state (key, value) VALUES ('budget.tidy', ?)").run(version);
+    });
+    this.relearn();
   }
 
   // ── Import ──
@@ -976,8 +1164,9 @@ export class Budget {
     const order = found.length > 1 && found[0]!.row.date > found[found.length - 1]!.row.date ? [...found].reverse() : found;
     for (const [i, f] of order.entries()) {
       if (i % STEP === 0) yield;
-      if (f.state === "new") fresh.push((f.op = this.insertOp({ accountId, date: f.row.date, cents: f.row.cents, label: cleanLabel(f.row.raw), raw: f.row.raw, origin: "import" })));
-      else if (f.state === "manual") this.db.prepare("UPDATE budget_ops SET raw_label = ?, search = search || ' ' || ? WHERE id = ?").run(f.row.raw, norm(f.row.raw), f.op);
+      if (f.state === "new") fresh.push((f.op = this.insertOp({ accountId, date: f.row.date, cents: f.row.cents, label: shopName(f.row.raw, f.row.cents), raw: f.row.raw, origin: "import" })));
+      else if (f.state === "manual") this.db.prepare("UPDATE budget_ops SET raw_label = ?, search = search || ' ' || ?, mirror = 0 WHERE id = ?").run(f.row.raw, norm(f.row.raw), f.op);
+      if (f.state === "new" && f.row.cents > 0 && /\bINTERETS?\b/.test(norm(f.row.raw))) this.db.prepare("DELETE FROM budget_ops WHERE account_id = ? AND mirror = 2 AND date BETWEEN ? AND ?").run(accountId, addDays(f.row.date, -40), addDays(f.row.date, 40));
       for (const k of f.keys) key.run(accountId, k, f.op);
       member.run(id, f.op);
     }
@@ -994,7 +1183,7 @@ export class Budget {
         this.db.prepare("UPDATE budget_accounts SET bank_balance_cents = ?, bank_balance_date = ? WHERE id = ?").run(opts.balance.cents, opts.balance.date, accountId);
     }
     yield;
-    const transfers = this.detectTransfers();
+    const transfers = this.detectTransfers() + (this.follow?.() ?? 0);
     let categorised = 0;
     for (let i = 0; i < fresh.length; i += STEP) {
       yield;
@@ -1021,7 +1210,10 @@ export class Budget {
           this.db.prepare("UPDATE budget_ops SET raw_label = '' WHERE id = ?").run(o.id);
           continue;
         }
-        if (o.transfer_id) this.db.prepare("UPDATE budget_ops SET transfer_id = NULL WHERE transfer_id = ?").run(o.transfer_id);
+        if (o.transfer_id) {
+          this.db.prepare("DELETE FROM budget_ops WHERE transfer_id = ? AND id != ? AND mirror = 1").run(o.transfer_id, o.id);
+          this.db.prepare("UPDATE budget_ops SET transfer_id = NULL WHERE transfer_id = ?").run(o.transfer_id);
+        }
         this.db.prepare("DELETE FROM budget_ops WHERE id = ?").run(o.id);
         n++;
       }
@@ -1094,6 +1286,11 @@ export class Budget {
       const now = carryOver(months, (m) => this.amountIn(c.id, m), (m) => this.spent().get(c.id)?.get(m) ?? 0, carry, (m) => this.moved().get(`${c.id} ${m}`) ?? 0).pop()!;
       return [{ categoryId: c.id, amount: now.amount, carried: now.carried, moved: now.moved, spent: now.spent, left: now.left, carry }];
     });
+  }
+  /** Mean spending of the last full months, six at most. */
+  meanSpent(): number {
+    const months = this.monthly(addMonth(monthOf(this.today()), -1), 6).filter((m) => m.month >= (this.firstMonth() ?? "9999"));
+    return months.length ? Math.round(months.reduce((n, m) => n + m.spent, 0) / months.length) : 0;
   }
   private firstMonth() {
     return this.cached("firstMonth", () => (this.db.prepare("SELECT substr(MIN(date), 1, 7) AS m FROM budget_ops WHERE deleted_at IS NULL").get() as { m: string | null }).m);
@@ -1197,8 +1394,11 @@ export class Budget {
                FROM budget_ops o LEFT JOIN budget_categories c ON c.id = o.category_id
               WHERE o.deleted_at IS NULL AND o.transfer_id IS NULL AND o.kind = 'normal' ORDER BY o.date, o.rowid`,
           )
-          .all() as (Omit<Payment, "key"> & { raw: string })[]
-      ).map(({ raw, ...p }) => ({ ...p, key: labelKey(raw) })),
+          .all() as (Omit<Payment, "key" | "brand" | "service"> & { raw: string })[]
+      ).map(({ raw, ...p }) => {
+        const brand = brandOf(raw, p.cents);
+        return { ...p, key: labelKey(raw), brand, service: brand && (merchantOf(raw, p.cents)?.service ?? null) };
+      }),
     );
   }
   private recs(): Rec[] {
@@ -1224,28 +1424,57 @@ export class Budget {
         const past = mine.filter((p) => p.date <= today);
         const cents = past.length && past[past.length - 1]!.date > r.set_on ? expected(past) : r.amount_cents;
         const schedule = { period: r.period, anchor: r.anchor, day: r.day };
-        return this.rec({ id: r.id, label: r.label, match: r.match, cents, anyAmount: !!r.any_amount, categoryId: r.category_id, status: r.status, manual: !!r.manual, endedOn: r.ended_on, remind: r.remind_days }, schedule, mine, r.manual ? r.anchor : "");
+        return this.rec({ id: r.id, label: r.label, match: r.match, cents, anyAmount: !!r.any_amount, categoryId: r.category_id, status: r.status, manual: !!r.manual, endedOn: r.ended_on, remind: r.remind_days, trialEnd: r.trial_end, notice: r.notice_days, commitUntil: r.commit_until, usedOn: r.used_on, early: false }, schedule, mine, r.manual ? r.anchor : "");
       });
+      const none = { endedOn: null, remind: null, trialEnd: null, notice: null, commitUntil: null, usedOn: null, early: false };
+      const found = new Set<string>();
       for (const d of detect(all, today)) {
         if (d.categoryId === "cash") continue; // Taking out 60 € four times a year is a habit, not a subscription.
+        // Presents each December and the train each July neither: a shop that sells no subscription, once a year.
+        const last = d.payments[d.payments.length - 1]!;
+        if (d.period === "year" && !last.service && (last.brand || OCCASIONS.has(d.categoryId ?? "")) && !YEARLY.has(d.categoryId ?? "")) continue;
         if (d.payments.filter((p) => claimed.has(p.id)).length * 2 >= d.payments.length) continue;
-        const id = `auto:${sha(`${d.cents < 0 ? "-" : "+"}${d.key}|${d.anyAmount ? "" : Math.round(Math.log(Math.abs(d.cents)) / Math.log(1.2))}`).slice(0, 16)}`;
-        out.push(this.rec({ id, label: d.label, match: d.key, cents: d.cents, anyAmount: d.anyAmount, categoryId: d.categoryId, status: "detected", manual: false, endedOn: null, remind: null }, { period: d.period, anchor: d.anchor, day: d.day }, d.payments, ""));
+        d.payments.forEach((p) => found.add(p.id));
+        const id = autoId(d.cents, d.key, d.anyAmount);
+        out.push(this.rec({ id, label: d.label, match: d.key, cents: d.cents, anyAmount: d.anyAmount, categoryId: d.categoryId, status: "detected", manual: false, ...none }, { period: d.period, anchor: d.anchor, day: d.day }, d.payments, ""));
+      }
+      // Paid once or twice to someone who only sells subscriptions: no need to wait for the third month.
+      const groups = new Map<string, Payment[]>();
+      for (const p of all) if (p.cents < 0 && p.date <= today && p.brand && p.service && SUBSCRIPTIONS.has(p.service)) groups.set(p.key, [...(groups.get(p.key) ?? []), p]);
+      for (const [key, ps] of groups) {
+        const last = ps[ps.length - 1]!;
+        if (ps.length > 2 || ps.some((p) => claimed.has(p.id) || found.has(p.id)) || daysBetween(last.date, today) > 40) continue;
+        const gap = ps[1] ? daysBetween(ps[0]!.date, last.date) : 30;
+        if (gap < 25 || gap > 36) continue;
+        const trial = ps.length === 1 && -last.cents <= 100;
+        const period: BudgetPeriod = ps.length === 1 && -last.cents >= 4000 && OPTIONAL.has(last.categoryId ?? "") && last.service !== "gym" ? "year" : "month";
+        out.push(this.rec({ id: autoId(last.cents, key, true), label: last.label, match: key, cents: last.cents, anyAmount: true, categoryId: last.categoryId, status: "detected", manual: false, ...none, trialEnd: trial ? addDays(last.date, 30) : null, early: true }, { period, anchor: last.date, day: Number(last.date.slice(8)) }, ps, ""));
       }
       return out;
     });
   }
-  private rec(b: Pick<BudgetRecurring, "id" | "label" | "match" | "cents" | "anyAmount" | "categoryId" | "status" | "manual" | "endedOn" | "remind">, schedule: Schedule, payments: Payment[], from: string): Rec {
+  private rec(b: Pick<BudgetRecurring, "id" | "label" | "match" | "cents" | "anyAmount" | "categoryId" | "status" | "manual" | "endedOn" | "remind" | "trialEnd" | "notice" | "commitUntil" | "usedOn" | "early">, schedule: Schedule, payments: Payment[], from: string): Rec {
     const rec: Rec = { schedule, payments, from, until: b.endedOn, dto: null as never };
     const today = this.today();
     const next = this.dueDates(rec, occurrenceEnd(schedule, today))[0] ?? null;
     const past = payments.filter((p) => p.date <= today);
     const rise = priceRise(past);
+    const shop = payments[payments.length - 1];
+    const brand = shop?.brand ?? merchantNamed(b.label)?.name ?? null;
+    const since = past[0]?.date ?? null;
+    const trial = b.trialEnd && b.trialEnd >= today ? addDays(b.trialEnd, -1) : null;
+    const asked = b.usedOn ?? since;
     rec.dto = {
       ...b,
       period: schedule.period,
       anchor: schedule.anchor,
       day: schedule.day,
+      brand,
+      service: (brand && merchantNamed(brand)?.service) || null,
+      cancelBy: b.endedOn ? null : (trial ?? (next && b.notice ? addDays(next, -b.notice) : null)),
+      unused: b.status === "confirmed" && b.cents < 0 && !b.endedOn && OPTIONAL.has(b.categoryId ?? "") && !!asked && daysBetween(asked, today) > 180,
+      paid: -past.reduce((n, p) => n + p.cents, 0),
+      since,
       nextDate: next,
       late: next !== null && next < today,
       lastDate: past[past.length - 1]?.date ?? null,
@@ -1268,6 +1497,43 @@ export class Budget {
     return this.recs()
       .map((r) => r.dto)
       .sort((a, b) => ((a.nextDate ?? "9999") < (b.nextDate ?? "9999") ? -1 : 1));
+  }
+  /** The operations that belong to a running or past subscription. `chosen`: bills left out. */
+  recurringPayments(chosen = false): string[] {
+    return this.recs()
+      .filter((r) => r.dto.status !== "ignored" && r.dto.cents < 0 && !(chosen && BILLS.has(r.dto.categoryId ?? "")))
+      .flatMap((r) => r.payments.map((p) => p.id));
+  }
+  /** The list, and what it amounts to. */
+  subscriptions(): BudgetSubscriptions {
+    const items = this.recurring();
+    const on = items.filter((r) => r.status === "confirmed" && r.cents < 0 && !r.endedOn);
+    const sum = (l: BudgetRecurring[]) => -l.reduce((n, r) => n + r.yearCents, 0);
+    const bill = (r: BudgetRecurring) => BILLS.has(r.categoryId ?? "");
+    const same = new Map<string, BudgetRecurring[]>();
+    for (const r of on) {
+      // The same shop twice, or two shops for the same thing.
+      const k = r.service && TWINS.has(r.service) ? r.service : r.brand && !bill(r) ? r.brand : null;
+      if (k) same.set(k, [...(same.get(k) ?? []), r]);
+    }
+    const month = monthOf(this.today());
+    const paid = new Map<string, number>();
+    const free = new Set(on.concat(items.filter((r) => r.status === "confirmed" && r.endedOn)).filter((r) => !bill(r)).map((r) => r.id));
+    const cents = new Map(this.payments().map((p) => [p.id, p.cents]));
+    for (const r of this.recs()) if (free.has(r.dto.id)) for (const p of r.payments) paid.set(monthOf(p.date), (paid.get(monthOf(p.date)) ?? 0) - (cents.get(p.id) ?? 0));
+    return {
+      items,
+      year: sum(on.filter((r) => !bill(r))),
+      bills: sum(on.filter(bill)),
+      hourly: this.hourly(),
+      twins: [...same].filter(([, l]) => l.length > 1).map(([service, l]) => ({ service, ids: l.map((r) => r.id), yearCents: Math.min(...l.map((r) => -r.yearCents)) })),
+      months: Array.from({ length: 12 }, (_, i) => addMonth(month, i - 11)).map((m) => ({ month: m, cents: Math.max(0, paid.get(m) ?? 0) })),
+    };
+  }
+  /** Net pay for one hour. */
+  hourly(): number | null {
+    const pay = this.salary()?.dto.cents;
+    return pay ? Math.round(pay / ((this.savedSettings().weekHours * 52) / 12)) : null;
   }
   private salary(): Rec | null {
     return (
@@ -1294,7 +1560,7 @@ export class Budget {
   /** Keeps a detected one (confirmed or ignored), or adds one by hand. */
   saveRecurring(
     id: string | null,
-    b: { label?: string; cents?: number; period?: BudgetPeriod; date?: string; categoryId?: string | null; status?: "confirmed" | "ignored"; endedOn?: string | null; remind?: number | null },
+    b: { label?: string; cents?: number; period?: BudgetPeriod; date?: string; categoryId?: string | null; status?: "confirmed" | "ignored"; endedOn?: string | null; remind?: number | null; trialEnd?: string | null; notice?: number | null; commitUntil?: string | null; used?: boolean },
   ): BudgetRecurring {
     this.checkCategory(b.categoryId);
     const today = this.today();
@@ -1315,6 +1581,10 @@ export class Budget {
           status: b.status,
           ended_on: b.endedOn,
           remind_days: b.remind,
+          trial_end: b.trialEnd,
+          notice_days: b.notice,
+          commit_until: b.commitUntil,
+          used_on: b.used ? today : undefined,
         });
         return;
       }
@@ -1323,8 +1593,8 @@ export class Budget {
       const anchor = b.date ?? d!.anchor;
       const label = (b.label ?? d!.label).trim();
       this.db
-        .prepare("INSERT INTO budget_recurring (id, label, match, amount_cents, any_amount, set_on, period, anchor, day, category_id, status, manual, created_at, ended_on, remind_days) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-        .run(kept, label, d?.match ?? labelKey(label), b.cents ?? d!.cents, Number(d?.anyAmount ?? false), b.cents !== undefined || !d?.lastDate ? today : d.lastDate, b.period ?? d!.period, anchor, b.date ? Number(b.date.slice(8)) : d!.day, b.categoryId === undefined ? (d?.categoryId ?? null) : b.categoryId, b.status ?? "confirmed", Number(!d), this.now().toISOString(), b.endedOn ?? null, b.remind ?? null);
+        .prepare("INSERT INTO budget_recurring (id, label, match, amount_cents, any_amount, set_on, period, anchor, day, category_id, status, manual, created_at, ended_on, remind_days, trial_end, notice_days, commit_until, used_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(kept, label, d?.match ?? labelKey(label), b.cents ?? d!.cents, Number(d?.anyAmount ?? false), b.cents !== undefined || !d?.lastDate ? today : d.lastDate, b.period ?? d!.period, anchor, b.date ? Number(b.date.slice(8)) : d!.day, b.categoryId === undefined ? (d?.categoryId ?? null) : b.categoryId, b.status ?? "confirmed", Number(!d), this.now().toISOString(), b.endedOn ?? null, b.remind ?? null, b.trialEnd === undefined ? (d?.trialEnd ?? null) : b.trialEnd, b.notice ?? null, b.commitUntil ?? null, today);
     });
     return this.recs().find((r) => r.dto.id === kept)!.dto;
   }
@@ -1388,6 +1658,7 @@ export class Budget {
       left: this.envelopesOf(monthOf(today)).map((e) => ({ categoryId: e.categoryId, cents: e.left })),
       later: (m: string) => this.envelopesOf(m).map((e) => ({ categoryId: e.categoryId, amount: e.amount + e.moved, spent: e.spent })),
       usual90: this.usual90(confirmed),
+      noise: this.noise(confirmed),
     };
   }
   /** Spent today on what neither an envelope nor a subscription covers. */
@@ -1471,6 +1742,22 @@ export class Budget {
     const total = -rows.filter((r) => !skip.has(r.op_id) && !(r.category_id && env.has(r.category_id))).reduce((n, r) => n + r.amount_cents, 0);
     return Math.max(0, Math.round((total * 90) / days));
   }
+  /** How much a day's spending varies, subscriptions apart: the width of the forecast. */
+  private noise(confirmed: Rec[]): number {
+    const today = this.today();
+    const skip = new Set(confirmed.flatMap((r) => r.payments.map((p) => p.id)));
+    const rows = this.db
+      .prepare("SELECT l.op_id AS id, l.date, l.amount_cents AS n FROM budget_lines l JOIN budget_accounts a ON a.id = l.account_id WHERE a.kind = 'current' AND l.neutral = 0 AND l.flow = 'expense' AND l.date > ? AND l.date <= ?")
+      .all(addDays(today, -90), today) as { id: string; date: string; n: number }[];
+    const first = rows.reduce((d, r) => (r.date < d ? r.date : d), today);
+    const days = daysBetween(first, today) + 1;
+    if (days < 14) return 0;
+    const by = new Map<string, number>();
+    for (const r of rows) if (!skip.has(r.id)) by.set(r.date, (by.get(r.date) ?? 0) - r.n);
+    const xs = [...by.values(), ...Array<number>(Math.max(0, days - by.size)).fill(0)];
+    const mean = xs.reduce((a, b) => a + b, 0) / xs.length;
+    return Math.sqrt(xs.reduce((n, x) => n + (x - mean) ** 2, 0) / xs.length);
+  }
   /** Yearly and quarterly payments (and those the user asked about) close enough to be told. */
   private renewals() {
     const days = this.savedSettings().renewalDays;
@@ -1481,6 +1768,18 @@ export class Budget {
       const left = daysBetween(today, r.nextDate);
       if (!notice || left > notice) return [];
       return [{ ...r, left, title: `${r.label} se renouvelle ${left === 0 ? "aujourd'hui" : left === 1 ? "demain" : `dans ${left} jours`} : ${euros(-r.cents)}.` }];
+    });
+  }
+  /** The last days to cancel, or before a trial starts to cost. */
+  private deadlines() {
+    const today = this.today();
+    return this.recurring().flatMap((r) => {
+      if (r.status !== "confirmed" || r.cents > 0 || !r.cancelBy || r.cancelBy < today) return [];
+      const left = daysBetween(today, r.cancelBy);
+      const trial = !!r.trialEnd && r.trialEnd >= today;
+      if (left > (trial ? 3 : 14)) return [];
+      const day = left === 0 ? "aujourd'hui" : left === 1 ? "demain" : `dans ${left} jours`;
+      return [{ ...r, left, trial, title: trial ? `L'essai de ${r.label} devient payant ${day === "aujourd'hui" ? "demain" : `dans ${left + 1} jours`}.` : `Dernier jour ${day} pour résilier ${r.label} avant l'échéance.` }];
     });
   }
   /** Much more than usual in its category, in the last week. */
@@ -1516,6 +1815,8 @@ export class Budget {
       .get() as { at: string | null };
     return r.at ? daysBetween(localDate(new Date(r.at)), this.today()) : 0;
   }
+  /** What the savings accounts have to say (budget-savings.ts). */
+  savingsNews: (() => { kind: "savings" | "rates"; title: string }[]) | null = null;
   private attention(o: BudgetOverview, accounts: BudgetAccount[]): BudgetAttention[] {
     const out: BudgetAttention[] = [];
     const add = (kind: BudgetAttention["kind"], level: BudgetAttention["level"], title: string, href: string) => out.push({ kind, level, title, href });
@@ -1526,7 +1827,7 @@ export class Budget {
     if (zero) add("negative", "warn", zero.date === today ? "Le solde des comptes courants est négatif." : `Le solde passerait sous zéro le ${day(zero.date)}.`, "/budget");
     const low = this.lowAccount();
     if (low && !(zero?.date === today)) add("low", "warn", `${low.name} est à ${euros(low.balance)}.`, "/budget/accounts");
-    for (const b of this.bankWarnings()) add(b.expired ? "bank_error" : "bank_expiring", "warn", b.title, "/budget/accounts#bank");
+    for (const b of this.bankWarnings()) add(b.expired ? "bank_error" : "bank_expiring", "warn", b.title, "/budget/bank");
     for (const e of this.envelopesOf(monthOf(today))) if (e.left < 0) add("envelope", "warn", `L'enveloppe « ${this.categoryName(e.categoryId)} » est dépassée de ${euros(-e.left)}.`, "/budget/envelopes");
     for (const e of this.nearlyEmpty()) add("envelope_low", "info", e.title, "/budget/envelopes");
     for (const u of this.unusual()) add("unusual", "warn", this.unusualTitle(u), `/budget/operations?category=${u.categoryId ?? "none"}&from=${u.date}&to=${u.date}`);
@@ -1539,12 +1840,14 @@ export class Budget {
       if (r.late && r.cents < 0) add("late", "info", `${r.label} était attendu le ${day(r.nextDate!)}.`, "/budget/recurring");
     }
     for (const r of this.renewals()) add("renewal", "info", r.title, "/budget/recurring");
+    for (const r of this.deadlines()) add(r.trial ? "trial" : "cancel", "warn", r.title, "/budget/recurring");
+    for (const m of this.savingsNews?.() ?? []) add(m.kind, "info", m.title, "/budget/savings");
     for (const a of accounts)
       if (a.bankBalance && a.bankBalance.cents !== a.bankBalance.computed)
         add("mismatch", "warn", `${a.name} : ${euros(Math.abs(a.bankBalance.cents - a.bankBalance.computed))} d'écart avec la banque au ${day(a.bankBalance.date)}.`, "/budget/accounts");
     const l = this.learning();
-    if (l.uncategorised) add("uncategorised", "info", `${l.uncategorised} opération${s(l.uncategorised)} sans catégorie.`, "/budget/operations?category=none");
-    if (l.toConfirm) add("guesses", "info", `${l.toConfirm} catégorie${s(l.toConfirm)} devinée${s(l.toConfirm)} à confirmer.`, "/budget/operations?status=guess");
+    if (l.uncategorised) add("uncategorised", "info", `${l.uncategorised} opération${s(l.uncategorised)} sans catégorie.`, "/budget/sort");
+    if (l.toConfirm) add("guesses", "info", `${l.toConfirm} catégorie${s(l.toConfirm)} à confirmer.`, "/budget/sort");
     const found = recs.filter((r) => r.status === "detected" && r.cents < 0).length;
     if (found) add("suggested", "info", `${found} abonnement${s(found)} repéré${s(found)} à confirmer.`, "/budget/recurring");
     const twice = this.duplicates().length;
@@ -1617,6 +1920,7 @@ export class Budget {
       if (set.alertRise && r.rise) say(`rise:${r.id}:${r.rise.date}`, "price_rise", `${r.label} est passé de ${euros(r.rise.from)} à ${euros(r.rise.to)}.`, { label: r.label, ...r.rise });
       if (r.chargedAfter && daysBetween(r.chargedAfter, today) <= 60) say(`charged:${r.id}:${r.chargedAfter}`, "charged_after_end", `${r.label} est arrêté, mais a encore prélevé.`, { label: r.label, date: r.chargedAfter });
     }
+    for (const r of this.deadlines()) say(`cancel:${r.id}:${r.cancelBy}`, "cancel_soon", r.title, { label: r.label, date: r.cancelBy, daysLeft: r.left });
     for (const r of this.renewals()) say(`renewal:${r.id}:${r.nextDate}`, "renewal", r.title, { label: r.label, date: r.nextDate, cents: -r.cents, daysLeft: r.left }, "info");
     if (set.alertUnusual) for (const u of this.unusual()) say(`unusual:${u.id}`, "unusual_spending", this.unusualTitle(u), { label: u.label, cents: -u.cents, usual: u.usual, date: u.date });
     for (const l of this.lateLoans()) say(`loan:${l.id}`, "loan_due", l.title, {});
@@ -1671,6 +1975,7 @@ export class Budget {
   }
 }
 
+const autoId = (cents: number, key: string, any: boolean) => `auto:${sha(`${cents < 0 ? "-" : "+"}${key}|${any ? "" : Math.round(Math.log(Math.abs(cents)) / Math.log(1.2))}`).slice(0, 16)}`;
 export const RECEIPT_BYTES = 4_000_000;
 /** What the bytes say, never the name: only these are ever shown in the page. */
 export function receiptType(b: Buffer): string | null {

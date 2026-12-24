@@ -1,3 +1,4 @@
+import { cleanLabel } from "./budget-import.js";
 import { norm } from "./budget-money.js";
 
 /**
@@ -511,6 +512,7 @@ export interface Found extends Merchant {
   /** Recognised by a word that can mean something else. */
   weak: boolean;
 }
+const BY_TRANSFER = new Set(["energy", "rent", "phone", "insurance", "home-insurance", "taxes", "benefits", "refunds", "other-income", "studies"]);
 const cache = new Map<string, Found | null>();
 /** The shop behind a bank label, or null. A refund comes from the shop that was paid. */
 export function merchantOf(raw: string, cents = -1): Found | null {
@@ -528,7 +530,9 @@ export function merchantOf(raw: string, cents = -1): Found | null {
       }
     return best as Entry | null;
   };
-  const e = (cents > 0 ? find(IN) : null) ?? find(OUT);
+  let e = (cents > 0 ? find(IN) : null) ?? find(OUT);
+  // "VIREMENT JULES MARTIN" goes to a person, not to a shop: only what is paid by transfer is looked for.
+  if (e && /^(VIR|VIREMENT|VRT)\b/.test(words.join(" ")) && !BY_TRANSFER.has(e.category)) e = null;
   const out = e && { name: e.name, category: e.category, service: e.service, mixed: e.mixed, weak: e.weak };
   cache.set(key, out);
   return out;
@@ -536,6 +540,23 @@ export function merchantOf(raw: string, cents = -1): Found | null {
 export const merchantNamed = (name: string): Merchant | null => BY_NAME.get(norm(name)) ?? null;
 const BY_NAME = new Map([...OUT.values()].flat().map((e) => [norm(e.name), e as Merchant]));
 export const MERCHANTS = BY_NAME.size;
+
+/** Who only carries the payment: the shop is what comes after ("SUMUP *LE FOURNIL"). */
+const CARRIERS = new Set(["PayPal", "SumUp", "Zettle", "Lydia", "Wero", "Klarna", "Alma"]);
+/** The name to show for a bank label. */
+export function shopName(raw: string, cents = -1): string {
+  const m = merchantOf(raw, cents);
+  const clean = cleanLabel(raw);
+  if (!m || m.weak) return clean;
+  if (!CARRIERS.has(m.name)) return m.name;
+  const rest = clean.replace(new RegExp(`^\\s*(${m.name}|izettle)\\s*`, "i"), "").trim();
+  return norm(rest).replace(/[^A-Z]/g, "").length >= 3 ? rest : m.name;
+}
+/** What its logo is asked by: a known shop, never who only carried the payment. */
+export function brandOf(raw: string, cents = -1): string | null {
+  const m = merchantOf(raw, cents);
+  return m && !m.weak && !CARRIERS.has(m.name) ? m.name : null;
+}
 
 /** What the bank writes around the name: the kind of payment says something when nobody is recognised. */
 const WORDS: [RegExp, string, "-" | "+" | ""][] = [
@@ -562,12 +583,17 @@ const WORDS: [RegExp, string, "-" | "+" | ""][] = [
   [/\b(FLEURISTE|FLEURS)\b/, "gifts", "-"],
   [/\b(ECOLE|UNIVERSITE|SCOLARITE|FORMATION)\b/, "studies", "-"],
 ];
-export function wordOf(raw: string, cents: number): { categoryId: string; word: string } | null {
+/** Those that mean one thing only. */
+const PLAIN = /^(SALAIRES?|LOYERS?|BOULANGERIE|BOUCHERIE|FROMAGERIE|SUPERMARCHE|SUPERETTE|RESTAURANT|PIZZERIA|KEBAB|SUSHI|CREPERIE|CINEMA|PHARMACIE|DENTISTE|OPTICIEN|CAMPING|COIFFEUR|COIFFURE|PEAGE|PARKING|CANTINE|RETRAIT|DAB|LIBRAIRIE|FLEURISTE|APL)$/;
+const TO_SAVINGS = /\b(LIVRET A|LIVRET BLEU|LIVRET JEUNE|LIVRET|LDDS|LDD|LEP|PEL|CEL|PEA|EPARGNE)\b/;
+export function wordOf(raw: string, cents: number): { categoryId: string; word: string; sure: boolean } | null {
   const s = norm(raw);
+  const put = /^(VIR|VIREMENT|VRT)\b/.test(s) && !/\b(INTERETS?|SALARIALE)\b/.test(s) ? TO_SAVINGS.exec(s) : null;
+  if (put) return { categoryId: "saving", word: put[0], sure: put[0] !== "EPARGNE" };
   for (const [re, categoryId, sign] of WORDS) {
     if (sign !== "" && (sign === "+") !== cents > 0) continue;
     const m = re.exec(s);
-    if (m) return { categoryId, word: m[0] };
+    if (m) return { categoryId, word: m[0], sure: PLAIN.test(m[0]) };
   }
   return null;
 }

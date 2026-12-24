@@ -1,10 +1,12 @@
-import type { BudgetBankState, BudgetInstitution } from "@nocturne/shared";
+import type { BudgetBankApp, BudgetBankState, BudgetInstitution } from "@nocturne/shared";
 import type Database from "better-sqlite3";
 import { createCipheriv, createDecipheriv, createPrivateKey, randomBytes, sign } from "node:crypto";
 import { daysBetween, localDate } from "../lib/time.js";
 import { Budget, BudgetError } from "./budget.js";
+import { makeKey } from "./budget-cert.js";
 import type { RawRow } from "./budget-import.js";
 import { addDays, isDay, parseCents } from "./budget-money.js";
+import { regionOf } from "./budget-regions.js";
 import { secretKey } from "./sso.js";
 
 /**
@@ -15,7 +17,13 @@ import { secretKey } from "./sso.js";
 
 const API = "https://api.enablebanking.com";
 const SECRET = "budget.bank";
+/** The key made here and the application under way, until Enable Banking says it can be used. */
+const DRAFT = "budget.bank.draft";
 const PENDING = "budget.bank.pending";
+/** What banks allow without the user in front of the screen, per day (article 36 of the technical standards of PSD2). */
+const DAILY_READS = 4;
+const REST_MS = 6 * 3_600_000;
+const RETRY_MS = 2 * 3_600_000;
 const PENDING_MS = 30 * 60_000;
 /** Longest consent asked for; the bank may allow less. */
 const MAX_CONSENT_S = 180 * 86_400;
@@ -26,6 +34,27 @@ const ENDED = new Set(["EXPIRED_SESSION", "REVOKED_SESSION", "CLOSED_SESSION", "
 interface Credentials {
   appId: string;
   key: string;
+}
+interface Draft {
+  key: string;
+  certificate: string;
+  appId: string | null;
+  app: BudgetBankApp | null;
+  checkedAt: string | null;
+}
+interface Application {
+  name?: string;
+  active?: boolean;
+  environment?: string;
+  redirect_urls?: string[];
+}
+/** Who is in front of the screen: with it, a reading is not an automatic one. */
+export interface Visitor {
+  ip: string;
+  agent: string;
+  accept?: string;
+  language?: string;
+  encoding?: string;
 }
 interface Amount {
   amount: string;
@@ -83,7 +112,7 @@ export function toRow(t: Transaction): RawRow | null {
 
 export class BankSync {
   private running: Promise<{ added: number; errors: string[] }> | null = null;
-  private banks: { at: number; country: string; list: (BudgetInstitution & { maxConsent: number })[] } | null = null;
+  private banks: { at: number; country: string; list: (BudgetInstitution & { maxConsent: number; psu: string[] })[] } | null = null;
   constructor(
     private db: Database.Database,
     private budget: Budget,
@@ -93,17 +122,53 @@ export class BankSync {
   ) {}
 
   // ── Secrets ──
-  private read(): Credentials | null {
-    const row = this.db.prepare("SELECT value FROM app_state WHERE key = ?").get(SECRET) as { value: string } | undefined;
+  private open<T>(name: string): T | null {
+    const row = this.db.prepare("SELECT value FROM app_state WHERE key = ?").get(name) as { value: string } | undefined;
     if (!row) return null;
     try {
       const [iv, tag, enc] = row.value.split(".").map((x) => Buffer.from(x, "base64"));
       const d = createDecipheriv("aes-256-gcm", secretKey(this.dataDir), iv!);
       d.setAuthTag(tag!);
-      return JSON.parse(Buffer.concat([d.update(enc!), d.final()]).toString("utf8")) as Credentials;
+      return JSON.parse(Buffer.concat([d.update(enc!), d.final()]).toString("utf8")) as T;
     } catch {
       return null;
     }
+  }
+  private seal(name: string, value: object) {
+    const iv = randomBytes(12);
+    const ci = createCipheriv("aes-256-gcm", secretKey(this.dataDir), iv);
+    const enc = Buffer.concat([ci.update(JSON.stringify(value), "utf8"), ci.final()]);
+    this.db.prepare("INSERT OR REPLACE INTO app_state (key, value) VALUES (?, ?)").run(name, [iv, ci.getAuthTag(), enc].map((b) => b.toString("base64")).join("."));
+  }
+  private read = () => this.open<Credentials>(SECRET);
+
+  // ── The assistant ──
+  /** The key pair, made once: asking again gives the same certificate, unless a new one is wanted. */
+  async prepare(again = false) {
+    const d = this.open<Draft>(DRAFT);
+    if (d && !again) return;
+    this.seal(DRAFT, { ...(await makeKey("Nocturne", this.now())), appId: null, app: null, checkedAt: null } satisfies Draft);
+  }
+  /** Asks Enable Banking about the application of that id. Kept as soon as the key opens it, used once active. */
+  async check(appId: string | null, redirectUrl: string) {
+    const d = this.open<Draft>(DRAFT);
+    if (!d) throw new BudgetError("Prépare d'abord la clé.", 409);
+    const id = appId ?? d.appId;
+    if (!id) throw new BudgetError("Colle d'abord l'identifiant de l'application.");
+    const app = await this.call<Application>("GET", "/application", undefined, { appId: id, key: d.key }).catch((e: unknown) => {
+      if (e instanceof BankError && [400, 401, 403, 404, 422].includes(e.status)) throw new BudgetError("Enable Banking ne reconnaît pas cet identifiant avec notre certificat. Vérifie que tu as bien collé le certificat dans cette application, puis recopie son identifiant.");
+      throw e;
+    });
+    const seen: BudgetBankApp = {
+      name: app.name ?? "",
+      production: (app.environment ?? "PRODUCTION").toUpperCase() === "PRODUCTION",
+      redirects: app.redirect_urls ?? [],
+      redirectOk: (app.redirect_urls ?? []).includes(redirectUrl),
+      active: app.active !== false,
+    };
+    this.seal(DRAFT, { ...d, appId: id, app: seen, checkedAt: this.now().toISOString() });
+    if (seen.active && seen.production && seen.redirectOk) this.seal(SECRET, { appId: id, key: d.key } satisfies Credentials);
+    this.banks = null;
   }
   /** Checked against the API before being kept. */
   async setCredentials(appId: string, pem: string) {
@@ -120,23 +185,20 @@ export class BankSync {
       throw e;
     });
     if (app.active === false) throw new BudgetError("Cette application n'est pas encore active : relie d'abord tes comptes dans Enable Banking.");
-    const iv = randomBytes(12);
-    const ci = createCipheriv("aes-256-gcm", secretKey(this.dataDir), iv);
-    const enc = Buffer.concat([ci.update(JSON.stringify(c), "utf8"), ci.final()]);
-    this.db.prepare("INSERT OR REPLACE INTO app_state (key, value) VALUES (?, ?)").run(SECRET, [iv, ci.getAuthTag(), enc].map((b) => b.toString("base64")).join("."));
+    this.seal(SECRET, c);
     this.banks = null;
   }
   clearCredentials() {
-    this.db.prepare("DELETE FROM app_state WHERE key IN (?, ?)").run(SECRET, PENDING);
+    this.db.prepare("DELETE FROM app_state WHERE key IN (?, ?, ?)").run(SECRET, PENDING, DRAFT);
   }
 
-  private async call<T>(method: "GET" | "POST" | "DELETE", path: string, body?: object, c = this.read()): Promise<T> {
+  private async call<T>(method: "GET" | "POST" | "DELETE", path: string, body?: object, c = this.read(), extra: Record<string, string> = {}): Promise<T> {
     if (!c) throw new BudgetError("Ajoute d'abord l'identifiant et la clé Enable Banking.", 409);
     let res: Response;
     try {
       res = await fetch(`${this.base}${path}`, {
         method,
-        headers: { authorization: `Bearer ${makeJwt(c, this.now().getTime())}`, ...(body ? { "content-type": "application/json" } : {}) },
+        headers: { authorization: `Bearer ${makeJwt(c, this.now().getTime())}`, ...(body ? { "content-type": "application/json" } : {}), ...extra },
         body: body && JSON.stringify(body),
         signal: AbortSignal.timeout(60_000),
       });
@@ -150,14 +212,15 @@ export class BankSync {
 
   // ── Connection ──
   async institutions(country: string): Promise<BudgetInstitution[]> {
-    return (await this.list(country)).map(({ maxConsent: _, ...b }) => b);
+    return (await this.list(country)).map(({ maxConsent: _, psu: _p, ...b }) => b);
   }
+  /** The days a consent lasts, and what each bank wants to know, change little: read once a day. */
   private async list(country: string) {
     if (this.banks && this.banks.country === country && this.now().getTime() - this.banks.at < 86_400_000) return this.banks.list;
-    const r = await this.call<{ aspsps: { name: string; country: string; logo?: string; beta?: boolean; psu_types?: string[]; maximum_consent_validity?: number }[] }>("GET", `/aspsps?country=${country}&psu_type=personal&service=AIS`);
+    const r = await this.call<{ aspsps: { name: string; country: string; logo?: string; beta?: boolean; psu_types?: string[]; maximum_consent_validity?: number; required_psu_headers?: string[] }[] }>("GET", `/aspsps?country=${country}&psu_type=personal&service=AIS`);
     const list = r.aspsps
       .filter((b) => !b.psu_types || b.psu_types.includes("personal"))
-      .map((b) => ({ name: b.name, country: b.country, logo: /^https:\/\//.test(b.logo ?? "") ? b.logo! : null, beta: !!b.beta, maxConsent: b.maximum_consent_validity ?? 90 * 86_400 }))
+      .map((b) => ({ name: b.name, country: b.country, logo: /^https:\/\//.test(b.logo ?? "") ? b.logo! : null, beta: !!b.beta, ...regionOf(b.name), days: Math.floor(Math.min(b.maximum_consent_validity ?? 90 * 86_400, MAX_CONSENT_S) / 86_400), maxConsent: b.maximum_consent_validity ?? 90 * 86_400, psu: b.required_psu_headers ?? [] }))
       .sort((a, b) => a.name.localeCompare(b.name, "fr"));
     this.banks = { at: this.now().getTime(), country, list };
     return list;
@@ -223,12 +286,14 @@ export class BankSync {
 
   state(): BudgetBankState {
     const c = this.read();
-    const accounts = this.db.prepare("SELECT * FROM budget_bank_accounts ORDER BY name").all() as { hash: string; session_id: string; name: string; iban_end: string; currency: string; account_id: string | null }[];
+    const accounts = this.db.prepare("SELECT * FROM budget_bank_accounts ORDER BY name").all() as { hash: string; session_id: string; name: string; iban_end: string; currency: string; kind: string; account_id: string | null }[];
+    const draft = this.open<Draft>(DRAFT);
     const today = localDate(this.now());
+    const left = (s: { reads_day: string | null; reads: number }) => Math.max(0, DAILY_READS - (s.reads_day === today ? s.reads : 0));
     return {
       configured: !!c,
       appId: c?.appId ?? null,
-      sessions: (this.db.prepare("SELECT * FROM budget_bank_sessions ORDER BY created_at").all() as { id: string; bank: string; valid_until: string; status: "ok" | "expired"; last_sync_at: string | null; last_error: string | null }[]).map((s) => ({
+      sessions: (this.db.prepare("SELECT * FROM budget_bank_sessions ORDER BY created_at").all() as { id: string; bank: string; valid_until: string; status: "ok" | "expired"; last_sync_at: string | null; last_error: string | null; reads_day: string | null; reads: number; retry_after: string | null; last_added: number }[]).map((s) => ({
         id: s.id,
         bank: s.bank,
         validUntil: s.valid_until,
@@ -236,35 +301,79 @@ export class BankSync {
         status: Date.parse(s.valid_until) <= this.now().getTime() ? "expired" : s.status,
         lastSyncAt: s.last_sync_at,
         lastError: s.last_error,
-        accounts: accounts.filter((a) => a.session_id === s.id).map((a) => ({ hash: a.hash, name: a.name, ibanEnd: a.iban_end, currency: a.currency, accountId: a.account_id })),
+        lastAdded: s.last_added,
+        readsLeft: left(s),
+        nextSyncAt: this.next(s.last_sync_at, s.retry_after, left(s)),
+        accounts: accounts.filter((a) => a.session_id === s.id).map((a) => ({ hash: a.hash, name: a.name, ibanEnd: a.iban_end, currency: a.currency, accountId: a.account_id, kind: a.kind })),
       })),
+      setup: { certificate: draft?.certificate ?? null, appId: draft?.appId ?? null, app: draft?.app ?? null, checkedAt: draft?.checkedAt ?? null },
     };
   }
 
   // ── Sync ──
-  /** One at a time: a second call waits for the first. */
-  sync(): Promise<{ added: number; errors: string[] }> {
-    return (this.running ??= this.run().finally(() => (this.running = null)));
+  /**
+   * One at a time: a second call waits for the first. `visitor`: the user is there and asked for it, which
+   * banks do not count; without one it is an automatic reading, four a day for each bank.
+   */
+  sync(visitor: Visitor | null = null): Promise<{ added: number; errors: string[] }> {
+    return (this.running ??= this.run(visitor).finally(() => (this.running = null)));
   }
-  private async run() {
+  /** When the next automatic reading comes; null: as soon as possible. */
+  private next(last: string | null, retry: string | null, left: number): string | null {
+    const tomorrow = left > 0 ? 0 : new Date(this.now()).setHours(24, 5, 0, 0);
+    const at = Math.max(last ? Date.parse(last) + REST_MS : 0, retry ? Date.parse(retry) : 0, tomorrow);
+    return at > this.now().getTime() + 60_000 ? new Date(at).toISOString() : null;
+  }
+  /** Something to read without the user: a linked bank that was not read for six hours. */
+  due(): boolean {
+    return this.state().sessions.some((s) => s.status === "ok" && s.accounts.some((a) => a.accountId) && !s.nextSyncAt);
+  }
+  /** All the headers a bank wants about the visitor, or none: half of them is refused. A private address says nothing. */
+  private async headers(bank: string, country: string, v: Visitor | null): Promise<Record<string, string>> {
+    if (!v || !v.agent || !isPublic(v.ip)) return {};
+    const have: Record<string, string | undefined> = { "psu-ip-address": v.ip, "psu-user-agent": v.agent, "psu-accept": v.accept, "psu-accept-language": v.language, "psu-accept-encoding": v.encoding };
+    const wanted = (await this.list(country).catch(() => [])).find((b) => b.name === bank)?.psu.map((h) => h.toLowerCase()) ?? [];
+    if (wanted.some((h) => !have[h])) return {};
+    return Object.fromEntries([...new Set(["psu-ip-address", "psu-user-agent", ...wanted])].map((h) => [h, have[h]!]));
+  }
+  private async run(visitor: Visitor | null) {
     let added = 0;
     const errors: string[] = [];
+    const today = localDate(this.now());
     for (const s of this.state().sessions) {
       const linked = s.accounts.filter((a) => a.accountId);
       if (s.status === "expired" || !linked.length) continue;
+      const row = this.db.prepare("SELECT country, retry_after, last_error FROM budget_bank_sessions WHERE id = ?").get(s.id) as { country: string; retry_after: string | null; last_error: string | null };
+      // Another bank was due, not this one.
+      if (!visitor && s.nextSyncAt) continue;
+      const extra = await this.headers(s.bank, row.country, visitor);
+      const present = Object.keys(extra).length > 0;
+      if (!present) {
+        // Asked by hand: only a bank that said "too many" is left alone.
+        const resting = row.last_error === LIMITED && !!row.retry_after && Date.parse(row.retry_after) > this.now().getTime();
+        if (resting || !s.readsLeft) {
+          errors.push(`${s.bank} : ${resting ? "la banque demande d'attendre un peu avant la prochaine lecture." : "les quatre lectures du jour sont faites, la suite viendra demain."}`);
+          continue;
+        }
+        this.db.prepare("UPDATE budget_bank_sessions SET reads = CASE WHEN reads_day = ? THEN reads + 1 ELSE 1 END, reads_day = ? WHERE id = ?").run(today, today, s.id);
+      }
       try {
-        for (const a of linked) added += await this.syncAccount(a.hash);
-        this.db.prepare("UPDATE budget_bank_sessions SET last_sync_at = ?, last_error = NULL WHERE id = ?").run(this.now().toISOString(), s.id);
+        let n = 0;
+        for (const a of linked) n += await this.syncAccount(a.hash, extra);
+        added += n;
+        this.db.prepare("UPDATE budget_bank_sessions SET last_sync_at = ?, last_error = NULL, retry_after = NULL, last_added = ? WHERE id = ?").run(this.now().toISOString(), n, s.id);
       } catch (e) {
         const msg = e instanceof BankError || e instanceof BudgetError ? e.message : "La synchronisation a échoué.";
         errors.push(`${s.bank} : ${msg}`);
-        this.db.prepare("UPDATE budget_bank_sessions SET last_error = ?, status = ? WHERE id = ?").run(msg, e instanceof BankError && ENDED.has(e.code) ? "expired" : "ok", s.id);
+        const limited = e instanceof BankError && e.status === 429;
+        this.db
+          .prepare("UPDATE budget_bank_sessions SET last_error = ?, status = ?, retry_after = ? WHERE id = ?")
+          .run(msg, e instanceof BankError && ENDED.has(e.code) ? "expired" : "ok", new Date(this.now().getTime() + (limited ? REST_MS : RETRY_MS)).toISOString(), s.id);
       }
     }
     return { added, errors };
   }
-  /** No PSU header is sent: every fetch counts as a background one (most banks allow four a day). */
-  private async syncAccount(hash: string): Promise<number> {
+  private async syncAccount(hash: string, extra: Record<string, string>): Promise<number> {
     const a = this.db.prepare("SELECT * FROM budget_bank_accounts WHERE hash = ?").get(hash) as { uid: string; account_id: string; synced_to: string | null };
     const path = `/accounts/${encodeURIComponent(a.uid)}`;
     const base = a.synced_to ? `date_from=${addDays(a.synced_to, -OVERLAP)}` : "strategy=longest";
@@ -272,7 +381,7 @@ export class BankSync {
     const seen = new Set<string>();
     let key: string | null | undefined;
     do {
-      const page = await this.call<{ transactions: Transaction[]; continuation_key?: string | null }>("GET", `${path}/transactions?${base}${key ? `&continuation_key=${encodeURIComponent(key)}` : ""}`);
+      const page = await this.call<{ transactions: Transaction[]; continuation_key?: string | null }>("GET", `${path}/transactions?${base}${key ? `&continuation_key=${encodeURIComponent(key)}` : ""}`, undefined, undefined, extra);
       for (const t of page.transactions) {
         const r = toRow(t);
         if (r) rows.push(r);
@@ -282,7 +391,7 @@ export class BankSync {
       if (key && (seen.has(key) || seen.size > 500)) throw new BankError(502, "", "La banque renvoie sans fin la même page.");
       if (key) seen.add(key);
     } while (key);
-    const { balances } = await this.call<{ balances: { balance_type: string; balance_amount: Amount; reference_date?: string | null }[] }>("GET", `${path}/balances`);
+    const { balances } = await this.call<{ balances: { balance_type: string; balance_amount: Amount; reference_date?: string | null }[] }>("GET", `${path}/balances`, undefined, undefined, extra);
     const today = localDate(this.now());
     const first = this.budget.isFirstImport(a.account_id);
     // Booked balances match booked transactions; the others include payments still pending.
@@ -300,10 +409,21 @@ export class BankSync {
   }
 }
 
+/** An address of the internet, not one of the house or of a private network. */
+export function isPublic(ip: string): boolean {
+  const v4 = /^(?:::ffff:)?(\d+)\.(\d+)\.\d+\.\d+$/i.exec(ip);
+  if (!v4) return /^[23][0-9a-f]{3}:/i.test(ip);
+  const [a, b] = [Number(v4[1]), Number(v4[2])];
+  return !(a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b < 128) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b < 32) || (a === 192 && b === 168));
+}
+
+const LIMITED = "La banque limite le nombre de lectures par jour : la suite viendra à la prochaine synchronisation.";
 function explain(status: number, code: string, message: string): string {
   if (ENDED.has(code)) return "L'accès a expiré ou a été retiré : reconnecte la banque.";
-  if (status === 429) return "La banque limite le nombre de lectures par jour : la suite viendra à la prochaine synchronisation.";
+  if (status === 429) return LIMITED;
   if (code === "REDIRECT_URI_NOT_ALLOWED") return "L'adresse de retour n'est pas déclarée dans ton application Enable Banking.";
+  if (code === "ASPSP_ERROR" || status >= 500) return "La banque a un problème passager : la lecture sera refaite plus tard.";
+  if (code === "PSU_HEADER_NOT_PROVIDED") return "La banque veut que tu sois devant l'écran : relance la lecture depuis Nocturne.";
   if (code === "ASPSP_TIMEOUT" || status === 408) return "La banque met trop de temps à répondre.";
   return `Enable Banking a refusé la demande (${status}${code ? `, ${code}` : ""}${message ? ` : ${message.slice(0, 160)}` : ""}).`;
 }

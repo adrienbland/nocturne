@@ -1,12 +1,18 @@
-import type { BudgetAccountKind, BudgetFlow, BudgetMapping, BudgetPeriod, BudgetPreview, BudgetSettings, BudgetSplit, BudgetWhatIf } from "@nocturne/shared";
+import type { BudgetAccountKind, BudgetFlow, BudgetMapping, BudgetPeriod, BudgetPreview, BudgetSavingsKind, BudgetSettings, BudgetSorting, BudgetSplit, BudgetWhatIf } from "@nocturne/shared";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Hub } from "./module.js";
 import { dateSchema, idParams } from "./schemas.js";
-import { BankError, BankSync } from "../services/budget-bank.js";
-import { decode, fileKind, guessMapping, parseCsv, readCsv, readOfx, readQif, cleanLabel, type Statement } from "../services/budget-import.js";
-import { isDay } from "../services/budget-money.js";
+import { BudgetAi } from "../services/budget-ai.js";
+import { BankError, BankSync, type Visitor } from "../services/budget-bank.js";
+import { decode, fileKind, guessMapping, parseCsv, readCsvs, readOfx, readQif, type Statement } from "../services/budget-import.js";
+import { MERCHANTS, shopName } from "../services/budget-merchants.js";
+import { isXlsx, readXlsx } from "../services/budget-xlsx.js";
+import { dayOf, isDay } from "../services/budget-money.js";
 import { BudgetIdeas } from "../services/budget-ideas.js";
 import { BudgetReports, monthsBetween, type ReportQuery } from "../services/budget-reports.js";
+import { KINDS } from "../services/budget-rates.js";
+import { Savings } from "../services/budget-savings.js";
+import { BudgetStory } from "../services/budget-story.js";
 import { SharedBook, type NewShared } from "../services/budget-shared.js";
 import { Budget, BudgetError, MAX_TAGS, RECEIPT_BYTES, type OpFilter, type OpPatch } from "../services/budget.js";
 
@@ -76,7 +82,11 @@ export function registerBudgetRoutes(hub: Hub) {
   budget.ideas = new BudgetIdeas(hub, () => budget.touch());
   const reports = new BudgetReports(db, budget);
   const shared = new SharedBook(db, budget);
+  const savings = new Savings(db, budget);
+  const story = new BudgetStory(db, budget);
+  const ai = new BudgetAi(budget, hub.config);
   const bank = new BankSync(db, budget, hub.dataDir);
+  budget.upgrade(`1:${MERCHANTS}`);
   const url = (p: string) => `/api/budget${p}`;
 
   const fail = (reply: FastifyReply, e: unknown) => {
@@ -112,7 +122,7 @@ export function registerBudgetRoutes(hub: Hub) {
   app.get(url("/settings"), read(() => budget.settings()));
   app.put(
     url("/settings"),
-    { schema: { body: object({ payday: orNull({ type: "integer", minimum: 1, maximum: 31 }), weekend: { type: "string", enum: ["none", "before", "after"] }, lowBalance: orNull(cents), alertEnvelope: bool, envelopeWarn: orNull({ type: "integer", minimum: 50, maximum: 99 }), alertRise: bool, alertUnusual: bool, renewalDays: orNull({ type: "integer", minimum: 1, maximum: 60 }), staleDays: orNull({ type: "integer", minimum: 3, maximum: 120 }) }) } },
+    { schema: { body: object({ payday: orNull({ type: "integer", minimum: 1, maximum: 31 }), weekend: { type: "string", enum: ["none", "before", "after"] }, lowBalance: orNull(cents), weekHours: { type: "integer", minimum: 1, maximum: 60 }, alertEnvelope: bool, envelopeWarn: orNull({ type: "integer", minimum: 50, maximum: 99 }), alertRise: bool, alertUnusual: bool, renewalDays: orNull({ type: "integer", minimum: 1, maximum: 60 }), staleDays: orNull({ type: "integer", minimum: 3, maximum: 120 }) }) } },
     act((req: B<Partial<Omit<BudgetSettings, "detectedPayday">>>) => budget.saveSettings(req.body)),
   );
 
@@ -181,7 +191,40 @@ export function registerBudgetRoutes(hub: Hub) {
   app.get(url("/duplicates"), read(() => budget.duplicates()));
   app.post(url("/duplicates/keep"), { schema: { body: object({ a: id, b: id }, ["a", "b"]) } }, act((req: B<{ a: string; b: string }>) => (budget.notDuplicate(req.body.a, req.body.b), { kept: true })));
   app.get(url("/merchants"), read(() => budget.merchants()));
-  app.post(url("/merchants/sort"), { schema: { body: object({ key: { type: "string", minLength: 2, maxLength: 200 }, categoryId: id }, ["key", "categoryId"]) } }, act((req: B<{ key: string; categoryId: string }>) => ({ changed: budget.sortMerchant(req.body.key, req.body.categoryId) })));
+  app.post(url("/merchants/sort"), { schema: { body: object({ key: { type: "string", minLength: 2, maxLength: 200 }, categoryId: id }, ["key", "categoryId"]) } }, act((req: B<{ key: string; categoryId: string }>) => budget.sortMerchant(req.body.key, req.body.categoryId)));
+  app.post(url("/merchants/unsort"), { schema: { body: object({ ids, rule: orNull(id) }, ["ids", "rule"]) } }, act((req: B<{ ids: string[]; rule: string | null }>) => ({ changed: budget.unsortMerchant(req.body.ids, req.body.rule) })));
+
+  app.get(url("/sorting"), read((): BudgetSorting => {
+    ai.wake();
+    const transfers = savings.doubts();
+    // A doubtful transfer to a savings account is asked once, as a transfer.
+    return { shops: budget.merchants().filter((m) => !transfers.length || m.proposal !== "saving"), transfers, ...budget.sortedShare(), ai: ai.state() };
+  }));
+
+  // ── Savings ──
+  const percent = { type: "number", minimum: 0, maximum: 20 } as const;
+  const product = { type: "string", enum: KINDS } as const;
+  const livret = { name, kind: product, cents, date: dateSchema, openedOn: orNull(dateSchema), percent: orNull(percent), follow: bool, match: { type: "string", maxLength: 60 } };
+  type Livret = Parameters<Savings["save"]>[1];
+  app.get(url("/savings"), read(() => savings.state()));
+  app.post(url("/savings"), { schema: { body: object(livret, ["name", "kind", "cents"]) } }, act((req: B<Livret>, reply) => (day(req.body.date), day(req.body.openedOn), savings.save(null, req.body), reply.code(201).send(savings.state()))));
+  app.put(url("/savings/:id"), { schema: { params: idParams, body: object({ name, kind: product, openedOn: livret.openedOn, percent: livret.percent, follow: bool, match: livret.match }) } }, act((req: PB<Livret>) => (day(req.body.openedOn), savings.save(req.params.id, req.body), savings.state())));
+  app.post(url("/savings/settle"), { schema: { body: object({ operationId: id, accountId: orNull(id) }, ["operationId", "accountId"]) } }, act((req: B<{ operationId: string; accountId: string | null }>) => (savings.settle(req.body.operationId, req.body.accountId), { settled: true })));
+  app.put(url("/savings/rates"), { schema: { body: object({ kind: product, from: dateSchema, percent: orNull(percent) }, ["kind", "from", "percent"]) } }, act((req: B<{ kind: BudgetSavingsKind; from: string; percent: number | null }>) => (day(req.body.from), savings.setRate(req.body.kind, req.body.from, req.body.percent), savings.state())));
+
+  // ── Where the money goes ──
+  app.get(url("/insights"), read(() => story.insights()));
+  app.get(
+    url("/flow"),
+    { schema: { querystring: query({ from: month, to: month }, ["from", "to"]) } },
+    read((req: FastifyRequest<{ Querystring: { from: string; to: string } }>) => {
+      const n = monthsBetween(req.query.from, req.query.to);
+      if (n < 1 || n > 60) throw new BudgetError("Choisis une période d'un mois à cinq ans.");
+      const end = dayOf(req.query.to, 31);
+      return story.flow(`${req.query.from}-01`, end > budget.today() ? budget.today() : end);
+    }),
+  );
+  app.get(url("/year"), { schema: { querystring: query({ year: { type: "integer", minimum: 1990, maximum: 2200 } }) } }, read((req: FastifyRequest<{ Querystring: { year?: number } }>) => story.year(req.query.year)));
 
   // ── Receipts ──
   app.get(url("/operations/:id/receipts"), { schema: { params: idParams } }, read((req: P) => budget.receipts(req.params.id)));
@@ -301,13 +344,22 @@ export function registerBudgetRoutes(hub: Hub) {
     bodyLimit: FILE_LIMIT,
   };
   const parse = (b: FileBody) => {
-    const text = decode(Buffer.from(b.content, "base64"));
-    const type = fileKind(text);
+    const data = Buffer.from(b.content, "base64");
+    const sheet = isXlsx(data);
+    if (data.subarray(0, 4).toString("hex") === "d0cf11e0") throw new BudgetError("Cet ancien fichier Excel (.xls) ne se lit pas ici : choisis le format CSV, OFX ou Excel .xlsx.");
+    if (data.subarray(0, 5).toString("latin1") === "%PDF-") throw new BudgetError("Un relevé PDF ne se lit pas ici : sur le site de ta banque, télécharge les opérations au format CSV, OFX ou Excel.");
+    const text = sheet ? "" : decode(data);
+    const type = sheet ? "csv" : fileKind(text);
     let statements: Statement[];
     let map: BudgetMapping | null = null;
     let table: { rows: string[][] } | null = null;
     if (type === "csv") {
-      const t = parseCsv(text);
+      let t;
+      try {
+        t = sheet ? readXlsx(data) : parseCsv(text);
+      } catch {
+        throw new BudgetError("Ce fichier Excel est illisible : choisis plutôt le format CSV.");
+      }
       table = t;
       map = b.mapping ?? null;
       if (!map) {
@@ -316,7 +368,7 @@ export function registerBudgetRoutes(hub: Hub) {
         const at = kept?.header ? t.rows.slice(0, 40).findIndex((r) => r.join("|") === kept.header.join("|")) : -1;
         map = at >= 0 ? { ...kept!.mapping, headerRow: at } : guessMapping(t);
       }
-      statements = [readCsv(t, map)];
+      statements = readCsvs(t, map);
     } else statements = type === "ofx" ? readOfx(text) : [readQif(text)];
     const index = Math.min(b.statement ?? 0, statements.length - 1);
     return { type, statements, index, statement: statements[index]!, map, table };
@@ -344,7 +396,7 @@ export function registerBudgetRoutes(hub: Hub) {
         counts,
         from: dates[0] ?? null,
         to: dates[dates.length - 1] ?? null,
-        rows: s.rows.map((x, i) => ({ date: x.date, cents: x.cents, label: cleanLabel(x.raw), rawLabel: x.raw, state: r.rows[i]!.state, categoryId: r.rows[i]!.categoryId })).slice(0, 300),
+        rows: s.rows.map((x, i) => ({ date: x.date, cents: x.cents, label: shopName(x.raw, x.cents), rawLabel: x.raw, state: r.rows[i]!.state, categoryId: r.rows[i]!.categoryId })).slice(0, 300),
         skipped: s.skipped.slice(0, 50),
         balance: s.balance,
         first: budget.isFirstImport(req.body.accountId),
@@ -369,6 +421,7 @@ export function registerBudgetRoutes(hub: Hub) {
           title: `${r.import.added} opération${r.import.added > 1 ? "s importées" : " importée"} dans ${budget.account(req.body.accountId).name}.`,
           data: { account: budget.account(req.body.accountId).name, added: r.import.added, known: r.import.known, source: p.type },
         });
+      ai.wake();
       return reply.code(201).send(r);
     }),
   );
@@ -397,11 +450,12 @@ export function registerBudgetRoutes(hub: Hub) {
   app.delete(url("/goals/:id"), { schema: { params: idParams } }, act((req: P) => (budget.deleteGoal(req.params.id), { deleted: true })));
 
   // ── Recurring ──
-  const recurring = { label: name, cents, period, date: dateSchema, categoryId: orNull(id), status: { type: "string", enum: ["confirmed", "ignored"] }, endedOn: orNull(dateSchema), remind: orNull({ type: "integer", minimum: 0, maximum: 60 }) };
-  type Recurring = { label?: string; cents?: number; period?: BudgetPeriod; date?: string; categoryId?: string | null; status?: "confirmed" | "ignored"; endedOn?: string | null; remind?: number | null };
+  const recurring = { label: name, cents, period, date: dateSchema, categoryId: orNull(id), status: { type: "string", enum: ["confirmed", "ignored"] }, endedOn: orNull(dateSchema), remind: orNull({ type: "integer", minimum: 0, maximum: 60 }), trialEnd: orNull(dateSchema), notice: orNull({ type: "integer", minimum: 1, maximum: 120 }), commitUntil: orNull(dateSchema), used: bool };
+  type Recurring = { label?: string; cents?: number; period?: BudgetPeriod; date?: string; categoryId?: string | null; status?: "confirmed" | "ignored"; endedOn?: string | null; remind?: number | null; trialEnd?: string | null; notice?: number | null; commitUntil?: string | null; used?: boolean };
   app.get(url("/recurring"), read(() => budget.recurring()));
+  app.get(url("/subscriptions"), read(() => budget.subscriptions()));
   app.post(url("/recurring"), { schema: { body: object(recurring, ["label", "cents", "period", "date"]) } }, act((req: B<Recurring>, reply) => (day(req.body.date), reply.code(201).send(budget.saveRecurring(null, req.body)))));
-  app.patch(url("/recurring/:id"), { schema: { params: idParams, body: object(recurring) } }, act((req: PB<Recurring>) => (day(req.body.date), day(req.body.endedOn), budget.saveRecurring(req.params.id, req.body))));
+  app.patch(url("/recurring/:id"), { schema: { params: idParams, body: object(recurring) } }, act((req: PB<Recurring>) => (day(req.body.date), day(req.body.endedOn), day(req.body.trialEnd), day(req.body.commitUntil), budget.saveRecurring(req.params.id, req.body))));
   app.get(url("/calendar"), { schema: { querystring: query({ month }, ["month"]) } }, read((req: FastifyRequest<{ Querystring: { month: string } }>) => budget.calendar(req.query.month)));
   app.delete(url("/recurring/:id"), { schema: { params: idParams } }, act((req: P) => (budget.deleteRecurring(req.params.id), { deleted: true })));
 
@@ -412,13 +466,41 @@ export function registerBudgetRoutes(hub: Hub) {
   app.get(url("/export.json"), read((_req, reply) => attach(reply, "application/json; charset=utf-8", "json").send(JSON.stringify(budget.exportJson(), null, 2))));
 
   // ── Bank ──
-  const synced = async () => {
-    const r = await bank.sync();
+  /** The browser in front of which the user asked for a reading: banks want to know it is not an automatic one. */
+  const visitor = (req: FastifyRequest): Visitor => {
+    const h = (k: string) => (typeof req.headers[k] === "string" ? (req.headers[k] as string).slice(0, 400) : undefined);
+    return { ip: req.ip, agent: h("user-agent") ?? "", accept: h("accept"), language: h("accept-language"), encoding: h("accept-encoding") };
+  };
+  const synced = async (who: Visitor | null = null) => {
+    const r = await bank.sync(who);
     if (r.added) bus.publish({ type: "budget.imported", level: "success", title: `${r.added} opération${r.added > 1 ? "s reçues" : " reçue"} de la banque.`, data: { added: r.added, source: "bank" } });
     budget.checkAlerts();
+    ai.wake();
     return r;
   };
   app.get(url("/bank"), read(() => bank.state()));
+  // The assistant, step by step: the key made here, the application it opens, whether it can be used.
+  app.post(
+    url("/bank/setup/key"),
+    { schema: { body: { type: "object", additionalProperties: false, properties: { again: bool } } } },
+    read(async (req: B<{ again?: boolean }>, reply) => {
+      if (hub.needAdmin(req, reply)) return reply;
+      await bank.prepare(req.body.again);
+      hub.audit(req.ip, "budget.bank.key", req.body.again ? "new" : "");
+      return bank.state();
+    }),
+  );
+  const callback = { type: "string", maxLength: 300, pattern: "^https?://[^/?#\\s]+/budget/callback$" } as const;
+  app.post(
+    url("/bank/setup/check"),
+    { schema: { body: object({ appId: { type: "string", pattern: "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$" }, redirectUrl: callback }, ["redirectUrl"]) } },
+    read(async (req: B<{ appId?: string; redirectUrl: string }>, reply) => {
+      if (hub.needAdmin(req, reply)) return reply;
+      await bank.check(req.body.appId?.toLowerCase() ?? null, req.body.redirectUrl);
+      if (req.body.appId) hub.audit(req.ip, "budget.bank.application", req.body.appId);
+      return bank.state();
+    }),
+  );
   app.put(
     url("/bank/credentials"),
     { schema: { body: object({ appId: { type: "string", pattern: "^[0-9a-fA-F-]{8,64}$" }, key: { type: "string", minLength: 100, maxLength: 20_000 } }, ["appId", "key"]) } },
@@ -453,7 +535,7 @@ export function registerBudgetRoutes(hub: Hub) {
     { schema: { body: object({ code: { type: "string", minLength: 1, maxLength: 4000 }, state: { type: "string", minLength: 1, maxLength: 200 } }, ["code", "state"]) } },
     read(async (req: B<{ code: string; state: string }>) => {
       await bank.finish(req.body.code, req.body.state);
-      const r = await synced();
+      const r = await synced(visitor(req));
       return { ...r, state: bank.state() };
     }),
   );
@@ -462,11 +544,13 @@ export function registerBudgetRoutes(hub: Hub) {
     { schema: { params: { ...idParams, properties: { id: { type: "string", minLength: 1, maxLength: 200 } } }, body: object({ accountId: orNull(id) }, ["accountId"]) } },
     read((req: PB<{ accountId: string | null }>) => (bank.link(req.params.id, req.body.accountId), bank.state())),
   );
-  app.post(url("/bank/sync"), read(async () => ({ ...(await synced()), state: bank.state() })));
+  app.post(url("/bank/sync"), read(async (req) => ({ ...(await synced(visitor(req))), state: bank.state() })));
   app.delete(url("/bank/sessions/:id"), { schema: { params: idParams } }, read(async (req: P) => (await bank.disconnect(req.params.id), bank.state())));
 
-  hub.every(8 * 60, "budget bank sync", async () => void (await synced()));
+  // Every six hours for each bank: the service knows when the last one was, whatever restarts in between.
+  hub.every(20, "budget bank sync", async () => void (bank.due() && (await synced())));
   hub.every(60, "budget alerts", () => {
+    savings.credit();
     budget.purge();
     budget.checkAlerts();
   });
