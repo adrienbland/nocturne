@@ -89,6 +89,20 @@ test("habit log toggles without a body, rejects bad input", async () => {
   assert.equal(badDate.statusCode, 400);
 });
 
+test("the days before say what was kept", async () => {
+  const { app, auth } = await setup();
+  const h = (await app.inject({ method: "POST", url: "/api/habits", headers: auth, payload: { name: "Lire" } })).json();
+  await app.inject({ method: "POST", url: `/api/habits/${h.id}/log`, headers: auth });
+  const c = (await app.inject({ method: "POST", url: "/api/contracts", headers: auth, payload: { title: "x" } })).json();
+  await app.inject({ method: "POST", url: `/api/contracts/${c.id}/toggle`, headers: auth });
+  const r = (await app.inject({ url: "/api/today/days?days=30", headers: auth })).json();
+  const today = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  assert.deepEqual(r.habits, { [h.id]: [today] });
+  assert.deepEqual(r.contracts, { [today]: 1 });
+  assert.deepEqual(r.focus, {});
+  assert.equal((await app.inject({ url: "/api/today/days?days=9000", headers: auth })).statusCode, 400);
+});
+
 test("an address written another way does not go around the login", async () => {
   const { app } = await setup();
   for (const url of ["/api/contracts", "/%61pi/contracts", "/%61%70%69/contracts", "/ap%69/budget/export.json", "/%61pi/server/overview", "/%61pi/nothing", "//api/contracts", "/API/contracts"]) {

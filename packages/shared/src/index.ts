@@ -109,6 +109,18 @@ export interface TodaySummary {
   focus: { active: FocusSession | null; minutesToday: number; sessionsToday: number };
 }
 
+/** What the days before held, one entry a day that has something (GET /api/today/days). */
+export interface DaysLog {
+  /** First day asked, YYYY-MM-DD. */
+  from: string;
+  /** Contracts kept per day. */
+  contracts: Record<string, number>;
+  /** Days each active habit was kept, oldest first. */
+  habits: Record<string, string[]>;
+  /** Minutes of focus per day. */
+  focus: Record<string, number>;
+}
+
 /** Result attached to any action that changed XP (null when nothing changed). */
 export interface XpChange {
   profile: RpgProfile;
