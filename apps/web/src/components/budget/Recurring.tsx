@@ -3,11 +3,12 @@ import { useState } from "react";
 import { useT } from "../../i18n";
 import { todayLocal } from "../../lib/date";
 import { toast } from "../../lib/menu";
-import { Dialog, Empty, Field, FlipList, LoadError, PageHeader, SectionTitle, Segmented, Skeleton } from "../ui";
+import { Dialog, Field, FlipList, LoadError, PageHeader, SectionTitle, Segmented, Skeleton } from "../ui";
 import { centsInput, euro, fmtDay, fmtDayFull, fmtMonth, fmtSpan, send, typedCents, useBudgetAction, useSettings, useSubscriptions, locale } from "./data";
 import { CancelDialog } from "./Cancel";
 import { PaymentCalendar } from "./Calendar";
 import { BigMoney, CategoryField, MoneyInput, Shop, useCategoryName } from "./parts";
+import { Bare } from "./vault/Bare";
 import { ChainBreaks, ChainWall, Relief, until, Weight } from "./vault/Chains";
 import { Fallen, Register } from "./vault/Register";
 import { relief } from "./vault/sums";
@@ -60,7 +61,9 @@ export function Recurring() {
       {q.isPending ? (
         <Skeleton className="h-80" />
       ) : !all.length ? (
-        <Empty title={t("budget.noRecurring")}>{t("budget.noRecurringLead")}</Empty>
+        <Bare what="chains" title={t("budget.noRecurring")}>
+          {t("budget.noRecurringLead")}
+        </Bare>
       ) : (
         <div className="space-y-20">
           {mine.length > 0 && (

@@ -9,13 +9,14 @@ import { sound } from "../../lib/sound";
 import { useMenu } from "../ContextMenu";
 import { Bars } from "../charts";
 import { Icon } from "../Icon";
-import { Empty, Field, LoadError, PageHeader, Skeleton } from "../ui";
+import { Field, LoadError, PageHeader, Skeleton } from "../ui";
 import { CategoriesDialog } from "./Categories";
 import { addMonth, centsInput, euro, fmtDay, fmtDayFull, fmtMonth, linkClass, send, thisMonth, typedCents, useAccounts, useBudgetAction, useCategories, useDelete, useDuplicates, useInsights, useLearning, useOperations, useTags } from "./data";
 import { OperationDialog } from "./OperationForm";
 import { Amount, CategoryDialog, MoneyInput, Shop, useCategoryName, useWhy } from "./parts";
 import { ExpenseDialog } from "./Shared";
 import { BulkDialog, DuplicatesDialog } from "./Sorting";
+import { Bare, Bring } from "./vault/Bare";
 import { daysIn } from "./vault/sums";
 
 const FILTERS = ["q", "account", "category", "month", "from", "to", "min", "max", "way", "tag", "status", "sort", "page"] as const;
@@ -249,7 +250,11 @@ export function Operations() {
       ) : q.isPending ? (
         <Skeleton className="mt-6 h-96" />
       ) : !items.length ? (
-        <Empty title={t(filtered ? "budget.nothingFound" : "budget.noOperations")}>{t(filtered ? "budget.nothingFoundLead" : "budget.noOperationsLead")}</Empty>
+        <div className="mt-10">
+          <Bare what="book" title={t(filtered ? "budget.nothingFound" : "budget.noOperations")} action={!filtered && <Bring />}>
+            {t(filtered ? "budget.nothingFoundLead" : "budget.noOperationsLead")}
+          </Bare>
+        </div>
       ) : (
         <div className={`transition-opacity ${q.isPlaceholderData ? "opacity-60" : ""} ${picked.size ? "pb-24" : ""}`}>
           <div className="v-register paper -mx-2 mt-6 px-3 pb-8 pt-5 sm:mx-0 sm:px-6">

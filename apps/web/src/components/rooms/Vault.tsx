@@ -396,8 +396,8 @@ function Hoard({ eye }: { eye: boolean }) {
   );
 }
 /** The tide of the coming weeks, in chalk. */
-function Slate({ o }: { o: BudgetOverview }) {
-  const d = o.forecast.slice(0, 62);
+function Slate({ days: all }: { days: BudgetOverview["forecast"] }) {
+  const d = all.slice(0, 62);
   const [W, H] = [224, 120];
   const top = Math.max(1, ...d.map((x) => x.likely));
   const low = Math.min(0, ...d.map((x) => x.likely));
@@ -662,8 +662,8 @@ export function VaultRoom() {
   });
 
   /* The great scale: this month */
-  const now = o?.months.at(-1);
-  if (now) {
+  const now = o?.months.at(-1) ?? { income: 0, spent: 0 };
+  {
     const most = Math.max(1, now.income, now.spent);
     objects.push({
       id: "scale",
@@ -691,7 +691,7 @@ export function VaultRoom() {
         y: F - 40,
         w: 29,
         h: 98,
-        label: fmtMonth(m.month),
+        label: fmtMonth(m.month).replace(/^./, (c) => c.toUpperCase()),
         value: t("vault.room.spent", { amount: euro(m.spent, { round: true }) }),
         to: `/budget/operations?month=${m.month}`,
         main: here(S.year) && (m.spent === most || i === months.length - 1),
@@ -699,21 +699,21 @@ export function VaultRoom() {
         children: <Pile level={1} h={Math.max(6, (m.spent / most) * 82)} seed={i} ghost={false} className="absolute inset-x-0 bottom-0 w-full" />,
       }),
     );
-    const low = o.forecast.reduce((a, b) => (b.likely < a.likely ? b : a), o.forecast[0]!);
-    objects.push({
-      id: "slate",
-      x: P.slate,
-      y: F - 47,
-      w: 224,
-      h: 120,
-      label: t("budget.whatIf"),
-      value: low ? t("vault.room.low", { amount: euro(low.likely, { round: true }), date: fmtDay(low.date) }) : "…",
-      to: "/budget/forecast",
-      main: here(S.what),
-      className: "room-flat vr-lift",
-      children: <Slate o={o} />,
-    });
   }
+  const low = o?.forecast.reduce((a, b) => (b.likely < a.likely ? b : a), o.forecast[0]!);
+  objects.push({
+    id: "slate",
+    x: P.slate,
+    y: F - 47,
+    w: 224,
+    h: 120,
+    label: t("budget.whatIf"),
+    value: low && t("vault.room.low", { amount: euro(low.likely, { round: true }), date: fmtDay(low.date) }),
+    to: "/budget/forecast",
+    main: here(S.what),
+    className: "room-flat vr-lift",
+    children: <Slate days={o?.forecast ?? []} />,
+  });
 
   /* Friends */
   people.forEach((p, i) =>

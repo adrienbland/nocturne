@@ -5,9 +5,10 @@ import { useT } from "../../i18n";
 import { todayLocal } from "../../lib/date";
 import { toast } from "../../lib/menu";
 import { sound } from "../../lib/sound";
-import { Dialog, Empty, Field, LoadError, PageHeader, SectionTitle, Skeleton, SwitchRow } from "../ui";
+import { Dialog, Field, LoadError, PageHeader, SectionTitle, Skeleton, SwitchRow } from "../ui";
 import { centsInput, euro, fmtDay, fmtRate, fmtSpan, linkClass, send, typedCents, useBudgetAction, useSavings } from "./data";
 import { BigMoney, MoneyInput } from "./parts";
+import { Bare } from "./vault/Bare";
 import { Worth } from "./vault/Drawn";
 import { Coin } from "./vault/pieces";
 import { Cushion, Grow, Niches } from "./vault/Niches";
@@ -39,7 +40,9 @@ export function SavingsPage() {
         }
       />
       {!s.accounts.length ? (
-        <Empty title={t("budget.noSavings")}>{t("budget.noSavingsLead")}</Empty>
+        <Bare what="niches" title={t("budget.noSavings")}>
+          {t("budget.noSavingsLead")}
+        </Bare>
       ) : (
         <div className="space-y-16 md:space-y-20">
           <section className="grid items-end gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">

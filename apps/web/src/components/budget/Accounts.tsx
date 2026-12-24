@@ -4,11 +4,12 @@ import { Link } from "wouter";
 import { useT } from "../../i18n";
 import { fmtAgo, todayLocal } from "../../lib/date";
 import { toast } from "../../lib/menu";
-import { Dialog, Empty, Field, LoadError, PageHeader, SectionTitle, Skeleton } from "../ui";
+import { Dialog, Field, LoadError, PageHeader, SectionTitle, Skeleton } from "../ui";
 import { Bank } from "./Bank";
 import { centsInput, euro, fmtDayFull, send, typedCents, useAccounts, useBudgetAction, useImports } from "./data";
 import { DropZone, ImportDialog, KindPicker } from "./Import";
 import { BigMoney, MoneyInput } from "./parts";
+import { Bare } from "./vault/Bare";
 import { Door, Slot } from "./vault/Doors";
 
 export function Accounts() {
@@ -36,7 +37,8 @@ export function Accounts() {
         {q.isPending ? (
           <Skeleton className="h-64" />
         ) : !open.length ? (
-          <Empty
+          <Bare
+            what="safes"
             title={t("budget.noAccount")}
             action={
               <Link className="pill-ivory" href="/budget/start">
@@ -45,7 +47,7 @@ export function Accounts() {
             }
           >
             {t("budget.noAccountLead")}
-          </Empty>
+          </Bare>
         ) : (
           <section>
             <BigMoney cents={open.reduce((n, a) => n + a.balance, 0)} className="text-[clamp(3.6rem,9vw,6.5rem)] text-ivory-50" />

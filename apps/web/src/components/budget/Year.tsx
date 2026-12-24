@@ -6,9 +6,10 @@ import { toast } from "../../lib/menu";
 import { sound } from "../../lib/sound";
 import { calmMotion } from "../../lib/transition";
 import { Dial } from "../charts";
-import { Empty, LoadError, PageHeader, Segmented, Skeleton, Switch } from "../ui";
+import { LoadError, PageHeader, Segmented, Skeleton, Switch } from "../ui";
 import { euro, fmtDay, fmtDayFull, fmtMonth, fmtPercent, operationsLink, useYear } from "./data";
 import { BigMoney, Shop } from "./parts";
+import { Bare, Bring } from "./vault/Bare";
 import { Months } from "./vault/Drawn";
 import { keepsake } from "./vault/Keepsake";
 import { Coin, Pile } from "./vault/pieces";
@@ -30,7 +31,7 @@ export function YearPage() {
         title={t("budget.yearTitle", { year: y.year })}
         action={years.length > 1 ? <Segmented label={t("budget.yearPick")} value={String(y.year)} options={years.map((n) => [String(n), String(n)] as const)} onChange={(n) => setParams({ year: n }, { replace: true })} /> : undefined}
       />
-      {!y.operations ? <Empty title={t("budget.yearEmpty")}>{t("budget.noOperationsLead")}</Empty> : <Story key={y.year} y={y} dim={q.isPlaceholderData} />}
+      {!y.operations ? <Bare what="piles" title={t("budget.yearEmpty")} action={<Bring />}>{t("budget.noOperationsLead")}</Bare> : <Story key={y.year} y={y} dim={q.isPlaceholderData} />}
     </>
   );
 }

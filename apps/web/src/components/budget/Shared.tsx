@@ -8,9 +8,10 @@ import { copyText, toast } from "../../lib/menu";
 import { sound } from "../../lib/sound";
 import { MenuButton } from "../ContextMenu";
 import { Icon } from "../Icon";
-import { Dialog, Empty, Field, LoadError, PageHeader, SectionTitle, Segmented, Skeleton } from "../ui";
+import { Dialog, Field, LoadError, PageHeader, SectionTitle, Segmented, Skeleton } from "../ui";
 import { centsInput, euro, fmtDay, fmtDayFull, linkClass, locale, send, typedCents, useBudgetAction, useShared } from "./data";
 import { BigMoney, MoneyInput } from "./parts";
+import { Bare } from "./vault/Bare";
 import { fly } from "./vault/carry";
 import { seatOf, Seats } from "./vault/Seats";
 
@@ -48,7 +49,9 @@ export function Shared() {
       {!d ? (
         <Skeleton className="h-80" />
       ) : !d.people.length ? (
-        <Empty title={t("budget.noShared")}>{t("budget.noSharedLead")}</Empty>
+        <Bare what="friends" title={t("budget.noShared")}>
+          {t("budget.noSharedLead")}
+        </Bare>
       ) : (
         <div className="space-y-16">
           <section>

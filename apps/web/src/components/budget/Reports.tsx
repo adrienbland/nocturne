@@ -3,9 +3,10 @@ import { useState, type ReactNode } from "react";
 import { Link, useLocation, useSearchParams } from "wouter";
 import { useT } from "../../i18n";
 import { Icon } from "../Icon";
-import { Empty, LoadError, PageHeader, SectionTitle, Segmented, Skeleton } from "../ui";
+import { LoadError, PageHeader, SectionTitle, Segmented, Skeleton } from "../ui";
 import { addMonth, euro, fmtDay, fmtMonth, fmtPercent, linkClass, monthEnd, operationsLink, thisMonth, useAccounts, useFlow, useInsights, useReport } from "./data";
 import { BigMoney, useCategoryName } from "./parts";
+import { Bare, Bring } from "./vault/Bare";
 import { Living, Months, Worth } from "./vault/Drawn";
 import { Days, MoneyFlow } from "./vault/Flow";
 import { Scale } from "./vault/pieces";
@@ -113,7 +114,9 @@ export function Reports() {
       ) : !r ? (
         <Skeleton className="h-96" />
       ) : !some ? (
-        <Empty title={t("budget.reportEmpty")}>{r.first ? t("budget.reportEmptyLead", { month: fmtMonth(r.first) }) : t("budget.noOperationsLead")}</Empty>
+        <Bare what="scale" title={t("budget.reportEmpty")} action={!r.first && <Bring />}>
+          {r.first ? t("budget.reportEmptyLead", { month: fmtMonth(r.first) }) : t("budget.noOperationsLead")}
+        </Bare>
       ) : (
         <div className={`space-y-16 transition-opacity md:space-y-20 ${q.isPlaceholderData ? "opacity-60" : ""}`}>
           <Result r={r} compared={compared} />

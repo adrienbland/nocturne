@@ -54,9 +54,9 @@ export const ROOMS: Record<string, Place | undefined> = {
       "/budget/forecast": { x: 3680, phone: 640 },
       "/budget/shared": { x: 4140, phone: 640 },
       "/budget/accounts": { x: 4600, phone: 640 },
-      "/budget/start": { x: 0, h: "band", phone: 640 },
-      "/budget/bank": { x: 4600, h: "band", phone: 640 },
-      "/budget/callback": { x: 4600, h: "band", phone: 640 },
+      "/budget/start": { x: 460, phone: 220 },
+      "/budget/bank": { x: 4600, phone: 640 },
+      "/budget/callback": { x: 4600, phone: 640 },
     },
   },
   server: {

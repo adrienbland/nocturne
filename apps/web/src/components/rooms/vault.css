@@ -23,6 +23,13 @@
 }
 
 /* The round door */
+.vr-press .room-tag {
+  top: 88%;
+}
+.vr-brick .room-tag {
+  top: 460%;
+}
+
 .vr-press {
   border-radius: 50%;
 }

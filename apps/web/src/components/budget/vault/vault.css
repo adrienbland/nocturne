@@ -1432,3 +1432,24 @@
   color: #d9b765;
   font-size: 20px;
 }
+
+/* ── A page with nothing on it yet ── */
+.v-bare-art {
+  display: flex;
+  height: clamp(8rem, 20vw, 11.5rem);
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2.2rem;
+  opacity: 0.6;
+  filter: grayscale(1);
+  transition:
+    opacity 0.3s,
+    filter 0.3s;
+}
+.v-bare-art > svg {
+  max-width: 100%;
+}
+.v-bare:is(:hover, :focus-within) .v-bare-art {
+  opacity: 1;
+  filter: none;
+}
