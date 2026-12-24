@@ -115,13 +115,13 @@ export function WorkshopView({ run, host, rows, title, party, onPartyEnd }: { ru
   };
   const say = (s: Spot) =>
     t(`lab.w.${s}.what` as MessageKey, {
-      n: input.train.toLocaleString("fr-FR"),
+      n: s === "queue" ? queue : s === "apprentices" ? small.n : input.train.toLocaleString("fr-FR"),
+      a: small.working,
       t: s === "furnace" ? bytes(gpu?.total ?? 0) : input.test.toLocaleString("fr-FR"),
       l: input.arch?.layers ?? 24,
       hot: HOT,
       w: Math.round(gpu?.watts ?? 0),
       m: bytes(gpu?.used ?? 0),
-      ...(s === "queue" ? { n: queue } : s === "apprentices" ? { n: small.n, a: small.working } : {}),
       pass: input.train ? Math.floor(input.seen / input.train) + 1 : 1,
     });
   return (
