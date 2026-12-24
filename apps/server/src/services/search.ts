@@ -21,7 +21,6 @@ const SOURCES: Source[] = [
   ["mail", "SELECT id, subject AS title, excerpt AS detail FROM mail_items ORDER BY received_at DESC LIMIT 1000", () => "/exams"],
   ["project", "SELECT name AS id, title, goal AS detail FROM forge_projects WHERE hidden = 0", (r) => `/projects/${encodeURIComponent(r.id)}`],
   ["task", "SELECT project AS id, title, project AS detail FROM forge_tasks ORDER BY done, position LIMIT 2000", (r) => `/projects/${encodeURIComponent(r.id)}`],
-  ["series", "SELECT s.id, s.title, REPLACE(TRIM(COALESCE(c.alt_json, ''), '[]\"'), '\",\"', ', ') AS detail FROM reading_series s LEFT JOIN reading_catalog c ON c.id = s.catalog_id", (r) => `/reading/s/${r.id}`],
   ["event", "SELECT id, title, type AS detail FROM hub_events ORDER BY id DESC LIMIT 1500", () => "/server/log"],
 ];
 
