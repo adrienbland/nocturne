@@ -13,12 +13,29 @@ const load = {
   today: () => import("./Balcony"),
   server: () => import("./Tower"),
   school: () => import("./Library"),
+  forge: () => import("./Smithy"),
   money: () => import("./Vault"),
 };
 const Balcony = lazy(() => load.today().then((m) => ({ default: m.Balcony })));
 const Tower = lazy(() => load.server().then((m) => ({ default: m.Tower })));
 const LibraryRoom = lazy(() => load.school().then((m) => ({ default: m.LibraryRoom })));
 const VaultRoom = lazy(() => load.money().then((m) => ({ default: m.VaultRoom })));
+
+const Smithy = lazy(() => load.forge().then((m) => ({ default: m.Smithy })));
+
+/** The Forge; a project or a file in hand only keeps a strip of its wall. */
+const FORGE: Record<string, Spot> = {
+  "/projects": { x: 0, h: "full", phone: 780 },
+  "/git": { x: 860, phone: 880 },
+  "/github": { x: 1700, phone: 940 },
+  "/code": { x: 2560, phone: 640 },
+  "/journal": { x: 3400, phone: 560 },
+};
+const deep: Record<string, Spot> = { "/projects": { x: 210, h: "band", phone: 470 }, "/code": { x: 2660, h: "band", phone: 540 } };
+const forgeSpots = () => {
+  const [, top] = /^(\/projects|\/code)\/./.exec(location.pathname) ?? [];
+  return top ? { ...FORGE, [decodeURIComponent(location.pathname)]: deep[top]! } : FORGE;
+};
 
 /** A book in hand: the eye stands before the shelf of its block, one step further for each number. */
 const units = Object.fromEntries(
@@ -57,6 +74,12 @@ export const ROOMS: Record<string, Place | undefined> = {
       "/budget/start": { x: 460, phone: 220 },
       "/budget/bank": { x: 4600, phone: 640 },
       "/budget/callback": { x: 4600, phone: 640 },
+    },
+  },
+  forge: {
+    room: Smithy,
+    get spots() {
+      return forgeSpots();
     },
   },
   server: {
