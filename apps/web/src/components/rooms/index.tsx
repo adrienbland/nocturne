@@ -109,7 +109,7 @@ export const ROOMS: Record<string, Place | undefined> = {
   // The sanctuary and the constellation are scenes of their own. The place of the games is kept at x 2700.
   rpg: {
     room: Hall,
-    spots: { "/grimoire": { x: 0, h: "full", phone: 700 }, "/bosses": { x: 900, phone: 640 }, "/relics": { x: 1800, phone: 560 } },
+    spots: { "/grimoire": { x: 0, h: "full", phone: 700 }, "/bosses": { x: 900, phone: 640 }, "/relics": { x: 1800, phone: 560 }, "/games": { x: 2700, phone: 560 } },
   },
   server: {
     room: Tower,

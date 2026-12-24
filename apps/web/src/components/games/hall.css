@@ -1,0 +1,227 @@
+/* The hall of the gates (page /games). */
+.hall-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 1.5rem 2.5rem;
+  align-items: center;
+  margin-bottom: 2rem;
+}
+.hall-day {
+  display: grid;
+  gap: 1.1rem;
+  min-height: 15rem;
+  padding: 1.6rem clamp(1.2rem, 3vw, 2.2rem) 1.7rem;
+}
+.hall-day > div:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.2rem;
+}
+.hall-day-what {
+  width: 100%;
+  font-size: 15px;
+  color: #5b4b33;
+}
+.hall-day h2 {
+  font-size: clamp(1.9rem, 4.4vw, 3.4rem);
+  line-height: 0.95;
+}
+.hall-day .voice {
+  max-width: 46ch;
+  font-size: 1.05rem;
+}
+.hall-stamp {
+  padding: 0.35rem 0.75rem;
+  color: #b3162d;
+  border: 2px solid currentColor;
+  border-radius: 3px;
+  transform: rotate(-3deg);
+}
+.hall-day-low {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.9rem 1.4rem;
+}
+.hall-day-low > button {
+  min-height: 2.9rem;
+  padding-inline: 1.3rem;
+}
+/* Fourteen small windows: those of the days it was played are lit. */
+.hall-days {
+  display: flex;
+  gap: 5px;
+}
+.hall-days li {
+  width: 13px;
+  height: 24px;
+  border-radius: 7px 7px 1px 1px;
+  background: repeating-linear-gradient(0deg, rgb(90 66 28 / 0.4) 0 1px, transparent 1px 4px);
+  box-shadow: inset 0 0 0 1px rgb(90 66 28 / 0.5);
+}
+.hall-days li[data-done] {
+  background: #1b1714;
+  box-shadow: none;
+}
+.hall-days li[data-now]:not([data-done]) {
+  box-shadow: inset 0 0 0 2px #b3162d;
+}
+
+.hall-whole {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 1.8rem;
+}
+.hall-whole > b {
+  font-size: clamp(7rem, 13vw, 12rem);
+  line-height: 0.8;
+}
+.hall-whole > b[data-none],
+.hall-row b[data-none] {
+  color: transparent;
+  -webkit-text-stroke: 1.5px rgb(var(--ivory-500));
+}
+.hall-whole h2 {
+  font-size: 1.15rem;
+  line-height: 1.25;
+}
+.hall-whole p {
+  margin-top: 0.5rem;
+  font-size: 15px;
+  line-height: 1.45;
+  color: rgb(var(--ivory-300));
+}
+
+.hall-wall {
+  background: #0b0a0d;
+  border-radius: 6px;
+  overflow: hidden;
+  color: #f2ede3;
+}
+.hall-wall ul {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(11rem, 1fr);
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+}
+.hall-gate {
+  scroll-snap-align: start;
+}
+.hall-gate button {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  width: 100%;
+  height: 100%;
+  text-align: left;
+  outline-offset: -4px;
+  transition: background-color 0.15s;
+}
+.hall-gate button:hover {
+  background: rgb(242 237 227 / 0.05);
+}
+.hall-gate button:active .hall-arch {
+  transform: scale(0.985);
+}
+.hall-arch {
+  display: block;
+  width: 100%;
+  height: clamp(17rem, 25vw, 24rem);
+  transition: transform 0.12s;
+}
+.hall-words {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  align-content: start;
+  padding: 0.9rem 1rem 1.2rem;
+}
+.hall-name {
+  font-size: 1.08rem;
+  line-height: 1.2;
+}
+.hall-short {
+  margin-top: 0.35rem;
+  font-size: 14px;
+  line-height: 1.4;
+  color: #cfc9be;
+}
+.hall-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.75rem;
+  align-self: end;
+  margin-top: 1rem;
+}
+.hall-row b {
+  font-size: 2.9rem;
+  line-height: 0.78;
+}
+.hall-row b[data-none] {
+  -webkit-text-stroke-color: #8f887b;
+}
+.hall-figures {
+  display: grid;
+  font-size: 13px;
+  color: #b5b0a8;
+}
+.hall-figures .figure {
+  font-size: 1.3rem;
+  line-height: 1.05;
+  color: #f2ede3;
+}
+.hall-last {
+  width: 3.6rem;
+  height: 1.6rem;
+  margin-left: auto;
+}
+.hall-last rect {
+  fill: #6b6760;
+}
+.hall-last rect:last-child {
+  fill: #f2ede3;
+}
+.hall-last rect[data-red] {
+  fill: #d7263d;
+}
+.hall-red {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.8rem;
+  font-size: 13px;
+  color: #f0707f;
+}
+.hall-red i {
+  width: 8px;
+  height: 8px;
+  rotate: 45deg;
+  background: #d7263d;
+}
+@media (max-width: 1023px) {
+  .hall-top {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 767px) {
+  .hall-wall {
+    margin-inline: -1rem;
+    border-radius: 0;
+  }
+  .hall-wall ul {
+    grid-auto-columns: 66vw;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .hall-gate {
+    scroll-snap-align: center;
+  }
+  .hall-arch {
+    height: 21rem;
+  }
+  .hall-whole > b {
+    font-size: 6.4rem;
+  }
+}

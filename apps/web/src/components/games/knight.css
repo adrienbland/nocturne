@@ -1,0 +1,156 @@
+.kn {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1.4rem;
+  padding-top: 3.5rem;
+  background:
+    radial-gradient(60vmin 40vmin at 50% 40%, rgb(242 237 227 / 0.1), transparent),
+    repeating-linear-gradient(0deg, rgb(242 237 227 / 0.025) 0 1px, transparent 1px 5px),
+    #0b0b0d;
+}
+.kn-lean {
+  perspective: 1500px;
+}
+.kn-board {
+  position: relative;
+  display: grid;
+  grid-template: repeat(var(--n), 1fr) / repeat(var(--n), 1fr);
+  width: min(76vh, 94vw, 46rem);
+  aspect-ratio: 1;
+  outline: none;
+  transform: rotateX(17deg);
+  transform-origin: 50% 60%;
+  background: #1a1a1e;
+  box-shadow:
+    0 0 0 3px #0b0b0d,
+    0 0 0 5px rgb(242 237 227 / 0.5),
+    0 0 0 15px #1f1b1c,
+    0 0 0 16px rgb(242 237 227 / 0.28),
+    0 34px 0 10px #100e0f,
+    0 80px 90px 10px #000;
+  animation: kn-in 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes kn-in {
+  from { transform: rotateX(62deg) translateY(12%) scale(0.86); opacity: 0; }
+}
+:root[data-life="0"] .kn-board {
+  animation: none;
+}
+.kn-cell {
+  position: relative;
+  min-width: 0;
+  background: #cfc6b4;
+  cursor: default;
+}
+.kn-cell[data-dark] {
+  background: repeating-linear-gradient(135deg, #2e2d32 0 2px, #232227 2px 5px);
+}
+.kn-cell[data-danger]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(45deg, rgb(215 38 61 / 0.85) 0 2px, rgb(215 38 61 / 0.2) 2px 7px);
+}
+.kn-cell[data-dark][data-danger]::before {
+  background: repeating-linear-gradient(45deg, rgb(215 38 61 / 0.95) 0 2px, rgb(124 20 35 / 0.45) 2px 7px);
+}
+.kn-cell[data-reach] {
+  cursor: pointer;
+}
+.kn-cell[data-reach]::after {
+  content: "";
+  position: absolute;
+  inset: 33%;
+  border-radius: 50%;
+  background: #0e0e10;
+  box-shadow: 0 0 0 2px #f2ede3;
+  transition: inset 0.14s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.kn-cell[data-reach][data-danger]::after {
+  background: #7c1423;
+  box-shadow: 0 0 0 2px #f0707f;
+  inset: 40%;
+}
+.kn-cell[data-reach]:has(.kn-man)::after {
+  inset: 5%;
+  background: transparent;
+}
+.kn-cell[data-reach]:hover::after,
+.kn-cell[data-aim]::after {
+  inset: 24%;
+}
+.kn-cell[data-reach]:has(.kn-man):hover::after,
+.kn-cell[data-aim]:has(.kn-man)::after {
+  inset: 1%;
+  box-shadow: 0 0 0 4px #f2ede3;
+}
+.kn-cell[data-aim] {
+  z-index: 1;
+  box-shadow: inset 0 0 0 4px #f2ede3, inset 0 0 0 6px #0e0e10;
+}
+.kn-cell[data-seen] {
+  background: #d7263d;
+}
+.kn-man,
+.kn-horse,
+.kn-ghost {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+}
+.kn-man {
+  inset: 0;
+}
+.kn-horse {
+  width: calc(100% / var(--n));
+  height: calc(100% / var(--n));
+  z-index: 4;
+}
+.kn-ghost {
+  z-index: 5;
+}
+/* They stand up a little from the board that leans. */
+.man {
+  position: absolute;
+  left: -4%;
+  bottom: 8%;
+  width: 108%;
+  overflow: visible;
+  transform: translateY(-4%) scaleY(1.12);
+  transform-origin: 50% 100%;
+}
+.man-shade { fill: rgb(0 0 0 / 0.5); }
+.man-body { fill: #1a1a1e; stroke: #f2ede3; stroke-width: 2.4; stroke-linejoin: round; paint-order: stroke; }
+.man-dark { fill: #0e0e10; }
+.man-line { fill: none; stroke: #f2ede3; stroke-width: 2; stroke-linecap: round; }
+.man-cut { stroke: #8f887b; stroke-width: 1.5; }
+.man-eye { fill: #f2ede3; }
+.is-king .man-body { fill: #d7263d; }
+.is-king .man-dark { fill: #7c1423; }
+.is-king .man-cut { stroke: #7c1423; stroke-width: 2; }
+.is-own .man-body { fill: #f2ede3; stroke: #0e0e10; stroke-width: 4; }
+.is-own .man-dark { fill: #cfc6b4; }
+.is-own .man-line { stroke: #0e0e10; }
+.is-own .man-cut { stroke: #a39b8b; }
+.is-own .man-eye { fill: #d7263d; }
+
+.kn-count {
+  display: flex;
+  gap: 0.6rem;
+  min-height: 1rem;
+  margin-top: 1.6rem;
+}
+.kn-count i {
+  width: 0.8rem;
+  height: 0.8rem;
+  transform: rotate(45deg);
+  box-shadow: inset 0 0 0 1.5px #cfc9be;
+}
+.kn-count i[data-done] { background: #f2ede3; }
+.kn-count i[data-more] { background: #d7263d; box-shadow: none; }
+@media (max-width: 767px) {
+  .kn-board { transform: rotateX(9deg); width: min(92vw, 62vh); }
+}

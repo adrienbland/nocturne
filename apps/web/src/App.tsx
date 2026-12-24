@@ -64,6 +64,7 @@ const ROUTES: [string, ComponentType][] = [
   ["/sanctuary", page(() => import("./pages/Sanctuary"), "SanctuaryPage")],
   ["/relics", page(() => import("./pages/Relics"), "RelicsPage")],
   ["/constellation", page(() => import("./pages/Constellation"), "ConstellationPage")],
+  ["/games", page(() => import("./pages/Games"), "GamesPage")],
 ];
 
 function Gate() {
