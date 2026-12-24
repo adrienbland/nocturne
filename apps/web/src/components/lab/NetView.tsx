@@ -24,12 +24,18 @@ export function NetView({ source, label }: { source: Source | null; label: strin
     let seen = true;
     let frame = 0;
     let smooth = new Float32Array(0);
-    const io = new IntersectionObserver(([e]) => ((seen = !!e?.isIntersecting), seen && !raf && (raf = requestAnimationFrame(paint))));
+    let calm = 0;
+    const io = new IntersectionObserver(([e]) => ((seen = !!e?.isIntersecting), (calm = 0), seen && !raf && (raf = requestAnimationFrame(paint))));
     io.observe(c);
+    let shown: unknown = null;
     function paint() {
-      raf = seen && !document.hidden ? requestAnimationFrame(paint) : 0;
+      const cur = source!.cur;
+      // The same thought twice in a row: the drawing settles, then waits for the next picture.
+      calm = cur === shown ? calm + 1 : 0;
+      shown = cur;
+      raf = seen && !document.hidden && calm < 60 ? requestAnimationFrame(paint) : 0;
       if (frame++ % 2 || !c) return;
-      const net = source!.cur?.net;
+      const net = cur?.net;
       if (!net) return;
       const dpr = Math.min(2, devicePixelRatio || 1);
       const w = c.clientWidth;
@@ -108,7 +114,13 @@ export function NetView({ source, label }: { source: Source | null; label: strin
       }
     }
     raf = requestAnimationFrame(paint);
+    const off = source.onPicture(() => {
+      if (raf || !seen || document.hidden) return;
+      calm = 0;
+      raf = requestAnimationFrame(paint);
+    });
     return () => {
+      off();
       cancelAnimationFrame(raf);
       io.disconnect();
     };

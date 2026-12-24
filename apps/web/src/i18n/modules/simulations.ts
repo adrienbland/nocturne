@@ -1,5 +1,14 @@
 /** The words of the simulations: French, English. Loaded with their page only (see components/lab/words.ts). */
 const W = {
+  "orr.enter": ["Entrer", "Enter"],
+  "orr.prev": ["Le monde d'avant", "Previous world"],
+  "orr.next": ["Le monde suivant", "Next world"],
+  "orr.none": ["Pas encore de record ici.", "No record here yet."],
+  "orr.last": ["Reprendre ta dernière partie", "Take up your last run"],
+  "ticket.row": ["{n} jours de suite", "{n} days in a row"],
+  "ticket.start": ["Un défi par jour. Joue ce soir et la série commence.", "One challenge a day. Play tonight and the row begins."],
+  "ticket.today": ["à jouer aujourd'hui", "to play today"],
+  "ticket.missed": ["pas joué", "not played"],
   analysis: ["Les chiffres de cette partie", "The figures of this run"],
   "analysis.none": ["Lance l'apprentissage : après deux générations, tout ce qui se passe ici se mesure.", "Start the learning: after two generations, everything that happens here is measured."],
   "view.fan": ["Résultats", "Results"],

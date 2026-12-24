@@ -19,6 +19,19 @@ export abstract class Source {
   sceneRev = 0;
   /** Between the last two pictures, 0 to 1. */
   blend = 1;
+  /** Nothing waits to be shown. */
+  get settled() {
+    return true;
+  }
+  private seers = new Set<() => void>();
+  /** Called when a picture arrives: who sleeps wakes up. */
+  onPicture(f: () => void) {
+    this.seers.add(f);
+    return () => void this.seers.delete(f);
+  }
+  protected tell() {
+    for (const f of this.seers) f();
+  }
   /** Called once per screen refresh, before drawing. */
   abstract beat(now: number): void;
   abstract input(m: SimInput): void;
@@ -116,6 +129,7 @@ export class WorkerSource extends Source {
         this.lead = m.lead;
         this.pace = m.pace;
         this.queue.push({ c: m.c, frame: m.frame, scene: m.scene, cut: !!m.cut });
+        this.tell();
       } else if (m.t === "curve") ((this.curves = { x: m.x, y: m.y, lineages: m.lineages, tree: m.tree ?? [] }), this.readers.forEach((r) => r()));
       else if (m.t === "journal") {
         const rows = this.diary.rows.slice(0, m.at);
@@ -180,6 +194,9 @@ export class WorkerSource extends Source {
     });
   }
 
+  override get settled() {
+    return !this.queue.length;
+  }
   private take(s: Shot) {
     this.place(s.scene);
     if (s.cut) this.prev = null;

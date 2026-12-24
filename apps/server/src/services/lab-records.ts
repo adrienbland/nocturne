@@ -22,9 +22,9 @@ export function challengeOf(day: string): Omit<LabChallenge, "best" | "past"> {
 export function recordsOf(db: Database.Database, day = localDate()): LabRecords {
   // SQLite gives the other columns of the row that holds the maximum.
   const best = db.prepare("SELECT world, MAX(score) score, generation, seed, at FROM lab_records WHERE challenge IS NULL GROUP BY world").all() as LabRecord[];
-  const past = db.prepare("SELECT challenge day, world, MAX(score) score, at FROM lab_records WHERE challenge IS NOT NULL GROUP BY challenge ORDER BY challenge DESC LIMIT 15").all() as { day: string; world: LabWorld; score: number; at: string }[];
+  const past = db.prepare("SELECT challenge day, world, MAX(score) score, at FROM lab_records WHERE challenge IS NOT NULL GROUP BY challenge ORDER BY challenge DESC LIMIT 61").all() as { day: string; world: LabWorld; score: number; at: string }[];
   const now = past.find((p) => p.day === day);
-  return { best, challenge: { ...challengeOf(day), best: now ? { score: now.score, at: now.at } : null, past: past.filter((p) => p.day !== day).slice(0, 14).map(({ day, world, score }) => ({ day, world, score })) } };
+  return { best, challenge: { ...challengeOf(day), best: now ? { score: now.score, at: now.at } : null, past: past.filter((p) => p.day !== day).slice(0, 60).map(({ day, world, score }) => ({ day, world, score })) } };
 }
 
 /** Keeps a result only when it beats the last one; the first of the day in each world pays a little. */

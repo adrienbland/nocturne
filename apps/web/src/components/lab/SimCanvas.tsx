@@ -18,6 +18,7 @@ export function SimCanvas({
   source,
   mini = false,
   still = false,
+  idle = false,
   follow = false,
   layer = "value",
   label,
@@ -30,6 +31,8 @@ export function SimCanvas({
   mini?: boolean;
   /** One picture only (reduced motion): redrawn when the size or the picture changes. */
   still?: boolean;
+  /** Paused: nothing is drawn any more until a picture comes or something changes. */
+  idle?: boolean;
   follow?: boolean;
   layer?: string;
   label: string;
@@ -42,8 +45,12 @@ export function SimCanvas({
   const drawer = useRef<Drawer | null>(null);
   const t = useT();
   const words = useMemo(() => ({ goal: t("lab.draw.goal"), gen: t("lab.draw.gen") }), [t]);
-  const live = useRef({ follow, layer, still, words });
-  live.current = { follow, layer, still, words };
+  const live = useRef({ follow, layer, still, idle, words });
+  const was = live.current;
+  if (was.follow !== follow || was.layer !== layer || was.still !== still || was.idle !== idle || was.words !== words) live.current = { follow, layer, still, idle, words };
+  const again = useRef(() => {});
+  // Asleep, the picture is woken by what changes around it.
+  useEffect(() => again.current(), [follow, layer, still, idle, words]);
 
   useEffect(() => {
     const canvas = ref.current;
@@ -91,8 +98,9 @@ export function SimCanvas({
     };
     let dpr = size();
     const paint = (now: number) => {
-      raf = seen && !document.hidden ? requestAnimationFrame(paint) : 0;
       const o = live.current;
+      const rest = (o.still || o.idle) && !dirty && !!source.cur && shown === source.cur && drawn === o && now > until && source.settled;
+      raf = seen && !document.hidden && !rest ? requestAnimationFrame(paint) : 0;
       if (!o.still || !mini) source.beat(now);
       const { cur } = source;
       if (!cur) return;
@@ -116,6 +124,8 @@ export function SimCanvas({
       source.rest();
       raf = requestAnimationFrame(paint);
     };
+    again.current = wake;
+    const off = source.onPicture(wake);
     const io = new IntersectionObserver(([e]) => ((seen = !!e?.isIntersecting), wake()), { rootMargin: "40px" });
     io.observe(canvas);
     const ro = new ResizeObserver(() => ((dpr = size()), wake()));
@@ -123,6 +133,8 @@ export function SimCanvas({
     document.addEventListener("visibilitychange", wake);
     return () => {
       cancelAnimationFrame(raf);
+      off();
+      again.current = () => {};
       io.disconnect();
       ro.disconnect();
       document.removeEventListener("visibilitychange", wake);

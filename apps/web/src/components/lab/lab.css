@@ -1,0 +1,689 @@
+/* The observatory, in the body of its pages: glass, brass, and the blue of a night sky. */
+
+/* ── The orrery ── */
+@property --turn {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 0deg;
+}
+.orr {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.72fr) minmax(17rem, 1fr);
+  align-items: center;
+  gap: 1.5rem;
+  margin-inline: calc(var(--orr-bleed, 0rem) * -1);
+  padding: 0.75rem 2.25rem 1.25rem 0.5rem;
+  border-radius: 6px;
+  background:
+    radial-gradient(1px 1px at 12% 18%, #dfe8ff, transparent), radial-gradient(1px 1px at 31% 9%, rgb(223 232 255 / 0.7), transparent),
+    radial-gradient(1.4px 1.4px at 88% 13%, #fff, transparent), radial-gradient(1px 1px at 71% 24%, rgb(223 232 255 / 0.6), transparent),
+    radial-gradient(1px 1px at 94% 66%, rgb(223 232 255 / 0.7), transparent), radial-gradient(1.2px 1.2px at 4% 78%, #dfe8ff, transparent),
+    radial-gradient(1px 1px at 63% 92%, rgb(223 232 255 / 0.6), transparent), radial-gradient(1px 1px at 48% 4%, rgb(223 232 255 / 0.7), transparent),
+    radial-gradient(38rem 26rem at 32% 52%, #17294b, transparent 72%),
+    linear-gradient(#0a1120, #0c1424 60%, #0b0f18);
+  box-shadow:
+    inset 0 0 0 1px rgb(165 138 92 / 0.34),
+    inset 0 0 0 5px #0a0e17,
+    inset 0 0 0 6px rgb(165 138 92 / 0.2);
+}
+.orr-stage {
+  --turn: 0deg;
+  position: relative;
+  aspect-ratio: 800 / 580;
+  container-type: inline-size;
+  transition: --turn 0.75s cubic-bezier(0.3, 1.15, 0.4, 1);
+  cursor: grab;
+  user-select: none;
+}
+.orr-stage[data-pull] {
+  transition: none;
+  cursor: grabbing;
+}
+.orr-brass {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  overflow: visible;
+}
+/* The marks of the ring slide with it. */
+.orr-ticks {
+  stroke-dashoffset: calc(var(--turn) / 1deg * 1px);
+}
+.orr-lens {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 47.5cqw;
+  aspect-ratio: 1;
+  margin: -23.75cqw;
+  padding: 1.9cqw;
+  border-radius: 50%;
+  background:
+    repeating-conic-gradient(rgb(30 20 6 / 0.62) 0 0.5deg, transparent 0.5deg 5deg),
+    conic-gradient(from 210deg, #5d4824, #e2cd9f 12%, #a58a5c 24%, #6a5432 40%, #d9c190 55%, #8d6d2c 70%, #e2cd9f 84%, #5d4824);
+  box-shadow:
+    0 0 0 2px #0a0e17,
+    0 1.6cqw 3.4cqw -1cqw #000,
+    0 0 7cqw rgb(118 160 236 / 0.22);
+  transition: transform 0.35s var(--ease);
+}
+.orr-lens:hover {
+  transform: scale(1.012);
+}
+.orr-lens:active {
+  transform: scale(0.985);
+}
+.orr-glass {
+  position: relative;
+  display: block;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 50%;
+  /* the leaves of the closed iris */
+  background:
+    radial-gradient(circle, #04060b 9%, transparent 9.6%),
+    repeating-conic-gradient(from 12deg, #1b2740 0 2deg, #101a2e 14deg 43deg, #2b3d61 44.4deg 45deg);
+  box-shadow: 0 0 0 3px #0a0e17;
+}
+.orr-iris {
+  position: relative;
+  display: block;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #0e0e10;
+  --i: 8%;
+  clip-path: circle(var(--i) at 50% 50%);
+  transition: clip-path 0.16s ease-in;
+}
+.orr-iris[data-open] {
+  --i: 50%;
+  transition: clip-path 0.62s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+.orr-view {
+  position: absolute;
+  inset: calc((1 - var(--z)) * 50%);
+}
+.orr-shine {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: 50%;
+  background:
+    radial-gradient(60% 34% at 34% 13%, rgb(220 232 255 / 0.17), transparent 70%),
+    radial-gradient(circle, transparent 60%, rgb(6 9 17 / 0.62) 71%);
+  box-shadow:
+    inset 0 0.5cqw 2cqw rgb(0 0 0 / 0.8),
+    inset 0 -1px 0 rgb(220 232 255 / 0.4);
+}
+.orr-ring > li {
+  --a: calc(var(--k) + var(--turn));
+  --deep: calc(sin(var(--a)) * 0.5 + 0.5);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  z-index: 1;
+  transform: translate(calc(cos(var(--a)) * 41.25cqw), calc(sin(var(--a)) * 26.9cqw)) scale(calc(0.78 + var(--deep) * 0.3));
+}
+/* The world in the lens has left the ring; pulled, it takes its place back. */
+.orr-ring > li[data-in] button {
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.2);
+}
+.orr-stage[data-pull] .orr-ring > li[data-in] button {
+  opacity: 1;
+  transform: translate(-50%, -50%);
+}
+.orr-ring button {
+  position: absolute;
+  width: 9.4cqw;
+  height: 9.4cqw;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  transition:
+    transform 0.4s var(--ease),
+    opacity 0.3s;
+}
+.orr-globe {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 22%;
+  border-radius: 50%;
+  background:
+    radial-gradient(38% 26% at 35% 20%, rgb(255 255 255 / 0.62), transparent 72%),
+    radial-gradient(circle at 60% 82%, rgb(118 160 236 / 0.55), transparent 52%),
+    radial-gradient(circle at 42% 35%, #2f4877, #13203a 66%, #0a1120);
+  box-shadow:
+    inset 0 0 0 1px rgb(190 212 255 / 0.4),
+    0 0 0 2px #0a0e17,
+    0 0 0 3.5px #a58a5c,
+    0 8px 14px -4px #000;
+  transition:
+    transform 0.25s var(--ease),
+    box-shadow 0.25s;
+}
+.orr-globe svg {
+  width: 100%;
+  height: 100%;
+}
+.orr-ring button:hover .orr-globe,
+.orr-ring button:focus-visible .orr-globe {
+  transform: scale(1.16);
+  box-shadow:
+    inset 0 0 0 1px rgb(220 232 255 / 0.8),
+    0 0 0 2px #0a0e17,
+    0 0 0 4px #e2cd9f,
+    0 0 26px rgb(118 160 236 / 0.6);
+}
+.orr-ring button:active .orr-globe {
+  transform: scale(0.94);
+}
+.orr-name {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 9px);
+  width: 8.5rem;
+  margin-left: -4.25rem;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.15;
+  font-weight: 600;
+  color: rgb(206 218 242 / 0.86);
+  text-shadow: 0 1px 3px #05070c;
+  transition: color 0.2s;
+}
+li[data-up] .orr-name {
+  top: auto;
+  bottom: calc(100% + 9px);
+}
+.orr-ring button:hover .orr-name {
+  color: #fff;
+}
+.orr-text > * {
+  animation: orr-text 0.45s var(--ease) backwards;
+}
+.orr-text > :nth-child(2) {
+  animation-delay: 0.05s;
+}
+.orr-text > :nth-child(3) {
+  animation-delay: 0.1s;
+}
+.orr-text > :nth-child(4) {
+  animation-delay: 0.15s;
+}
+@keyframes orr-text {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
+.orr-key {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 28%, #f3e3bd, #a58a5c 46%, #6a5432);
+  box-shadow:
+    inset 0 0 0 1px rgb(60 42 14 / 0.6),
+    0 3px 0 #3d2f16;
+  transition:
+    transform 0.12s var(--ease),
+    box-shadow 0.12s,
+    filter 0.15s;
+}
+.orr-key svg {
+  width: 1.25rem;
+  fill: none;
+  stroke: #241a08;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.orr-key:hover {
+  filter: brightness(1.14);
+}
+.orr-key:active {
+  transform: translateY(3px);
+  box-shadow: inset 0 0 0 1px rgb(60 42 14 / 0.6);
+}
+.orr-last {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  margin-top: 1.6rem;
+  padding: 0.7rem 0 0.2rem;
+  border-top: 1px solid rgb(165 138 92 / 0.35);
+  min-height: 2.75rem;
+}
+.orr-last:hover .text-ivory-100 {
+  text-decoration: underline;
+  text-decoration-color: theme("colors.crimson.500");
+  text-underline-offset: 4px;
+}
+.orr-hourglass {
+  flex: none;
+  width: 1.35rem;
+  height: 1.9rem;
+  background: linear-gradient(#e2cd9f, #a58a5c);
+  clip-path: polygon(0 0, 100% 0, 100% 9%, 58% 50%, 100% 91%, 100% 100%, 0 100%, 0 91%, 42% 50%, 0 9%);
+  transition: transform 0.5s var(--ease);
+}
+.orr-last:hover .orr-hourglass {
+  transform: rotate(180deg);
+}
+@media (max-width: 1080px) {
+  .orr {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 1rem;
+  }
+  .orr-stage {
+    width: 100%;
+    max-width: 44rem;
+    margin-inline: auto;
+  }
+  .orr-say {
+    padding: 0 0.5rem 0.75rem;
+  }
+}
+/* On a phone the ring is seen from the front: the lens fills the width, the globes pass under it. */
+@media (max-width: 640px) {
+  .orr {
+    padding: 1rem 0.75rem 1.1rem;
+    gap: 0.75rem;
+  }
+  .orr-stage {
+    aspect-ratio: 1 / 1.2;
+    cursor: default;
+  }
+  .orr-brass {
+    display: none;
+  }
+  .orr-lens {
+    top: 0;
+    width: 86cqw;
+    margin: 2cqw 0 0 -43cqw;
+    padding: 3cqw;
+  }
+  .orr-ring {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 15cqw;
+    height: 0;
+  }
+  .orr-ring::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    width: 150cqw;
+    height: 68cqw;
+    margin-left: -75cqw;
+    border-radius: 50%;
+    border-bottom: 2px solid #a58a5c;
+    clip-path: inset(70% 26% -4px 26%);
+  }
+  .orr-ring > li {
+    top: 0;
+    transform: translate(calc(cos(var(--a)) * 62cqw), calc((sin(var(--a)) - 1) * 26cqw)) scale(calc(0.5 + var(--deep) * 0.55));
+    opacity: calc((var(--deep) - 0.62) * 9);
+  }
+  .orr-ring > li[data-up] {
+    visibility: hidden;
+  }
+  .orr-ring button {
+    width: 13cqw;
+    height: 13cqw;
+  }
+  .orr-ring > li[data-in] button {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.12);
+  }
+  .orr-ring > li[data-in] .orr-globe {
+    box-shadow:
+      inset 0 0 0 1px rgb(220 232 255 / 0.8),
+      0 0 0 2px #0a0e17,
+      0 0 0 4px theme("colors.crimson.500");
+  }
+  .orr-ring > li[data-in] .orr-name,
+  .orr-name {
+    display: none;
+  }
+}
+
+/* ── The ticket of the day ── */
+.ticket {
+  display: flex;
+  align-items: stretch;
+  margin-top: 1.75rem;
+  color: rgb(var(--ivory-100));
+}
+.ticket-stub {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  width: 9.5rem;
+  padding: 1rem;
+  border-right: 2px dashed rgb(90 66 28 / 0.42);
+}
+.ticket-sign {
+  width: 2.9rem;
+  margin-top: 0.4rem;
+  padding: 0.4rem;
+  border-radius: 50%;
+  background: #13203a;
+}
+.ticket-days {
+  flex: none;
+  align-self: center;
+  width: 19.5rem;
+  padding: 1.25rem 2rem 1.25rem 0;
+}
+.ticket-day {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgb(90 66 28 / 0.72);
+  box-shadow: inset 0 0 0 1px rgb(90 66 28 / 0.34);
+}
+.ticket-day svg {
+  width: 1.35rem;
+  height: 1.35rem;
+}
+.ticket-day[data-done] {
+  background: #13203a;
+  box-shadow: inset 0 1px 3px #000;
+}
+.ticket-day[data-now] {
+  outline: 2px solid theme("colors.crimson.500");
+  outline-offset: 2px;
+}
+@media (max-width: 900px) {
+  .ticket {
+    flex-wrap: wrap;
+  }
+  .ticket-stub {
+    width: 6.5rem;
+  }
+  .ticket > .flex-1 {
+    flex-basis: 12rem;
+  }
+  .ticket-days {
+    width: 100%;
+    padding: 0.25rem 1.25rem 1.4rem;
+  }
+  .ticket-days ol {
+    max-width: 24rem;
+  }
+}
+@media (max-width: 480px) {
+  .ticket-stub {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 0.7rem;
+    width: 100%;
+    padding: 0.8rem 1.25rem;
+    border-right: 0;
+    border-bottom: 2px dashed rgb(90 66 28 / 0.42);
+  }
+  .ticket-sign {
+    margin: 0 0 0 auto;
+  }
+}
+
+/* ── The light table ── */
+.table-light {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem 1.75rem;
+  padding: 1.9rem 2rem;
+  border-radius: 6px;
+  background:
+    linear-gradient(rgb(160 190 246 / 0.05) 1px, transparent 1px) 0 0 / 100% 32px,
+    linear-gradient(90deg, rgb(160 190 246 / 0.05) 1px, transparent 1px) 0 0 / 32px 100%,
+    radial-gradient(60% 80% at 50% 45%, #243a63, transparent 78%),
+    #101a2f;
+  box-shadow:
+    inset 0 0 0 1px rgb(165 138 92 / 0.45),
+    inset 0 0 0 7px #0b1220,
+    inset 0 0 0 8px rgb(165 138 92 / 0.25),
+    inset 0 0 40px #000;
+}
+.slide-place:nth-child(4n + 1) {
+  rotate: -0.35deg;
+}
+.slide-place:nth-child(4n + 2) {
+  rotate: 0.3deg;
+}
+.slide-place:nth-child(4n + 3) {
+  rotate: 0.22deg;
+}
+.slide-place:nth-child(4n) {
+  rotate: -0.25deg;
+}
+.slide {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
+  height: 100%;
+  min-height: 10.5rem;
+  border-radius: 4px;
+  background:
+    radial-gradient(15rem circle at var(--px, 50%) var(--py, 50%), rgb(200 220 255 / 0.32), transparent),
+    linear-gradient(120deg, rgb(200 220 255 / 0.2), rgb(200 220 255 / 0.08) 40%, rgb(200 220 255 / 0.15));
+  box-shadow:
+    inset 0 0 0 1px rgb(214 228 255 / 0.36),
+    inset 0 1px 0 rgb(255 255 255 / 0.5),
+    0 3px 0 rgb(120 150 210 / 0.28),
+    0 12px 20px -10px #000;
+  transition:
+    transform 0.28s var(--ease),
+    box-shadow 0.28s;
+}
+.slide:hover,
+.slide:focus-visible {
+  transform: translateY(-6px) rotate(0.3deg);
+  box-shadow:
+    inset 0 0 0 1px rgb(214 228 255 / 0.7),
+    inset 0 1px 0 #fff,
+    0 3px 0 rgb(120 150 210 / 0.4),
+    0 26px 30px -14px #000;
+}
+.slide:active {
+  transform: translateY(-1px);
+}
+/* The end that was ground to write on. */
+.slide-label {
+  min-width: 0;
+  padding: 0.95rem 0.9rem 0.9rem 1rem;
+  color: #17233c;
+  background: linear-gradient(100deg, rgb(226 234 248 / 0.95), rgb(206 219 242 / 0.9));
+  border-radius: 4px 0 0 4px;
+}
+.slide-lead {
+  display: block;
+  margin-top: 0.6rem;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.slide-window {
+  position: relative;
+  min-width: 0;
+  margin: 0.7rem;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #0e0e10;
+  box-shadow: 0 0 0 1px rgb(10 16 30 / 0.7);
+}
+.slide-window canvas {
+  position: absolute;
+  inset: 0;
+}
+@media (max-width: 900px) {
+  .table-light {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 1.1rem;
+    gap: 1rem;
+  }
+}
+@media (max-width: 480px) {
+  .slide {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    min-height: 9.5rem;
+  }
+  .slide-label {
+    padding: 0.75rem 0.7rem 0.75rem 0.8rem;
+  }
+  .slide-lead {
+    margin-top: 0.35rem;
+    font-size: 13px;
+    line-height: 1.34;
+  }
+  .slide-window {
+    margin: 0.5rem;
+  }
+}
+
+/* ── The shelf of the minds ── */
+.shelf {
+  --jar: 10.5rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--jar), 1fr));
+  gap: 0 1rem;
+  padding: 1.9rem 1.75rem 0.4rem;
+  border-radius: 6px;
+  /* one board under each row of jars */
+  background: linear-gradient(#0c1322, #101a2f);
+  box-shadow: inset 0 0 0 1px rgb(165 138 92 / 0.3);
+}
+.jar-place {
+  position: relative;
+  min-width: 0;
+  padding-bottom: 1.25rem;
+}
+.jar {
+  display: block;
+}
+.jar-glass {
+  position: relative;
+  display: block;
+  width: 7.4rem;
+  height: 7.6rem;
+  margin: 0.8rem auto 0;
+  border-radius: 1.5rem 1.5rem 1rem 1rem;
+  background: radial-gradient(circle at 50% 70%, #29416e, #101b33 72%);
+  box-shadow:
+    inset 0 0 0 1px rgb(200 220 255 / 0.42),
+    inset 0 -8px 14px rgb(118 160 236 / 0.35),
+    0 5px 0 -1px #6a5432,
+    0 7px 0 -1px #2c210f;
+  transition: transform 0.3s var(--ease);
+}
+.jar-glass::before {
+  content: "";
+  position: absolute;
+  left: 20%;
+  right: 20%;
+  top: -0.8rem;
+  height: 0.85rem;
+  border-radius: 3px 3px 1px 1px;
+  background: linear-gradient(90deg, #6a5432, #e2cd9f 32%, #a58a5c 60%, #5d4824);
+  box-shadow: 0 1px 0 #241a08;
+  transition: transform 0.3s var(--ease);
+}
+.jar-glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    linear-gradient(90deg, transparent 9%, rgb(255 255 255 / 0.3) 11% 14%, transparent 17%),
+    radial-gradient(90% 30% at 50% 0, rgb(220 232 255 / 0.28), transparent);
+}
+.jar-glass img {
+  position: absolute;
+  left: 9%;
+  top: 14%;
+  width: 82%;
+  height: 74%;
+  object-fit: cover;
+  border-radius: 46% 46% 1rem 1rem / 30% 30% 1rem 1rem;
+  opacity: 0.86;
+  transition: opacity 0.25s;
+}
+.jar-glass > svg {
+  position: absolute;
+  inset: 24%;
+}
+.jar-tag {
+  display: block;
+  margin-top: 1.05rem;
+  text-align: center;
+}
+.jar:hover .jar-glass {
+  transform: translateY(-5px) rotate(-1.4deg);
+}
+.jar:hover .jar-glass::before {
+  transform: translateY(-5px) rotate(5deg);
+}
+.jar:hover img {
+  opacity: 1;
+}
+.jar:active .jar-glass {
+  transform: translateY(0);
+}
+.jar-more {
+  position: absolute;
+  right: 0;
+  top: 0.4rem;
+}
+.shelf[data-empty] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  padding: 1.6rem 1.75rem 2rem;
+}
+.shelf[data-empty] .jar-glass {
+  margin-inline: 0;
+  background: none;
+  opacity: 0.5;
+}
+@media (max-width: 480px) {
+  .shelf {
+    --jar: 8.4rem;
+    padding: 1.25rem 0.75rem 0.25rem;
+  }
+  .shelf[data-empty] .jar-glass:nth-child(3) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orr-stage,
+  .orr-iris,
+  .orr-iris[data-open],
+  .orr-ring button {
+    transition: none;
+  }
+  .orr-text > * {
+    animation: none;
+  }
+}

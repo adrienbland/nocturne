@@ -44,7 +44,7 @@ export interface LabChallenge {
   seed: number;
   generations: number;
   best: { score: number; at: string } | null;
-  /** The last days, newest first. */
+  /** The last sixty days played, newest first. */
   past: { day: string; world: LabWorld; score: number }[];
 }
 /** POST /api/lab/records: xp is 0 when the world already paid today. */
