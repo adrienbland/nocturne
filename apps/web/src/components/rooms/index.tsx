@@ -12,9 +12,16 @@ interface Place {
 const load = {
   today: () => import("./Balcony"),
   server: () => import("./Tower"),
+  school: () => import("./Library"),
 };
 const Balcony = lazy(() => load.today().then((m) => ({ default: m.Balcony })));
 const Tower = lazy(() => load.server().then((m) => ({ default: m.Tower })));
+const LibraryRoom = lazy(() => load.school().then((m) => ({ default: m.LibraryRoom })));
+
+/** A book in hand: the eye stands before the shelf of its block, one step further for each number. */
+const units = Object.fromEntries(
+  ["nogroup", ...Array.from({ length: 12 }, (_, i) => `b${i}`)].flatMap((b, i) => ["general", ...Array.from({ length: 20 }, (_, n) => `u${n + 1}`)].map((u, n) => [`/courses/${b}-${u}`, { x: 330 + ((i + 11) % 12) * 24 + n * 7, phone: 360 } as Spot])),
+);
 
 export const ROOMS: Record<string, Place | undefined> = {
   today: {
@@ -26,6 +33,10 @@ export const ROOMS: Record<string, Place | undefined> = {
       "/deadlines": { x: 1380, phone: 700 },
       "/habits": { x: 1840, phone: 700 },
     },
+  },
+  school: {
+    room: LibraryRoom,
+    spots: { "/courses": { x: 0, h: "full", phone: 640 }, "/exams": { x: 1120, phone: 380 }, "/revision": { x: 2060, phone: 590 }, ...units },
   },
   server: {
     room: Tower,

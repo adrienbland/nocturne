@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type CSSProperties } from "react";
 import { Link } from "wouter";
 import { useT } from "../i18n";
@@ -7,6 +7,7 @@ import { Icon } from "./Icon";
 import { Sheet } from "./Overlay";
 import { Bars, Heat } from "./charts";
 import { BOXES, CardDeck, CardFile, CardForm, type Box } from "./school/Deck";
+import { useAhead, useStudy } from "./school/library";
 import "./school/desk.css";
 import { Meter, Skeleton } from "./ui";
 
@@ -39,13 +40,7 @@ export interface StudyData {
   }[];
 }
 
-export const useStudy = () => useQuery({ queryKey: ["study"], queryFn: () => api<StudyData>("/api/study"), staleTime: 15_000 });
 
-interface Ahead {
-  boxes: Record<Box, number>;
-  days: { date: string; due: number }[];
-}
-const useAhead = () => useQuery({ queryKey: ["study-ahead"], queryFn: () => api<Ahead>("/api/study/ahead"), staleTime: 30_000 });
 const noon = (d: string) => new Date(`${d}T12:00:00`);
 
 /** The reading table: the cards of the day in the middle, the candles of the week beside them, the drawers of cards below. */

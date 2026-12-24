@@ -1,0 +1,162 @@
+/* The library: its flames, its glow, and what moves only when one touches it. */
+.lib-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(34rem 21rem at var(--gx, 62%) var(--gy, 78%), rgb(255 168 84 / 0.24), rgb(238 138 58 / 0.07) 55%, transparent 75%);
+}
+.lib-glow[data-at="desk"] {
+  --gx: 60%;
+  --gy: 55%;
+}
+.lib-glow[data-at="read"] {
+  --gx: 56%;
+  --gy: 72%;
+}
+.lib-glow[data-at="phone"] {
+  --gx: 55%;
+}
+.lib-glow[data-out] {
+  display: none;
+}
+.lib-flame {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.lib-flame::before {
+  content: "";
+  position: absolute;
+  left: calc(-34px * var(--k));
+  bottom: calc(-26px * var(--k));
+  width: calc(68px * var(--k));
+  height: calc(68px * var(--k));
+  background: radial-gradient(circle, rgb(255 176 90 / 0.42), rgb(238 138 58 / 0.12) 45%, transparent 68%);
+}
+.lib-flame > i {
+  position: absolute;
+  left: calc(-4px * var(--k));
+  bottom: 0;
+  width: calc(8px * var(--k));
+  height: calc(15px * var(--k));
+  border-radius: 50% 50% 46% 46% / 74% 74% 28% 28%;
+  background: radial-gradient(50% 42% at 50% 74%, #fffaf0, #ffd08a 50%, #ee7d2a);
+  transform-origin: 50% 100%;
+}
+.lib-wax {
+  position: absolute;
+  inset: auto 25% 0;
+  border-radius: 2px 2px 0 0;
+  background: linear-gradient(90deg, #8f7f64, #efe4cb 40%, #6d5e47);
+  box-shadow: 0 0 0 1px #0b0b0d;
+  opacity: 0.7;
+}
+.lib-wax[data-lit] {
+  opacity: 1;
+}
+/* A case answers by its light. */
+.lib-case::after,
+.lib-boxes::after,
+.lib-book::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(70% 34% at 50% 50%, rgb(255 190 110 / 0.3), transparent);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.lib-case:is(:hover, :focus-visible)::after,
+.lib-boxes:is(:hover, :focus-visible)::after,
+.lib-book:is(:hover, :focus-visible)::after {
+  opacity: 1;
+}
+.lib-case .room-tag {
+  bottom: auto;
+  top: 34%;
+}
+.lib-sheet {
+  position: absolute;
+  left: 14%;
+  bottom: 8%;
+  display: grid;
+  width: 72%;
+  height: 76%;
+  place-items: center;
+  color: #1e1914;
+  background: radial-gradient(120% 100% at 30% 0, #fff8e8, #d9ccae);
+  box-shadow: 0 0 0 1px #0b0b0d, 0 5px 7px rgb(0 0 0 / 0.5);
+  transform: rotate(-10deg) skewX(-6deg);
+  transition: transform 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+.lib-sheet > b {
+  font-size: 2rem;
+  line-height: 1;
+}
+.lib-next:is(:hover, :focus-visible) .lib-sheet {
+  transform: translateY(-7px) rotate(-5deg);
+}
+.lib-globe {
+  filter: drop-shadow(0 3px 2px rgb(0 0 0 / 0.5));
+}
+.lib-lid {
+  transform-origin: -26px -62px;
+  transition: transform 0.7s cubic-bezier(0.3, 1.2, 0.4, 1);
+}
+.lib-lid[data-open] {
+  transform: rotate(-104deg);
+}
+.lib-spin {
+  animation: lib-spin 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@keyframes lib-spin {
+  from {
+    transform: translateX(-46px);
+  }
+}
+.lib-bottle {
+  animation: lib-rise 0.6s 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards;
+}
+@keyframes lib-rise {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+.lib-dark {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: rgb(5 5 8 / 0.8);
+  animation: lib-dark 0.5s ease-out;
+}
+@keyframes lib-dark {
+  from {
+    opacity: 0;
+  }
+}
+.lib-dark > i {
+  position: absolute;
+  width: 26px;
+  height: 11px;
+  background:
+    radial-gradient(circle at 5px 50%, #0b0b0d 0 1.4px, #ffc566 1.6px 4.6px, transparent 5.2px),
+    radial-gradient(circle at 21px 50%, #0b0b0d 0 1.4px, #ffc566 1.6px 4.6px, transparent 5.2px);
+  animation: lib-dark 0.3s ease-out backwards;
+}
+.lib-dark > i[data-shut] {
+  transform: scaleY(0.12);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lib-lid,
+  .lib-sheet,
+  .lib-case::after {
+    transition: none;
+  }
+  .lib-spin,
+  .lib-bottle,
+  .lib-dark,
+  .lib-dark > i {
+    animation: none;
+  }
+}

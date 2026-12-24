@@ -57,8 +57,21 @@ export function CoursesPage() {
       <PageHeader
         title={t("nav.courses")}
         lead={t("courses.lead")}
-        action={
-          <div className="flex items-center gap-2">
+      />
+      <DropOverlay show={up.dragging} label={t("import.dropInbox")} />
+      <UploadStatus progress={up.progress} message={up.message} onDismiss={up.clearMessage} />
+      <div className="mb-10 flex flex-wrap items-center gap-2">
+      <div className="relative min-w-0 flex-1 basis-72">
+        <Icon name="search" className="pointer-events-none absolute left-4 top-1/2 z-[1] size-5 -translate-y-1/2 text-ivory-500" />
+        <input
+          type="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder={t("courses.search")}
+          aria-label={t("courses.search")}
+          className="field h-12 rounded-full pl-12 text-base"
+        />
+      </div>
             <button
               className="pill-ghost"
               onClick={rescan}
@@ -69,21 +82,6 @@ export function CoursesPage() {
               <span className="hidden sm:inline">{t("courses.rescan")}</span>
             </button>
             <AddFilesButton primary onFiles={(f) => void up.send(f)} label={t("import.add")} />
-          </div>
-        }
-      />
-      <DropOverlay show={up.dragging} label={t("import.dropInbox")} />
-      <UploadStatus progress={up.progress} message={up.message} onDismiss={up.clearMessage} />
-      <div className="relative mb-10 max-w-2xl">
-        <Icon name="search" className="pointer-events-none absolute left-4 top-1/2 z-[1] size-5 -translate-y-1/2 text-ivory-500" />
-        <input
-          type="search"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder={t("courses.search")}
-          aria-label={t("courses.search")}
-          className="field h-12 rounded-full pl-12 text-base"
-        />
       </div>
 
       {q.trim().length >= 2 ? (
@@ -233,21 +231,13 @@ export function UnitPage({ id }: { id: string }) {
   const next = selected ? order[order.findIndex((x) => targetKey(x) === targetKey(selected)) + 1] : undefined;
   const add = () => void pickFiles().then((f) => up.send(f));
   const siblings = unitsOf(lib.data);
-  const title = general ? u.groupTitle || t("courses.other") : nb(u.title || u.label);
+  const block = u.groupTitle.replace(/^(\S+ \d+) — /, "");
+  const title = general ? block || t("courses.other") : nb(u.title || u.label);
   return (
     <>
       <PageHeader
         title={title}
-        lead={[general ? t("courses.general") : u.label, u.groupTitle].filter((x) => x && x !== title).join(", ")}
-        action={
-          <>
-            <AddFilesButton primary onFiles={(f) => void up.send(f)} label={t("import.addHere")} />
-            <a className="pill-ghost" href={`/api/library/units/${u.id}/zip`} title={t("ops.downloadZip")}>
-              <Icon name="download" className="size-4" />
-              Zip
-            </a>
-          </>
-        }
+        lead={[general ? t("courses.general") : u.label, general ? /^\S+ \d+(?= — )/.exec(u.groupTitle)?.[0] : block].filter(Boolean).join(", ")}
       />
       <div className="mb-8 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-ivory-400">
         <Link href="/courses" className="inline-flex min-h-10 items-center gap-2 font-semibold text-ivory-200 hover:text-ivory-50">
@@ -259,6 +249,13 @@ export function UnitPage({ id }: { id: string }) {
         <span className="num">
           {t(u.fileCount === 1 ? "courses.file" : "courses.files", { n: u.fileCount })}, {t(u.noteCount === 1 ? "courses.notes1" : "courses.notesN", { n: u.noteCount })},{" "}
           {t(u.links.length === 1 ? "courses.links1" : "courses.linksN", { n: u.links.length })}
+        </span>
+        <span className="flex flex-wrap items-center gap-1 max-md:-ml-1 md:ml-auto">
+          <AddFilesButton primary onFiles={(f) => void up.send(f)} label={t("import.addHere")} />
+          <a className="pill-ghost" href={`/api/library/units/${u.id}/zip`} title={t("ops.downloadZip")}>
+            <Icon name="download" className="size-4" />
+            Zip
+          </a>
         </span>
       </div>
       <DropOverlay show={up.dragging} label={t("import.dropUnit", { unit: u.label || u.groupTitle })} />

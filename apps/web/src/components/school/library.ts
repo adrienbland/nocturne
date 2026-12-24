@@ -1,7 +1,11 @@
+import { useQuery } from "@tanstack/react-query";
 import type { LibraryOverview, LibraryRoot, LibraryUnitSummary, PreviewMode } from "@nocturne/shared";
 import { unitMissing } from "../../lib/badges";
 import { todayLocal } from "../../lib/date";
+import { api } from "../../lib/api";
 import type { Mastery } from "../Revision";
+import type { StudyData } from "../StudyTracker";
+import type { Box } from "./Deck";
 
 export const unitsOf = (lib?: LibraryOverview) => (lib?.groups ?? []).flatMap((g) => g.units).filter((u) => u.number !== null);
 
@@ -56,3 +60,11 @@ export function markRead(r: Omit<LastRead, "when">) {
   }
 }
 export const readAt = (root: string, path: string) => reads().find((x) => x.root === root && x.path === path)?.at ?? 0;
+
+/* ── What is studied, and what comes back ── */
+export interface Ahead {
+  boxes: Record<Box, number>;
+  days: { date: string; due: number }[];
+}
+export const useStudy = () => useQuery({ queryKey: ["study"], queryFn: () => api<StudyData>("/api/study"), staleTime: 15_000 });
+export const useAhead = () => useQuery({ queryKey: ["study-ahead"], queryFn: () => api<Ahead>("/api/study/ahead"), staleTime: 30_000 });
