@@ -1,11 +1,13 @@
 import type { LabHostState, LabRun } from "@nocturne/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useT, type MessageKey } from "../../../../i18n";
+import { bytes } from "../../../server/admin";
 import { calm, useStill } from "../../api";
+import { useQueue, useSmalls } from "../api";
 import { PARTY, Workshop, type Mood, type Spot, type WorkshopInput } from "./workshop";
 
 const HOT = 84; // the same as in lab/finetune.py
-const SPOTS: Spot[] = ["library", "carriers", "model", "teacher", "board", "moon", "test", "heat"];
+const SPOTS: Spot[] = ["library", "carriers", "model", "teacher", "board", "moon", "test", "heat", "furnace", "queue", "apprentices"];
 
 export function moodOf(run: LabRun | undefined, host: LabHostState | undefined): Mood {
   if (host?.env.installing) return "setup";
@@ -27,6 +29,10 @@ export function WorkshopView({ run, host, rows, title, party, onPartyEnd }: { ru
   const [held, setHeld] = useState<Spot | null>(null);
   const redraw = useRef(() => {});
   const mood = moodOf(run, host);
+  const queue = useQueue().data?.waiting.length ?? 0;
+  const smalls = useSmalls().data ?? [];
+  const small = { n: smalls.length, working: smalls.filter((s) => s.watch || s.job).length };
+  const gpu = host?.gpu;
   const input: WorkshopInput = {
     mood,
     name: run?.name ?? "",
@@ -49,6 +55,11 @@ export function WorkshopView({ run, host, rows, title, party, onPartyEnd }: { ru
     progress: host?.job && host.job.id === run?.id ? host.job.progress : (host?.env.progress ?? 0),
     words: { error: t("lab.w.error"), test: t("lab.w.testError"), step: t("lab.m.step") },
     hot: HOT,
+    watts: gpu?.watts ?? null,
+    memory: gpu ? { used: gpu.used, total: gpu.total } : null,
+    speed: run?.speed ?? null,
+    queue,
+    small,
   };
   scene.set(input);
   const lit = held ?? spot;
@@ -105,9 +116,12 @@ export function WorkshopView({ run, host, rows, title, party, onPartyEnd }: { ru
   const say = (s: Spot) =>
     t(`lab.w.${s}.what` as MessageKey, {
       n: input.train.toLocaleString("fr-FR"),
-      t: input.test.toLocaleString("fr-FR"),
+      t: s === "furnace" ? bytes(gpu?.total ?? 0) : input.test.toLocaleString("fr-FR"),
       l: input.arch?.layers ?? 24,
       hot: HOT,
+      w: Math.round(gpu?.watts ?? 0),
+      m: bytes(gpu?.used ?? 0),
+      ...(s === "queue" ? { n: queue } : s === "apprentices" ? { n: small.n, a: small.working } : {}),
       pass: input.train ? Math.floor(input.seen / input.train) + 1 : 1,
     });
   return (
@@ -126,7 +140,7 @@ export function WorkshopView({ run, host, rows, title, party, onPartyEnd }: { ru
         }}
       />
       <div className="mt-3 flex flex-wrap gap-x-1 gap-y-0" role="group" aria-label={t("lab.w.what")}>
-        {SPOTS.map((s) => (
+        {SPOTS.filter((s) => (s === "queue" ? queue : s === "apprentices" ? small.n : s === "furnace" ? gpu : true)).map((s) => (
           <button key={s} type="button" aria-pressed={held === s} onClick={() => setHeld((h) => (h === s ? null : s))} onPointerEnter={(e) => e.pointerType === "mouse" && setSpot(s)} onPointerLeave={() => setSpot(null)} className={`min-h-10 rounded-full px-3 text-[13.5px] transition-colors ${lit === s ? "bg-ivory-100/[.09] text-ivory-50" : "text-ivory-400 hover:text-ivory-100"}`}>
             {t(`lab.w.${s}` as MessageKey)}
           </button>

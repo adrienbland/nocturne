@@ -7,6 +7,7 @@ import { askText, toast } from "../../../lib/menu";
 import { MenuButton } from "../../ContextMenu";
 import { Empty, Field, LoadError, SectionTitle, Segmented, Skeleton } from "../../ui";
 import { Slider } from "../Slider";
+import { Care } from "./Care";
 import { useAct, useDataset, useDatasets, useRows, type DatasetFull, type Only } from "./api";
 
 /** The examples: a question, the wanted answer. */
@@ -69,12 +70,6 @@ function Editor({ d }: { d: DatasetFull }) {
   const [share, setShare] = useState(Math.round(d.testShare * 100));
   const change = useAct((b: { name?: string; system?: string; testShare?: number }) => api(url, { method: "PATCH", body: b }));
   const remove = useAct((_: void) => api(url, { method: "DELETE" }));
-  const clean = useAct(
-    (_: void) => api<{ removed: number }>(`${url}/rows/delete`, { body: { issues: true } }),
-    (r) => toast(t("lab.m.removed", { n: r.removed })),
-  );
-  const c = d.checks;
-  const wrong = ([["duplicates", c.duplicates], ["long", c.long], ["empty", c.empty]] as const).filter(([, n]) => n > 0);
   return (
     <div className="min-w-0">
       <div className="flex items-start justify-between gap-4">
@@ -105,23 +100,7 @@ function Editor({ d }: { d: DatasetFull }) {
         </label>
       </div>
 
-      {(wrong.length > 0 || (c.few && d.rows > 0)) && (
-        <div className="panel-quiet mt-8 rounded-lg px-5 py-4" role="status">
-          {c.few && d.rows > 0 && <p className="text-[15px] leading-relaxed text-ivory-200">{t("lab.m.few", { n: d.rows })}</p>}
-          {wrong.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-              <ul className="text-[15px] leading-relaxed text-ivory-200">
-                {wrong.map(([k, n]) => (
-                  <li key={k}>{t(`lab.m.c.${k}` as MessageKey, { n })}</li>
-                ))}
-              </ul>
-              <button className="pill-line" disabled={clean.isPending} onClick={() => clean.mutate()}>
-                {t("lab.m.clean")}
-              </button>
-            </div>
-          )}
-        </div>
-      )}
+      <Care d={d} />
 
       <Add url={url} empty={d.rows === 0} />
       {d.rows > 0 && <Rows d={d} url={url} />}

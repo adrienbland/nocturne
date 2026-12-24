@@ -1,5 +1,7 @@
+import * as models from "./models";
 /** Simulations and small models ("lab."). */
 export const fr = {
+  ...models.fr,
   "lab.simLead": "Neuf petits mondes où des cerveaux minuscules apprennent sous tes yeux. Rien n'est scénarisé.",
   "lab.saved": "Tes cerveaux",
   "lab.savedEmpty": "Quand un cerveau te plaît, enregistre-le : il t'attendra ici, prêt à rejouer.",
@@ -411,7 +413,7 @@ export const fr = {
   "lab.m.i.long": "Trop long",
   "lab.m.i.empty": "Incomplet",
   "lab.m.isTest": "Gardé pour le test",
-  "lab.m.tab.jobs": "Branchements",
+  "lab.m.tab.jobs": "Au travail",
   "lab.m.tab.bench": "Banc d'essai",
   "lab.w.what": "Ce que montre la scène",
   "lab.w.hint": "Touche une partie de la scène pour savoir ce qu'elle montre. Tout y suit les vrais chiffres du travail en cours.",
@@ -832,6 +834,7 @@ export const fr = {
 } as const;
 
 export const en: Record<keyof typeof fr, string> = {
+  ...models.en,
   "lab.simLead": "Nine small worlds where tiny brains learn before your eyes. Nothing is scripted.",
   "lab.saved": "Your brains",
   "lab.savedEmpty": "When you like a brain, save it: it will wait here, ready to play again.",
@@ -1243,7 +1246,7 @@ export const en: Record<keyof typeof fr, string> = {
   "lab.m.i.long": "Too long",
   "lab.m.i.empty": "Incomplete",
   "lab.m.isTest": "Kept for the test",
-  "lab.m.tab.jobs": "Plugged in",
+  "lab.m.tab.jobs": "At work",
   "lab.m.tab.bench": "Bench",
   "lab.w.what": "What the scene shows",
   "lab.w.hint": "Touch a part of the scene to know what it shows. Everything in it follows the real numbers of the job.",

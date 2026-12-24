@@ -2,10 +2,12 @@ import type { LabHostState } from "@nocturne/shared";
 import { useState } from "react";
 import { useT, type MessageKey } from "../../../i18n";
 import { api } from "../../../lib/api";
+import { toast } from "../../../lib/menu";
 import { bytes } from "../../server/admin";
 import { Field, Meter, SectionTitle, Segmented } from "../../ui";
 import { Slider } from "../Slider";
-import { goodSteps, slug, useAct, useDatasets, useLines } from "./api";
+import { useClock } from "./Atelier";
+import { goodSteps, slug, useAct, useDatasets, useLines, type Order } from "./api";
 
 /** What is missing before the first training: one button, with its price. */
 export function Setup({ host, admin }: { host: LabHostState; admin: boolean }) {
@@ -71,27 +73,38 @@ function roomFor(host: LabHostState, base: string) {
 
 const RATES = [5e-5, 1e-4, 2e-4, 5e-4] as const;
 
-export function TrainForm({ host, admin, onStarted, onData }: { host: LabHostState; admin: boolean; onStarted: (id: string) => void; onData: () => void }) {
+/** `order` is what a ready-made idea advises: everything stays open to change. */
+export function TrainForm({ host, admin, order, onStarted, onQueued, onData }: { host: LabHostState; admin: boolean; order?: Order | null; onStarted: (id: string) => void; onQueued: () => void; onData: () => void }) {
   const t = useT();
+  const clock = useClock();
+  const advised = order?.settings;
   const sets = useDatasets();
   const usable = sets.data?.filter((d) => d.train >= 4) ?? [];
-  const [chosen, setChosen] = useState("");
+  const [chosen, setChosen] = useState(order?.dataset ?? "");
   const data = usable.find((d) => d.id === chosen) ?? usable[0];
-  const [base, setBase] = useState("qwen2.5-0.5b");
+  const [base, setBase] = useState(advised?.base ?? "qwen2.5-0.5b");
   const [named, setNamed] = useState<string | null>(null);
-  const [steps, setSteps] = useState<number | null>(null);
-  const [lr, setLr] = useState<number>(2e-4);
-  const [rank, setRank] = useState<number>(8);
+  const [steps, setSteps] = useState<number | null>(advised?.steps ?? null);
+  const [lr, setLr] = useState<number>(advised?.lr ?? 2e-4);
+  const [rank, setRank] = useState<number>(advised?.rank ?? 8);
   const lines = useLines();
   const taken = new Set(lines.data?.lines.map((l) => l.name));
   let auto = slug(data?.name ?? "") || "modele";
   for (let i = 2, root = auto.slice(0, 28); taken.has(auto); i++) auto = `${root}-${i}`;
   const name = named ?? auto;
   const n = steps ?? goodSteps(data?.train ?? 40);
+  const wanted = () => ({ datasetId: data!.id, base, name, steps: n, lr, rank });
   const start = useAct(
-    (_: void) => api<{ id: string }>("/api/lab/runs", { body: { datasetId: data!.id, base, name, steps: n, lr, rank } }),
+    (_: void) => api<{ id: string }>("/api/lab/runs", { body: wanted() }),
     (r) => (setNamed(null), onStarted(r.id)),
   );
+  const wait = useAct(
+    (night: boolean) => api("/api/lab/queue", { body: { order: wanted(), night } }),
+    () => (setNamed(null), toast(t("md.n.queued")), onQueued()),
+  );
+  // Seconds a step, from the last training of the same model.
+  const past = host.runs.find((r) => r.base === base && r.pace && r.step >= 10);
+  const about = past ? (past.pace!.seconds / past.step) * n : null;
   if (sets.data && !usable.length)
     return (
       <section>
@@ -167,9 +180,13 @@ export function TrainForm({ host, admin, onStarted, onData }: { host: LabHostSta
           </div>
           {data && data.test === 0 && <p className="text-sm text-crimson-300">{t("lab.m.noTest")}</p>}
           {room && <p className="num border-l-2 border-ember-400 pl-3.5 text-[14px] leading-relaxed text-ivory-200">{t(`lab.g.${room.key}` as MessageKey, room)}</p>}
-          <div className="flex flex-wrap items-center gap-4">
+          {about !== null && <p className="num text-[14px] text-ivory-300">{t("md.a.about", { t: clock(about) })}</p>}
+          <div className="flex flex-wrap items-center gap-2.5">
             <button className="pill-red" disabled={!data || !good || !!why || start.isPending}>
               {t(start.isPending ? "lab.m.starting" : "lab.m.start")}
+            </button>
+            <button type="button" className="pill-line" disabled={!data || !good || !admin || wait.isPending} onClick={() => wait.mutate(!host.job)}>
+              {t(host.job ? "md.n.queueNext" : "md.n.queueNight")}
             </button>
             {why && <span className="text-sm text-ivory-400">{why}</span>}
           </div>

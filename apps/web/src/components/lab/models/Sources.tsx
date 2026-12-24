@@ -9,32 +9,45 @@ import { Dialog, LoadError, SectionTitle, Skeleton, SwitchRow } from "../../ui";
 import { Person, type Held } from "../people";
 import { percent, useAct, useSources } from "./api";
 
-const HOLD: Record<LabSourceId, Held> = { budget: "sack", cards: "book", commits: "tablet", notes: "paper", events: "lantern" };
+const HOLD: Record<LabSourceId, Held> = { budget: "sack", cards: "book", commits: "tablet", notes: "paper", events: "lantern", files: "crate", folders: "basket", names: "quill", mails: "paper", sheets: "book", quiz: "tablet", fixes: "tablet", commands: "lantern", rules: "tablet", receipts: "sack", english: "quill", replies: "quill", tasks: "pointer" };
+/** Read behind the administrator's door. */
+const CLOSED: LabSourceId[] = ["commits", "notes", "folders", "names", "fixes"];
+const MADE: LabSourceId[] = ["commands", "rules", "receipts", "english"];
 
 /** What the hub already knows and can turn into examples, without anything leaving the machine. */
 export function Sources({ onMade }: { onMade: (set: string) => void }) {
   const t = useT();
   const sources = useSources();
   const [open, setOpen] = useState<LabSource | null>(null);
+  const [every, setEvery] = useState(false);
   if (!sources.data) return sources.isError ? <LoadError onRetry={() => void sources.refetch()} /> : <Skeleton className="h-64" />;
+  // What can be used at once comes first; the rest waits folded.
+  const list = [...sources.data].sort((a, b) => Number(!!b.dataset) - Number(!!a.dataset) || Number(b.count !== 0) - Number(a.count !== 0));
   return (
     <section className="mb-14">
       <SectionTitle>{t("lab.x.title")}</SectionTitle>
       <p className="-mt-1 mb-4 max-w-[66ch] text-[14.5px] leading-relaxed text-ivory-400">{t("lab.x.lead")}</p>
       <ul className="grid gap-x-12 lg:grid-cols-2">
-        {sources.data.map((s, i) => (
+        {(every ? list : list.slice(0, 8)).map((s, i) => (
           <li key={s.id} className="row">
             <button className="flex w-full items-center gap-4 py-3.5 text-left" onClick={() => setOpen(s)}>
               <Person size={60} still pose="walk" hold={HOLD[s.id]} seed={i} cloak={i % 2 ? "crimson" : "ivory"} />
               <span className="min-w-0 flex-1">
                 <span className="block text-[15.5px] font-semibold text-ivory-50">{t(`lab.x.${s.id}` as MessageKey)}</span>
-                <span className="mt-0.5 block text-[13.5px] leading-relaxed text-ivory-400">{t(`lab.x.${s.id}.what` as MessageKey)}</span>
+                <span className="mt-0.5 block text-[13.5px] leading-relaxed text-ivory-400">
+                  {t(`lab.x.${s.id}.what` as MessageKey)} {MADE.includes(s.id) && <span className="text-ivory-500">({t("md.i.madeShort")})</span>}
+                </span>
               </span>
               <span className="num shrink-0 text-right text-[13px] text-ivory-400">{s.dataset ? t("lab.x.made", { n: s.dataset.rows }) : s.count !== null ? t("lab.m.examples", { n: s.count }) : t("lab.x.look")}</span>
             </button>
           </li>
         ))}
       </ul>
+      {list.length > 8 && (
+        <button className="pill-line mt-4" aria-expanded={every} onClick={() => setEvery(!every)}>
+          {every ? t("lab.m.less") : t("lab.m.moreRows", { n: list.length - 8 })}
+        </button>
+      )}
       {open && <Preview source={open} onClose={() => setOpen(null)} onMade={(id) => (setOpen(null), onMade(id))} />}
     </section>
   );
@@ -86,7 +99,7 @@ function Preview({ source: s, onClose, onMade }: { source: LabSource; onClose: (
       <p className="max-w-[64ch] text-[14.5px] leading-relaxed text-ivory-300">
         {t(`lab.x.${s.id}.how` as MessageKey)} {t("lab.x.stays")}
       </p>
-      {s.id === "commits" && d && (
+      {(s.id === "commits" || s.id === "fixes") && d && (
         <div className="mt-4 grid gap-1">
           <select className="field w-full sm:w-72" aria-label={t("lab.x.repo")} value={repo} onChange={(e) => (setRepo(e.target.value), setDrop(new Set()))}>
             <option value="">{t("lab.x.allRepos")}</option>
@@ -97,7 +110,7 @@ function Preview({ source: s, onClose, onMade }: { source: LabSource; onClose: (
           <SwitchRow label={t("lab.x.assistant")} hint={d.skipped.assistant ? t("lab.x.assistantN", { n: d.skipped.assistant }) : undefined} checked={assistant} onChange={setAssistant} />
         </div>
       )}
-      {p.isError && !admin.open && (s.id === "commits" || s.id === "notes") ? (
+      {p.isError && !admin.open && CLOSED.includes(s.id) ? (
         <div className="mt-5">
           <AdminBar />
         </div>

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useT, type MessageKey } from "../../../i18n";
 import { api } from "../../../lib/api";
 import { fmtDayMonth } from "../../../lib/date";
+import { toast } from "../../../lib/menu";
 import { MenuButton } from "../../ContextMenu";
 import { Meter, SectionTitle, SwitchRow } from "../../ui";
 import { Person, type Pose } from "../people";
@@ -15,8 +16,10 @@ const WHO: Record<LabRival, { cloak: "ivory" | "crimson" | "ink" | "sage" | "emb
   big: { cloak: "ink", pose: "write" },
   nearest: { cloak: "sage", pose: "seek" },
   frequent: { cloak: "sage", pose: "sit" },
+  small: { cloak: "sage", pose: "run" },
+  rule: { cloak: "sage", pose: "teach" },
 };
-const plain = (s: LabScore) => s.who === "frequent" || s.who === "nearest";
+const plain = (s: LabScore) => ["frequent", "nearest", "small", "rule"].includes(s.who);
 
 /** Everyone on the same paper, and what it means, even when training was useless. */
 export function Marks({ run, scores, lines, host, admin }: { run: LabRun; scores: LabScore[]; lines: LabLines | undefined; host: LabHostState; admin: boolean }) {
@@ -112,6 +115,10 @@ export function Versions({ line, selected, onSelect, host, admin, onStarted }: {
     (_: void) => api<{ id: string }>(`/api/lab/lines/${line.id}/train`, { body: {} }),
     (r) => onStarted(r.id),
   );
+  const later = useAct(
+    (_: void) => api("/api/lab/queue", { body: { line: line.id, night: true } }),
+    () => toast(t("md.n.queued")),
+  );
   const change = useAct((b: { nightly?: boolean; active?: string; minNew?: number }) => api(`/api/lab/lines/${line.id}`, { method: "PATCH", body: b }));
   const act = useAct((a: { id: string; action: string }) => api(`/api/lab/runs/${a.id}`, { body: { action: a.action } }));
   const score = (v: LabVersion) => v.scores.find((s) => s.who === "lora")?.score;
@@ -150,6 +157,9 @@ export function Versions({ line, selected, onSelect, host, admin, onStarted }: {
         <p className="max-w-[56ch] text-[14.5px] leading-relaxed text-ivory-300">{line.fresh ? t(line.fresh === 1 ? "lab.v.fresh1" : "lab.v.fresh", { n: line.fresh }) : t("lab.v.noFresh")}</p>
         <button className={`${line.fresh ? "pill-red" : "pill-line"} mt-3`} disabled={!admin || !!host.job || !line.datasetId || again.isPending} onClick={() => again.mutate()}>
           {t(again.isPending ? "lab.m.starting" : "lab.v.again")}
+        </button>
+        <button className="pill-ghost mt-3" disabled={!admin || !line.datasetId || later.isPending} onClick={() => later.mutate()}>
+          {t("md.n.queueNight")}
         </button>
       </div>
       <div className="mt-6">

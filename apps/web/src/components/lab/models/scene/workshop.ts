@@ -5,11 +5,12 @@ import { drawPerson, type Cloak, type Held, type Pose } from "../../people/draw"
 /**
  * The workshop: a cut through the house where a model learns. Everything it shows is a number of
  * the job: books are the examples, four carriers are the four examples of a step, the lights in the
- * model's chest are the layers its adapters really changed, the thermometer is the card's.
+ * model's chest are the layers its adapters really changed, the fire is the power of the card and the
+ * column beside it its memory, the grains that fly are the tokens read each second.
  */
 
 export type Mood = "asleep" | "setup" | "downloading" | "loading" | "before" | "training" | "after" | "saving" | "done" | "stopped" | "failed" | "installing" | "installed";
-export type Spot = "library" | "test" | "carriers" | "model" | "moon" | "board" | "heat" | "teacher";
+export type Spot = "library" | "test" | "carriers" | "model" | "moon" | "board" | "heat" | "teacher" | "furnace" | "queue" | "apprentices";
 export interface WorkshopInput {
   mood: Mood;
   name: string;
@@ -37,6 +38,15 @@ export interface WorkshopInput {
   /** Words written on the board, already translated. */
   words: { error: string; test: string; step: string };
   hot: number;
+  /** What the card draws, and what is written in its memory (bytes). */
+  watts: number | null;
+  memory: { used: number; total: number } | null;
+  /** Tokens read per second. */
+  speed: number | null;
+  /** Trainings waiting for their turn. */
+  queue: number;
+  /** The small models of the processor, and how many watch or are plugged in. */
+  small: { n: number; working: number };
 }
 interface Box {
   x: number;
@@ -61,6 +71,10 @@ interface Actor {
 }
 
 const { sin, cos, PI, min, max, abs, round, floor } = Math;
+/** Watts of the card at full work: the fire is then as high as the hearth. */
+const FULL = 110;
+/** Tokens carried by one spark. */
+const GRAINS = 9;
 const clamp = (v: number, a = 0, b = 1) => max(a, min(b, v));
 const ease = (v: number) => ((v = clamp(v)), v * v * (3 - 2 * v));
 const BOOKS = ["#8C1828", "#9A958D", "#6B1220", "#CFC9BE", "#54545C", "#B01E32"];
@@ -74,11 +88,15 @@ export class Workshop {
   private bgKey = "";
   private last = 0;
   /** What is shown moves towards what is known: the news comes every second or so. */
-  private shown = { step: 0, wise: 0, temp: 40, progress: 0, seen: 0, change: [] as number[] };
+  private shown = { step: 0, wise: 0, temp: 40, fire: 0, memory: 0, progress: 0, seen: 0, change: [] as number[] };
   private pulses: number[] = [];
   private party: { at: number; line: string } | null = null;
   private wrote = -1e9;
   private trip = 0;
+  /** Tokens on their way from the open book to the chest, and the cinders of the hearth. */
+  private sparks: { u: number; x: number; y: number; lift: number }[] = [];
+  private cinders: { x: number; y: number; v: number; a: number }[] = [];
+  private owed = 0;
   spots: { id: Spot; box: Box }[] = [];
   lit: Spot | null = null;
 
@@ -117,6 +135,7 @@ export class Workshop {
     const tall = w < 620;
     const P = tall ? min(46, w * 0.125) : min(76, h * 0.172);
     const floor1 = tall ? h * 0.535 : h * 0.9;
+    const floor2 = (hh: number) => hh * 0.955;
     const box = (x: number, y: number, ww: number, hh: number): Box => ({ x, y, w: ww, h: hh });
     const shelfH = tall ? h * 0.37 : h * 0.5;
     const shelf = box(w * 0.025, floor1 - shelfH, tall ? w * 0.28 : w * 0.185, shelfH);
@@ -125,14 +144,18 @@ export class Workshop {
     const board = tall ? box(w * 0.3, h * 0.62, w * 0.66, h * 0.215) : box(w * 0.755, h * 0.2, w * 0.22, h * 0.36);
     const moon = { x: model.x, y: model.y - model.s * (tall ? 1.22 : 1.24), r: P * (tall ? 0.34 : 0.38) };
     const heat = tall ? box(w * 0.06, h * 0.63, 13, h * 0.2) : box(w * 0.36, h * 0.2, 15, h * 0.31);
-    return { tall, P, floor1, floor2: tall ? h * 0.955 : floor1, shelf, test, model, board, moon, heat };
+    // The hearth stands against the wall: those who carry pass in front of it.
+    const fw = P * (tall ? 0.95 : 1.15);
+    const forge = tall ? box(w * 0.16, floor2(h) - P * 1.15, fw, P * 1.15) : box(w * 0.395, floor1 - P * 1.5, fw, P * 1.5);
+    const ledge = tall ? box(w * 0.03, h * 0.115, w * 0.42, P * 0.62) : box(w * 0.025, h * 0.285, w * 0.2, P * 0.56);
+    return { forge, ledge, tall, P, floor1, floor2: tall ? h * 0.955 : floor1, shelf, test, model, board, moon, heat };
   }
 
   private backdrop(L: ReturnType<Workshop["plan"]>, dpr: number) {
     const { w, h } = this;
     const s = this.s!;
     const { cols, rows, count, read } = this.shelfPlan(L);
-    const key = [w, h, dpr, count, read, s.test, s.mood === "asleep"].join();
+    const key = [w, h, dpr, count, read, s.test, s.mood === "asleep", !!s.small.n].join();
     if (this.bg && key === this.bgKey) return this.bg;
     this.bgKey = key;
     const cv = (this.bg ??= document.createElement("canvas"));
@@ -187,6 +210,7 @@ export class Workshop {
     };
     ground(L.floor1, L.tall ? L.floor1 + 13 : h);
     if (L.tall) ground(L.floor2, h);
+    this.masonry(g, L);
 
     // The library. A book read in this pass is solid, one still to read is only etched.
     const cabinet = (b: Box, nx: number, ny: number, n: number, solid: number, locked: boolean) => {
@@ -245,6 +269,43 @@ export class Workshop {
     const tn = min(s.test, L.tall ? 20 : 24);
     cabinet(L.test, L.tall ? 5 : 4, L.tall ? 4 : 6, tn, 0, true);
     return cv;
+  }
+  /** What never moves: the hearth and its flue, the gallery of the small models. */
+  private masonry(g: CanvasRenderingContext2D, L: ReturnType<Workshop["plan"]>) {
+    const { x, y, w, h } = L.forge;
+    const top = L.tall ? L.floor1 + 13 : this.h * 0.03;
+    g.fillStyle = "#1D1D21";
+    g.strokeStyle = C.ivoryDim;
+    g.lineWidth = 1.4;
+    g.fillRect(x + w * 0.36, top, w * 0.28, y - top);
+    g.strokeRect(x + w * 0.36, top, w * 0.28, y - top);
+    g.beginPath();
+    g.moveTo(x - 3, y + h);
+    g.lineTo(x - 3, y + h * 0.3);
+    g.lineTo(x + w * 0.3, y);
+    g.lineTo(x + w * 0.7, y);
+    g.lineTo(x + w + 3, y + h * 0.3);
+    g.lineTo(x + w + 3, y + h);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    g.strokeStyle = "rgba(242,237,227,.13)";
+    g.lineWidth = 1;
+    for (let r = 1; r < 6; r++) {
+      const yy = y + h * (0.3 + r * 0.117);
+      g.beginPath();
+      g.moveTo(x, yy);
+      g.lineTo(x + w, yy);
+      g.stroke();
+    }
+    if (!this.s!.small.n) return;
+    const b = L.ledge;
+    g.fillStyle = "#1D1D21";
+    g.strokeStyle = C.ivoryDim;
+    g.lineWidth = 1.4;
+    g.fillRect(b.x, b.y + b.h, b.w, 6);
+    g.strokeRect(b.x, b.y + b.h, b.w, 6);
+    for (const q of [0.14, 0.86]) (g.beginPath(), g.moveTo(b.x + b.w * q - 9, b.y + b.h + 6), g.lineTo(b.x + b.w * q, b.y + b.h + 20), g.lineTo(b.x + b.w * q + 9, b.y + b.h + 6), g.stroke());
   }
   private shelfPlan(L: ReturnType<Workshop["plan"]>) {
     const s = this.s!;
@@ -373,6 +434,8 @@ export class Workshop {
     q.seen += (s.seen - q.seen) * e;
     q.wise += (this.wisdom() - q.wise) * e;
     q.temp += ((s.temp ?? 40) - q.temp) * e;
+    q.fire += (clamp((s.watts ?? 0) / FULL) - q.fire) * e;
+    q.memory += ((s.memory ? s.memory.used / s.memory.total : 0) - q.memory) * e;
     q.progress += (s.progress - q.progress) * e;
     const known = s.change ? s.change.attention.flatMap((v, i) => [v, s.change!.memory[i] ?? 0]) : [];
     if (q.change.length !== known.length) q.change = known.map(() => 0);
@@ -385,6 +448,7 @@ export class Workshop {
 
     const party = this.party ? now - this.party.at : Infinity;
     const lit = this.lit;
+    this.hearth(g, L, now, dt, still, lit === "furnace");
     this.window(g, L, party);
     this.thermometer(g, L, lit === "heat");
     this.board(g, L, lit === "board", now);
@@ -421,6 +485,8 @@ export class Workshop {
         lit: lit === spot,
       });
     }
+    this.words(g, L, dt, still);
+    this.others(g, L, now, still, lit);
     if (party < PARTY) this.ceremony(g, L, party, still);
 
     this.spots = [
@@ -430,12 +496,139 @@ export class Workshop {
       { id: "moon", box: { x: L.moon.x - L.moon.r * 1.4, y: L.moon.y - L.moon.r * 1.4, w: L.moon.r * 2.8, h: L.moon.r * 2.4 } },
       { id: "board", box: L.board },
       { id: "heat", box: { x: L.heat.x - 16, y: L.heat.y - 10, w: L.heat.w + 48, h: L.heat.h + 34 } },
+      { id: "furnace", box: { x: L.forge.x - 4, y: L.forge.y, w: L.forge.w + L.P * 0.35, h: L.forge.h } },
+      ...(s.small.n ? [{ id: "apprentices" as const, box: { x: L.ledge.x, y: L.ledge.y - 6, w: L.ledge.w, h: L.ledge.h + 14 } }] : []),
+      ...(s.queue ? [{ id: "queue" as const, box: this.lineBox(L) }] : []),
       { id: "teacher", box: { x: this.actors[4]!.x - L.P * 0.4, y: L.floor2 - L.P * 1.1, w: L.P * 0.8, h: L.P * 1.1 } },
       { id: "carriers", box: { x: L.test.x + L.test.w, y: L.floor1 - L.P * 1.1, w: L.model.x - L.model.s * 0.27 - L.test.x - L.test.w, h: L.P * 1.1 } },
     ];
   }
   hit(x: number, y: number): Spot | null {
     return this.spots.find(({ box: b }) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h)?.id ?? null;
+  }
+
+  /** The fire is the power the card really draws; the column beside it, its memory, a block a gigabyte. */
+  private hearth(g: CanvasRenderingContext2D, L: ReturnType<Workshop["plan"]>, now: number, dt: number, still: boolean, lit: boolean) {
+    const s = this.s!;
+    const { x, y, w, h } = L.forge;
+    const f = this.shown.fire;
+    const mouth = { x: x + w * 0.14, y: y + h * 0.42, w: w * 0.72, h: h * 0.52 };
+    const arch = () => {
+      g.beginPath();
+      g.moveTo(mouth.x, mouth.y + mouth.h);
+      g.lineTo(mouth.x, mouth.y + mouth.h * 0.35);
+      g.quadraticCurveTo(mouth.x, mouth.y, mouth.x + mouth.w / 2, mouth.y);
+      g.quadraticCurveTo(mouth.x + mouth.w, mouth.y, mouth.x + mouth.w, mouth.y + mouth.h * 0.35);
+      g.lineTo(mouth.x + mouth.w, mouth.y + mouth.h);
+      g.closePath();
+    };
+    if (f > 0.08) {
+      const [cx, cy] = [mouth.x + mouth.w / 2, mouth.y + mouth.h * 0.7];
+      const glow = g.createRadialGradient(cx, cy, 2, cx, cy, h * (0.9 + f * 1.1));
+      glow.addColorStop(0, `rgba(224,145,47,${0.3 * f})`);
+      glow.addColorStop(1, "rgba(224,145,47,0)");
+      g.fillStyle = glow;
+      g.fillRect(cx - h * 2, cy - h * 2, h * 4, min(h * 2.6, L.tall ? h * 2.4 : h * 2.6));
+    }
+    arch();
+    g.fillStyle = "#070708";
+    g.fill();
+    g.save();
+    g.clip();
+    // Embers are always there; tongues rise with the watts.
+    g.fillStyle = f > 0.03 ? "#7C1423" : "#2C1417";
+    g.fillRect(mouth.x, mouth.y + mouth.h * 0.88, mouth.w, mouth.h * 0.12);
+    const t = still ? 0 : now;
+    for (const [color, k] of [["#B01E32", 1], ["#E0912F", 0.68], ["#F2E3B8", 0.34]] as const) {
+      if (f < 0.03) break;
+      g.fillStyle = color;
+      g.beginPath();
+      g.moveTo(mouth.x, mouth.y + mouth.h);
+      const n = 5;
+      for (let i = 0; i <= n; i++) {
+        const bx = mouth.x + (mouth.w * i) / n;
+        const lift = (0.24 + 0.76 * f) * k * (1 - abs(i / n - 0.5) * 0.9) * (0.78 + 0.22 * sin(t * (6 + k * 3) + i * 2.1 + k * 5));
+        g.quadraticCurveTo(bx - mouth.w / n / 2, mouth.y + mouth.h * (1 - lift * 0.45), bx + sin(t * 4 + i) * 1.5, mouth.y + mouth.h * (1 - lift * 0.92));
+      }
+      g.lineTo(mouth.x + mouth.w, mouth.y + mouth.h);
+      g.fill();
+    }
+    g.restore();
+    arch();
+    g.strokeStyle = lit ? C.ivory : C.ivoryDim;
+    g.lineWidth = lit ? 2.5 : 1.6;
+    g.stroke();
+    if (!still && f > 0.18 && this.cinders.length < 14 && Math.random() < dt * f * 9) this.cinders.push({ x: mouth.x + mouth.w * Math.random(), y: mouth.y + 4, v: 14 + Math.random() * 22, a: 1 });
+    this.cinders = this.cinders.filter((c) => (c.a -= dt * 0.9) > 0);
+    for (const c of this.cinders) {
+      c.y -= c.v * dt;
+      c.x += sin(c.y * 0.12) * 0.4;
+      g.fillStyle = `rgba(240,170,80,${c.a})`;
+      g.fillRect(c.x, c.y, 2, 2);
+    }
+    if (!s.memory) return;
+    const cells = max(1, round(s.memory.total / 1.074e9));
+    const full = this.shown.memory * cells;
+    const [mx, mw] = [x + w + (L.tall ? 7 : 9), L.tall ? 7 : 10];
+    const mh = (h * 0.7) / cells;
+    for (let i = 0; i < cells; i++) {
+      const my = y + h - (i + 1) * mh;
+      const on = clamp(full - i);
+      g.strokeStyle = "rgba(181,176,168,.55)";
+      g.lineWidth = 1;
+      g.strokeRect(mx, my + 1, mw, mh - 2.5);
+      if (on > 0.03) ((g.fillStyle = full > cells * 0.94 ? C.crimson : C.ivoryDim), g.fillRect(mx + 1.5, my + 1 + (mh - 5.5) * (1 - on) + 1.5, mw - 3, (mh - 5.5) * on));
+    }
+  }
+
+  /** The pieces of words being read, from the open book to the chest: one grain for a few tokens a second. */
+  private words(g: CanvasRenderingContext2D, L: ReturnType<Workshop["plan"]>, dt: number, still: boolean) {
+    const s = this.s!;
+    const reading = s.mood === "training" && !s.paused && !still;
+    if (reading && s.speed) this.owed = min(3, this.owed + (dt * s.speed) / GRAINS);
+    for (; reading && this.owed >= 1 && this.sparks.length < 60; this.owed--) this.sparks.push({ u: -Math.random() * 0.12, x: Math.random() - 0.5, y: Math.random(), lift: 0.4 + Math.random() * 0.6 });
+    this.sparks = this.sparks.filter((p) => (p.u += dt * 1.05) < 1);
+    const { s: size } = L.model;
+    const [x0, y0] = [L.model.x - size * 0.31, L.floor1 - L.P * 0.52];
+    const [x1, y1] = [this.modelX(L) - size * 0.02, L.floor1 - size * 0.5];
+    for (const p of this.sparks) {
+      if (p.u < 0) continue;
+      const k = ease(p.u);
+      const x = lerp(x0 + p.x * 8, x1 + p.x * size * 0.16, k);
+      const y = lerp(y0, y1 + (p.y - 0.5) * size * 0.26, k) - sin(p.u * PI) * size * 0.12 * p.lift;
+      g.fillStyle = `rgba(242,237,227,${sin(min(1, p.u * 1.2) * PI) * 0.9})`;
+      const wide = 2.5 + p.y * 3.5;
+      g.fillRect(x - wide / 2, y, wide, 2);
+    }
+  }
+
+  private lineBox(L: ReturnType<Workshop["plan"]>): Box {
+    const n = min(5, this.s!.queue);
+    const wide = L.P * 0.5;
+    const right = L.board.x + L.board.w * (L.tall ? 1 : 0.88);
+    return { x: right - n * wide, y: L.floor2 - L.P * 0.66, w: n * wide, h: L.P * 0.66 };
+  }
+  /** Those who wait their turn below the board, and the small models of the processor on their gallery. */
+  private others(g: CanvasRenderingContext2D, L: ReturnType<Workshop["plan"]>, now: number, still: boolean, lit: Spot | null) {
+    const s = this.s!;
+    if (s.queue) {
+      const b = this.lineBox(L);
+      const n = min(5, s.queue);
+      for (let i = 0; i < n; i++) drawPerson(g, b.x + b.w * ((i + 0.5) / n), L.floor2, L.P * 0.6, { pose: "sit", t: still ? 0 : now + i * 1.7, dir: -1, cloak: "ink", seed: 20 + i, hold: i ? null : "lantern", lit: lit === "queue" });
+    }
+    if (!s.small.n) return;
+    const b = L.ledge;
+    const n = min(L.tall ? 5 : 6, s.small.n);
+    const step = b.w / n;
+    for (let i = 0; i < n; i++) {
+      const at = i < s.small.working;
+      // Those at work pace their stretch of the gallery; the others rest on it.
+      const u = (now * 0.16 + i * 0.37) % 2;
+      const go = still ? 0.5 : u < 1 ? u : 2 - u;
+      const x = b.x + step * (i + (at ? 0.24 + go * 0.52 : 0.5));
+      const dir = at && !still && u >= 1 ? -1 : 1;
+      drawPerson(g, x, b.y + b.h, L.P * 0.52, { pose: at ? "walk" : "sit", t: still ? 0 : now * (at ? 0.8 : 1) + i, dir, cloak: at ? "sage" : "ink", hold: at ? "lantern" : null, seed: 30 + i, lit: lit === "apprentices" });
+    }
   }
 
   private frames(g: CanvasRenderingContext2D, L: ReturnType<Workshop["plan"]>, lit: Spot | null) {

@@ -1,4 +1,4 @@
-import type { LabBase, LabChecks, LabDataset, LabExamRow, LabHostState, LabJobState, LabLines, LabOllamaModel, LabRowsPage, LabRun, LabScore, LabSource } from "@nocturne/shared";
+import type { LabBase, LabChecks, LabDataset, LabExamRow, LabHostState, LabJobState, LabLines, LabOllamaModel, LabQuality, LabQueue, LabRecipe, LabRowsPage, LabRun, LabScore, LabSmall, LabSmallFull, LabSource, LabUse } from "@nocturne/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useT } from "../../../i18n";
 import { api, ApiError } from "../../../lib/api";
@@ -30,6 +30,13 @@ export const useRows = (id: string, q: string, only: Only, limit: number) =>
     queryFn: () => api<LabRowsPage>(`/api/lab/datasets/${id}/rows?${new URLSearchParams({ limit: String(limit), ...(q ? { q } : {}), ...(only !== "all" ? { only } : {}) })}`),
     placeholderData: keepPreviousData,
   });
+export const useRecipes = () => useQuery({ queryKey: ["lab", "recipes"], queryFn: () => api<LabRecipe[]>("/api/lab/recipes"), refetchInterval: 60_000 });
+export const useSmalls = () => useQuery({ queryKey: ["lab", "small"], queryFn: () => api<LabSmall[]>("/api/lab/small"), refetchInterval: 60_000 });
+/** Its report; `open` is the administrator mode, which some of them ask for. */
+export const useSmall = (id: string | undefined, open: boolean) => useQuery({ queryKey: ["lab", "small", id, open], queryFn: () => api<LabSmallFull>(`/api/lab/small/${id}`), enabled: !!id, placeholderData: keepPreviousData, retry: false });
+export const useQuality = (id: string) => useQuery({ queryKey: ["lab", "dataset", id, "quality"], queryFn: () => api<LabQuality>(`/api/lab/datasets/${id}/quality`), placeholderData: keepPreviousData, staleTime: 20_000 });
+export const useQueue = () => useQuery({ queryKey: ["lab", "queue"], queryFn: () => api<LabQueue>("/api/lab/queue"), refetchInterval: 30_000 });
+export const useUses = () => useQuery({ queryKey: ["lab", "uses"], queryFn: () => api<LabUse[]>("/api/lab/uses"), refetchInterval: 60_000 });
 
 /** One call, then everything of the lab is read again; a failure says why. */
 export function useAct<A, R = unknown>(run: (a: A) => Promise<R>, done?: (r: R, a: A) => void) {
@@ -65,3 +72,9 @@ export const goodSteps = (rows: number) => Math.max(20, Math.min(1000, Math.roun
 export const baseName = (bases: LabBase[] | undefined, id: string) => bases?.find((b) => b.id === id)?.label ?? id;
 /** "42 %" or, for sentences, "0,42 en commun". */
 export const percent = (v: number) => `${Math.round(v * 100)} %`;
+/** The settings a ready-made idea advises, on their way to the training form. */
+export interface Order {
+  dataset: string;
+  settings: { base: string; steps: number; lr: number; rank: number };
+}
+export const fr = (v: number, d = 1) => (+v.toFixed(d) || 0).toLocaleString("fr-FR", { maximumFractionDigits: d });

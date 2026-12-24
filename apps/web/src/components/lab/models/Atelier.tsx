@@ -13,9 +13,11 @@ import { Mountain } from "./scene/Mountain";
 import { Plan } from "./scene/Plan";
 import { WorkshopView } from "./scene/Workshop";
 import { Setup, TrainForm } from "./Train";
-import { baseName, percent, recites, useAct, useHost, useLines, usePaper } from "./api";
+import { baseName, percent, recites, useAct, useHost, useLines, usePaper, type Order } from "./api";
+import { Confidence, Hardest, Instruments, Progress, Takeaway } from "./Instruments";
+import { QueuePanel } from "./Queue";
 
-type Action = "stop" | "install" | "uninstall" | "delete";
+type Action = "stop" | "resume" | "install" | "uninstall" | "export" | "delete";
 
 export function useClock() {
   const t = useT();
@@ -39,13 +41,13 @@ const markSealed = (id: string) => {
   }
 };
 
-export function Atelier({ onData, onPlug }: { onData: () => void; onPlug: () => void }) {
+export function Atelier({ order, onOrdered, onData, onPlug, onIdeas }: { order: Order | null; onOrdered: () => void; onData: () => void; onPlug: () => void; onIdeas: () => void }) {
   const t = useT();
   const host = useHost();
   const admin = useAdmin();
   const lines = useLines(!!host.data?.job);
   const [picked, setPicked] = useState("");
-  const [making, setMaking] = useState(false);
+  const [making, setMaking] = useState(!!order);
   const h = host.data;
   // The end of a job changes the marks: read them at once.
   const job = h?.job?.id;
@@ -62,7 +64,7 @@ export function Atelier({ onData, onPlug }: { onData: () => void; onPlug: () => 
   const run = h.runs.find((r) => r.id === picked) ?? h.runs.find((r) => r.id === h.job?.id) ?? h.runs.find((r) => r.id === all[0]?.versions[0]?.runId) ?? h.runs[0];
   const line = all.find((l) => l.versions.some((v) => v.runId === run?.id));
   const alone = h.runs.filter((r) => !all.some((l) => l.versions.some((v) => v.runId === r.id)));
-  const started = (id: string) => (setPicked(id), setMaking(false), window.scrollTo({ top: 0, behavior: "smooth" }));
+  const started = (id: string) => (onOrdered(), setPicked(id), setMaking(false), window.scrollTo({ top: 0, behavior: "smooth" }));
   return (
     <>
       <AdminBar />
@@ -71,9 +73,19 @@ export function Atelier({ onData, onPlug }: { onData: () => void; onPlug: () => 
           <Setup host={h} admin={admin.open} />
         </div>
       )}
-      {run ? <RunStage key={run.id} run={run} line={line} host={h} admin={admin.open} onPlug={onPlug} /> : <WorkshopView host={h} title={t("nav.models")} />}
+      {run ? <RunStage key={run.id} run={run} line={line} host={h} admin={admin.open} onPlug={onPlug} /> : (
+        <>
+          <WorkshopView host={h} title={t("nav.models")} />
+          <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
+            <p className="max-w-[60ch] text-[15.5px] leading-relaxed text-ivory-200">{t("md.a.none")}</p>
+            <button className="pill-red" onClick={onIdeas}>
+              {t("md.s.pick")}
+            </button>
+          </div>
+        </>
+      )}
       <div className="mt-12 grid gap-x-14 gap-y-14 lg:grid-cols-[minmax(0,1fr)_19rem]">
-        <div className="min-w-0">{run && <RunStory key={run.id} run={run} line={line} host={h} admin={admin.open} />}</div>
+        <div className="min-w-0">{run && <RunStory key={run.id} run={run} line={line} host={h} admin={admin.open} onData={onData} />}</div>
         <aside className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-12">
           {line && <Versions line={line} selected={run!.id} onSelect={setPicked} host={h} admin={admin.open} onStarted={started} />}
           {(all.length > 0 || alone.length > 0) && (
@@ -96,12 +108,13 @@ export function Atelier({ onData, onPlug }: { onData: () => void; onPlug: () => 
               )}
             </section>
           )}
+          <QueuePanel admin={admin.open} />
           <Machine host={h} admin={admin.open} />
         </aside>
       </div>
       {h.env.ready && (making || (!all.length && !alone.length)) && (
         <Shown on={making}>
-          <TrainForm host={h} admin={admin.open} onStarted={started} onData={onData} />
+          <TrainForm key={order?.dataset ?? ""} order={order} host={h} admin={admin.open} onStarted={started} onQueued={() => (onOrdered(), setMaking(false))} onData={onData} />
         </Shown>
       )}
       <Truth />
@@ -171,6 +184,11 @@ function RunStage({ run, line, host, admin, onPlug }: { run: LabRun; line?: LabL
                 {t(act.isPending ? "lab.m.stopping" : "lab.m.stop")}
               </button>
             )}
+            {!on && !!run.resume && (
+              <button className="pill-red" title={t("md.a.resumeHint", { n: run.resume })} disabled={!admin || !!host.job || act.isPending} onClick={() => act.mutate("resume")}>
+                {t("md.a.resume", { n: run.resume })}
+              </button>
+            )}
             {run.status === "done" && !run.installed && !run.installing && (
               <button className="pill-red" disabled={!admin || !!host.job || act.isPending} onClick={() => act.mutate("install")}>
                 {t("lab.m.install")}
@@ -215,7 +233,7 @@ function RunStage({ run, line, host, admin, onPlug }: { run: LabRun; line?: LabL
         </div>
       )}
       {run.status === "failed" && <p role="alert" className="mt-5 max-w-[70ch] text-[15px] leading-relaxed text-crimson-300">{t("lab.m.failed", { why: run.error ?? "?" })}</p>}
-      {run.status === "stopped" && <p className="mt-5 text-[15px] text-ivory-300">{t("lab.m.stopped", { n: run.step, m: run.steps })}</p>}
+      {run.status === "stopped" && <p className="mt-5 text-[15px] text-ivory-300">{t("lab.m.stopped", { n: run.step, m: run.steps })} {!!run.resume && t("md.a.resumeHint", { n: run.resume })}</p>}
       {run.installError && <p role="alert" className="mt-5 max-w-[70ch] text-[15px] text-crimson-300">{t("lab.m.installFailed", { why: run.installError })}</p>}
     </section>
   );
@@ -232,7 +250,7 @@ function Part({ title, lead, children }: { title: string; lead: string; children
 }
 
 /** What the training was: the slope, the network, the duel, the marks. */
-function RunStory({ run, line, host, admin }: { run: LabRun; line?: LabLine; host: LabHostState; admin: boolean }) {
+function RunStory({ run, line, host, admin, onData }: { run: LabRun; line?: LabLine; host: LabHostState; admin: boolean; onData: () => void }) {
   const t = useT();
   const lines = useLines();
   const version = line?.versions.find((v) => v.runId === run.id);
@@ -251,6 +269,7 @@ function RunStory({ run, line, host, admin }: { run: LabRun; line?: LabLine; hos
           <Plan run={run} />
         </Part>
       )}
+      <Instruments run={run} />
       {run.status === "done" && paper.data && (
         <>
           <Part title={t("lab.d.title")} lead={t("lab.d.lead")}>
@@ -261,7 +280,13 @@ function RunStory({ run, line, host, admin }: { run: LabRun; line?: LabLine; hos
           </Part>
         </>
       )}
-      {run.status !== "running" && run.size > 1e6 && <p className="num text-[13px] text-ivory-500">{t("lab.m.size", { s: bytes(run.size) })}</p>}
+      <Confidence run={run} exam={version?.runId} />
+      <Hardest run={run} onData={onData} />
+      {line && <Progress line={line} />}
+      <div className="grid gap-3">
+        <Takeaway run={run} admin={admin} busy={!!host.job} />
+        {run.status !== "running" && run.size > 1e6 && <p className="num text-[13px] text-ivory-500">{t("lab.m.size", { s: bytes(run.size) })}</p>}
+      </div>
     </div>
   );
 }
