@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import type { Container, StacksState } from "@nocturne/shared";
+import type { BackupsState, Container, StacksState } from "@nocturne/shared";
 import { useState } from "react";
 import { useT, type MessageKey } from "../../i18n";
 import { api } from "../../lib/api";
-import { copyText, toast } from "../../lib/menu";
-import { Icon } from "../Icon";
-import { Dialog, Empty, Field, LoadError, SectionTitle, Skeleton, Switch } from "../ui";
+import { copyText, toast, type MenuEntry } from "../../lib/menu";
+import { Dialog, Empty, Field, LoadError, SectionTitle, Skeleton } from "../ui";
 import { useAdmin } from "./admin";
+import { FACE, faceOf, KeyArt, Mechanism, Plates, Push, Rail, runs } from "./engine/Gears";
 import { Confirm, useAgo, useSend } from "./kit";
 
 type ActionKind = "notify" | "container" | "stack" | "game" | "eco" | "webhook" | "capture" | "backup" | "chaos";
@@ -103,6 +103,8 @@ export function AutomationsView() {
   const q = useRules();
   const games = useGames(!!q.data?.some((r) => r.action === "game"));
   const [edit, setEdit] = useState<Draft | null>(null);
+  const [now, setNow] = useState<Rule | null>(null);
+  const copies = useQuery({ queryKey: ["backups"], queryFn: () => api<BackupsState>("/api/server/backups"), staleTime: 300_000, retry: false }).data;
   const run = useSend((r: Rule) => api<{ ok: boolean; result: string }>(`/api/server/rules/${r.id}/run`, { method: "POST" }), ["rules", "containers", "eco"], (x) => void toast(x.result, { tone: x.ok ? "ok" : "err" }));
   const save = useSend((r: Draft) => {
     const { name, enabled, onType, contains, action, params, cooldownS } = r;
@@ -133,9 +135,20 @@ export function AutomationsView() {
     const k = WHEN.find(([id]) => id === type)?.[1];
     return k ? t(k) : type;
   };
+  const coming = runs([
+    ...rules.filter((r) => r.enabled && r.onType === "schedule" && r.at).map((r) => ({ id: r.id, name: r.name, at: r.at!, days: r.days ?? "1234567" })),
+    ...(copies?.ready && copies.settings.on ? [{ name: t("watch.tab.backups"), at: copies.settings.at, days: "1234567" }] : []),
+  ]);
+  const menu = (r: Rule) => (): MenuEntry[] => [
+    { label: t("common.edit"), icon: "note", disabled: !admin.open, run: () => setEdit(r) },
+    { label: t("eng.rule.now"), icon: "play", disabled: !admin.open || run.isPending, run: () => (r.onType === "manual" ? run.mutate(r) : setNow(r)) },
+    { label: t("eng.rule.copy"), icon: "file", disabled: !admin.open, run: () => setEdit({ ...r, id: undefined, name: t("eng.rule.copyOf", { name: r.name }).slice(0, 80) }) },
+    "sep",
+    { label: t("server.remove"), icon: "trash", danger: true, disabled: !admin.open, run: () => drop.mutate(r.id) },
+  ];
   return (
     <>
-      <section className="mb-12">
+      <section className="mb-14">
         <SectionTitle
           action={
             <button className="pill-line" disabled={!admin.open} onClick={() => setEdit(blank("manual"))}>
@@ -146,23 +159,16 @@ export function AutomationsView() {
           {t("server.a.quick")}
         </SectionTitle>
         {quick.length ? (
-          <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+          <ul className="e-desk night">
             {quick.map((r) => (
-              <li key={r.id} className="relative">
-                <button className="panel tactile flex h-full min-h-28 w-full flex-col justify-between p-4 pr-11 text-left shadow-[0_4px_0_#000] disabled:opacity-50" disabled={!admin.open || run.isPending} onClick={() => run.mutate(r)}>
-                  <span className="title break-words text-[17px] leading-tight text-ivory-50">{r.name}</span>
-                  <span className="mt-3 text-[13px] text-ivory-400">{run.isPending && run.variables?.id === r.id ? "…" : what(r)}</span>
-                </button>
-                <button className="absolute right-1 top-1 grid size-10 place-items-center text-ivory-500 hover:text-ivory-100 disabled:opacity-30" disabled={!admin.open} aria-label={t("server.a.editName", { name: r.name })} onClick={() => setEdit(r)}>
-                  <Icon name="more" className="size-5" />
-                </button>
-              </li>
+              <Push key={r.id} name={r.name} what={what(r)} face={faceOf(r.action)} busy={run.isPending && run.variables?.id === r.id} locked={!admin.open || run.isPending} onPress={() => run.mutate(r)} menu={menu(r)} />
             ))}
           </ul>
         ) : (
           <p className="max-w-[60ch] text-[15px] leading-relaxed text-ivory-400">{t("server.a.noQuick")}</p>
         )}
       </section>
+      {coming.length > 0 && <Rail list={coming} onPick={(id) => admin.open && setEdit(rules.find((r) => r.id === id) ?? null)} />}
       <section>
         <SectionTitle
           action={
@@ -174,23 +180,24 @@ export function AutomationsView() {
           {t("server.a.rules")}
         </SectionTitle>
         {rules.length ? (
-          <ul>
+          <ul className="e-mechs">
             {rules.map((r) => (
-              <li key={r.id} className="row flex items-center gap-4 py-3">
-                <button className="min-w-0 flex-1 text-left disabled:cursor-default" disabled={!admin.open} onClick={() => setEdit(r)}>
-                  <span className={`block text-[15px] font-medium ${r.enabled ? "text-ivory-100" : "text-ivory-500"}`}>{r.name}</span>
-                  <span className="mt-0.5 block text-sm text-ivory-400">
-                    {r.onType === "schedule" ? hours(r) : when(r.onType)}
-                    {r.contains && ` « ${r.contains} »`} : {what(r)}
-                  </span>
-                  {r.lastRunAt && (
-                    <span className={`mt-0.5 block text-[13px] ${r.lastResult?.startsWith("Échec") ? "text-crimson-400" : "text-ivory-500"}`}>
-                      {t("server.ago", { t: ago(r.lastRunAt) })} : {r.lastResult}
-                    </span>
-                  )}
-                </button>
-                <Switch label={r.name} checked={r.enabled} disabled={!admin.open} onChange={(enabled) => save.mutate({ ...r, enabled })} />
-              </li>
+              <Mechanism
+                key={r.id}
+                name={r.name}
+                when={`${r.onType === "schedule" ? cap(hours(r)) : when(r.onType)}${r.contains ? ` « ${r.contains} »` : ""}`}
+                whenFace={faceOf(r.onType)}
+                then={what(r)}
+                thenFace={faceOf(r.action)}
+                on={r.enabled}
+                failed={!!r.lastResult?.startsWith("Échec")}
+                last={r.lastRunAt && `${t("server.ago", { t: ago(r.lastRunAt) })} : ${r.lastResult}`}
+                locked={!admin.open}
+                busy={run.isPending && run.variables?.id === r.id}
+                onEdit={() => setEdit(r)}
+                onSwitch={(enabled) => save.mutate({ ...r, enabled })}
+                menu={menu(r)}
+              />
             ))}
           </ul>
         ) : (
@@ -210,10 +217,32 @@ export function AutomationsView() {
         )}
         {!admin.open && <p className="mt-6 text-[13px] text-ivory-500">{t("server.needAdmin")}</p>}
       </section>
+      {now && (
+        <Confirm title={t("eng.rule.nowTitle", { name: now.name })} action={t("eng.rule.now")} onYes={() => run.mutate(now)} onClose={() => setNow(null)}>
+          <p>{t("eng.rule.nowLead", { what: what(now) })}</p>
+        </Confirm>
+      )}
       {edit && <Editor draft={edit} busy={save.isPending} onClose={() => setEdit(null)} onSave={(d) => save.mutate(d)} onDrop={edit.id ? () => drop.mutate(edit.id!) : undefined} />}
     </>
   );
 }
+
+/** The events one can choose from, sorted by where they come from. */
+const FAMILY: [string, MessageKey][] = [
+  ["schedule", "watch.a.schedule"],
+  ["container", "server.e.containers"],
+  ["app", "server.tab.portals"],
+  ["network", "server.e.network"],
+  ["game", "server.e.games"],
+  ["backup", "watch.tab.backups"],
+  ["git", "eng.rule.code"],
+  ["budget", "server.e.budget"],
+  ["lab", "eng.rule.machine"],
+  ["?", "server.when.other"],
+];
+const GATHER: Record<string, string> = { honeypot: "network", preview: "git", build: "git", eco: "lab", chaos: "container" };
+const familyOf = (type: string) => GATHER[type.split(".")[0]!] ?? type.split(".")[0]!;
+const cap = (s: string) => s[0]?.toUpperCase() + s.slice(1);
 
 function Editor({ draft, busy, onClose, onSave, onDrop }: { draft: Draft; busy: boolean; onClose: () => void; onSave: (d: Draft) => void; onDrop?: () => void }) {
   const t = useT();
@@ -221,6 +250,8 @@ function Editor({ draft, busy, onClose, onSave, onDrop }: { draft: Draft; busy: 
   const manual = d.onType === "manual";
   const timed = d.onType === "schedule";
   const days = d.days ?? "1234567";
+  const family = WHEN.some(([id]) => id === d.onType) ? familyOf(d.onType) : "?";
+  const kinds = WHEN.filter(([id]) => familyOf(id) === family);
   const containers = useQuery({ queryKey: ["containers"], queryFn: () => api<Container[]>("/api/server/containers"), enabled: d.action === "container" || d.action === "chaos", retry: false }).data;
   const stacks = useQuery({ queryKey: ["stacks"], queryFn: () => api<StacksState>("/api/server/stacks"), enabled: d.action === "stack", retry: false }).data;
   const games = useGames(d.action === "game");
@@ -231,6 +262,7 @@ function Editor({ draft, busy, onClose, onSave, onDrop }: { draft: Draft; busy: 
   const ready = d.name.trim() && (!timed || days) && (!["container", "stack", "game"].includes(d.action) || d.params[key]) && (d.action !== "webhook" || d.params.url) && (d.action !== "capture" || d.params.text);
   return (
     <Dialog
+      wide
       title={t(manual ? "server.a.quickOne" : "server.a.rule")}
       onClose={onClose}
       footer={
@@ -255,16 +287,16 @@ function Editor({ draft, busy, onClose, onSave, onDrop }: { draft: Draft; busy: 
         </Field>
         {!manual && (
           <>
-            <Field label={t("server.a.when")}>
-              <select className="field" value={WHEN.some(([id]) => id === d.onType) ? d.onType : "?"} onChange={(e) => setD({ ...d, onType: e.target.value === "?" ? "" : e.target.value })}>
-                {WHEN.map(([id, k]) => (
-                  <option key={id} value={id}>
+            <Plates label={t("server.a.when")} value={family} options={FAMILY.map(([id, k]) => [id, id === "?" ? "more" : FACE[id]!, t(k)] as const)} onChange={(f) => setD({ ...d, onType: f === "?" ? "" : WHEN.find(([id]) => familyOf(id) === f)![0] })} />
+            {family !== "?" && kinds.length > 1 && (
+              <div className="flex flex-wrap gap-2" role="group" aria-label={t("server.a.when")}>
+                {kinds.map(([id, k]) => (
+                  <button key={id} type="button" aria-pressed={d.onType === id} className={`h-auto min-h-10 whitespace-normal py-1.5 text-left ${d.onType === id ? "pill-ivory" : "pill-line"}`} onClick={() => setD({ ...d, onType: id })}>
                     {t(k)}
-                  </option>
+                  </button>
                 ))}
-                <option value="?">{t("server.when.other")}</option>
-              </select>
-            </Field>
+              </div>
+            )}
             {timed && (
               <div className="flex flex-wrap items-end gap-x-6 gap-y-4">
                 <Field label={t("watch.a.at")}>
@@ -304,22 +336,12 @@ function Editor({ draft, busy, onClose, onSave, onDrop }: { draft: Draft; busy: 
             )}
           </>
         )}
-        <Field label={t("server.a.then")}>
-          <select
-            className="field"
-            value={d.action}
-            onChange={(e) => {
-              const action = e.target.value as ActionKind;
-              setD({ ...d, action, params: action === "notify" ? { channel: "homelab", message: "{title}" } : DOS[action] ? { do: DOS[action]![0]! } : {} });
-            }}
-          >
-            {THEN.map(([id, k]) => (
-              <option key={id} value={id}>
-                {t(k)}
-              </option>
-            ))}
-          </select>
-        </Field>
+        <Plates
+          label={t("server.a.then")}
+          value={d.action}
+          options={THEN.map(([id, k]) => [id, faceOf(id), t(k)] as const)}
+          onChange={(action) => action !== d.action && setD({ ...d, action, params: action === "notify" ? { channel: "homelab", message: "{title}" } : DOS[action] ? { do: DOS[action]![0]! } : {} })}
+        />
         {DOS[d.action] && (
           <div className="grid grid-cols-2 gap-3">
             <Field label={t("server.a.do")}>
@@ -530,15 +552,14 @@ export function KeysView() {
       <section>
         <SectionTitle>{t("server.k.keys")}</SectionTitle>
         {q.data?.length ? (
-          <ul>
+          <ul className="e-board night">
             {q.data.map((k) => (
-              <li key={k.id} className="row flex items-center gap-4 py-3">
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[15px] text-ivory-100">{k.name}</span>
-                  <span className="block text-[13px] text-ivory-400">{k.scopes.map((s) => t(SCOPES.find(([id]) => id === s)![1])).join(", ")}</span>
-                  <span className="block text-[13px] text-ivory-500">{k.lastUsedAt ? t("server.k.used", { t: ago(k.lastUsedAt), ip: k.lastIp ?? "" }) : t("server.k.never")}</span>
-                </span>
-                <button className="pill-ghost text-crimson-400" disabled={!admin.open} onClick={() => setGone(k)}>
+              <li key={k.id}>
+                <KeyArt seed={k.id} used={!!k.lastUsedAt} />
+                <span className="block text-[15px] font-semibold leading-tight [overflow-wrap:anywhere]">{k.name}</span>
+                <span className="mt-1 block text-[12.5px] leading-snug text-[#d8d0c0]">{k.scopes.map((s) => t(SCOPES.find(([id]) => id === s)![1])).join(", ")}</span>
+                <span className="mt-1 block text-[12.5px] leading-snug text-[#c2b6a4]">{k.lastUsedAt ? t("server.k.used", { t: ago(k.lastUsedAt), ip: k.lastIp ?? "" }) : t("server.k.never")}</span>
+                <button className="link mt-1 min-h-10 text-[13px] !text-[#ff9f9a] disabled:opacity-50" disabled={!admin.open} onClick={() => setGone(k)}>
                   {t("server.remove")}
                 </button>
               </li>

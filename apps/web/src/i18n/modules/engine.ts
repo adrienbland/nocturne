@@ -81,6 +81,16 @@ export const fr = {
   "eng.safe.holds": "{n} copies, {s} au total",
   "eng.safe.added": "dont {s} de nouveau",
   "eng.safe.missing": "Il manque : {names}",
+  "eng.rail": "Ce qui part tout seul cette semaine",
+  "eng.rail.today": "aujourd’hui",
+  "eng.rail.tomorrow": "demain",
+  "eng.rule.now": "Faire maintenant",
+  "eng.rule.nowTitle": "Faire « {name} » maintenant ?",
+  "eng.rule.nowLead": "La règle agit pour de vrai, sans attendre son déclencheur : {what}.",
+  "eng.rule.copy": "Dupliquer",
+  "eng.rule.copyOf": "{name}, copie",
+  "eng.rule.code": "Code",
+  "eng.rule.machine": "Machine",
 };
 
 export const en: Record<keyof typeof fr, string> = {
@@ -165,4 +175,14 @@ export const en: Record<keyof typeof fr, string> = {
   "eng.safe.holds": "{n} copies, {s} in all",
   "eng.safe.added": "of which {s} new",
   "eng.safe.missing": "Missing: {names}",
+  "eng.rail": "What runs by itself this week",
+  "eng.rail.today": "today",
+  "eng.rail.tomorrow": "tomorrow",
+  "eng.rule.now": "Do it now",
+  "eng.rule.nowTitle": "Do “{name}” now?",
+  "eng.rule.nowLead": "The rule acts for real, without waiting for what sets it off: {what}.",
+  "eng.rule.copy": "Duplicate",
+  "eng.rule.copyOf": "{name}, copy",
+  "eng.rule.code": "Code",
+  "eng.rule.machine": "Machine",
 };

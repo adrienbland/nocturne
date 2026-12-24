@@ -1098,3 +1098,396 @@
     transition: none;
   }
 }
+
+/* The desk of push-buttons. */
+.e-desk {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+  gap: 0;
+  padding: 0.75rem;
+  background:
+    linear-gradient(#ffffff12, #0000 12%, #0000 70%, #0007),
+    repeating-linear-gradient(94deg, #0000 0 5px, #00000026 5px 6px),
+    #35302f;
+  border: 2px solid #0c0b0d;
+  border-bottom-width: 8px;
+  border-radius: 6px;
+  box-shadow:
+    inset 0 1px 0 #ffffff33,
+    0 18px 26px -10px rgb(0 0 0 / 0.6);
+}
+.e-push {
+  position: relative;
+}
+.e-push-key {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 1.35rem 0.75rem 1rem;
+  text-align: center;
+}
+.e-push-key:disabled {
+  opacity: 0.45;
+}
+.e-push-lamp {
+  position: absolute;
+  top: 0.9rem;
+  left: 1.2rem;
+  width: 13px;
+  height: 13px;
+  background: #1c1a1d;
+  border: 2px solid #0c0b0d;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px #a98d5d;
+}
+.e-push[data-busy] .e-push-lamp {
+  background: #ffc56b;
+  box-shadow:
+    0 0 0 1.5px #e4cf9f,
+    0 0 16px 4px #f0a24ccc;
+}
+.e-push-cap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 82px;
+  height: 82px;
+  margin: 0 auto;
+  color: #fff;
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 26%, #ff8f9c, #d8273f 38%, #9a1a2e 78%);
+  border: 2px solid #2a0710;
+  box-shadow:
+    0 7px 0 #5c0f1c,
+    0 9px 0 2px #0c0b0d,
+    0 9px 0 7px #a98d5d,
+    0 9px 0 9px #0c0b0d;
+  transition:
+    transform 0.13s var(--ease),
+    box-shadow 0.13s var(--ease);
+}
+.e-push-key > .e-push-cap + span {
+  padding-top: 1.1rem;
+}
+.e-push-key:not(:disabled):active .e-push-cap,
+.e-push[data-busy] .e-push-cap {
+  transform: translateY(6px);
+  box-shadow:
+    0 1px 0 #5c0f1c,
+    0 3px 0 2px #0c0b0d,
+    0 3px 0 7px #a98d5d,
+    0 3px 0 9px #0c0b0d;
+}
+
+/* A rule, as a mechanism. */
+.e-mechs {
+  display: grid;
+  gap: 1.9rem 2.75rem;
+}
+@media (min-width: 1100px) {
+  .e-mechs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.e-mech {
+  min-width: 0;
+}
+.e-mech-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  font-size: 16px;
+}
+.e-mech-works {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7.5rem minmax(0, 1fr);
+  align-items: center;
+  width: 100%;
+  text-align: left;
+}
+.e-mech-plate {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  align-self: stretch;
+  min-height: 74px;
+  padding: 0.6rem 0.9rem;
+  font-size: 14.5px;
+  line-height: 1.3;
+  color: #f0e9dc;
+  background:
+    radial-gradient(circle at 7px 7px, #a9a6ab 1.5px, #0000 2.2px),
+    radial-gradient(circle at calc(100% - 7px) calc(100% - 7px), #a9a6ab 1.5px, #0000 2.2px),
+    linear-gradient(#ffffff10, #0000 30%),
+    #29282d;
+  border: 1.5px solid #0c0b0d;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 0 0 1px #57555d,
+    0 5px 9px rgb(0 0 0 / 0.42);
+  transition: transform 0.2s var(--ease);
+}
+.e-mech:not([data-on]) .e-mech-plate {
+  color: #a39d93;
+  background: #1a191d;
+  box-shadow: inset 0 0 0 1px #46444b;
+}
+.e-mech-gear {
+  position: relative;
+  height: 84px;
+}
+.e-mech-rod {
+  position: absolute;
+  inset: 50% -8px auto;
+  height: 9px;
+  margin-top: -4.5px;
+  background: linear-gradient(#e6e2dc, #8d8a90 45%, #4a4950);
+  border: 1.5px solid #0c0b0d;
+  border-right-width: 0;
+  border-left-width: 0;
+}
+.e-mech-wheel {
+  position: absolute;
+  transition: transform 0.5s cubic-bezier(0.25, 1.1, 0.45, 1);
+}
+.e-mech-wheel.is-big {
+  top: 4px;
+  left: 6px;
+  width: 78px;
+  height: 78px;
+}
+.e-mech-wheel.is-small {
+  top: 28px;
+  left: 71px;
+  width: 49px;
+  height: 49px;
+}
+.e-mech:not([data-on]) .e-mech-wheel.is-small {
+  transform: translate(3px, 15px);
+}
+.e-mech:not([data-on]) .e-mech-rod {
+  opacity: 0.35;
+  background: repeating-linear-gradient(90deg, #8d8a90 0 8px, #0000 8px 14px);
+}
+.e-mech[data-busy] .e-mech-wheel.is-big {
+  animation: e-turn 2.4s linear infinite;
+}
+.e-mech[data-busy] .e-mech-wheel.is-small {
+  animation: e-turn 1.47s linear infinite reverse;
+}
+.e-mech-last {
+  margin-top: 0.55rem;
+  font-size: 13px;
+}
+@media (hover: hover) {
+  .e-mech[data-on] .e-mech-works:not(:disabled):hover .is-big {
+    transform: rotate(60deg);
+  }
+  .e-mech[data-on] .e-mech-works:not(:disabled):hover .is-small {
+    transform: rotate(-98deg);
+  }
+  .e-mech[data-on] .e-mech-works:not(:disabled):hover .is-then {
+    transform: translateX(5px);
+  }
+  .e-push-key:not(:disabled):hover .e-push-cap {
+    filter: brightness(1.12);
+  }
+}
+@media (max-width: 640px) {
+  .e-mech-works {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .e-mech-plate {
+    min-height: 56px;
+  }
+  .e-mech-gear {
+    width: 126px;
+    height: 58px;
+    margin: -8px 0 -8px 14px;
+  }
+  .e-mech-rod {
+    inset: -4px auto -4px 40px;
+    width: 9px;
+    height: auto;
+    margin: 0;
+    background: linear-gradient(90deg, #e6e2dc, #8d8a90 45%, #4a4950);
+    border-width: 0 1.5px;
+  }
+  .e-mech-wheel.is-big {
+    top: -3px;
+    left: 12px;
+    width: 64px;
+    height: 64px;
+  }
+  .e-mech-wheel.is-small {
+    top: 18px;
+    left: 66px;
+    width: 40px;
+    height: 40px;
+  }
+  .e-mech[data-on] .e-mech-works .is-then {
+    transform: none !important;
+  }
+  .e-desk {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 0.35rem;
+  }
+}
+
+/* The coming week, on its rail. */
+.e-rail {
+  position: relative;
+  height: 62px;
+  margin-right: 1.5rem;
+  background: linear-gradient(#a98d5d, #6c5735) 0 14px / 100% 7px no-repeat;
+}
+.e-rail::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: -2px;
+  width: 9px;
+  height: 27px;
+  background: #d8273f;
+  border: 1.5px solid #2a0710;
+  border-radius: 2px;
+}
+.e-rail-day {
+  position: absolute;
+  top: 6px;
+  padding: 30px 0 0 6px;
+  height: 56px;
+  font-size: 12.5px;
+  color: rgb(var(--ivory-400));
+  border-left: 1.5px solid #8d867b;
+}
+.e-rail-bead {
+  position: absolute;
+  top: 7px;
+  width: 21px;
+  height: 21px;
+  margin-left: -10px;
+  background: radial-gradient(circle at 35% 30%, #fffaf0, #d8d0c0 45%, #8d867b);
+  border: 1.5px solid #0c0b0d;
+  border-radius: 50%;
+  transition:
+    transform 0.18s cubic-bezier(0.25, 1.35, 0.45, 1),
+    opacity 0.18s;
+}
+.e-rail-bead[data-near] {
+  z-index: 1;
+  transform: scale(1.3);
+}
+.e-rail-bead[data-dim] {
+  opacity: 0.3;
+}
+
+.e-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  align-items: flex-start;
+  min-height: 72px;
+  padding: 0.65rem 0.75rem;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.25;
+  color: rgb(var(--ivory-300));
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px rgb(var(--ivory-100) / 0.16);
+  transition:
+    transform 0.15s var(--ease),
+    background-color 0.15s;
+}
+.e-choice:hover {
+  color: rgb(var(--ivory-50));
+  background: rgb(var(--ivory-100) / 0.07);
+}
+.e-choice:active {
+  transform: scale(0.97);
+}
+.e-choice[aria-pressed="true"] {
+  font-weight: 650;
+  color: rgb(var(--ink-950));
+  background: rgb(var(--ivory-100));
+}
+
+/* The board of the keys. */
+.e-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: 1.25rem 0.5rem;
+  padding: 1.4rem 1rem 1.2rem;
+  background:
+    repeating-linear-gradient(92deg, #0000 0 26px, #0000003d 26px 28px),
+    linear-gradient(#ffffff14, #0000 10%),
+    #46301f;
+  border: 2px solid #17100a;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 0 0 5px #5f432c,
+    inset 0 0 0 6.5px #17100a,
+    0 16px 24px -10px rgb(0 0 0 / 0.6);
+}
+.e-board li {
+  min-width: 0;
+  text-align: center;
+  color: #f0e9dc;
+}
+.e-key {
+  display: block;
+  width: 52px;
+  margin: 0 auto 0.5rem;
+  overflow: visible;
+}
+.e-key-swing {
+  transform-origin: 30px 15px;
+  transition: transform 0.45s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+@media (hover: hover) {
+  .e-board li:hover .e-key-swing {
+    transform: rotate(13deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .e-mech-wheel,
+  .e-key-swing {
+    animation: none !important;
+    transition: none;
+  }
+}
+
+/* Speaking tubes along one brass pipe. */
+.e-tubes {
+  position: relative;
+  padding-left: 14px;
+}
+.e-tubes::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 1.6rem 0;
+  width: 15px;
+  background: linear-gradient(90deg, #6c5735, #e4cf9f 32%, #a98d5d 55%, #54411f);
+  border: 1.5px solid #1f1709;
+  border-radius: 8px;
+}
+.e-horn {
+  width: 72px;
+  flex-shrink: 0;
+  overflow: visible;
+}
+.e-horn-voice {
+  transition: transform 0.2s var(--ease);
+}
+@media (hover: hover) {
+  li:hover > .e-horn .e-horn-voice {
+    transform: translateX(4px);
+  }
+}
