@@ -16,7 +16,7 @@ export function Story({ repo }: { repo: string }) {
   const { data, loadMore, more, error } = useStory({ kind: "local", name: repo });
   if (error || (data && data.commits.length < 2)) return null;
   return (
-    <section aria-labelledby="forge-story">
+    <section className="panel p-5 sm:p-6" aria-labelledby="forge-story">
       <SectionTitle
         action={
           <Link className="link" href={`/git?repo=${encodeURIComponent(repo)}`}>

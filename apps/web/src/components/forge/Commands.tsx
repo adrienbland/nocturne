@@ -7,7 +7,7 @@ import { fmtAgo } from "../../lib/date";
 import { Icon } from "../Icon";
 import { useAdmin } from "../server/admin";
 import { StateDot } from "../server/kit";
-import { Dialog, Field } from "../ui";
+import { Dialog, Field, FlipList } from "../ui";
 import { fk, LogDialog, useForge } from "./common";
 
 /** The scripts of package.json and the project's own commands, run on the server with their log. */
@@ -17,6 +17,14 @@ type Ask = { dir?: string; script?: string; install?: boolean; command?: string 
 const USUAL = ["dev", "start", "test", "build", "lint", "typecheck"];
 const rank = (s: string) => (USUAL.includes(s) ? USUAL.indexOf(s) : USUAL.length);
 const FEW = 6;
+const HOOKS = "grid gap-2 sm:grid-cols-2";
+interface Tool {
+  id: string;
+  label: string;
+  cmd: string;
+  dir: string;
+  ask: Ask;
+}
 const STATE: Record<ForgeRun["state"], [MessageKey, "on" | "off" | "bad" | "wait"]> = {
   running: ["forge.run.running", "wait"],
   done: ["forge.run.done", "on"],
@@ -45,20 +53,52 @@ export function Commands({ detail: d }: { detail: ForgeProjectDetail }) {
   const stop = useForge((id: string) => api(`/api/forge/runs/${id}/stop`, { method: "POST" }));
   const list = runs.data ?? [];
   const logged = list.find((r) => r.id === log);
-  const line = (key: string, label: string, cmd: string, ask: Ask) => (
-    <li key={key} className="row flex min-h-12 items-center gap-3 py-1.5">
-      <span className="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-3">
-        <span className="block shrink-0 text-[15px] font-medium text-ivory-50 sm:w-36 sm:truncate">{label}</span>
-        <span className="block min-w-0 truncate font-mono text-xs text-ivory-500" title={cmd}>
-          {cmd}
+  // The tools always at hand, chosen on this device.
+  const key = `nocturne.forge.tools.${name}`;
+  const [kept, setKept] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(key) ?? "[]") as string[];
+    } catch {
+      return [];
+    }
+  });
+  const keep = (id: string) => {
+    const next = kept.includes(id) ? kept.filter((x) => x !== id) : [...kept, id];
+    setKept(next);
+    localStorage.setItem(key, JSON.stringify(next));
+  };
+  const [words, setWords] = useState("");
+  const asked = words.trim().toLowerCase();
+  const line = (x: Tool, where = false) => {
+    const now = list.find((l) => l.state === "running" && (l.label === x.label || l.label.endsWith(` ${x.label}`)));
+    return (
+      <li key={x.id} className="smith-hook" data-on={now ? "" : undefined}>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[15px] font-semibold text-ivory-50">
+            {x.label}
+            {where && x.dir && <span className="ml-2 text-xs font-normal text-ivory-400">{x.dir}</span>}
+          </span>
+          <span className="block min-w-0 truncate font-mono text-xs text-ivory-400" title={x.cmd}>
+            {x.cmd}
+          </span>
         </span>
-      </span>
-      <button className="pill-line shrink-0" aria-label={t("forge.run.start", { name: label })} disabled={!admin.open || run.isPending} onClick={() => run.mutate(ask)}>
-        <Icon name="play" className="size-3.5" /> {t("forge.run.go")}
-      </button>
-    </li>
-  );
+        <button className="smith-tool" aria-pressed={kept.includes(x.id)} aria-label={t(kept.includes(x.id) ? "smith.tools.drop" : "smith.tools.keep", { name: x.label })} title={t(kept.includes(x.id) ? "smith.tools.drop" : "smith.tools.keep", { name: x.label })} onClick={() => keep(x.id)}>
+          <svg viewBox="0 0 16 16" className="size-4" fill={kept.includes(x.id) ? "#ffb870" : "none"} stroke={kept.includes(x.id) ? "#ffb870" : "currentColor"} strokeWidth="1.400" strokeLinejoin="round" aria-hidden="true">
+            <path d="M8 1.800l1.900 4 4.300.500-3.200 3 .9 4.300L8 11.400l-3.900 2.200.9-4.300-3.200-3 4.300-.5z" />
+          </svg>
+        </button>
+        <button className="smith-tool" aria-label={t("forge.run.start", { name: x.label })} title={t("forge.run.start", { name: x.label })} disabled={!admin.open || run.isPending} onClick={() => run.mutate(x.ask)}>
+          <Icon name="play" className="size-4" />
+        </button>
+      </li>
+    );
+  };
   const packages = d.insight?.packages ?? [];
+  const own: Tool[] = d.commands.map((c) => ({ id: `/${c.label}`, label: c.label, cmd: c.argv.join(" "), dir: c.dir === "." ? "" : c.dir, ask: { command: c.label } }));
+  const of = (p: (typeof packages)[number]): Tool[] => [...p.scripts].sort((a, b) => rank(a.name) - rank(b.name)).map((x) => ({ id: `${p.dir}/${x.name}`, label: x.name, cmd: x.cmd, dir: p.dir === "." ? "" : p.dir, ask: { dir: p.dir, script: x.name } }));
+  const every = [...own, ...packages.flatMap(of)];
+  const hand = kept.map((id) => every.find((x) => x.id === id)).filter((x) => x !== undefined);
+  const matches = asked ? every.filter((x) => `${x.label} ${x.dir} ${x.cmd}`.toLowerCase().includes(asked)) : [];
   return (
     <section aria-labelledby="forge-commands" className="min-w-0">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
@@ -70,33 +110,50 @@ export function Commands({ detail: d }: { detail: ForgeProjectDetail }) {
         </button>
       </div>
       {!packages.length && !d.commands.length && <p className="max-w-[52ch] text-sm text-ivory-400">{t("forge.run.none")}</p>}
-      {d.commands.length > 0 && <ul>{d.commands.map((c) => line(c.label, c.label, c.argv.join(" "), { command: c.label }))}</ul>}
-      {packages.map((p) => {
-        const scripts = [...p.scripts].sort((a, b) => rank(a.name) - rank(b.name));
-        const shown = all === p.dir ? scripts : scripts.slice(0, FEW);
-        return (
-          <div key={p.dir} className="mt-3">
-            <h3 className="flex min-h-10 items-center justify-between gap-3 text-[13px] text-ivory-500">
-              <span className="min-w-0 truncate">{p.dir === "." ? p.name : p.dir}</span>
-              <button className="link shrink-0" disabled={!admin.open || run.isPending} onClick={() => run.mutate({ dir: p.dir, install: true })}>
-                {p.manager} install
-              </button>
-            </h3>
-            <ul>{shown.map((s) => line(s.name, s.name, s.cmd, { dir: p.dir, script: s.name }))}</ul>
-            {scripts.length > shown.length && (
-              <button className="link min-h-10" onClick={() => setAll(p.dir)}>
-                {t("forge.run.more", { n: scripts.length - shown.length })}
-              </button>
-            )}
-          </div>
-        );
-      })}
+      {every.length > 0 && (
+        <div className="smith-pegs night">
+          {every.length > 8 && <input className="field mb-3" type="search" aria-label={t("smith.tools.find")} placeholder={t("smith.tools.find")} value={words} onChange={(e) => setWords(e.target.value)} />}
+          {asked ? (
+            matches.length ? <ul className={HOOKS}>{matches.map((x) => line(x, true))}</ul> : <p className="py-3 text-sm text-ivory-300">{t("smith.tools.nothing")}</p>
+          ) : (
+            <>
+              {hand.length > 0 && (
+                <>
+                  <h3 className="mb-2 text-[13px] text-ivory-300">{t("smith.tools.hand")}</h3>
+                  <FlipList className={`${HOOKS} mb-4`}>{hand.map((x) => line(x, true))}</FlipList>
+                </>
+              )}
+              {own.length > 0 && <ul className={HOOKS}>{own.map((x) => line(x))}</ul>}
+              {packages.map((p) => {
+                const scripts = of(p);
+                const shown = all === p.dir ? scripts : scripts.slice(0, FEW);
+                return (
+                  <div key={p.dir} className="mt-3">
+                    <h3 className="flex min-h-10 items-center justify-between gap-3 text-[13px] text-ivory-300">
+                      <span className="min-w-0 truncate">{p.dir === "." ? p.name : p.dir}</span>
+                      <button className="link shrink-0" disabled={!admin.open || run.isPending} onClick={() => run.mutate({ dir: p.dir, install: true })}>
+                        {p.manager} install
+                      </button>
+                    </h3>
+                    <ul className={HOOKS}>{shown.map((x) => line(x))}</ul>
+                    {scripts.length > shown.length && (
+                      <button className="link min-h-10" onClick={() => setAll(p.dir)}>
+                        {t("forge.run.more", { n: scripts.length - shown.length })}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </>
+          )}
+        </div>
+      )}
       {list.length > 0 && (
         <div className="mt-6">
           <h3 className="mb-1 text-[13px] text-ivory-500">{t("forge.run.last")}</h3>
-          <ul>
+          <ul className="space-y-2">
             {list.slice(0, 6).map((r) => (
-              <li key={r.id} className="row flex items-center gap-2">
+              <li key={r.id} className="smith-line arrive flex items-center gap-2 pl-4 pr-2" data-tone={{ running: "running", done: "ok", failed: "failed", stopped: "" }[r.state]}>
                 <button className="flex min-h-12 min-w-0 flex-1 items-center gap-3 py-1.5 text-left" disabled={!admin.open} onClick={() => setLog(r.id)}>
                   <StateDot tone={STATE[r.state][1]} />
                   <span className="min-w-0 flex-1 truncate text-[15px] text-ivory-100">{r.label}</span>

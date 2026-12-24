@@ -112,9 +112,9 @@ export function ForgejoPanel({ projects }: { projects: ForgeProject[] }) {
       ) : !repos.data.length ? (
         <Empty title={t("forge.fj.none")}>{t("forge.fj.noneLead")}</Empty>
       ) : (
-        <ul>
+        <ul className="space-y-2">
           {repos.data.map((r) => (
-            <li key={r.slug} className="row flex items-start gap-3 py-3.5">
+            <li key={r.slug} className="smith-line arrive flex items-start gap-3 py-3 pl-5 pr-3">
               <Logo kind="project" name={r.local ?? r.slug} size={32} className="mt-0.5" />
               <div className="min-w-0 flex-1">
                 <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">

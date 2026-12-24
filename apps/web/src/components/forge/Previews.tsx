@@ -80,7 +80,7 @@ function PreviewRow({ p, host, head, canBuild, named, onRoot }: { p: ForgePrevie
     (live || busy) && { label: t("forge.previewStop"), icon: "stop", danger: true, disabled: !admin.open, run: () => stop.mutate() },
   ];
   return (
-    <li className="row py-4">
+    <li className="smith-line arrive py-4 pl-5 pr-4">
       <div className="flex items-start gap-3">
         {url && live.status != null && !silent && <Shot url={url} src={`/api/forge/previews/${p.id}/shot?at=${encodeURIComponent(live.startedAt)}`} name={p.branch} />}
         <div className="min-w-0 flex-1">
@@ -211,7 +211,7 @@ export function AllPreviews({ titles }: { titles: Map<string, string> }) {
   const now = items.filter((p) => p.live || isBusy(p));
   const old = items.filter((p) => !now.includes(p));
   const list = (l: ForgePreview[]) => (
-    <ul>
+    <ul className="space-y-2">
       {l.map((p) => (
         <PreviewRow key={p.id} p={p} host={q.data!.host} canBuild={titles.has(p.repo)} named={titles.get(p.repo) ?? p.repo} />
       ))}

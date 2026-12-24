@@ -60,7 +60,7 @@ function Readme({ name }: { name: string }) {
       >
         <span id="forge-readme">{q.data?.path ?? "README"}</span>
       </SectionTitle>
-      {q.isPending ? <Skeleton className="h-72" /> : html ? <div className="prose-nocturne min-w-0 overflow-x-auto break-words" dangerouslySetInnerHTML={{ __html: html }} /> : <Empty compact>{t("forge.readme.none")}</Empty>}
+      {q.isPending ? <Skeleton className="h-72" /> : html ? <div className="paper px-5 py-7 sm:px-9 sm:py-9"><div className="prose-nocturne min-w-0 overflow-x-auto break-words" dangerouslySetInnerHTML={{ __html: html }} /></div> : <Empty compact>{t("forge.readme.none")}</Empty>}
     </section>
   );
 }
@@ -85,9 +85,9 @@ function Vault({ name }: { name: string }) {
         <span id="forge-vault">{t("forge.vault.title")}</span>
       </SectionTitle>
       <input className="field" type="search" aria-label={t("forge.vault.search")} placeholder={t("forge.vault.search")} value={q} maxLength={100} onChange={(e) => setQ(e.target.value)} />
-      <ul className="mt-2">
+      <ul className="mt-3 space-y-2">
         {(notes.data ?? []).map((n) => (
-          <li key={n.path} className="row flex items-start gap-2 py-1.5">
+          <li key={n.path} className="smith-line arrive flex items-start gap-2 py-1.5 pl-5 pr-2" data-tone={n.pinned ? "running" : undefined}>
             <a className="min-h-10 min-w-0 flex-1 py-1.5" href={`obsidian://open?file=${encodeURIComponent(n.path)}`} title={n.path}>
               <span className="block break-words text-[15px] text-ivory-100 hover:text-white">{n.title}</span>
               {n.excerpt && <span className="mt-0.5 line-clamp-1 text-[13px] text-ivory-500">{n.excerpt.replace(/^\s*---[\s\S]*? ---\s*/, "").replace(/(^|\s)#+\s/g, "$1")}</span>}
@@ -146,11 +146,11 @@ function InJournal({ detail: d }: { detail: ForgeProjectDetail }) {
       >
         <span id="forge-injournal">{t("forge.journalTitle")}</span>
       </SectionTitle>
-      <ul>
+      <ul className="space-y-2">
         {d.journal.slice(0, 5).map((e) => {
           const mine = e.projects.find((p) => p.name === d.project.name)!;
           return (
-            <li key={e.date} className="row py-3">
+            <li key={e.date} className="smith-line arrive py-3 pl-5 pr-4">
               <p className="text-[13px] text-ivory-500">
                 {[fmtDayMonth(new Date(`${e.date}T12:00:00`)), mine.commits.length > 0 && count("forge.journal.commits", mine.commits.length), mine.focus && spent(mine.focus)].filter(Boolean).join(", ")}
               </p>

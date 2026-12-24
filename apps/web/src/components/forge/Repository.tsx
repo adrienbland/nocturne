@@ -59,7 +59,7 @@ function Made({ detail: d }: { detail: ForgeProjectDetail }) {
       </SectionTitle>
       {total > 0 && (
         <>
-          <div className="hatch flex h-3 gap-[2px] overflow-hidden rounded-[2px] text-ink-600" aria-hidden="true">
+          <div className="smith-billet hatch text-ink-600" aria-hidden="true">
             {top.map((l, n) => (
               <span key={l.name} className={INK[n]} style={{ width: `${(l.bytes / total) * 100}%` }} />
             ))}
@@ -111,9 +111,9 @@ function Branches({ list, total, main, repo }: { list: ForgeBranch[]; total: num
       >
         <span id="forge-branches">{t("forge.branches")}</span>
       </SectionTitle>
-      <ul>
+      <ul className="space-y-2">
         {shown.map((b) => (
-          <li key={b.branch} className="row py-3">
+          <li key={b.branch} className="smith-line arrive py-3 pl-5 pr-4" data-tone={b.main ? "failed" : b.unpushed ? "running" : undefined}>
             <div className="flex items-baseline gap-3">
               <span className={`min-w-0 flex-1 truncate text-[15px] ${b.main ? "font-semibold text-ivory-50" : "text-ivory-200"}`} title={b.branch}>
                 {b.branch}
