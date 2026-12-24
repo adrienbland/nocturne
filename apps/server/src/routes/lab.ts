@@ -6,6 +6,7 @@ import { checkRows, LIMITS, parsePairs, type Pair } from "../services/lab-data.j
 import { keepRecord, recordsOf } from "../services/lab-records.js";
 import { Sets } from "../services/lab-sets.js";
 import { registerLabModels } from "./lab-models.js";
+import { registerLabRuns } from "./lab-runs.js";
 import type { Hub } from "./module.js";
 import { idParams, titleSchema } from "./schemas.js";
 
@@ -232,5 +233,6 @@ export function registerLabRoutes(hub: Hub) {
     },
   );
 
+  registerLabRuns(hub);
   registerLabModels(hub, sets);
 }

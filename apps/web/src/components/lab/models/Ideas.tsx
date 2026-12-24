@@ -76,7 +76,7 @@ export function Ideas({ onOrder, onSmall, onWrite, onRun }: { onOrder: (o: Order
         </section>
       )}
       <div className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-3">
-        <div className="flex min-w-0 flex-1 flex-wrap gap-1.5" role="group" aria-label={t("md.i.filter")}>
+        <div className="flex w-full flex-wrap gap-1.5 md:w-auto md:min-w-0 md:flex-1" role="group" aria-label={t("md.i.filter")}>
           {(["all", ...FAMILIES] as const).map((f) => (
             <button key={f} aria-pressed={family === f} onClick={() => setFamily(f)} className={`min-h-10 rounded-full px-3.5 text-[14px] transition-colors ${family === f ? "bg-ivory-100 font-semibold text-ink-950" : "text-ivory-300 hover:bg-ivory-100/[.07]"}`}>
               {t(f === "all" ? "md.i.all" : (`md.f.${f}` as MessageKey))}

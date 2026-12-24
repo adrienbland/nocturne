@@ -228,27 +228,31 @@ function Try({ s, admin }: { s: LabSmallFull; admin: boolean }) {
 export function Weights({ list, title }: { list: [string, number][]; title: string }) {
   const t = useT();
   const top = Math.max(...list.map(([, v]) => Math.abs(v)), 1e-9);
+  // Nothing against: the whole width is for what speaks for it.
+  const half = list.some(([, v]) => v < 0) ? 50 : 0;
   return (
     <div>
-      <p className="mb-3 text-[14px] font-medium text-ivory-200">{title}</p>
+      {title && <p className="mb-3 text-[14px] font-medium text-ivory-200">{title}</p>}
       <ul className="grid gap-1.5">
         {list.slice(0, 10).map(([w, v]) => (
           <li key={w} className="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] items-center gap-3 text-[14px]">
             <span className="truncate text-ivory-200">{w}</span>
             <span className="relative block h-2.5" title={`${t(v > 0 ? "md.s.for" : "md.s.against")} ${fr(Math.abs(v), 2)}`}>
-              <span className="absolute inset-y-0 left-1/2 w-px bg-ivory-100/30" />
-              <span className="absolute inset-y-0 rounded-sm" style={{ background: v > 0 ? INK.main : INK.plain, width: `${(Math.abs(v) / top) * 50}%`, ...(v > 0 ? { left: "50%" } : { right: "50%" }) }} />
+              <span className="absolute inset-y-0 w-px bg-ivory-100/30" style={{ left: `${half}%` }} />
+              <span className="absolute inset-y-0 rounded-sm" style={{ background: v > 0 ? INK.main : INK.plain, width: `${(Math.abs(v) / top) * (half || 100)}%`, ...(v > 0 ? { left: `${half}%` } : { right: "50%" }) }} />
             </span>
           </li>
         ))}
       </ul>
-      <p className="mt-2 grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] gap-3 text-[13px] text-ivory-400">
-        <span />
-        <span className="flex justify-between">
-          <span>{t("md.s.against")}</span>
-          <span>{t("md.s.for")}</span>
-        </span>
-      </p>
+      {half > 0 && (
+        <p className="mt-2 grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] gap-3 text-[13px] text-ivory-400">
+          <span />
+          <span className="flex justify-between">
+            <span>{t("md.s.against")}</span>
+            <span>{t("md.s.for")}</span>
+          </span>
+        </p>
+      )}
     </div>
   );
 }

@@ -71,7 +71,7 @@ export const slug = (s: string) =>
 export const goodSteps = (rows: number) => Math.max(20, Math.min(1000, Math.round((rows * (rows < 200 ? 5 : 3)) / 4 / 10) * 10));
 export const baseName = (bases: LabBase[] | undefined, id: string) => bases?.find((b) => b.id === id)?.label ?? id;
 /** "42 %" or, for sentences, "0,42 en commun". */
-export const percent = (v: number) => `${Math.round(v * 100)} %`;
+export const percent = (v: number) => `${Math.round(v * 100)}\u00a0%`;
 /** The settings a ready-made idea advises, on their way to the training form. */
 export interface Order {
   dataset: string;

@@ -139,7 +139,9 @@ export function Lines({
   const py = (v: number) => height - B - ((v - y0) / (y1 - y0 || 1)) * (height - T - B);
   const paths = useMemo(() => series.map((s) => s.points.map((p, i) => `${i ? "L" : "M"}${px(p[0]).toFixed(1)} ${py(p[1]).toFixed(1)}`).join("")), [series, W, y0, y1, x0, x1, height]);
   if (all.length < 2) return <div ref={box} className="h-24" />;
-  const room = Math.max(2, Math.floor((W - L - R) / 86));
+  // As many dates as fit side by side, the first and the last hugging the edges.
+  const word = Math.max(xText(x0).length, xText(x1).length) * 6.4 + 18;
+  const room = Math.max(1, Math.floor((W - L - R) / word - 1));
   const xT = xTicks ?? Array.from({ length: room + 1 }, (_, i) => x0 + ((x1 - x0) * i) / room);
   const read = (e: PointerEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -190,7 +192,7 @@ export function Lines({
           {near && (
             <g>
               <line x1={L} x2={W - R} y1={py(near.y)} y2={py(near.y)} stroke={near.color ?? INK.warm} strokeWidth="1.5" strokeDasharray="5 4" />
-              <text x={W - R} y={py(near.y) - 6 < T + 6 ? py(near.y) + 15 : py(near.y) - 6} textAnchor="end" fontSize="12" fontWeight="600" fill="#E6DFD1">
+              <text x={W - R} y={py(near.y) - 6 < T + 20 ? py(near.y) + 16 : py(near.y) - 6} textAnchor="end" fontSize="12" fontWeight="600" fill="#E6DFD1">
                 {near.text}
               </text>
             </g>
@@ -283,7 +285,7 @@ export function Dots({ dots, height = 300, label, axes, diagonal = false, legend
               <text x={W - R} y={height - 5} textAnchor="end" fontSize="12" fill={INK.word}>
                 {axes.x}
               </text>
-              <text x={L + 4} y={T + 10} fontSize="12" fill={INK.word}>
+              <text x={L + 4} y={T + 17} fontSize="12" fill={INK.word}>
                 {axes.y}
               </text>
             </>

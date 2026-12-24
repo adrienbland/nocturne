@@ -54,6 +54,18 @@ export interface LabRecordResult {
   xp: number;
 }
 
+/** GET /api/lab/sim-runs: a run of a simulation kept to be compared, with its curves. */
+export interface LabSimRun {
+  id: string;
+  /** The world or the system it was played in. */
+  place: string;
+  name: string;
+  params: Record<string, number>;
+  x: number[];
+  y: Record<string, number[]>;
+  createdAt: string;
+}
+
 // ── Datasets ──
 
 export interface LabDataset {

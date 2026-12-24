@@ -87,7 +87,7 @@ export const ASPECT: Record<WorldId, string> = {
   football: "aspect-[3/2]",
 };
 /** Worlds where the camera can stay with someone. */
-export const FOLLOW: readonly WorldId[] = ["circuit", "cachecache", "village", "football"];
+export const FOLLOW: readonly WorldId[] = ["circuit", "chasse", "ecosysteme", "cachecache", "village", "football"];
 /** Where two sides meet: two brains can be set against each other. */
 export const DUEL: readonly WorldId[] = ["chasse", "cachecache", "football"];
 /** Decimals of the mean result of a round, when two brains are compared. */

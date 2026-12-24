@@ -1,36 +1,56 @@
-import { useEffect, useState } from "react";
+import { startTransition, useEffect, useState } from "react";
 import { useT, type MessageKey } from "../../i18n";
 import { Meter, SectionTitle } from "../ui";
 import { Curve, type Line } from "./Curve";
 import { Lineages } from "./Lineages";
 import type { Story, WorldId } from "./sim/core";
+import { noDiary } from "./sim/journal";
 import { GENES, type LifeFrame } from "./sim/life";
+import { useAwake } from "./Seen";
 import type { Curves, WorkerSource } from "./source";
 import { num } from "./worlds";
 
 /** Validated on ink (contrast, colour-blind separation): crimson, sage, ochre, blue. */
 const COLOR = { crimson: "#D7263D", sage: "#4FA884", ochre: "#C98B2E", ivory: "#CFC9BE", blue: "#6C8FD6" };
 
-/** The figures of the current picture, five times a second. */
+/** The figures of the current picture, five times a second, while they can be seen. */
 export function useHud(source: WorkerSource | null) {
   const [h, setH] = useState<Record<string, number> | null>(null);
+  const on = useAwake();
   useEffect(() => {
-    if (!source) return;
-    const read = () => source.cur && setH(source.cur.hud);
+    if (!source || !on) return;
+    const read = () => source.cur && !document.hidden && setH(source.cur.hud);
+    read();
     const i = setInterval(read, 200);
     return () => clearInterval(i);
-  }, [source]);
+  }, [source, on]);
   return h;
 }
-export function useCurves(source: WorkerSource | null) {
-  const [c, setC] = useState<Curves>({ x: [], y: {}, lineages: [], tree: [] });
+/** Something the source tells about, read again when it changes, twice every three seconds at most. */
+export function useTold<T>(source: WorkerSource | null, read: (s: WorkerSource) => T, none: T): T {
+  const [v, setV] = useState<T>(none);
+  const on = useAwake();
   useEffect(() => {
-    if (!source) return;
-    setC(source.curves);
-    return source.watchCurves(() => setC(source.curves));
-  }, [source]);
-  return c;
+    if (!source || !on) return;
+    let last = 0;
+    let wait: ReturnType<typeof setTimeout> | undefined;
+    const take = () => {
+      wait = undefined;
+      last = performance.now();
+      startTransition(() => setV(read(source)));
+    };
+    const told = () => void (wait ??= setTimeout(take, Math.max(0, 650 - (performance.now() - last))));
+    take();
+    const off = source.watchCurves(told);
+    return () => (clearTimeout(wait), off());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [source, on]);
+  return v;
 }
+const NONE: Curves = { x: [], y: {}, lineages: [], tree: [] };
+export const useCurves = (source: WorkerSource | null) => useTold(source, (s) => s.curves, NONE);
+const BLANK = noDiary();
+export const useDiary = (source: WorkerSource | null) => useTold(source, (s) => s.diary, BLANK);
 
 const smooth = (v: number[], n: number) => {
   let s = v[0] ?? 0;

@@ -28,7 +28,17 @@ import { SimCanvas, type CanvasHandle } from "./SimCanvas";
 import { WorkerSource } from "./source";
 import { TrackPen } from "./TrackPen";
 import { Tree } from "./Tree";
-import { ASPECT, DAB, FOLLOW, HUD, num, SPEEDS, TOOLS, type Tool } from "./worlds";
+import { Analysis } from "./Analysis";
+import { canFilm, film, saveCsv, savePicture } from "./exports";
+import { Purpose } from "./Purpose";
+import { Runs, type PastRun } from "./Runs";
+import { Seen } from "./Seen";
+import { hear, heard, useSound } from "./sound";
+import { Story, useTale } from "./Story";
+import { Sweep, type Trial } from "./Sweep";
+import { BENCH } from "./trials";
+import { useW } from "./words";
+import { ASPECT, DAB, DIGITS, FOLLOW, HUD, num, SPEEDS, TOOLS, type Tool } from "./worlds";
 
 interface Config {
   seed: number;
@@ -38,6 +48,8 @@ interface Config {
   /** Name of the brain that plays (nothing is learned). */
   replay?: string;
 }
+/** The end of a curve, over its last four points: one lucky round is not a result. */
+const tail = (v: number[] = []) => v.slice(-4).reduce((s, n) => s + n, 0) / Math.min(4, v.length);
 const defaults = (w: WorldId) => Object.fromEntries(PARAMS[w].map((p) => [p.id, p.value]));
 /** Speed at which learning from nothing is pleasant to watch. */
 const LEARN = 20;
@@ -81,6 +93,16 @@ function Rate({ source, playing }: { source: WorkerSource | null; playing: boole
   return <span className="num text-[13px] text-ivory-500 max-sm:hidden">{r > 0.05 ? t("lab.real", { n: num(r, r < 10 ? 1 : 0) }) : ""}</span>;
 }
 
+/** What just happened, written at the foot of the film. */
+function Subtitle({ world, source }: { world: WorldId; source: WorkerSource | null }) {
+  const tale = useTale();
+  const h = useHud(source);
+  const e = source?.diary.events.at(-1);
+  const x = source?.diary.rows.at(-1)?.x ?? 0;
+  const text = h && e && x - e.x < Math.max(6, x * 0.1) ? tale(world, e) : "";
+  return <p className="voice pointer-events-none absolute inset-x-0 bottom-0 grid h-[11%] place-items-center bg-black px-6 text-center text-[clamp(.9rem,1.8vw,1.5rem)] text-ivory-100">{text}</p>;
+}
+
 /** What the hand holds: one button per tool, on as many lines as it takes. */
 function Hand({ value, options, onChange }: { value: string; options: (readonly [string, string])[]; onChange: (v: string) => void }) {
   const t = useT();
@@ -121,6 +143,8 @@ function Stage({ world, name, wanted, daily }: { world: WorldId; name: string; w
   const [, go] = useLocation();
   const still = useStill();
   const [source, setSource] = useState<WorkerSource | null>(null);
+  const sourceRef = useRef<WorkerSource | null>(null);
+  sourceRef.current = source;
   const [config, setConfig] = useState<Config | null>(null);
   const [playing, setPlaying] = useState(!still);
   const [speed, setSpeed] = useState<number>(1);
@@ -135,6 +159,16 @@ function Stage({ world, name, wanted, daily }: { world: WorldId; name: string; w
   /** The place was changed by hand since the start. */
   const [touched, setTouched] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const { w, any, lang } = useW();
+  const [past, setPast] = useState<number | null>(null);
+  const [direct, setDirect] = useState(false);
+  const [cinema, setCinema] = useState(false);
+  const [near, setNear] = useState(false);
+  const [pip, setPip] = useState(false);
+  const [sound, setSound] = useState(heard);
+  const [camera, setCamera] = useState<(() => void) | null>(null);
+  const [trial, setTrial] = useState<(Trial & { n: number }) | null>(null);
+  const [before, setBefore] = useState<PastRun[]>([]);
   const stage = useRef<HTMLDivElement>(null);
   const handle = useRef<CanvasHandle | null>(null);
   const brains = useBrains();
@@ -152,8 +186,28 @@ function Stage({ world, name, wanted, daily }: { world: WorldId; name: string; w
     return () => s.stop();
   }, []);
 
+  useSound(source, sound && playing);
+  // The camera of the film: a while from afar, a while close to somebody.
+  useEffect(() => {
+    if (!cinema || !FOLLOW.includes(world) || still) return setNear(false);
+    const i = setInterval(() => setNear((n) => !n), 9000);
+    return () => clearInterval(i);
+  }, [cinema, world, still]);
+  const film$ = async () => {
+    if (cinema) return document.fullscreenElement ? document.exitFullscreen() : setCinema(false);
+    setCinema(true);
+    await stage.current?.requestFullscreen?.().catch(() => {});
+  };
+  const look = (x: number | null) => (setPast(x), source?.recall(x));
+
   /* ── What plays ── */
+  const playing$ = useRef<{ config: Config | null; params: Record<string, number> }>({ config: null, params: {} });
   const begin = useCallback((c: Config, pace: number) => {
+    // The run that ends is kept in hand, to be compared with the next one.
+    const was = playing$.current;
+    const s = was.config && !was.config.replay ? storyOf(sourceRef.current?.curves ?? { x: [], y: {} }, 300) : undefined;
+    if (s && s.x.length > 3) setBefore((l) => [{ id: `run${Date.now()}`, name: new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }), params: was.params, ...s }, ...l].slice(0, 4));
+    setPast(null);
     setConfig(c);
     setTouched(false);
     setOutcome(null);
@@ -211,9 +265,13 @@ function Stage({ world, name, wanted, daily }: { world: WorldId; name: string; w
     // Live settings travel by `set`: only a new `config` object restarts the world.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source, config, world]);
-  useEffect(() => source?.speed(playing && config ? speed : 0), [source, playing, speed, config]);
+  useEffect(() => source?.speed(playing && config ? speed : 0, direct), [source, playing, speed, config, direct]);
   useEffect(() => {
-    const f = () => setFull(document.fullscreenElement === stage.current);
+    const f = () => {
+      const on = document.fullscreenElement === stage.current;
+      setFull(on);
+      if (!on) setCinema(false);
+    };
     document.addEventListener("fullscreenchange", f);
     return () => document.removeEventListener("fullscreenchange", f);
   }, []);
@@ -222,6 +280,7 @@ function Stage({ world, name, wanted, daily }: { world: WorldId; name: string; w
   const [shown, setShown] = useState<Record<string, number>>(() => defaults(world));
   const shownRef = useRef(shown);
   shownRef.current = shown;
+  playing$.current = { config, params: shown };
   useEffect(() => void (config && setShown(config.params)), [config]);
   /** The place as it is now, with what was drawn in it. */
   const here = () => (touched ? source?.scene : config?.scene);
@@ -439,22 +498,39 @@ function Stage({ world, name, wanted, daily }: { world: WorldId; name: string; w
   const touchable = !defi && (world === "labyrinthe" || world === "equilibre" || !!tool);
   const mine = useMemo(() => (brains.data as LabBrain[] | undefined)?.filter((b) => b.world === (world as LabWorld)), [brains.data, world]);
   const learning = !!config && !config.replay;
+  const bench = BENCH[world];
+  const paramName = (id: string) => t(`lab.p.${id}` as MessageKey);
+  const lineName = (id: string) => t(`lab.l.${id}` as MessageKey);
 
   return (
     <>
-      <div ref={stage} className={full ? "flex h-full flex-col bg-ink-950 p-5" : ""}>
+      <div ref={stage} className={cinema ? "relative flex h-full flex-col justify-center bg-black" : full ? "flex h-full flex-col bg-ink-950 p-5" : ""}>
         <div className={`relative overflow-hidden bg-ink-950 shadow-[inset_0_0_0_1px_rgb(242_237_227/.09)] max-md:-mx-4 md:rounded-lg ${full ? "min-h-0 flex-1" : `${ASPECT[world]} max-h-[70vh] md:w-full`}`}>
           <SimCanvas
             world={world}
             source={source}
             still={still}
-            follow={follow}
+            follow={follow || near}
             layer={layer}
             handle={handle}
             label={t("lab.canvas", { name })}
             onPointer={onPointer}
             className={touchable ? "touch-none cursor-crosshair" : "cursor-pointer"}
           />
+          {pip && !follow && !cinema && (
+            <div className="pointer-events-none absolute bottom-3 right-3 aspect-[8/5] w-[clamp(8rem,24%,17rem)] overflow-hidden rounded-[4px] shadow-[0_0_0_2px_#0E0E10,0_0_0_3px_#B5B0A8]">
+              <SimCanvas world={world} source={source} still={still} follow label={w("tool.pip")} />
+            </div>
+          )}
+          {cinema && (
+            <>
+              <span className="pointer-events-none absolute inset-x-0 top-0 h-[11%] bg-black" aria-hidden="true" />
+              <Subtitle world={world} source={source} />
+              <button className="pill-line absolute right-4 top-3 bg-ink-950 opacity-40 focus-visible:opacity-100 hover:opacity-100" onClick={() => void film$()}>
+                {w("tool.cinemaEnd")}
+              </button>
+            </>
+          )}
           {drawing && (
             <TrackPen
               handle={handle}
@@ -469,7 +545,23 @@ function Stage({ world, name, wanted, daily }: { world: WorldId; name: string; w
           )}
         </div>
 
-        {config?.replay && (
+        {camera && (
+          <p className="mt-3 flex flex-wrap items-center gap-x-4 text-[13.5px] text-ivory-200" role="status">
+            {w("tool.filming")}
+            <button className="link inline-flex min-h-10 items-center text-sm" onClick={camera}>
+              {w("tool.filmEnd")}
+            </button>
+          </p>
+        )}
+        {!cinema && learning && past === null && (speed >= 20 || speed === -1) && (
+          <p className="mt-3 flex flex-wrap items-center gap-x-4 text-[13px] text-ivory-400">
+            {!direct && w("tool.slow")}
+            <button className="link inline-flex min-h-10 items-center text-[13px]" onClick={() => setDirect(!direct)}>
+              {w(direct ? "tool.calm" : "tool.direct")}
+            </button>
+          </p>
+        )}
+        {config?.replay && !cinema && (
           <div className="panel-quiet mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-lg px-4 py-3.5" role="status">
             <span className="voice min-w-0 text-[17px] text-ivory-100">{t(world === "ecosysteme" ? "lab.replayLife" : "lab.replaying", { name: config.replay, n: config.brain?.generation ?? 0, g: t(lapse(world), { n: config.brain?.generation ?? 0 }) })}</span>
             <span className="flex flex-wrap gap-2">
@@ -485,7 +577,7 @@ function Stage({ world, name, wanted, daily }: { world: WorldId; name: string; w
           </div>
         )}
         {defi && <ChallengeBar c={defi} source={source} outcome={outcome} onAgain={() => (startChallenge(species, shown), setPlaying(true))} />}
-        <div className={`${row} mt-4 justify-between`}>
+        <div className={`${row} mt-4 justify-between ${cinema ? "hidden" : ""}`}>
           <div className={row}>
             <button className="pill-ivory size-11 px-0" onClick={() => setPlaying(!playing)} aria-label={t(playing ? "lab.pause" : "lab.play")} title={t(playing ? "lab.pause" : "lab.play")}>
               <LabIcon name={playing ? "pause" : "play"} />
@@ -536,7 +628,18 @@ function Stage({ world, name, wanted, daily }: { world: WorldId; name: string; w
             </button>
             <MenuButton
               label={t("lab.file.menu")}
-              build={() => [{ label: t("lab.file.out"), run: () => void take().then(saveFile) }, !defi && { label: t("lab.file.in"), run: () => void bring() }]}
+              build={() => [
+                { label: w("tool.cinema"), run: () => void film$() },
+                FOLLOW.includes(world) && { label: w("tool.pip"), checked: pip, run: () => setPip(!pip) },
+                { label: w(sound ? "tool.soundOff" : "tool.sound"), run: () => (hear(!sound), setSound(!sound)) },
+                "sep" as const,
+                { label: w("tool.csv"), run: () => source && saveCsv(world, source.curves, source.diary, lang === "fr") },
+                { label: w("tool.png"), run: () => handle.current?.canvas && savePicture(world, handle.current.canvas) },
+                canFilm() && !camera && { label: w("tool.film"), run: () => handle.current?.canvas && setCamera(() => film(world, handle.current!.canvas!, () => setCamera(null))) },
+                "sep" as const,
+                { label: t("lab.file.out"), run: () => void take().then(saveFile) },
+                !defi && { label: t("lab.file.in"), run: () => void bring() },
+              ]}
             />
             {document.fullscreenEnabled && (
               <button className="pill-line size-10 px-0" onClick={() => void (full ? document.exitFullscreen() : stage.current?.requestFullscreen())} aria-label={t(full ? "lab.fullExit" : "lab.full")} title={t(full ? "lab.fullExit" : "lab.full")}>
@@ -551,23 +654,23 @@ function Stage({ world, name, wanted, daily }: { world: WorldId; name: string; w
             {t("lab.crash", { why: crash })}
           </p>
         )}
-        {(defi ? world === "marcheurs" : tools[world]) && (
+        {!cinema && (defi ? world === "marcheurs" : tools[world]) && (
           <div className={`${row} mt-4`}>
             {defi ? creatures : tools[world]}
             {help && !defi && <p className="text-[13px] text-ivory-400">{t(help)}</p>}
           </div>
         )}
-        <div className="mt-6 flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
+        <div className={`mt-6 flex flex-wrap items-end justify-between gap-x-10 gap-y-4 ${cinema ? "hidden" : ""}`}>
           <Hud world={world} source={source} />
           {best !== undefined && !defi && <p className="text-[13px] text-ivory-400">{t("lab.record.yours", { s: scoreText(world, best) })}</p>}
         </div>
       </div>
 
       <div className="mt-12 grid gap-x-12 gap-y-12 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-        <div className="min-w-0">
+        <Seen className="min-w-0">
           <Learning world={world} source={source} story={config?.replay ? (config.brain?.story ?? null) : undefined} />
-        </div>
-        <div className="min-w-0">
+        </Seen>
+        <Seen className="min-w-0">
           {world === "labyrinthe" ? (
             <Compass source={source} />
           ) : world === "ecosysteme" ? (
@@ -584,16 +687,49 @@ function Stage({ world, name, wanted, daily }: { world: WorldId; name: string; w
               <Why source={source} />
             </section>
           )}
-        </div>
+        </Seen>
+        {(learning || world === "ecosysteme") && (
+          <>
+            <Seen className="min-w-0 lg:col-span-2">
+              <Story world={world} source={source} past={past} onPast={look} />
+            </Seen>
+            <Seen className="min-w-0 lg:col-span-2">
+              <Analysis world={world} source={source} handle={handle} />
+            </Seen>
+          </>
+        )}
         {world === "ecosysteme" && (
-          <div className="min-w-0 lg:col-span-2">
+          <Seen className="min-w-0 lg:col-span-2">
             <Genes source={source} />
-          </div>
+          </Seen>
         )}
         {FAMILY.includes(world) && learning && (
-          <div className="min-w-0 lg:col-span-2">
+          <Seen className="min-w-0 lg:col-span-2">
             <Tree world={world} source={source} />
-          </div>
+          </Seen>
+        )}
+        <div className="min-w-0 lg:col-span-2">
+          <Purpose place={world} trials={defi ? [] : bench.trials} onTry={(x) => setTrial({ ...x, n: Date.now() })} />
+        </div>
+        {!defi && (
+          <>
+            <div className="min-w-0 lg:col-span-2">
+              <Sweep
+                place={world}
+                options={() => ({ seed: 1, params: shown, scene: touched ? source?.scene : undefined })}
+                params={PARAMS[world].filter((p) => p.id !== "ghosts")}
+                names={paramName}
+                choices={(id, v) => (PARAMS[world].find((p) => p.id === id)?.choice && any(`o.${id}${v}`)) || ""}
+                measures={bench.lines.map((id) => ({ id, label: lineName(id), digits: DIGITS[world] || 1, read: (r) => tail(r.y[id]) }))}
+                until={bench.until}
+                seconds={bench.seconds}
+                trial={trial}
+              />
+            </div>
+            <Seen className="min-w-0 lg:col-span-2">
+              <Runs place={world} source={learning || world === "ecosysteme" ? source : null} params={shown} names={paramName} measures={bench.lines.map((id) => ({ id, label: lineName(id), digits: DIGITS[world] || 1 }))} before={before} />
+            </Seen>
+          </>
         )}
         <Settings
           world={world}

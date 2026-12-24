@@ -163,6 +163,16 @@ function Sorting({ r }: { r: LabClassReport }) {
   );
 }
 
+/** Several services slow in the same minutes are one event, told once. */
+function together(odd: LabOddReport["odd"]): LabOddReport["odd"][] {
+  const groups: LabOddReport["odd"][] = [];
+  for (const o of odd) {
+    const g = groups.find((x) => Math.abs(x[0]!.at - o.at) < 300 && o.why.startsWith("delay") && !x.some((y) => y.title === o.title));
+    if (g) g.push(o);
+    else groups.push([o]);
+  }
+  return groups.flatMap((g) => (g.length > 2 ? [g] : g.map((o) => [o])));
+}
 function Odd({ r }: { r: LabOddReport }) {
   const t = useT();
   const why = (s: string) => {
@@ -187,16 +197,20 @@ function Odd({ r }: { r: LabOddReport }) {
       <Part title={t("md.o.list")}>
         {r.odd.length ? (
           <ul>
-            {r.odd.map((o, i) => (
-              <li key={i} className="row grid gap-x-6 gap-y-0.5 py-3 sm:grid-cols-[9rem_minmax(0,1fr)_3.5rem]">
-                <span className="num text-[13.5px] text-ivory-400">{moment(o.at)}</span>
-                <span className="min-w-0 text-[14.5px] text-ivory-100">
-                  {o.title && <span className="block break-words font-medium">{o.title}</span>}
-                  <span className={o.title ? "text-[13.5px] text-ivory-400" : ""}>{why(o.why)}</span>
-                </span>
-                <span className="num text-[14px] text-ivory-50 sm:text-right">{percent(o.score)}</span>
-              </li>
-            ))}
+            {together(r.odd).map((g, i) => {
+              const o = g[0]!;
+              const many = g.length > 2;
+              return (
+                <li key={i} className="row grid gap-x-6 gap-y-0.5 py-3 sm:grid-cols-[9rem_minmax(0,1fr)_3.5rem]">
+                  <span className="num text-[13.5px] text-ivory-400">{moment(o.at)}</span>
+                  <span className="min-w-0 text-[14.5px] text-ivory-100">
+                    {o.title && <span className="block break-words font-medium">{g.map((x) => x.title).join(", ")}</span>}
+                    <span className={o.title ? "text-[13.5px] text-ivory-400" : ""}>{many && o.title ? t("md.o.together", { n: g.length }) : why(o.why)}</span>
+                  </span>
+                  <span className="num text-[14px] text-ivory-50 sm:text-right">{percent(o.score)}</span>
+                </li>
+              );
+            })}
           </ul>
         ) : (
           <p className="text-[15px] text-ivory-300">{t("md.o.none")}</p>
@@ -238,7 +252,7 @@ function Timeline({ points, line, lineText, label, text }: { points: [number, nu
           ))}
           <line x1="0" x2="1000" y1={198 - line * 190} y2={198 - line * 190} stroke={INK.warm} strokeWidth="1.5" strokeDasharray="5 4" vectorEffect="non-scaling-stroke" />
         </svg>
-        <span className="pointer-events-none absolute right-0 text-[12.5px] font-medium text-ivory-200" style={{ bottom: `calc(${(line * 95).toFixed(1)}% + 4px)` }}>
+        <span className="pointer-events-none absolute left-0 rounded bg-ink-950/85 pr-1.5 text-[12.5px] font-medium text-ivory-200" style={{ bottom: `calc(${(line * 95).toFixed(1)}% + 4px)` }}>
           {lineText}
         </span>
       </div>
@@ -277,7 +291,7 @@ function Search({ r }: { r: LabSearchReport }) {
           ]}
           onChange={setK}
         />
-        <Bars max={1} text={percent} wide="12rem" rows={[...r.exam].sort((a, b) => b[k] - a[k]).map((e) => ({ key: e.who, label: t(who(e)), value: e[k], color: e.who === "mix" ? INK.main : INK.plain }))} />
+        <Bars max={1} text={percent} wide="12rem" rows={[...r.exam].sort((a, b) => b[k] - a[k]).map((e) => ({ key: e.who, label: t(e.who === "model" ? "md.r.sense" : who(e)), value: e[k], color: e.who === "mix" ? INK.main : INK.plain }))} />
       </Part>
     </div>
   );
