@@ -30,7 +30,7 @@ export function Weight({ r, size, off = false, className = "" }: { r: Pick<Budge
       <span className="absolute inset-x-0 top-[29%] flex justify-center">
         <Shop brand={r.brand} label={r.label} size={Math.round(size * 0.37)} />
       </span>
-      <span className="figure absolute inset-x-0 bottom-[7%] text-center text-ivory-50" style={{ fontSize: Math.max(13, size * 0.17) }}>
+      <span className="figure absolute inset-x-0 bottom-[7%] text-center text-[#f7f2e8]" style={{ fontSize: Math.max(13, size * 0.17) }}>
         {euro(Math.abs(r.cents), { round: Math.abs(r.cents) >= 10_000 })}
       </span>
     </span>
