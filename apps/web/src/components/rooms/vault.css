@@ -119,6 +119,12 @@
 .room-thing.v-door .v-safe {
   height: 100%;
 }
+.vr-behind .vr-one {
+  opacity: 0.42;
+}
+.vr-behind .figure {
+  display: none;
+}
 @media (prefers-reduced-motion: reduce) {
   .vr-lift > :first-child,
   .vr-wheel,

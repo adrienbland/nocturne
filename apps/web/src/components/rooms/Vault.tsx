@@ -817,9 +817,10 @@ function row(all: RoomObject[], id: string, scale: number, o: Pick<RoomObject, "
       y: y1,
       w: x1 - x0,
       h: y1 - y0,
-      className: "room-flat",
+      // These two hang where the title of the page is written: they step back for it.
+      className: `room-flat ${id === "chain-" || id === "month-" ? "vr-behind" : ""}`,
       children: mine.map((x) => (
-        <span key={x.id} className={`absolute ${x.className ?? ""}`} style={{ left: (x.x - x.w / 2 - x0) * scale, top: (x.y - x.h - y0) * scale, width: x.w * scale, height: x.h * scale }}>
+        <span key={x.id} className={`vr-one absolute ${x.className ?? ""}`} style={{ left: (x.x - x.w / 2 - x0) * scale, top: (x.y - x.h - y0) * scale, width: x.w * scale, height: x.h * scale }}>
           {x.children}
         </span>
       )),
