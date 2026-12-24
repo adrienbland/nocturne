@@ -1,0 +1,117 @@
+/* The smithy: what answers the hand in its room. Nothing here moves by itself. */
+.smithy-seal {
+  position: absolute;
+  left: 50%;
+  top: -14px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #17171a;
+  box-shadow:
+    0 0 0 2px #a58a5c,
+    0 0 0 3.5px #0b0b0d,
+    0 4px 8px rgb(0 0 0 / 0.7);
+  transform: translateX(-50%);
+  transition: transform 0.3s cubic-bezier(0.25, 1.5, 0.4, 1);
+}
+.smithy-sword:is(:hover, :focus-visible) .smithy-seal {
+  transform: translate(-50%, -5px) scale(1.14);
+}
+.smithy-sword .room-tag {
+  bottom: auto;
+  top: calc(100% + 6px);
+}
+.smithy-leaf {
+  display: grid;
+  place-items: center;
+  border-radius: 50% 50% 50% 12%;
+  background: radial-gradient(circle at 35% 25%, #4a4b55, #1b1b20 75%);
+  box-shadow:
+    0 0 0 2px #0b0b0d,
+    inset 0 1px 0 rgb(255 255 255 / 0.4),
+    0 6px 10px rgb(0 0 0 / 0.6);
+  transition: transform 0.35s cubic-bezier(0.25, 1.6, 0.4, 1);
+}
+.smithy-leaf.is-hot {
+  background: radial-gradient(circle at 40% 30%, #ffcf8a, #e8622a 60%, #7d2416);
+  box-shadow:
+    0 0 0 2px #0b0b0d,
+    0 0 26px 4px rgb(240 112 44 / 0.55);
+}
+.smithy-leaf:is(:hover, :focus-visible) {
+  transform: scale(1.16) rotate(-7deg);
+}
+.smithy-anvil svg {
+  transition: transform 0.25s cubic-bezier(0.25, 1.5, 0.4, 1);
+}
+.smithy-anvil:hover svg {
+  transform: translateY(-4px);
+}
+.smithy-bellows .room-tag {
+  bottom: calc(100% + 14px);
+}
+.smithy-bellows svg {
+  position: absolute;
+  inset: 0;
+  will-change: auto;
+}
+.smithy-bell > svg {
+  transform-origin: 50% 0;
+}
+.smithy-bell > svg[data-tone="failed"] {
+  transform: rotate(13deg);
+}
+.smithy-bell .room-tag {
+  bottom: auto;
+  top: calc(100% + 6px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .smithy-bell:is(:hover, :focus-visible) > svg {
+    animation: smithy-ring 1.1s ease-out;
+  }
+  .smithy-stone > svg[data-pull="no"] {
+    animation: smithy-tug 0.42s ease-in-out;
+  }
+  .smithy-stone > svg[data-pull="yes"] {
+    animation: smithy-out 2.6s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+  }
+}
+@keyframes smithy-ring {
+  15% {
+    transform: rotate(17deg);
+  }
+  38% {
+    transform: rotate(-13deg);
+  }
+  60% {
+    transform: rotate(8deg);
+  }
+  80% {
+    transform: rotate(-4deg);
+  }
+}
+@keyframes smithy-tug {
+  25% {
+    transform: translate(-2px, -4px) rotate(-3deg);
+  }
+  50% {
+    transform: translate(2px, -2px) rotate(3deg);
+  }
+  75% {
+    transform: translate(-1px, -3px) rotate(-2deg);
+  }
+}
+@keyframes smithy-out {
+  to {
+    transform: translateY(-62px) rotate(8deg);
+    filter: drop-shadow(0 0 16px rgb(255 214 150 / 0.95));
+  }
+}
+.smithy-roar {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(60rem 30rem at 66% 80%, rgb(255 130 50 / 0.42), transparent 75%);
+}

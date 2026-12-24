@@ -9,8 +9,6 @@ import { useT, type MessageKey } from "../i18n";
 
 const view = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) => lazy(() => load().then((m) => ({ default: m[name] })));
 const Pulse = view(() => import("../components/server/Pulse"), "PulseView");
-const Git = view(() => import("../components/server/Git"), "GitView");
-const GitHub = view(() => import("../components/server/GitHub"), "GitHubView");
 const Terminal = view(() => import("../components/server/Terminal"), "TerminalView");
 const Desktop = view(() => import("../components/server/Desktop"), "DesktopView");
 const Files = view(() => import("../components/server/Files"), "FilesView");
@@ -140,25 +138,6 @@ export function ServerPage() {
         <Tabs label={t(item?.label ?? "nav.pulse")} value={tab[0]} options={page.tabs.map(([id, label]) => [id, t(label)])} onChange={(id) => go(`${loc}?t=${id}`)} />
       )}
       <Loaded view={tab[2]} tucked={page.tabs.length > 1} />
-    </>
-  );
-}
-
-export function GitPage() {
-  const t = useT();
-  return (
-    <>
-      <PageHeader title={t("nav.git")} lead={t("server.git.lead")} />
-      <Loaded view={Git} />
-    </>
-  );
-}
-export function GitHubPage() {
-  const t = useT();
-  return (
-    <>
-      <PageHeader title={t("nav.github")} />
-      <Loaded view={GitHub} />
     </>
   );
 }

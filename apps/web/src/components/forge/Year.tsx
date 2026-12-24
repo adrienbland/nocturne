@@ -8,6 +8,8 @@ import { fmtDayMonth, fmtWeekday, todayLocal } from "../../lib/date";
 import { Icon } from "../Icon";
 import { Logo } from "../Logo";
 import { Skeleton } from "../ui";
+import { Bars } from "../charts";
+import "./smith/smith.css";
 
 /** A year of one's own commits: a square a day, what each day held, and how steady it was. */
 
@@ -27,7 +29,10 @@ export const useCalendar = () =>
 const DAYS = 365;
 const LEFT = 18;
 const TOP = 18;
-const TONES = ["#26262B", "#4A0F18", "#8C1828", "#D7263D", "#F59AA6"];
+/** Cold coal, then hotter and hotter. */
+const TONES = ["#262124", "#6d2118", "#c4401f", "#f58f3e", "#ffe8bd"];
+/** Four lumps, none of them square, in a side of 1. */
+const LUMPS = ["M.1.24.34.02.8.06 1 .38.9.84.52 1 .12.88 0 .5Z", "M.02.36.26.06.66 0 .96.22 1 .7.72.98.24.94.04.74Z", "M.18.06.6.02.98.2.94.66.74.96.3 1 .02.72 0 .28Z", "M0 .3.3 0 .74.08 1 .5.86.9.42 1 .1.86.06.56Z"];
 const noon = (key: string) => new Date(`${key}T12:00:00`);
 const longDay = (key: string) => `${fmtWeekday(noon(key))} ${fmtDayMonth(noon(key))}`;
 
@@ -47,7 +52,8 @@ function useDays(days: Days) {
     let streak = 0;
     for (let i = list.length - (list[list.length - 1]!.n ? 1 : 2); i >= 0 && list[i]!.n; i--) streak++;
     const best = list.reduce((a, b) => (b.n > a.n ? b : a), list[0]!);
-    return { list, total: busy.reduce((a, b) => a + b, 0), active: busy.length, longest, streak, best, tone: (n: number) => (n ? 1 + cut.filter((c) => n > c).length : 0) };
+    const week = Array.from({ length: 7 }, (_, k) => ({ at: fmtWeekday(new Date(2024, 0, 1 + k, 12)), v: list.reduce((a, d) => a + (d.n && (noon(d.key).getDay() + 6) % 7 === k ? d.n : 0), 0) }));
+    return { week, list, total: busy.reduce((a, b) => a + b, 0), active: busy.length, longest, streak, best, tone: (n: number) => (n ? 1 + cut.filter((c) => n > c).length : 0) };
   }, [days]);
 }
 
@@ -91,7 +97,7 @@ export function Year({ only, title }: { only?: string; title?: ReactNode }) {
         </div>
       )}
       <div className="grid gap-x-12 gap-y-5 lg:grid-cols-[minmax(0,1fr)_13rem]">
-        <div className="min-w-0">
+        <div className="smith-bed night min-w-0 self-start px-4 pb-2 pt-4 sm:px-5">
           <Squares list={y.list} tone={y.tone} aim={aim} picked={picked} onAim={setAim} onPick={(d) => setPicked((p) => (p === d ? null : d))} count={count} />
           <p className="mt-2 min-h-5 text-[13px] text-ivory-400" aria-live="polite">
             {said ? `${longDay(said)} : ${count(days[said] ?? 0)}${split.length > 1 ? ` (${split.join(", ")})` : split.length ? `, ${split[0]!.replace(/ \d+$/, "")}` : ""}` : t("year.hint")}
@@ -111,6 +117,12 @@ export function Year({ only, title }: { only?: string; title?: ReactNode }) {
               <dd className="num text-[15px] font-semibold text-ivory-100 lg:text-right">{v}</dd>
             </div>
           ))}
+          <div className="col-span-full mt-2 max-lg:hidden">
+            <dt className="mb-1">{t("smith.git.week")}</dt>
+            <dd>
+              <Bars bare height={64} label={t("smith.git.week")} points={y.week} say={count} />
+            </dd>
+          </div>
           {y.best.n > 0 && (
             <div className="col-span-full border-t border-ink-700/80 pt-2.5 max-lg:hidden">
               <button className="link text-left text-[13px]" onClick={() => setPicked(y.best.key)}>
@@ -137,8 +149,8 @@ function Squares({ list, tone, aim, picked, onAim, onPick, count }: { list: { ke
   }, []);
   const pad = (noon(list[0]!.key).getDay() + 6) % 7;
   const weeks = Math.ceil((list.length + pad) / 7);
-  const step = Math.max(16, Math.min(20, (room - LEFT) / weeks));
-  const side = step - 3;
+  const step = Math.max(16, Math.min(21, (room - LEFT) / weeks));
+  const side = step - 2;
   const W = LEFT + weeks * step;
   const H = TOP + 7 * step;
   // On a phone it opens on today, not on last year.
@@ -171,7 +183,7 @@ function Squares({ list, tone, aim, picked, onAim, onPick, count }: { list: { ke
     () =>
       list.map((d, i) => {
         const p = place(i);
-        return <rect key={d.key} x={p.x} y={p.y} width={side} height={side} rx={2.5} fill={TONES[tone(d.n)]} />;
+        return <path key={d.key} d={LUMPS[(i * 7) % 4]} transform={`translate(${p.x} ${p.y}) scale(${side})`} fill={TONES[tone(d.n)]} />;
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [list, tone, step, pad],

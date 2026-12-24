@@ -99,3 +99,113 @@
     inset 0 1px 0 #d9d2c3,
     0 8px 8px rgb(0 0 0 / 0.6);
 }
+
+/* The wall of shields. */
+.smith-wall {
+  position: relative;
+  border-radius: 6px;
+  color: rgb(var(--ivory-100));
+  background:
+    radial-gradient(70% 60% at 50% -10%, rgb(var(--air) / 0.2), transparent),
+    linear-gradient(#0a0809 0 0) 0 26px / 100% 11px no-repeat,
+    linear-gradient(#6a5342 0 0) 0 27px / 100% 1px no-repeat,
+    linear-gradient(#3d2f27 0 0) 0 28px / 100% 7px no-repeat,
+    repeating-linear-gradient(-62deg, rgb(242 237 227 / 0.02) 0 1px, transparent 1px 6px),
+    linear-gradient(#1c1719, #0f0c0e);
+  box-shadow:
+    inset 0 0 0 1px rgb(242 237 227 / 0.08),
+    0 0 0 1px #000,
+    0 3px 0 rgb(0 0 0 / 0.6);
+}
+.smith-hung {
+  position: relative;
+  transform-origin: 50% 30px;
+  transition: transform 0.5s cubic-bezier(0.3, 1.9, 0.5, 1);
+}
+.smith-hung:nth-child(odd):is(:hover, :focus-within) {
+  transform: rotate(1.6deg);
+}
+.smith-hung:nth-child(even):is(:hover, :focus-within) {
+  transform: rotate(-1.6deg);
+}
+/* Its two chains, from the beam. */
+.smith-hung::before,
+.smith-hung::after {
+  content: "";
+  position: absolute;
+  top: 32px;
+  left: calc(50% - 34px);
+  width: 5px;
+  height: 54px;
+  background: repeating-linear-gradient(#8d8b90 0 6px, #17171a 6px 8px, #55555c 8px 11px, #17171a 11px 13px);
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px #050506;
+  transform: rotate(-9deg);
+}
+.smith-hung::after {
+  left: calc(50% + 29px);
+  transform: rotate(9deg);
+}
+.smith-shield {
+  position: relative;
+  z-index: 1;
+  display: block;
+  border-radius: 50%;
+  filter: drop-shadow(0 12px 9px rgb(0 0 0 / 0.65));
+  transition: transform 0.3s cubic-bezier(0.25, 1.4, 0.4, 1);
+}
+.smith-hung:hover .smith-shield {
+  transform: scale(1.04);
+}
+.smith-hung:active .smith-shield {
+  transform: scale(0.97);
+}
+.smith-face {
+  fill: #4a3329;
+}
+.smith-cracks {
+  opacity: 0;
+}
+.smith-shield[data-hot] .smith-face {
+  fill: #a8381f;
+}
+.smith-shield[data-hot] .smith-cracks {
+  opacity: 1;
+}
+.smith-shield[data-hot] {
+  filter: drop-shadow(0 0 20px rgb(240 112 44 / 0.5));
+}
+.smith-shield[data-busy="wait"] {
+  opacity: 0.6;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-life="0"]) .smith-shield[data-busy="done"] .smith-bolt {
+    animation: smith-loose 0.6s calc(var(--i) * 60ms) cubic-bezier(0.5, 0, 0.9, 0.6) forwards;
+  }
+  :root:not([data-life="0"]) .smith-shield[data-busy="done"] {
+    animation: smith-knock 0.34s ease-out;
+  }
+}
+@keyframes smith-loose {
+  to {
+    transform: translate(900px, -700px) rotate(-38deg);
+  }
+}
+@keyframes smith-knock {
+  30% {
+    transform: scale(0.94) rotate(-2deg);
+  }
+}
+
+/* The coals of the year. */
+.smith-bed {
+  border-radius: 6px;
+  color: rgb(var(--ivory-100));
+  background:
+    radial-gradient(80% 90% at 85% 60%, rgb(238 104 42 / 0.16), transparent 75%),
+    linear-gradient(#0c0a0b, #151113);
+  box-shadow:
+    inset 0 0 0 1px rgb(242 237 227 / 0.08),
+    inset 0 12px 26px rgb(0 0 0 / 0.75),
+    0 1px 0 rgb(242 237 227 / 0.16);
+}

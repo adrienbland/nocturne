@@ -10,7 +10,7 @@ import { emitXp } from "../../lib/xp";
 import { MenuButton } from "../ContextMenu";
 import { Icon } from "../Icon";
 import { Logo } from "../Logo";
-import { Strand, useTab } from "../forge/common";
+import { useTab } from "../forge/common";
 import { useJobs } from "../lab/models/api";
 import { NewPull } from "../forge/github/Threads";
 import { hubLink } from "../forge/github/shared";
@@ -20,8 +20,13 @@ import { Tree } from "../forge/tree/Tree";
 import { useCalendar, Year } from "../forge/Year";
 import type { Source } from "../forge/tree/api";
 import { tell } from "../realm/moments";
-import { LoadError, Skeleton, SwitchRow, Tabs } from "../ui";
-import { useAdmin } from "./admin";
+import { InRoom } from "../rooms/Room";
+import { Shield } from "../forge/smith/Shield";
+import { strike } from "../forge/smith/strike";
+import "../forge/smith/smith.css";
+import { useMinWidth } from "../../lib/ui";
+import { Empty, LoadError, PageHeader, Skeleton, SwitchRow, Tabs } from "../ui";
+import { AdminBar, useAdmin } from "./admin";
 import { Confirm } from "./kit";
 
 /** Git: every repository of the dev folder, and one at a time in detail. */
@@ -48,45 +53,115 @@ export function GitView() {
   const asked = new URLSearchParams(useSearch());
   const calendar = useCalendar();
   const repos = useQuery({ queryKey: ["git", "repos"], queryFn: () => api<Repo[]>("/api/git/repos"), refetchInterval: 30_000, retry: false });
-  if (repos.isError) return repos.error instanceof ApiError && repos.error.status < 500 ? <LoadError onRetry={() => void repos.refetch()} /> : <p className="text-ivory-400">{t("srv.noAgent")}</p>;
-  if (!repos.data) return <Skeleton className="h-48" />;
+  const head = <PageHeader title={t("nav.git")} lead={t("server.git.lead")} />;
+  if (repos.isError) return repos.error instanceof ApiError && repos.error.status < 500 ? <>{head}<LoadError onRetry={() => void repos.refetch()} /></> : <>{head}<Empty>{t("srv.noAgent")}</Empty></>;
+  if (!repos.data) return <>{head}<Skeleton className="h-80" /></>;
   const repo = repos.data.find((r) => r.name === asked.get("repo"));
   if (repo) return <RepoView key={repo.name} repo={repo} file={asked.get("file")} onBack={() => go("/git")} />;
-  // What waits for something first, then the most recent.
+  return <Wall repos={repos.data} activity={calendar.data} />;
+}
+
+/** Every repository on the wall, those that wait first; what can be done to all of them at once. */
+function Wall({ repos, activity }: { repos: Repo[]; activity?: Record<string, Record<string, number>> }) {
+  const t = useT();
+  const qc = useQueryClient();
+  const admin = useAdmin();
   const waits = (r: Repo) => Number(r.dirty > 0 || r.ahead > 0 || r.behind > 0);
-  const list = [...repos.data].sort((a, b) => waits(b) - waits(a) || (Date.parse(b.last?.date ?? "") || 0) - (Date.parse(a.last?.date ?? "") || 0));
+  const [order] = useState(() => [...repos].sort((a, b) => waits(b) - waits(a) || (Date.parse(b.last?.date ?? "") || 0) - (Date.parse(a.last?.date ?? "") || 0)).map((r) => r.name));
+  const list = [...repos].sort((a, b) => (order.indexOf(a.name) + 1 || 99) - (order.indexOf(b.name) + 1 || 99));
+  const [busy, setBusy] = useState<Record<string, "wait" | "done" | "bad">>({});
+  const running = Object.values(busy).includes("wait");
+  const ready = repos.filter((r) => r.remote && r.ahead > 0 && !r.behind);
+  const linked = repos.filter((r) => r.remote);
+  const moving = repos.filter((r) => r.dirty > 0).length;
+  /** One repository after the other; one that refuses does not stop the rest. */
+  const all = async (over: Repo[], one: (r: Repo) => Promise<unknown>) => {
+    setBusy(Object.fromEntries(over.map((r) => [r.name, "wait"])));
+    const good: Repo[] = [];
+    for (const r of over) {
+      const ok = await one(r).then(
+        () => true,
+        (e: unknown) => (toast(`${r.name} : ${e instanceof ApiError ? e.message.split("\n")[0] : String(e)}`, { tone: "err" }), false),
+      );
+      if (ok) good.push(r);
+      setBusy((b) => ({ ...b, [r.name]: ok ? "done" : "bad" }));
+    }
+    setTimeout(() => (setBusy({}), void qc.invalidateQueries({ queryKey: ["git"] }), void qc.invalidateQueries({ queryKey: ["forge"] })), 900);
+    return good;
+  };
+  const fetchAll = async () => {
+    const good = await all(linked, (r) => api(`/api/git/${r.name}`, { body: { action: "fetch" } }));
+    if (good.length) toast(t("smith.git.fetched", { n: good.length }));
+  };
+  const pushAll = async () => {
+    const good = await all(ready, (r) => api<{ rpg?: Parameters<typeof emitXp>[0] }>(gitUrl(r.name), { body: { action: "push" } }).then((x) => x.rpg && emitXp(x.rpg)));
+    if (!good.length) return;
+    tell({ kind: "machine", what: "push", good: true });
+    const n = good.reduce((a, r) => a + r.ahead, 0);
+    strike({ title: t(n === 1 ? "smith.commit" : "smith.commits", { n }), line: good.length === 1 ? t("smith.sent.repo", { name: good[0]!.name }) : t("smith.sent.repos", { n: good.length }) });
+  };
   return (
     <>
-      <Year />
-      <ul className="mt-8">
-        {list.map((r) => (
-          <li key={r.name} className="row">
-            <Link href={`/git?repo=${encodeURIComponent(r.name)}`} className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-1 py-3.5 text-left sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.2fr)] lg:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_13rem]">
-              <Logo kind="project" name={r.name} size={32} />
-              <span className="min-w-0">
-                <span className="title block break-words text-lg text-ivory-50">{r.name}</span>
-                <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px] text-ivory-400">
-                  <span className="inline-flex min-w-0 items-center gap-1.5">
-                    <Icon name="branch" className="size-3.5 shrink-0 text-ivory-500" />
-                    <span className="truncate">{r.branch === "(detached)" ? t("forge.detached") : (r.branch ?? "?")}</span>
-                  </span>
-                  {r.dirty ? <span className="text-ember-400">{t("git.dirty", { n: r.dirty })}</span> : <span>{t("git.clean")}</span>}
-                  {r.ahead > 0 && <span className="text-ember-400">{t("forge.git.ahead", { n: r.ahead })}</span>}
-                  {r.behind > 0 && <span className="text-ember-400">{t("forge.behind", { n: r.behind })}</span>}
-                  {!r.remote && <span>{t("git.noRemote")}</span>}
-                </span>
-              </span>
+      <PageHeader title={t("nav.git")} lead={t("server.git.lead")} />
+      {!admin.open && <AdminBar />}
+      <section className="smith-wall night px-4 pb-6 pt-16 sm:px-6" aria-labelledby="git-wall">
+        <h2 id="git-wall" className="sr-only">
+          {t("smith.git.wall")}
+        </h2>
+        <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2">
+          <p className="mr-auto text-[15px] text-ivory-200">
+            {[moving > 0 && t(moving === 1 ? "smith.git.moving1" : "smith.git.moving", { n: moving }), ready.length > 0 && t(ready.length === 1 ? "smith.git.ready1" : "smith.git.ready", { n: ready.length })].filter(Boolean).join(", ") || t("smith.git.quiet")}
+          </p>
+          <button className="pill-line" disabled={!admin.open || running || !linked.length} onClick={() => void fetchAll()}>
+            <Icon name="refresh" className="size-4" /> {t("smith.git.fetchAll")}
+          </button>
+          {ready.length > 0 && (
+            <button className="pill-red" disabled={!admin.open || running} onClick={() => void pushAll()}>
+              {t("smith.git.pushAll", { n: ready.reduce((a, r) => a + r.ahead, 0) })}
+            </button>
+          )}
+        </div>
+        <ul className="grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-[repeat(auto-fill,minmax(11.5rem,1fr))] sm:gap-x-6">
+          {list.map((r) => (
+            <li key={r.name} className="smith-hung arrive pt-14 text-center">
+              <div className="mx-auto max-w-[12rem] px-1">
+                <Shield name={r.name} activity={activity?.[r.name]} hot={r.dirty > 0} bolts={r.ahead} busy={busy[r.name]} />
+              </div>
+              <h3 className="mt-3 break-words text-[17px]">
+                <Link href={`/git?repo=${encodeURIComponent(r.name)}`} className="title text-ivory-50 after:absolute after:inset-0 after:z-[2] after:content-['']">
+                  {r.name}
+                </Link>
+              </h3>
+              <p className="mt-0.5 flex items-center justify-center gap-1.5 text-[13px] text-ivory-300">
+                <Icon name="branch" className="size-3.5 shrink-0 text-ivory-500" />
+                <span className="min-w-0 truncate">{r.branch === "(detached)" ? t("forge.detached") : (r.branch ?? "?")}</span>
+              </p>
+              <p className="mt-1 text-[13px] leading-snug text-ivory-400">
+                {r.dirty || r.ahead || r.behind ? (
+                  <span className="text-ember-400">{[r.dirty > 0 && t("git.dirty", { n: r.dirty }), r.ahead > 0 && t("forge.git.ahead", { n: r.ahead }), r.behind > 0 && t("forge.behind", { n: r.behind })].filter(Boolean).join(", ")}</span>
+                ) : (
+                  t("git.clean")
+                )}
+                {!r.remote && <span className="block">{t("git.noRemote")}</span>}
+              </p>
               {r.last && (
-                <span className="flex min-w-0 items-baseline gap-3 text-sm text-ivory-300 max-sm:col-start-2">
-                  <span className="min-w-0 flex-1 truncate">{r.last.subject}</span>
-                  <span className="shrink-0 text-[13px] text-ivory-500">{fmtAgo(r.last.date)}</span>
-                </span>
+                <p className="mt-1.5 text-[13px] leading-snug text-ivory-400" title={r.last.subject}>
+                  <span className="line-clamp-2 text-ivory-200">{r.last.subject}</span>
+                  {fmtAgo(r.last.date)}
+                </p>
               )}
-              {calendar.data?.[r.name] && <Strand activity={calendar.data[r.name]!} className="h-9 w-full max-lg:hidden" />}
-            </Link>
-          </li>
-        ))}
-      </ul>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <div className="mt-12">
+        <Year title={<h2 className="title mb-4 text-[19px] text-ivory-50">{t("smith.git.year")}</h2>} />
+      </div>
+      {admin.open && (
+        <div className="mt-12">
+          <AdminBar />
+        </div>
+      )}
     </>
   );
 }
@@ -130,7 +205,11 @@ function RepoView({ repo, file, onBack }: { repo: Repo; file: string | null; onB
       if (b.action === "commit" && idea.current) (void api(`/api/lab/suggestions/${idea.current}`, { body: { verdict: "kept", final: String(b.message) } }).catch(() => undefined), (idea.current = null));
       setOutput(r.output.trim() ? { text: r.output.trim(), bad: false } : null);
       if (r.rpg) emitXp(r.rpg);
-      if (b.action === "push") tell({ kind: "machine", what: "push", good: true });
+      if (b.action === "push") {
+        tell({ kind: "machine", what: "push", good: true });
+        const n = sending.current;
+        if (n) strike({ title: t(n === 1 ? "smith.commit" : "smith.commits", { n }), line: t("smith.sent.branch", { branch: status.data?.branch ?? "" }) });
+      }
       if (b.action === "commit" || b.action === "amend") (setMessage(""), setAmend(false), setShown(null));
       if (far()) toast(t("tree.done"));
     },
@@ -142,6 +221,9 @@ function RepoView({ repo, file, onBack }: { repo: Repo; file: string | null; onB
     },
     onSettled: () => qc.invalidateQueries({ queryKey: ["git"] }),
   });
+  // How many leave with the next push: counted before, and with the commit just made.
+  const sending = useRef(0);
+  sending.current = (status.data?.ahead ?? 0) || (run.isPending ? sending.current : 0);
   // One command at a time: Git locks the repository. A chain stops at its first failure.
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const act = (...list: ({ action: string } & Record<string, unknown>)[]) => {
@@ -166,6 +248,7 @@ function RepoView({ repo, file, onBack }: { repo: Repo; file: string | null; onB
   const staged = files.filter((f) => f.staged);
   const unstaged = files.filter((f) => f.unstaged && !conflicts.has(f.path));
   const can = admin.open;
+  const wide = useMinWidth(768);
   const isNew = (f: FileState) => f.code === "??";
   const open = (f: FileState, inIndex: boolean) => void show(isNew(f) || conflicts.has(f.path) ? { kind: "diff", title: f.path, query: `path=${encodeURIComponent(f.path)}` } : { kind: "file", path: f.path, staged: inIndex });
   const wanted = file && files.find((f) => f.path === file);
@@ -192,18 +275,25 @@ function RepoView({ repo, file, onBack }: { repo: Repo; file: string | null; onB
   const source: Source = { kind: "local", name: repo.name, ...(slug ? { web: (h: string) => `https://github.com/${slug}/commit/${h}` } : {}) };
   const start = new URLSearchParams(useSearch()).get("commit");
   const openCommit = (h: string) => go(`/git?repo=${encodeURIComponent(repo.name)}&commit=${h}`);
-  const commit = (push: boolean) => act(amend ? { action: "amend", message } : { action: "commit", message }, ...(push ? [{ action: "push" }] : []));
+  const commit = (push: boolean) => (push && (sending.current = (status.data?.ahead ?? 0) + (amend ? 0 : 1)), act(amend ? { action: "amend", message } : { action: "commit", message }, ...(push ? [{ action: "push" }] : [])));
 
   return (
     <>
-      <div className="mb-5 flex flex-wrap items-center gap-2">
-        <button className="pill-ghost size-10 px-0" aria-label={t("git.all")} title={t("git.all")} onClick={onBack}>
-          <Icon name="back" className="size-[18px]" />
-        </button>
-        <h2 className="title flex min-w-0 items-center gap-3 break-words text-2xl text-ivory-50">
-          <Logo kind="project" name={repo.name} size={32} pick />
-          {repo.name}
-        </h2>
+      <InRoom>
+        <header className="room-low-words flex flex-wrap items-end gap-x-6 gap-y-3">
+          <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+            <button className="pill-ghost size-10 shrink-0 px-0 max-sm:-ml-2" aria-label={t("git.all")} title={t("git.all")} onClick={onBack}>
+              <Icon name="back" className="size-[18px]" />
+            </button>
+            <span className="shrink-0" data-act>
+              <Logo kind="project" name={repo.name} size={wide ? 52 : 40} pick />
+            </span>
+            <h1 className={`display min-w-0 break-words ${repo.name.length > 14 ? "text-[clamp(1.5rem,3.4vw,2.6rem)]" : "text-[clamp(1.9rem,4.6vw,3.5rem)]"}`}>{repo.name}</h1>
+          </div>
+        </header>
+      </InRoom>
+      {!can && <AdminBar />}
+      <div className="smith-bar mb-6 flex flex-wrap items-center gap-2">
         <select className="field h-10 w-auto min-w-0 max-w-full py-0 text-sm" value={status.data?.branch ?? ""} disabled={!can || run.isPending} onChange={(e) => act({ action: "checkout", ref: e.target.value })} aria-label={t("git.branch")}>
           {!here && <option value={status.data?.branch ?? ""}>{t("forge.detached")}</option>}
           {local.map((b) => (
@@ -247,7 +337,6 @@ function RepoView({ repo, file, onBack }: { repo: Repo; file: string | null; onB
           />
         </div>
       </div>
-      {!can && <p className="mb-4 text-sm text-ivory-500">{t("git.readOnly")}</p>}
       {run.isPending && !output && <p className="mb-4 text-sm text-ivory-400">{t("forge.git.working")}</p>}
       {output && !(output.bad && g?.conflicts.length) && (
         <div className={`mb-5 flex items-start gap-3 border-l-2 pl-3 ${output.bad ? "border-crimson-500" : "border-ink-600"}`} role={output.bad ? "alert" : "status"}>
