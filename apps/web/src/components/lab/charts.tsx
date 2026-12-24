@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { ticks } from "./Curve";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { Said, useWalk, useWidth } from "../charts";
+import { Axes, FOOT, LEFT, nearest, RIGHT, ticks } from "./Curve";
 import { ramp } from "./draw/base";
 import { HEAT_H, HEAT_W, type Row } from "./sim/journal";
 import { num } from "./worlds";
@@ -329,94 +330,111 @@ export function Weights({ sizes, weights, label }: { sizes: number[]; weights: F
 
 /** Several runs on the same axes: one colour each, the newest in crimson. */
 export function Overlay({ runs, label, digits = 1 }: { runs: { name: string; x: number[]; y: number[] }[]; label: string; digits?: number }) {
-  const clip = useId();
-  const n = runs.length;
+  const [box, w] = useWidth<HTMLDivElement>();
   const all = runs.filter((r) => r.x.length > 1);
-  if (!all.length) return null;
-  const x1 = Math.max(...all.map((r) => r.x.at(-1)!));
+  const long = all.reduce<number[]>((a, r) => (r.x.length > a.length ? r.x : a), []);
+  const x1 = Math.max(1e-6, ...all.map((r) => r.x.at(-1)!));
   const lo = Math.min(0, ...all.map((r) => Math.min(...r.y)));
   const hi = Math.max(1e-6, ...all.map((r) => Math.max(...r.y))) * 1.05;
-  const W = 720;
-  const H = 240;
-  const X = (v: number) => L + (v / (x1 || 1)) * (W - L - R);
-  const Y = (v: number) => H - B - ((v - lo) / (hi - lo)) * (H - B - 10);
+  const h = 250;
+  const X = (v: number) => LEFT + (v / x1) * (w - LEFT - RIGHT);
+  const Y = (v: number) => h - FOOT - ((v - lo) / (hi - lo)) * (h - FOOT - 10);
+  const value = (r: { x: number[]; y: number[] }, v: number) => (v > r.x.at(-1)! ? null : (r.y[nearest(r.x, v)] ?? 0));
+  const { at, props } = useWalk({
+    n: long.length,
+    label,
+    say: (i) => `${num(long[i]!)}: ${all.map((r) => [r.name, value(r, long[i]!)] as const).filter(([, v]) => v !== null).map(([n, v]) => `${n} ${num(v!, digits)}`).join(", ")}`,
+    find: (f) => (long.length ? nearest(long, ((f * w - LEFT) / Math.max(1, w - LEFT - RIGHT)) * x1) : null),
+  });
+  if (!all.length) return null;
+  const here = at === null ? null : long[at]!;
   return (
     <figure>
       <Key items={all.map((r, k) => ({ name: r.name, color: TINTS[k % TINTS.length]!, value: num(r.y.at(-1) ?? 0, digits) }))} />
-      <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label={label}>
-        <clipPath id={clip}>
-          <rect x={L} y={0} width={W - L - R} height={H} />
-        </clipPath>
-        {ticks(hi, lo, 4).map((v) => (
-          <g key={v}>
-            <line x1={L} x2={W - R} y1={Y(v)} y2={Y(v)} stroke={v === 0 ? "#54545C" : GRID} />
-            <text x={L - 8} y={Y(v) + 4} textAnchor="end" fontSize="12" fill={LABEL}>
-              {num(v, Number.isInteger(v) ? 0 : 1)}
-            </text>
-          </g>
-        ))}
-        {ticks(x1, 0, 6).map((v) => (
-          <text key={v} x={X(v)} y={H - 6} textAnchor="middle" fontSize="12" fill={LABEL}>
-            {num(v)}
-          </text>
-        ))}
-        <g clipPath={`url(#${clip})`}>
-          {all.map((r, k) => (
-            <path key={k} d={r.x.map((v, i) => `${i ? "L" : "M"}${X(v).toFixed(1)} ${Y(r.y[i]!).toFixed(1)}`).join("")} fill="none" stroke={TINTS[k % TINTS.length]} strokeWidth={k === n - 1 ? 2.4 : 1.8} strokeLinejoin="round" />
-          ))}
-        </g>
-      </svg>
+      <div {...props} ref={box} style={{ height: h }}>
+        {w > 0 && (
+          <svg width={w} height={h} aria-hidden="true">
+            <Axes w={w} h={h} ys={ticks(hi, lo, 4)} xs={ticks(x1, 0, w < 420 ? 4 : 6)} X={X} Y={Y} />
+            {[...all].reverse().map((r, q) => {
+              const k = all.length - 1 - q;
+              return <path key={k} d={r.x.map((v, i) => `${i ? "L" : "M"}${X(v).toFixed(1)} ${Y(r.y[i]!).toFixed(1)}`).join("")} className="chart-line" style={{ stroke: TINTS[k % TINTS.length], strokeWidth: k ? 1.7 : 2.5 }} />;
+            })}
+            {here !== null && (
+              <>
+                <line x1={X(here)} x2={X(here)} y1={4} y2={h - FOOT} className="chart-here" />
+                {all.map((r, k) => {
+                  const v = value(r, here);
+                  return v === null ? null : <circle key={k} cx={X(here)} cy={Y(v)} r="4" className="chart-dot" style={{ fill: TINTS[k % TINTS.length] }} />;
+                })}
+              </>
+            )}
+          </svg>
+        )}
+        {here !== null && (
+          <Said x={X(here)} w={w} title={num(here, Number.isInteger(here) ? 0 : 1)}>
+            {all.map((r, k) => {
+              const v = value(r, here);
+              return v === null ? null : (
+                <span key={k} className="flex items-baseline justify-between gap-4 whitespace-nowrap">
+                  <span className="max-w-[11rem] truncate" style={{ color: TINTS[k % TINTS.length] }}>
+                    {r.name}
+                  </span>
+                  <span className="num text-ivory-50">{num(v, digits)}</span>
+                </span>
+              );
+            })}
+          </Said>
+        )}
+      </div>
     </figure>
   );
 }
 
 /** The result of a "what if": the setting across, the measure up, every try as a dot and their mean as a line. */
-export function Answer({ points, label, xName, yName, digits, xDigits }: { points: { x: number; ys: number[] }[]; label: string; xName: string; yName: string; digits: number; xDigits: number }) {
-  const W = 720;
-  const H = 260;
+export function Answer({ points, label, xName, yName, digits, xDigits, option }: { points: { x: number; ys: number[] }[]; label: string; xName: string; yName: string; digits: number; xDigits: number; option?: (x: number) => string }) {
+  const [box, w] = useWidth<HTMLDivElement>();
+  const h = 270;
   const done = points.filter((p) => p.ys.length);
   if (!done.length) return null;
   const ys = done.flatMap((p) => p.ys);
   const lo = Math.min(0, ...ys);
-  const hi = Math.max(1e-6, ...ys) * 1.08;
+  const hi = Math.max(1e-6, ...ys) * 1.12;
   const x0 = points[0]!.x;
   const x1 = points.at(-1)!.x;
-  const X = (v: number) => L + 14 + ((v - x0) / (x1 - x0 || 1)) * (W - L - R - 28);
-  const Y = (v: number) => H - 38 - ((v - lo) / (hi - lo)) * (H - 52);
+  const X = (v: number) => LEFT + 22 + ((v - x0) / (x1 - x0 || 1)) * (w - LEFT - RIGHT - 44);
+  const Y = (v: number) => h - 44 - ((v - lo) / (hi - lo)) * (h - 58);
   const mean = (a: number[]) => a.reduce((s, v) => s + v, 0) / a.length;
   return (
     <figure>
       <figcaption className="mb-1 text-[13px] text-ivory-300">{yName}</figcaption>
-      <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label={label}>
-        {ticks(hi, lo, 4).map((v) => (
-          <g key={v}>
-            <line x1={L} x2={W - R} y1={Y(v)} y2={Y(v)} stroke={v === 0 ? "#54545C" : GRID} />
-            <text x={L - 8} y={Y(v) + 4} textAnchor="end" fontSize="12" fill={LABEL}>
-              {num(v, Number.isInteger(v) ? 0 : 2)}
-            </text>
-          </g>
-        ))}
-        <path d={done.map((p, i) => `${i ? "L" : "M"}${X(p.x).toFixed(1)} ${Y(mean(p.ys)).toFixed(1)}`).join("")} fill="none" stroke="#D7263D" strokeWidth="2.4" strokeLinejoin="round" />
-        {done.map((p) => (
-          <g key={p.x}>
-            {p.ys.map((y, k) => (
-              <circle key={k} cx={X(p.x)} cy={Y(y)} r="3" fill="#CFC9BE" opacity=".5" />
+      <div ref={box} className="chart" style={{ height: h }} role="img" aria-label={`${label}: ${done.map((p) => `${option?.(p.x) || num(p.x, xDigits)}: ${num(mean(p.ys), digits)}`).join(", ")}`}>
+        {w > 0 && (
+          <svg width={w} height={h} aria-hidden="true">
+            <Axes w={w} h={h} ys={ticks(hi, lo, 4)} xs={[]} X={X} Y={Y} />
+            <path d={done.map((p, i) => `${i ? "L" : "M"}${X(p.x).toFixed(1)} ${Y(mean(p.ys)).toFixed(1)}`).join("")} className="chart-line" style={{ stroke: "#D7263D", strokeWidth: 2.4 }} />
+            {done.map((p) => (
+              <g key={p.x}>
+                <line x1={X(p.x)} x2={X(p.x)} y1={Y(Math.max(...p.ys))} y2={Y(Math.min(...p.ys))} stroke="#CFC9BE" strokeOpacity=".35" strokeWidth="5" strokeLinecap="round" />
+                {p.ys.map((y, k) => (
+                  <circle key={k} cx={X(p.x)} cy={Y(y)} r="2.600" fill="#CFC9BE" className="answer-dot" />
+                ))}
+                <circle cx={X(p.x)} cy={Y(mean(p.ys))} r="5.500" className="chart-now" />
+                <text x={X(p.x)} y={Y(Math.max(...p.ys)) - 11} textAnchor="middle" style={{ fill: "#F2EDE3", fontWeight: 650 }}>
+                  {num(mean(p.ys), digits)}
+                </text>
+              </g>
             ))}
-            <circle cx={X(p.x)} cy={Y(mean(p.ys))} r="5" fill="#D7263D" stroke="#0E0E10" strokeWidth="2" />
-            <text x={X(p.x)} y={Y(Math.max(...p.ys)) - 11} textAnchor="middle" fontSize="12" fill="#F2EDE3">
-              {num(mean(p.ys), digits)}
+            {points.map((p) => (
+              <text key={p.x} x={X(p.x)} y={h - 25} textAnchor="middle">
+                {option?.(p.x) || num(p.x, xDigits)}
+              </text>
+            ))}
+            <text x={(w + LEFT) / 2} y={h - 5} textAnchor="middle" style={{ fill: "#CFC9BE", fontSize: 12.5 }}>
+              {xName}
             </text>
-          </g>
-        ))}
-        {points.map((p) => (
-          <text key={p.x} x={X(p.x)} y={H - 20} textAnchor="middle" fontSize="12" fill={LABEL}>
-            {num(p.x, xDigits)}
-          </text>
-        ))}
-        <text x={(W + L) / 2} y={H - 3} textAnchor="middle" fontSize="12.5" fill="#CFC9BE">
-          {xName}
-        </text>
-      </svg>
+          </svg>
+        )}
+      </div>
     </figure>
   );
 }

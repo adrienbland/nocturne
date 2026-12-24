@@ -28,11 +28,11 @@ export function Ticket() {
   const kind = c.world === "labyrinthe" ? "tries" : c.world === "equilibre" ? "lessons" : "generations";
   const today = new Date(`${c.day}T12:00:00`);
   return (
-    <section className="ticket paper" aria-label={t("lab.defi.title", { name: worldName(t, c.world) })}>
-      <div className="ticket-stub">
+    <section className="lab-ticket paper" aria-label={t("lab.defi.title", { name: worldName(t, c.world) })}>
+      <div className="lab-ticket-stub">
         <span className="figure text-[3.4rem] leading-none">{today.getDate()}</span>
         <span className="text-[13px] font-semibold">{today.toLocaleDateString(locale, { month: "long" })}</span>
-        <span className="ticket-sign">
+        <span className="lab-ticket-sign">
           <WorldSign world={c.world} />
         </span>
       </div>
@@ -46,7 +46,7 @@ export function Ticket() {
           {c.best && <span className="text-sm font-semibold">{t("lab.defi.today", { s: scoreText(c.world, c.best.score) })}</span>}
         </div>
       </div>
-      <div className="ticket-days">
+      <div className="lab-ticket-days">
         <p className="text-sm">
           {row > 0 ? (
             <>
@@ -63,9 +63,10 @@ export function Ticket() {
             const now = day === c.day;
             const score = now ? c.best && { world: c.world, score: c.best.score } : p;
             const date = new Date(`${day}T12:00:00`).toLocaleDateString(locale, { weekday: "short", day: "numeric" });
-            const said = score ? `${date} : ${worldName(t, score.world)}, ${scoreText(score.world, score.score)}` : `${date} : ${w(now ? "ticket.today" : "ticket.missed")}`;
+            const colon = lang === "fr" ? " : " : ": ";
+            const said = score ? `${date}${colon}${worldName(t, score.world)}, ${scoreText(score.world, score.score)}` : `${date}${colon}${w(now ? "ticket.today" : "ticket.missed")}`;
             return (
-              <li key={day} className="ticket-day" data-done={!!score || undefined} data-now={now || undefined} title={said}>
+              <li key={day} className="lab-ticket-day" data-done={!!score || undefined} data-now={now || undefined} title={said}>
                 <span className="sr-only">{said}</span>
                 <span aria-hidden="true">{score ? <WorldSign world={score.world} /> : +day.slice(8)}</span>
               </li>

@@ -55,3 +55,22 @@ export function keepLast(l: Last) {
     /* private window: nothing to take up again */
   }
 }
+/* What the last run had learned: only for this device, one world at a time. */
+const MIND = "nocturne.lab.mind";
+export function keepMind(world: PlaceId, mind: unknown) {
+  try {
+    const text = JSON.stringify({ world, mind });
+    if (text.length < 1_500_000) localStorage.setItem(MIND, text);
+    else localStorage.removeItem(MIND);
+  } catch {
+    /* too big or refused: the run starts again from its settings */
+  }
+}
+export function lastMind(world: PlaceId): unknown {
+  try {
+    const m = JSON.parse(localStorage.getItem(MIND) ?? "null") as { world?: string; mind?: unknown } | null;
+    return m?.world === world ? m.mind : null;
+  } catch {
+    return null;
+  }
+}

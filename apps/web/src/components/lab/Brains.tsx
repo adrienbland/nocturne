@@ -22,12 +22,12 @@ function Jar({ b, onRemove, onRename }: { b: LabBrain; onRemove: () => void; onR
   const entries = () => [{ label: t("lab.rename"), icon: "note" as const, run: onRename }, "sep" as const, { label: t("lab.delete"), icon: "trash" as const, danger: true, run: onRemove }];
   const menu = useMenu(entries, b.name);
   return (
-    <li className="jar-place" {...menu}>
-      <Link href={`/simulations/${b.world}?cerveau=${b.id}`} className="jar">
-        <span className="jar-glass">
+    <li className="lab-jar-place" {...menu}>
+      <Link href={`/simulations/${b.world}?cerveau=${b.id}`} className="lab-jar">
+        <span className="lab-jar-glass">
           {b.thumb ? <img src={b.thumb} alt="" /> : <WorldSign world={b.world} />}
         </span>
-        <span className="jar-tag">
+        <span className="lab-jar-tag">
           <span className="block truncate text-[14px] font-semibold text-ivory-50">{b.name}</span>
           <span className="mt-0.5 block truncate text-[12.5px] text-ivory-400">{t(`lab.w.${b.world}` as MessageKey)}</span>
           <span className="num mt-0.5 block truncate text-[12.5px] text-ivory-200">
@@ -35,7 +35,7 @@ function Jar({ b, onRemove, onRename }: { b: LabBrain; onRemove: () => void; onR
           </span>
         </span>
       </Link>
-      <span className="jar-more">
+      <span className="lab-jar-more">
         <MenuButton build={entries} label={t("lab.actions", { name: b.name })} />
       </span>
     </li>
@@ -50,15 +50,15 @@ export function BrainList({ brains, loading, error, onRetry }: { brains?: LabBra
   if (error) return <LoadError onRetry={onRetry} />;
   if (!brains?.length)
     return (
-      <div className="shelf night" data-empty>
+      <div className="lab-shelf night" data-empty>
         {[0, 1, 2].map((i) => (
-          <span key={i} className="jar-glass" aria-hidden="true" />
+          <span key={i} className="lab-jar-glass" aria-hidden="true" />
         ))}
         <p className="voice max-w-[34ch] self-center text-[1.05rem] text-ivory-200">{t("lab.savedEmpty")}</p>
       </div>
     );
   return (
-    <FlipList as="ul" className="shelf night">
+    <FlipList as="ul" className="lab-shelf night">
       {brains.map((b) => (
         <Jar
           key={b.id}

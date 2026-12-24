@@ -158,7 +158,7 @@ export function Sweep({ place, options, params, names, measures, until, seconds,
       </div>
       {asked && (
         <div className="mt-6 max-w-3xl">
-          {full.length > 0 && <Answer points={points} label={w("sweep")} xName={names(asked.param)} yName={measures.find((k) => k.id === asked.measure)!.label} digits={measures.find((k) => k.id === asked.measure)!.digits} xDigits={points.every((p) => Number.isInteger(p.x)) ? 0 : 2} />}
+          {full.length > 0 && <Answer points={points} label={w("sweep")} xName={names(asked.param)} yName={measures.find((k) => k.id === asked.measure)!.label} digits={measures.find((k) => k.id === asked.measure)!.digits} xDigits={points.every((p) => Number.isInteger(p.x)) ? 0 : 2} option={(v) => choices?.(asked.param, v) ?? ""} />}
           <p className={busy ? "num mt-2 text-[13px] text-ivory-400" : "voice mt-3 max-w-[56ch] text-[clamp(1.05rem,1.6vw,1.25rem)] text-ivory-50"} role="status">
             {busy ? w("sweep.busy", { n: done, m: asked.total }) : verdict()}
           </p>

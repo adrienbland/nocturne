@@ -205,7 +205,7 @@ export function Orrery() {
           </span>
         </div>
         {last && (
-          <Link href={`/simulations/${last.place}?partie=${encodeURIComponent(last.code)}`} className="orr-last">
+          <Link href={`/simulations/${last.place}?partie=${encodeURIComponent(last.code)}&suite=1`} className="orr-last">
             <span className="orr-hourglass" aria-hidden="true" />
             <span className="min-w-0">
               <span className="block text-sm font-semibold text-ivory-100">{w("orr.last")}</span>

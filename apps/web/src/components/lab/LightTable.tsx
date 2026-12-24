@@ -36,22 +36,22 @@ function Slide({ id }: { id: SystemId }) {
   const finger = typeof matchMedia === "function" && matchMedia("(hover: none)").matches;
   const name = any(`${id}.name`);
   return (
-    <li ref={box} className="slide-place min-w-0">
+    <li ref={box} className="lab-slide-place min-w-0">
       <Link
         href={`/simulations/${id}`}
-        className="slide lit"
+        className="lab-slide lit"
         aria-label={t("lab.open", { name })}
         onPointerEnter={() => setTouched(true)}
         onPointerLeave={() => setTouched(false)}
         onFocus={() => setTouched(true)}
         onBlur={() => setTouched(false)}
       >
-        <span className="slide-label">
+        <span className="lab-slide-label">
           <span className="title block text-[1.12rem] leading-tight">{name}</span>
           <span className="mt-1 block text-[13px] opacity-75">{any(`${id}.by`)}</span>
-          <span className="slide-lead">{any(`${id}.lead`)}</span>
+          <span className="lab-slide-lead">{any(`${id}.lead`)}</span>
         </span>
-        <span className="slide-window">
+        <span className="lab-slide-window">
           <SimCanvas world={id} source={source} mini still={still || !near || !(touched || finger)} label={t("lab.canvas", { name })} />
         </span>
       </Link>
