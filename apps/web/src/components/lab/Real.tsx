@@ -38,7 +38,7 @@ export function ServerReal({ onPlay }: { onPlay: (p: Record<string, number>) => 
   if (beat.isLoading) return null;
   const field = "field num mt-1.5 block h-11 w-28 text-[15px]";
   return (
-    <section className="min-w-0 lg:col-span-2">
+    <section className="lab-plate lit night lg:col-span-2">
       <SectionTitle
         action={
           <button
@@ -57,6 +57,8 @@ export function ServerReal({ onPlay }: { onPlay: (p: Record<string, number>) => 
         {w("serveur.real")}
       </SectionTitle>
       <p className={lead}>{now == null ? w("serveur.real.none") : w("serveur.real.lead", { p: num(now * 100), c: cores })}</p>
+      <div className="grid items-start gap-x-14 gap-y-8 lg:grid-cols-2">
+      <div className="min-w-0">
       <div className="flex flex-wrap items-end gap-x-6 gap-y-4">
         <label className="text-[13px] text-ivory-400">
           {w("serveur.real.use")}
@@ -72,7 +74,10 @@ export function ServerReal({ onPlay }: { onPlay: (p: Record<string, number>) => 
           </button>
         )}
       </div>
-      <table className="num mt-6 w-full max-w-2xl text-left text-[15px]">
+      <p className="voice mt-7 max-w-[34ch] text-[clamp(1.05rem,1.6vw,1.25rem)] text-ivory-50">{limit >= 1 ? w("serveur.real.limit", { k: num(limit, 1) }) : w("serveur.real.now")}</p>
+      <p className="mt-2 max-w-[70ch] text-[13px] leading-relaxed text-ivory-400">{w("serveur.real.note")}</p>
+      </div>
+      <table className="num w-full text-left text-[15px]">
         <thead className="text-[13px] text-ivory-400">
           <tr>
             <th className="py-2 pr-4 font-normal">{w("serveur.real.traffic")}</th>
@@ -94,8 +99,7 @@ export function ServerReal({ onPlay }: { onPlay: (p: Record<string, number>) => 
           })}
         </tbody>
       </table>
-      <p className="voice mt-5 max-w-[56ch] text-[clamp(1.05rem,1.6vw,1.25rem)] text-ivory-50">{limit >= 1 ? w("serveur.real.limit", { k: num(limit, 1) }) : w("serveur.real.now")}</p>
-      <p className="mt-2 max-w-[70ch] text-[13px] leading-relaxed text-ivory-400">{w("serveur.real.note")}</p>
+      </div>
     </section>
   );
 }
@@ -156,7 +160,7 @@ export function PlanReal({ source, real, onPlay }: { source: WorkerSource | null
     </select>
   );
   return (
-    <section className="min-w-0 lg:col-span-2">
+    <section className="lab-plate lit night lg:col-span-2">
       {best && (
         <ul className="mb-10 flex flex-wrap gap-x-6 gap-y-2 text-[14px] text-ivory-200">
           {best.scene.jobs.map((j, i) => (

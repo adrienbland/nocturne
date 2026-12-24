@@ -28,7 +28,7 @@ function Ask({ q, a, onTry }: { q: string; a: string; onTry?: () => void }) {
 /** What a world is good for: the idea, where it serves, which course it meets, and questions to answer by oneself. */
 export function Purpose({ place, how, trials, onTry }: { place: string; how?: string; trials: (Trial | null)[]; onTry: (t: Trial) => void }) {
   const { w, any } = useW();
-  const asks = [1, 2, 3].flatMap((n) => (any(`${place}.q${n}`) ? [{ n, q: any(`${place}.q${n}`), a: any(`${place}.a${n}`), trial: trials[n - 1] ?? null }] : []));
+  const asks = [1, 2, 3].flatMap((n) => (any(`${place}.q${n}`) ? [{ n, q: any(`${place}.q${n}`).replace(/ \?$/, "\u00a0?"), a: any(`${place}.a${n}`), trial: trials[n - 1] ?? null }] : []));
   return (
     <section>
       <SectionTitle>{w("purpose")}</SectionTitle>

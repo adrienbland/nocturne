@@ -16,7 +16,13 @@ export function Mind({ source }: { source: WorkerSource | null }) {
   const t = useT();
   const h = useHud(source);
   const m = h ? (source?.cur as unknown as VillageFrame | null)?.mind : null;
-  if (!m) return null;
+  if (!m)
+    return (
+      <section>
+        <SectionTitle>{t("lab.brain")}</SectionTitle>
+        <p className="voice max-w-[30ch] text-[1.05rem] text-ivory-300">{t("lab.pick")}</p>
+      </section>
+    );
   // Expected discomforts are all below zero: the bar shows where each deed stands between the worst and the best.
   const top = Math.max(...m.q);
   const low = Math.min(...m.q);
