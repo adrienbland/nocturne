@@ -1,11 +1,11 @@
-import type { BudgetDuplicate } from "@nocturne/shared";
+import type { BudgetDuplicate, BudgetSorted } from "@nocturne/shared";
 import { useId, useState } from "react";
 import { useT } from "../../i18n";
 import { toast } from "../../lib/menu";
 import { Icon } from "../Icon";
 import { Dialog, Field, Skeleton } from "../ui";
 import { euro, fmtDayShort, fmtSpan, send, useAccounts, useBudgetAction, useDelete, useDuplicates, useMerchants, useTags } from "./data";
-import { Amount, CategoryDialog, CategoryField, useCategoryName } from "./parts";
+import { Amount, CategoryDialog, CategoryField, Shop, useCategoryName } from "./parts";
 
 /** Labels of the user's own: typed, or picked among those already used. */
 export function TagsField({ value, onChange, label, known }: { value: string[]; onChange: (tags: string[]) => void; label: string; known?: string[] }) {
@@ -115,7 +115,8 @@ export function MerchantList({ limit = 60 }: { limit?: number }) {
   const { name } = useCategoryName();
   const q = useMerchants();
   const [pick, setPick] = useState<string | null>(null);
-  const sort = useBudgetAction((v: { key: string; categoryId: string }) => send<{ changed: number }>("POST", "/merchants/sort", v), (r) => toast(t(r.changed > 1 ? "budget.labelledN" : "budget.labelled1", { n: r.changed })));
+  const undo = useBudgetAction((r: BudgetSorted) => send("POST", "/merchants/unsort", { ids: r.ids, rule: r.rule }));
+  const sort = useBudgetAction((v: { key: string; categoryId: string }) => send<BudgetSorted>("POST", "/merchants/sort", v), (r) => toast(t(r.changed > 1 ? "budget.labelledN" : "budget.labelled1", { n: r.changed }), { action: { label: t("budget.undo"), run: () => undo.mutate(r) } }));
   if (q.isPending) return <Skeleton className="h-48" />;
   const all = q.data ?? [];
   if (!all.length) return <p className="py-2 text-[15px] text-ivory-300">{t("budget.allSorted")}</p>;
@@ -125,7 +126,8 @@ export function MerchantList({ limit = 60 }: { limit?: number }) {
       <ul>
         {all.slice(0, limit).map((m) => (
           <li key={m.key} className={`row flex flex-wrap items-center gap-x-4 gap-y-1.5 py-2.5 transition-opacity ${busy === m.key ? "opacity-40" : ""}`}>
-            <span className="min-w-0 flex-1 basis-48">
+            <Shop brand={m.brand} label={m.label} size={32} />
+            <span className="min-w-0 flex-1 basis-40">
               <span className="block truncate text-[15px] text-ivory-100">{m.label}</span>
               <span className="num block text-[13px] text-ivory-500">
                 {t(m.count > 1 ? "budget.timesN" : "budget.times1", { n: m.count })}, {euro(m.total, { sign: true })}, {fmtDayShort(m.lastDate)}
@@ -148,15 +150,6 @@ export function MerchantList({ limit = 60 }: { limit?: number }) {
       {all.length > limit && <p className="mt-3 text-[13px] text-ivory-500">{t("budget.moreShops", { n: all.length - limit })}</p>}
       {pick && <CategoryDialog title={all.find((m) => m.key === pick)?.label} allowNone={false} onPick={(categoryId) => categoryId && sort.mutate({ key: pick, categoryId })} onClose={() => setPick(null)} />}
     </>
-  );
-}
-export function MerchantDialog({ onClose }: { onClose: () => void }) {
-  const t = useT();
-  return (
-    <Dialog title={t("budget.byMerchant")} onClose={onClose} wide>
-      <p className="mb-4 max-w-[60ch] text-sm leading-relaxed text-ivory-400">{t("budget.byMerchantLead")}</p>
-      <MerchantList />
-    </Dialog>
   );
 }
 

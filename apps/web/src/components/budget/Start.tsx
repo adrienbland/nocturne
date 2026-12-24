@@ -160,7 +160,7 @@ function OperationsStep({ accounts, next }: { accounts: BudgetAccount[]; next: (
         <ul className="max-w-[60ch] space-y-4 text-[15px] leading-relaxed text-ivory-300">
           <li>
             {t("budget.wayBank")}{" "}
-            <Link className="link" href="/budget/accounts#bank">
+            <Link className="link" href="/budget/bank">
               {t("budget.wayBankLink")}
             </Link>
           </li>

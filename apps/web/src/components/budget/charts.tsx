@@ -9,9 +9,10 @@ import { useCategoryName, useWidth } from "./parts";
  * Drawn like the rest of Nocturne: what has happened is solid, what has not is only hatched.
  * Each chart is one stop in the page's tab order; arrow keys move along it, and the value is read aloud.
  */
-const C = { ink: "#0E0E10", grid: "#2C2C31", axis: "#54545C", ivory: "#F2EDE3", soft: "#9A958D", sage: "#4FA884", ember: "#C4581E", crimson: "#D7263D" };
+const v = (name: string) => `rgb(var(--${name}))`;
+export const C = { ink: v("ink-950"), grid: v("ink-700"), axis: v("ink-550"), ivory: v("ivory-100"), pale: v("ivory-300"), soft: v("ivory-500"), faint: v("ivory-600"), sage: v("sage-500"), ember: v("ember-500"), crimson: v("crimson-500"), loss: v("loss-500") };
 
-function Hatch({ id, color }: { id: string; color: string }) {
+export function Hatch({ id, color }: { id: string; color: string }) {
   return (
     <pattern id={id} width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(28)">
       <line x1="0" x2="0" y1="0" y2="5" stroke={color} strokeWidth="1.4" />
@@ -19,7 +20,7 @@ function Hatch({ id, color }: { id: string; color: string }) {
   );
 }
 /** 1, 2 or 5 × 10ⁿ euros, about `n` steps between the two. */
-function ticks(min: number, max: number, n: number): number[] {
+export function ticks(min: number, max: number, n: number): number[] {
   const raw = Math.max(1, (max - min) / 100 / n);
   const p = 10 ** Math.floor(Math.log10(raw));
   const step = ([1, 2, 5, 10].find((k) => k * p >= raw) ?? 10) * p * 100;
@@ -29,7 +30,7 @@ function ticks(min: number, max: number, n: number): number[] {
 }
 
 /** Pointer and arrow keys choose one of `n` places along the x axis. */
-function useCursor(n: number, at: (x: number) => number) {
+export function useCursor(n: number, at: (x: number) => number) {
   const [i, setI] = useState<number | null>(null);
   const clamp = (v: number) => Math.max(0, Math.min(n - 1, v));
   return {
@@ -57,7 +58,7 @@ function useCursor(n: number, at: (x: number) => number) {
     },
   };
 }
-function Tip({ x, width, children }: { x: number; width: number; children: ReactNode }) {
+export function Tip({ x, width, children }: { x: number; width: number; children: ReactNode }) {
   const w = 220;
   return (
     <div className="panel pointer-events-none absolute top-0 z-10 px-3 py-2.5 text-[13px] shadow-lift" style={{ width: w, left: x + w + 16 > width ? Math.max(0, x - w - 12) : x + 12 }}>
@@ -65,7 +66,7 @@ function Tip({ x, width, children }: { x: number; width: number; children: React
     </div>
   );
 }
-const TipLine = ({ label, children, strong = false }: { label: ReactNode; children: ReactNode; strong?: boolean }) => (
+export const TipLine = ({ label, children, strong = false }: { label: ReactNode; children: ReactNode; strong?: boolean }) => (
   <p className="flex justify-between gap-3 leading-6">
     <span className="min-w-0 truncate text-ivory-400">{label}</span>
     <span className={`num whitespace-nowrap ${strong ? "font-semibold text-ivory-50" : "text-ivory-200"}`}>{children}</span>
@@ -99,6 +100,9 @@ export function ForecastChart({ days, payday, without }: { days: BudgetForecastD
   const back = `L${[...points].reverse().join("L")}`;
   const before = without ? `M${without.map((p, i) => `${x(i).toFixed(1)} ${y(p.likely).toFixed(1)}`).join("L")}` : null;
   const pay = days.findIndex((p) => p.date === payday);
+  // How far the usual spending may be off, up to the pay: after it, everything can change.
+  const near = days.slice(0, (pay > 0 ? pay : Math.min(n - 1, 31)) + 1);
+  const band = without ? null : `M${near.map((p, i) => `${x(i).toFixed(1)} ${y(Math.max(lo, p.low)).toFixed(1)}`).join("L")}L${near.map((p, i) => `${x(i).toFixed(1)} ${y(Math.min(hi, p.high)).toFixed(1)}`).reverse().join("L")}Z`;
   const say = (p: BudgetForecastDay) => `${fmtDayFull(p.date)} : ${euro(p.likely, { round: true })}${p.events.map((e) => `, ${e.label} ${euro(e.cents, { sign: true })}`).join("")}`;
   return (
     <div>
@@ -106,7 +110,7 @@ export function ForecastChart({ days, payday, without }: { days: BudgetForecastD
         {width > 0 && (
           <svg width={width} height={h} className="block overflow-visible" aria-hidden="true">
             <defs>
-              <Hatch id={id} color="#5C5A5C" />
+              <Hatch id={id} color={C.axis} />
             </defs>
             {ticks(lo, hi, 4).map((v) => (
               <g key={v}>
@@ -114,10 +118,11 @@ export function ForecastChart({ days, payday, without }: { days: BudgetForecastD
               </g>
             ))}
             <path d={`${certain}${back}Z`} fill={`url(#${id})`} />
+            {band && <path d={band} fill={C.ivory} fillOpacity=".1" />}
             {pay > 0 && (
               <g>
                 <line x1={x(pay)} x2={x(pay)} y1={pad.t - 6} y2={h - pad.b} stroke={C.soft} strokeDasharray="2 4" />
-                <text x={x(pay) + (x(pay) > width - 60 ? -6 : 6)} textAnchor={x(pay) > width - 60 ? "end" : "start"} y={pad.t - 9} fontSize="12" fill="#CFC9BE">
+                <text x={x(pay) + (x(pay) > width - 60 ? -6 : 6)} textAnchor={x(pay) > width - 60 ? "end" : "start"} y={pad.t - 9} fontSize="12" fill={C.pale}>
                   {t("budget.payday")}
                 </text>
               </g>
@@ -131,7 +136,7 @@ export function ForecastChart({ days, payday, without }: { days: BudgetForecastD
                 <clipPath id={`${id}neg`}>
                   <rect x="0" y={y(0)} width={width} height={h} />
                 </clipPath>
-                <path d={certain} fill="none" stroke="#EF4640" strokeWidth="2.5" clipPath={`url(#${id}neg)`} />
+                <path d={certain} fill="none" stroke={C.loss} strokeWidth="2.5" clipPath={`url(#${id}neg)`} />
               </g>
             )}
             {/* Over the curves, edged with the page's colour: a pay day close to the left would cross them. */}
@@ -167,6 +172,11 @@ export function ForecastChart({ days, payday, without }: { days: BudgetForecastD
               {euro(d.likely, { round: true })}
             </TipLine>
             {without?.[cur.i] && <TipLine label={t("budget.whatIfWithout")}>{euro(without[cur.i]!.likely, { round: true })}</TipLine>}
+            {band && cur.i > 0 && cur.i < near.length && (
+              <TipLine label={t("budget.between")}>
+                {euro(d.low, { round: true })} / {euro(d.high, { round: true })}
+              </TipLine>
+            )}
             <TipLine label={t("budget.certain")}>{euro(d.certain, { round: true })}</TipLine>
             {d.events.slice(0, 5).map((e, k) => (
               <TipLine key={k} label={e.label}>
@@ -183,6 +193,11 @@ export function ForecastChart({ days, payday, without }: { days: BudgetForecastD
         <li className="flex items-center gap-2">
           <span className="hatch h-3 w-5 border-b-2 border-ivory-500 text-ivory-600" /> {t("budget.likelyLong")}
         </li>
+        {!without && (
+          <li className="flex items-center gap-2">
+            <span className="h-3 w-5 bg-ivory-100/[.12]" /> {t("budget.bandLong")}
+          </li>
+        )}
         {without && (
           <li className="flex items-center gap-2">
             <span className="w-5 border-t-2 border-dashed border-ember-500" /> {t("budget.whatIfWithoutLong")}
@@ -226,7 +241,7 @@ export function MonthsChart({ months, onPick }: { months: BudgetOverview["months
         {width > 0 && (
           <svg width={width} height={h} className="block" aria-hidden="true">
             <defs>
-              <Hatch id={id} color="#858078" />
+              <Hatch id={id} color={C.faint} />
             </defs>
             {ticks(0, hi, 3).map((v) => (
               <g key={v}>
@@ -245,7 +260,7 @@ export function MonthsChart({ months, onPick }: { months: BudgetOverview["months
               const inside = over ? p.income : p.spent;
               return (
                 <g key={p.month} opacity={cur.i === null || cur.i === i ? 1 : 0.45} style={{ transition: "opacity .15s" }}>
-                  {p.income > p.spent && <path d={col(x, Math.max(0, p.spent), p.income)} fill={`url(#${id})`} stroke="#858078" strokeWidth="1" />}
+                  {p.income > p.spent && <path d={col(x, Math.max(0, p.spent), p.income)} fill={`url(#${id})`} stroke={C.faint} strokeWidth="1" />}
                   {over && <path d={col(x, inside, p.spent)} fill={C.ember} />}
                   {p.spent > 0 && <path d={col(x, 0, inside)} fill={C.ivory} />}
                   {over && <rect x={x} y={y(inside) - 1} width={bar} height="2" fill={C.ink} />}

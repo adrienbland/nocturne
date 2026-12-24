@@ -1,7 +1,9 @@
-import type { BudgetCategory, BudgetFlow } from "@nocturne/shared";
+import type { BudgetCategory, BudgetFlow, BudgetWhy } from "@nocturne/shared";
 import { useLayoutEffect, useMemo, useRef, useState, type InputHTMLAttributes } from "react";
 import { useT } from "../../i18n";
 import { Icon } from "../Icon";
+import { Logo } from "../Logo";
+import { Monogram } from "../Monogram";
 import { Dialog } from "../ui";
 import { euro, euroParts, typedCents, useCategories } from "./data";
 
@@ -21,6 +23,26 @@ export function BigMoney({ cents, className = "", etched = false }: { cents: num
       </span>
     </span>
   );
+}
+
+/** The logo of a known shop. An unknown one gets its initials here: its name, maybe a person's, is not asked around. */
+export function Shop({ brand, label, size = 32, className = "" }: { brand: string | null; label: string; size?: number; className?: string }) {
+  return brand ? (
+    <Logo kind="brand" name={brand} size={size} className={className} />
+  ) : (
+    <span className={`relative inline-block shrink-0 ${className}`} style={{ width: size, height: size }} aria-hidden="true">
+      <Monogram name={label} size={size} />
+    </span>
+  );
+}
+/** Why a category was chosen, in a few words. */
+export function useWhy() {
+  const t = useT();
+  return (w: BudgetWhy | null, confidence?: number | null) => {
+    if (!w) return "";
+    const said = w.kind === "ai" && w.text ? t("budget.why.aiText", { text: w.text }) : t(`budget.why.${w.kind}`, { text: w.text });
+    return confidence ? `${said} ${t("budget.sureAt", { n: Math.round(confidence * 100) })}` : said;
+  };
 }
 
 /** An amount in a list: aligned, a plus on what comes in. */

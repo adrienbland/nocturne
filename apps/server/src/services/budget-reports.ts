@@ -2,6 +2,7 @@ import type { BudgetReport, BudgetReportRow } from "@nocturne/shared";
 import type Database from "better-sqlite3";
 import type { Budget } from "./budget.js";
 import { labelKey } from "./budget-import.js";
+import { brandOf } from "./budget-merchants.js";
 import { addMonth, dayOf, monthOf } from "./budget-money.js";
 
 /** Looking back: a period, month by month, against another one. Transfers between own accounts and corrections are left out. */
@@ -103,7 +104,7 @@ export class BudgetReports {
     const out = new Map<string, BudgetReport["merchants"][number]>();
     for (const r of rows) {
       const key = labelKey(r.raw);
-      const m = out.get(key) ?? { key, label: r.label, count: 0, total: 0, categoryId: r.c };
+      const m = out.get(key) ?? { key, label: r.label, brand: brandOf(r.raw, r.n), count: 0, total: 0, categoryId: r.c };
       out.set(key, m);
       if (r.pos === 0) m.count++;
       m.total -= r.n;

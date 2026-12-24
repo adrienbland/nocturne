@@ -8,7 +8,7 @@ import { Dialog, Field, Segmented, Skeleton } from "../ui";
 import { centsInput, errorText, fmtDay, fmtDayShort, fmtSpan, send, typedCents, useAccounts, useBudgetAction } from "./data";
 import { Amount, MoneyInput, useCategoryName } from "./parts";
 
-const ACCEPT = ".csv,.txt,.tsv,.ofx,.qfx,.qif";
+const ACCEPT = ".csv,.txt,.tsv,.ofx,.qfx,.qif,.xlsx";
 const MAX = 9_000_000;
 
 /** The place to drop a statement, or to choose one. */

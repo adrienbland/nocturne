@@ -5,9 +5,10 @@ import { useT } from "../../i18n";
 import { Icon } from "../Icon";
 import { Dialog, Field, LoadError, SectionTitle, Segmented, Skeleton, SwitchRow } from "../ui";
 import { CategoryBars, ForecastChart, MonthsChart } from "./charts";
-import { centsInput, errorText, euro, fmtDay, fmtDayShort, linkClass, send, typedCents, useAccounts, useBudgetAction, useOverview, useRecurring, useSettings, useShared } from "./data";
+import { centsInput, errorText, euro, fmtDay, fmtDayShort, linkClass, send, typedCents, useAccounts, useBudgetAction, useInsights, useOverview, useRecurring, useSavings, useSettings, useShared, useSorting } from "./data";
 import { OperationDialog } from "./OperationForm";
-import { BigMoney, MoneyInput, useCategoryName } from "./parts";
+import { BigMoney, MoneyInput, Shop, useCategoryName } from "./parts";
+import { PaceChart, useChange } from "./story";
 
 export function Overview() {
   const t = useT();
@@ -84,10 +85,41 @@ export function Overview() {
         </section>
       </div>
       )}
+      {accounts.data?.some((a) => a.operations) && <Changes />}
       <Further />
       {adding && <OperationDialog onClose={() => setAdding(false)} />}
       {settings && <SettingsDialog onClose={() => setSettings(false)} />}
     </div>
+  );
+}
+
+/** The month against the usual one, and what explains the gap, a sentence each. */
+function Changes() {
+  const t = useT();
+  const say = useChange();
+  const i = useInsights().data;
+  if (!i || (!i.pace.usual.length && !i.pace.before.length)) return null;
+  const at = i.pace.now.length - 1;
+  const gap = (i.pace.now[at] ?? 0) - (i.pace.usual[Math.min(at, i.pace.usual.length - 1)] ?? i.pace.before[at] ?? 0);
+  return (
+    <section>
+      <SectionTitle>{t("budget.pace")}</SectionTitle>
+      <Say>{t(Math.abs(gap) < 1000 ? "budget.paceSame" : gap > 0 ? "budget.paceMore" : "budget.paceLess", { amount: euro(Math.abs(gap), { round: true }) })}</Say>
+      <div className="grid gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+        <PaceChart i={i} />
+        {i.changes.length > 0 && (
+          <ul>
+            {i.changes.slice(0, 4).map((c) => (
+              <li key={c.categoryId ?? "none"} className="row flex items-center gap-4 py-3">
+                <span className={`h-8 w-1 shrink-0 rounded-[2px] ${c.now > c.before ? "bg-ember-500" : "bg-sage-500"}`} aria-hidden="true" />
+                <span className="min-w-0 flex-1 text-[15px] leading-snug text-ivory-200">{say(c)}</span>
+                {c.shop && <Shop brand={c.shop.brand} label={c.shop.label} size={28} />}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -96,8 +128,14 @@ function Further() {
   const t = useT();
   const s = useShared().data;
   const net = s ? s.owedToMe - s.owedByMe : 0;
+  const savings = useSavings().data;
+  const sorting = useSorting().data;
+  const left = sorting ? sorting.shops.length + sorting.transfers.length : 0;
   const rows = [
+    ["/budget/savings", "budget.savings", savings?.accounts.length ? t("budget.furtherSavings", { amount: euro(savings.total, { round: true }), year: euro(savings.expected, { round: true }) }) : t("budget.furtherNoSavings")],
+    ["/budget/sort", "budget.sortTitle", left ? t("budget.furtherSort", { n: left }) : t("budget.furtherSorted")],
     ["/budget/reports", "budget.reports", t("budget.furtherReports")],
+    ["/budget/year", "budget.yearReview", t("budget.furtherYear")],
     ["/budget/forecast", "budget.whatIf", t("budget.furtherWhatIf")],
     ["/budget/shared", "budget.sharing", net > 0 ? t("budget.furtherOwed", { amount: euro(net) }) : net < 0 ? t("budget.furtherOwing", { amount: euro(-net) }) : t("budget.furtherShared")],
   ] as const;
@@ -284,6 +322,8 @@ function SettingsForm({ initial, onClose }: { initial: NonNullable<ReturnType<ty
   const [day, setDay] = useState(String(initial.payday ?? initial.detectedPayday ?? 31));
   const [weekend, setWeekend] = useState(initial.weekend);
   const [low, setLow] = useState(initial.lowBalance === null ? "" : centsInput(initial.lowBalance));
+  const [week, setWeek] = useState(String(initial.weekHours).replace(".", ","));
+  const hoursWeek = Number(week.replace(",", "."));
   const [alerts, setAlerts] = useState({ alertEnvelope: initial.alertEnvelope, envelopeWarn: initial.envelopeWarn, alertRise: initial.alertRise, alertUnusual: initial.alertUnusual, renewalDays: initial.renewalDays, staleDays: initial.staleDays });
   const save = useBudgetAction((b: object) => send("PUT", "/settings", b), onClose);
   /** A number to choose, the one already saved always among them. */
@@ -298,13 +338,13 @@ function SettingsForm({ initial, onClose }: { initial: NonNullable<ReturnType<ty
     </select>
   );
   const n = Number(day);
-  const ok = (auto || (Number.isInteger(n) && n >= 1 && n <= 31)) && (!low.trim() || typedCents(low) !== null);
+  const ok = (auto || (Number.isInteger(n) && n >= 1 && n <= 31)) && (!low.trim() || typedCents(low) !== null) && hoursWeek >= 1 && hoursWeek <= 60;
   return (
     <Dialog
       title={t("budget.settings")}
       onClose={onClose}
       footer={
-        <button className="pill-red" disabled={!ok || save.isPending} onClick={() => save.mutate({ payday: auto ? null : n, weekend, lowBalance: low.trim() ? typedCents(low) : null, ...alerts })}>
+        <button className="pill-red" disabled={!ok || save.isPending} onClick={() => save.mutate({ payday: auto ? null : n, weekend, lowBalance: low.trim() ? typedCents(low) : null, weekHours: hoursWeek, ...alerts })}>
           {t("common.save")}
         </button>
       }
@@ -339,6 +379,9 @@ function SettingsForm({ initial, onClose }: { initial: NonNullable<ReturnType<ty
             <option value="none">{t("budget.weekendNone")}</option>
           </select>
         </label>
+        <Field label={t("budget.weekHours")} hint={t("budget.weekHoursHint")}>
+          <input className="field num" inputMode="decimal" value={week} onChange={(e) => setWeek(e.target.value)} aria-invalid={!(hoursWeek >= 1 && hoursWeek <= 60) || undefined} />
+        </Field>
         <h3 className="title border-t border-ivory-100/[.09] pt-6 text-[17px] text-ivory-50">{t("budget.alerts")}</h3>
         <label className="block">
           <span className="mb-2 block text-sm font-medium text-ivory-200">{t("budget.lowBalance")}</span>

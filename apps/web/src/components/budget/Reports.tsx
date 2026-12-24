@@ -5,8 +5,9 @@ import { useT } from "../../i18n";
 import { Icon } from "../Icon";
 import { Empty, LoadError, PageHeader, SectionTitle, Segmented, Skeleton } from "../ui";
 import { MonthBars, MonthsChart, WorthChart } from "./charts";
-import { addMonth, euro, fmtDay, fmtMonth, fmtPercent, linkClass, monthEnd, operationsLink, thisMonth, useAccounts, useReport } from "./data";
-import { BigMoney, useCategoryName } from "./parts";
+import { addMonth, euro, fmtDay, fmtMonth, fmtPercent, linkClass, monthEnd, operationsLink, thisMonth, useAccounts, useFlow, useInsights, useReport } from "./data";
+import { BigMoney, Shop, useCategoryName } from "./parts";
+import { HeatMap, LivingChart, MoneyFlow } from "./story";
 
 const SPANS = { month: 1, quarter: 3, months12: 12, year: 12, custom: 0 } as const;
 type Span = keyof typeof SPANS;
@@ -51,7 +52,14 @@ export function Reports() {
   const some = !!r && (r.income !== 0 || r.spent !== 0);
   return (
     <>
-      <PageHeader title={t("budget.reports")} />
+      <PageHeader
+        title={t("budget.reports")}
+        action={
+          <Link href="/budget/year" className="pill-line">
+            {t("budget.yearReview")}
+          </Link>
+        }
+      />
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-3">
         <div className="scrollbar-none -mx-1 max-w-full overflow-x-auto px-1">
           <Segmented
@@ -112,6 +120,7 @@ export function Reports() {
               <MonthsChart months={r.months} onPick={(m) => go(`/budget/reports?span=month&at=${m}`)} />
             </section>
           )}
+          {!p.account && <Flow from={p.from} to={p.to} />}
           <Categories title={t("budget.spendingBy")} rows={r.spending} r={r} account={p.account} compared={compared} total={r.spent} />
           <div className="grid gap-x-16 gap-y-16 lg:grid-cols-2">
             <Merchants r={r} account={p.account} />
@@ -124,6 +133,7 @@ export function Reports() {
               <WorthChart points={r.worth} />
             </section>
           )}
+          {p.span === "months12" && p.to === thisMonth() && !p.account && <Habits />}
         </div>
       )}
     </>
@@ -133,6 +143,44 @@ const short = (m: string) => fmtDay(m, { month: "short", year: "numeric" });
 function worthLine(t: ReturnType<typeof useT>, r: BudgetReport) {
   const gain = r.worth[r.worth.length - 1]!.cents - r.worth[0]!.cents;
   return t(gain >= 0 ? "budget.worthUp" : "budget.worthDown", { amount: euro(Math.abs(gain), { round: true }), month: fmtMonth(r.worth[0]!.month) });
+}
+
+function Flow({ from, to }: { from: string; to: string }) {
+  const t = useT();
+  const f = useFlow(from, to).data;
+  if (!f || !f.groups.length || !f.incomes.length) return null;
+  return (
+    <section>
+      <SectionTitle>{t("budget.flow")}</SectionTitle>
+      <MoneyFlow f={f} />
+    </section>
+  );
+}
+/** What only shows over a year: the days, and what a month costs whatever one does. */
+function Habits() {
+  const t = useT();
+  const i = useInsights().data;
+  if (!i) return null;
+  const months = i.living.filter((m) => m.fixed || m.variable);
+  const full = months.filter((m) => m.month !== i.month);
+  const mean = (k: "fixed" | "variable") => euro(Math.round(full.reduce((n, m) => n + m[k], 0) / Math.max(1, full.length)), { round: true });
+  return (
+    <>
+      {full.length > 1 && (
+        <section>
+          <SectionTitle>{t("budget.living")}</SectionTitle>
+          <p className="voice -mt-1 mb-6 max-w-[50ch] text-[17px] text-ivory-300">{t("budget.livingLine", { fixed: mean("fixed"), variable: mean("variable") })}</p>
+          <LivingChart months={months} now={i.month} />
+        </section>
+      )}
+      {i.days.length > 20 && (
+        <section>
+          <SectionTitle>{t("budget.heat")}</SectionTitle>
+          <HeatMap i={i} />
+        </section>
+      )}
+    </>
+  );
 }
 
 /** What the period leaves, then the three lines it comes from. */
@@ -261,7 +309,8 @@ function Merchants({ r, account }: { r: BudgetReport; account: string }) {
       <ol>
         {(all ? r.merchants : r.merchants.slice(0, 8)).map((m) => (
           <li key={m.key} className="row">
-            <Link href={operationsLink({ q: m.key, from: r.from, to: r.to, account })} className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-6 py-3">
+            <Link href={operationsLink({ q: m.key, from: r.from, to: r.to, account })} className="group grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-4 py-3">
+              <Shop brand={m.brand} label={m.label} size={32} />
               <span className="min-w-0">
                 <span className="block truncate text-[15px] text-ivory-200 group-hover:text-ivory-50">{m.label}</span>
                 <span className="block truncate text-[13px] text-ivory-500">

@@ -1,6 +1,6 @@
 import type { BudgetOperation } from "@nocturne/shared";
 import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "wouter";
+import { Link, useSearchParams } from "wouter";
 import { useT } from "../../i18n";
 import { api } from "../../lib/api";
 import { toast } from "../../lib/menu";
@@ -10,9 +10,9 @@ import { Empty, Field, LoadError, PageHeader, Skeleton } from "../ui";
 import { CategoriesDialog } from "./Categories";
 import { addMonth, centsInput, euro, fmtDay, fmtDayFull, fmtMonth, linkClass, send, thisMonth, typedCents, useAccounts, useBudgetAction, useCategories, useDelete, useDuplicates, useLearning, useOperations, useTags } from "./data";
 import { OperationDialog } from "./OperationForm";
-import { Amount, CategoryDialog, MoneyInput, useCategoryName } from "./parts";
+import { Amount, CategoryDialog, MoneyInput, Shop, useCategoryName, useWhy } from "./parts";
 import { ExpenseDialog } from "./Shared";
-import { BulkDialog, DuplicatesDialog, MerchantDialog } from "./Sorting";
+import { BulkDialog, DuplicatesDialog } from "./Sorting";
 
 const FILTERS = ["q", "account", "category", "month", "from", "to", "min", "max", "way", "tag", "status", "sort", "page"] as const;
 type Filters = Record<(typeof FILTERS)[number], string>;
@@ -47,7 +47,6 @@ export function Operations() {
   const [picking, setPicking] = useState<string[] | null>(null);
   const [manage, setManage] = useState(false);
   const [bulk, setBulk] = useState(false);
-  const [shops, setShops] = useState(params.get("review") === "shops");
   const [sharing, setSharing] = useState<BudgetOperation | null>(null);
   const duplicates = useDuplicates().data ?? [];
   const reviewing = params.get("review") === "duplicates";
@@ -183,9 +182,9 @@ export function Operations() {
             </button>
           )}
           {!!learning?.uncategorised && f.category === "none" && (
-            <button className="pill-line" onClick={() => setShops(true)}>
+            <Link href="/budget/sort" className="pill-line">
               {t("budget.byMerchant")}
-            </button>
+            </Link>
           )}
           {!!learning?.uncategorised && f.category === "none" && (
             <button className="pill-ghost max-sm:-ml-4" onClick={() => relearn.mutate(undefined)} disabled={relearn.isPending}>
@@ -292,7 +291,6 @@ export function Operations() {
       {open && <OperationDialog op={open === "new" ? undefined : open} onShare={(op) => (setOpen(null), setSharing(op))} onClose={() => setOpen(null)} />}
       {sharing && <ExpenseDialog op={sharing} onClose={() => setSharing(null)} />}
       {bulk && <BulkDialog ids={[...picked]} tags={[...new Set(items.filter((o) => picked.has(o.id)).flatMap((o) => o.tags))]} onClose={() => setBulk(false)} onDone={() => (setBulk(false), clear())} />}
-      {shops && <MerchantDialog onClose={() => (setShops(false), review(null))} />}
       {reviewing && <DuplicatesDialog onClose={() => review(null)} />}
       {picking && (
         <CategoryDialog
@@ -377,7 +375,9 @@ function Row({
 }) {
   const t = useT();
   const { name } = useCategoryName();
-  const guessed = o.source === "guess" || !!o.proposal;
+  // Sure enough: shown as sorted, with its reason under the pointer.
+  const guessed = !!o.proposal || (o.source === "guess" && (o.confidence ?? 0) < 0.9);
+  const why = useWhy();
   const cat = o.categoryId ?? o.proposal?.categoryId ?? null;
   const fixed = o.transfer ? t("budget.transfer", { name: other ?? "" }) : o.adjustment && !o.categoryId ? t("budget.adjustment") : o.splits.length ? o.splits.map((s) => name(s.categoryId)).join(", ") : null;
   const menu = useMenu(
@@ -399,7 +399,9 @@ function Row({
           {picked && <Icon name="check" className="size-3.5" />}
         </span>
       </label>
-      <button type="button" className="min-w-0 py-1 text-left" onClick={onOpen}>
+      <button type="button" className="flex min-w-0 items-center gap-3 py-1 text-left" onClick={onOpen}>
+        <Shop brand={o.brand} label={o.label} size={28} className={o.transfer ? "opacity-50" : ""} />
+        <span className="min-w-0">
         <span className={`block truncate text-[15px] ${o.transfer ? "text-ivory-400" : "text-ivory-100"}`}>{o.label}</span>
         {(account || o.note || o.tags.length > 0 || o.receipts > 0) && (
           <span className="block truncate text-[13px] text-ivory-500">
@@ -417,6 +419,7 @@ function Row({
             )}
           </span>
         )}
+        </span>
       </button>
       <div className="col-start-2 row-start-2 flex min-w-0 items-center gap-1 md:col-start-auto md:row-start-auto">
         {fixed !== null ? (
@@ -429,7 +432,7 @@ function Row({
               type="button"
               onClick={onCategory}
               className={`min-h-8 min-w-0 truncate [@media(pointer:coarse)]:min-h-10 rounded-full px-3 text-left text-[13px] transition-colors max-md:-ml-3 ${cat === null ? "text-crimson-400 hover:bg-crimson-950" : guessed ? "text-ivory-300 shadow-[inset_0_0_0_1px_#54545C] hover:text-ivory-50 max-md:ml-0" : "text-ivory-300 hover:bg-ivory-100/[.07] hover:text-ivory-50"}`}
-              title={guessed ? t("budget.guessed", { n: Math.round((o.confidence ?? o.proposal?.confidence ?? 0) * 100) }) : undefined}
+              title={why(o.why ?? o.proposal?.why ?? null, o.confidence ?? o.proposal?.confidence) || undefined}
             >
               {name(cat)}
               {guessed && <span className="text-ember-400"> ?</span>}

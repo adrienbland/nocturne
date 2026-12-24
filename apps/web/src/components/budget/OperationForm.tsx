@@ -11,7 +11,7 @@ import { Dialog, Field, Segmented, Switch } from "../ui";
 import { centsInput, errorText, euro, fmtDayFull, linkClass, send, typedCents, useAccounts, useBudgetAction, useDelete } from "./data";
 import { Receipts, sendReceipt } from "./Receipts";
 import { TagsField } from "./Sorting";
-import { Amount, CategoryField, MoneyInput, useCategoryName } from "./parts";
+import { Amount, CategoryField, MoneyInput, useCategoryName, useWhy } from "./parts";
 
 type Way = "out" | "in" | "move";
 const LAST = "nocturne.budget.account";
@@ -26,6 +26,7 @@ export function OperationDialog({ op, onClose, onShare }: { op?: BudgetOperation
   const t = useT();
   const accounts = (useAccounts().data ?? []).filter((a) => !a.archived || a.id === op?.accountId);
   const { name } = useCategoryName();
+  const why = useWhy();
   const [way, setWay] = useState<Way>(op && op.cents > 0 ? "in" : "out");
   const [amount, setAmount] = useState(op ? centsInput(Math.abs(op.cents)) : "");
   const [label, setLabel] = useState(op?.label ?? "");
@@ -135,8 +136,8 @@ export function OperationDialog({ op, onClose, onShare }: { op?: BudgetOperation
           <div>
             <p className="mb-2 text-sm font-medium text-ivory-200">{t("budget.category")}</p>
             <CategoryField value={category} onChange={(c) => (setCategory(c), setTouched(true))} kinds={way === "in" ? undefined : ["expense", "transfer"]} />
-            {op && (op.source === "guess" || op.proposal) && !touched && (
-              <p className="mt-2 text-[13px] text-ember-400">{t("budget.guessed", { n: Math.round((op.confidence ?? op.proposal?.confidence ?? 0) * 100) })}</p>
+            {op && (op.why || op.proposal) && !touched && (
+              <p className={`mt-2 text-[13px] ${op.proposal || (op.confidence ?? 1) < 0.9 ? "text-ember-400" : "text-ivory-400"}`}>{why(op.why ?? op.proposal?.why ?? null, op.confidence ?? op.proposal?.confidence)}</p>
             )}
             {op && category && (
               <div className="mt-3">

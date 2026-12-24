@@ -5,7 +5,9 @@ import type {
   BudgetCategory,
   BudgetDuplicate,
   BudgetEnvelopes,
+  BudgetFlowMap,
   BudgetImport,
+  BudgetInsights,
   BudgetLearning,
   BudgetMerchant,
   BudgetOperationPage,
@@ -14,11 +16,15 @@ import type {
   BudgetRecurring,
   BudgetReport,
   BudgetRule,
+  BudgetSavings,
   BudgetSettings,
   BudgetSharing,
   BudgetSimulation,
+  BudgetSorting,
+  BudgetSubscriptions,
   BudgetTag,
   BudgetWhatIf,
+  BudgetYear,
 } from "@nocturne/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { translate } from "../../i18n";
@@ -42,6 +48,12 @@ export const useOperations = (query: string) => useQuery({ ...get<BudgetOperatio
 
 export const useTags = () => useQuery(get<BudgetTag[]>("/tags"));
 export const useMerchants = () => useQuery(get<BudgetMerchant[]>("/merchants"));
+export const useSorting = () => useQuery(get<BudgetSorting>("/sorting"));
+export const useSubscriptions = () => useQuery(get<BudgetSubscriptions>("/subscriptions"));
+export const useSavings = () => useQuery(get<BudgetSavings>("/savings"));
+export const useInsights = () => useQuery(get<BudgetInsights>("/insights", 60_000));
+export const useFlow = (from: string, to: string) => useQuery({ ...get<BudgetFlowMap>(`/flow?from=${from}&to=${to}`, 60_000), placeholderData: keepPreviousData });
+export const useYear = (year: number | null) => useQuery({ ...get<BudgetYear>(`/year${year ? `?year=${year}` : ""}`, 60_000), placeholderData: keepPreviousData });
 export const useDuplicates = () => useQuery(get<BudgetDuplicate[]>("/duplicates"));
 export const useReceipts = (id: string | undefined) => useQuery({ ...get<BudgetReceipt[]>(`/operations/${id}/receipts`), enabled: !!id });
 export const useShared = () => useQuery(get<BudgetSharing>("/shared"));
@@ -120,6 +132,8 @@ export function addMonth(m: string, n: number) {
 }
 /** The last day of a month. */
 export const monthEnd = (m: string) => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0)).toISOString().slice(0, 10);
+/** "1,7 %": a rate, with the decimals it has. */
+export const fmtRate = (percent: number) => `${new Intl.NumberFormat(locale(), { maximumFractionDigits: 2 }).format(percent)}${locale() === "fr-FR" ? "\u00a0" : ""}%`;
 export const fmtPercent = (share: number) => new Intl.NumberFormat(locale(), { style: "percent", maximumFractionDigits: 0 }).format(share);
 /** The operations behind a figure. */
 export const operationsLink = (f: Record<string, string | null | undefined>) => `/budget/operations?${new URLSearchParams(Object.entries(f).filter((e): e is [string, string] => !!e[1]))}`;

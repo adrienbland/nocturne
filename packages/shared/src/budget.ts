@@ -455,7 +455,7 @@ export interface BudgetReport {
   previousRate: number | null;
   spending: BudgetReportRow[];
   incomes: BudgetReportRow[];
-  merchants: { key: string; label: string; count: number; total: number; categoryId: string | null }[];
+  merchants: { key: string; label: string; brand: string | null; count: number; total: number; categoryId: string | null }[];
   /** All accounts together at the end of each month, whatever the account filter. */
   worth: { month: string; cents: number; savings: number }[];
   /** First month there is something to show. */
