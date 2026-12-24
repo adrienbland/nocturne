@@ -5,6 +5,7 @@ import { Link } from "wouter";
 import { useT } from "../../i18n";
 import { api } from "../../lib/api";
 import { fmtAgo } from "../../lib/date";
+import { Logo } from "../Logo";
 import { Empty, LoadError, PageHeader, Segmented, Skeleton, Tabs } from "../ui";
 import { Facts, fk, Strand, useTab, warmth } from "./common";
 import { ForgejoPanel } from "./Forgejo";
@@ -91,6 +92,7 @@ function Line({ project: p, ci, first }: { project: ForgeProject; ci?: ForgeCi |
     <li className={`row group grid gap-x-10 gap-y-4 ${first ? "pb-10 pt-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]" : "py-7 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]"}`}>
       <div className="min-w-0">
         <h2 className={`break-words ${first ? "text-[clamp(2.5rem,7.2vw,5.6rem)]" : "text-[clamp(1.9rem,3.6vw,2.9rem)]"}`} style={warmth(last?.date)}>
+          <Logo kind="project" name={p.name} size={first ? 60 : 36} className={first ? "mb-3 mr-4 max-sm:!size-11" : "mr-3.5"} />
           <Link
             href={`/projects/${p.name}`}
             className={`transition-colors after:absolute after:inset-0 after:content-[''] group-hover:text-white ${p.status === "active" ? "text-ivory-50" : "text-ivory-400"}`}

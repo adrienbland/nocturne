@@ -6,6 +6,7 @@ import { useT, type MessageKey } from "../../i18n";
 import { api } from "../../lib/api";
 import { toast } from "../../lib/menu";
 import { Icon } from "../Icon";
+import { Logo } from "../Logo";
 import { Dialog, Empty, Field, LoadError, SectionTitle, Skeleton, Stat, SwitchRow } from "../ui";
 import { bytes, useAdmin } from "./admin";
 import { Confirm, dayClock, say, StateDot, useAgo, useSend } from "./kit";
@@ -345,7 +346,10 @@ export function AppsView() {
                     if (e.shiftKey && /^https:/.test(p.url)) (e.preventDefault(), setFrame(p));
                   }}
                 >
-                  <span className="title block truncate text-[17px] text-ivory-50">{p.name}</span>
+                  <span className="flex items-center gap-3">
+                    <Logo kind="app" name={p.name} hint={p.url} size={32} />
+                    <span className="title min-w-0 flex-1 truncate text-[17px] text-ivory-50">{p.name}</span>
+                  </span>
                   <span className="mt-1 block truncate text-[13px] text-ivory-400">{p.description || p.url.replace(/^\w+:\/\//, "")}</span>
                   <span className={`num mt-3 block text-[13px] ${p.online === false ? "text-crimson-400" : "text-ivory-500"}`}>{p.online === false ? t("apps.offline") : p.ms !== null ? `${p.ms} ms` : "\u00a0"}</span>
                   <UptimeStrip u={uptime?.find((u) => u.id === p.id)} />
@@ -376,6 +380,7 @@ export function AppsView() {
             </div>
           }
         >
+          {form.id && form.name && <Logo kind="app" name={form.name} hint={form.url} size={48} pick className="mb-4 block" />}
           <form id="portal" className="space-y-4" onSubmit={(e) => (e.preventDefault(), save.mutate(form))}>
             {FIELDS.map(([k, label, ph]) => (
               <Field key={k} label={t(label)}>

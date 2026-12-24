@@ -5,6 +5,7 @@ import { Link } from "wouter";
 import { useT } from "../../i18n";
 import { api, ApiError } from "../../lib/api";
 import { Icon } from "../Icon";
+import { Logo } from "../Logo";
 import { useAdmin } from "../server/admin";
 import { Empty, LoadError, Skeleton, Tabs } from "../ui";
 import { Board } from "./Board";
@@ -61,9 +62,12 @@ export function ProjectPage({ name }: { name: string }) {
       {back}
       <header className="mb-8">
         <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
+          <div className={`flex min-w-0 items-center ${first ? "gap-4 sm:gap-6" : "gap-4"}`}>
+          <Logo kind="project" name={p.name} size={first ? 72 : 48} pick className="max-sm:scale-75 max-sm:-mx-2" />
           <h1 className={`min-w-0 break-words text-ivory-50 ${first ? "text-[clamp(2.7rem,9vw,7rem)]" : "text-[clamp(2.1rem,5vw,3.4rem)]"}`} style={warmth(p.repo?.last?.date)}>
             {p.title}
           </h1>
+          </div>
           <div className="flex flex-wrap gap-1.5 pb-1">
             {p.links.map((l) => (
               <a key={l.url} className="pill-line" href={l.url} target="_blank" rel="noreferrer">

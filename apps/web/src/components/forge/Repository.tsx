@@ -5,6 +5,7 @@ import { Link } from "wouter";
 import { useT } from "../../i18n";
 import { api } from "../../lib/api";
 import { fmtAgo } from "../../lib/date";
+import { Logo } from "../Logo";
 import { bytes } from "../server/admin";
 import { SectionTitle, Skeleton } from "../ui";
 import { CiMark } from "./common";
@@ -59,6 +60,7 @@ function Made({ detail: d }: { detail: ForgeProjectDetail }) {
             {top.map((l, n) => (
               <li key={l.name} className="flex items-center gap-2 text-ivory-200">
                 <span className={`h-3 w-1.5 rounded-[1px] ${INK[n]}`} aria-hidden="true" />
+                <Logo kind="app" name={l.name} size={18} />
                 {l.name} <span className="num text-[13px] text-ivory-500">{pct(l.bytes)}</span>
               </li>
             ))}

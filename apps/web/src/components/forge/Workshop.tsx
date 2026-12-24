@@ -1,6 +1,7 @@
 import type { ForgeProjectDetail } from "@nocturne/shared";
 import { Link } from "wouter";
 import { useT } from "../../i18n";
+import { Logo } from "../Logo";
 import { AdminBar } from "../server/admin";
 import { StateDot } from "../server/kit";
 import { SectionTitle } from "../ui";
@@ -40,6 +41,7 @@ function Containers({ detail: d }: { detail: ForgeProjectDetail }) {
           <li key={c.name} className="row">
             <Link href={`/server/containers?c=${encodeURIComponent(c.name)}`} className="flex min-h-11 items-center gap-3 py-2">
               <StateDot tone={c.state === "running" ? "on" : "bad"} />
+              <Logo kind="app" name={c.name} hint={`${c.image} ${c.repo}`} size={24} />
               <span className="min-w-0 flex-1 truncate text-[15px] text-ivory-200">{c.name}</span>
               <span className="shrink-0 text-[13px] text-ivory-500">{c.status}</span>
             </Link>

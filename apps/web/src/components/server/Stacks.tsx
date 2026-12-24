@@ -6,6 +6,7 @@ import { useT, type MessageKey } from "../../i18n";
 import { api } from "../../lib/api";
 import { toast } from "../../lib/menu";
 import { Icon } from "../Icon";
+import { Logo } from "../Logo";
 import { Empty, LoadError, PlusIcon, SectionTitle, Skeleton, Switch, SwitchRow } from "../ui";
 import { useAdmin } from "./admin";
 import { Impact } from "./docker/common";
@@ -73,6 +74,7 @@ export function StacksView() {
               .filter((s) => s.category === cat)
               .map((s) => (
                 <li key={s.name} className="row flex gap-4 py-4">
+                  <Logo kind="app" name={s.title} hint={s.services.map((x) => x.name).join(" ")} size={36} pick className="self-start" />
                   <div className="min-w-0 flex-1">
                     <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
                       <button className="title text-left text-lg text-ivory-50 underline-offset-4 hover:underline" onClick={() => show(s.name)}>

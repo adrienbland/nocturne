@@ -34,7 +34,7 @@ export function Monogram({ name, size }: { name: string; size: number }) {
     lines.push(`M${edge.toFixed(1)} ${y.toFixed(1)}H${x.toFixed(1)}`);
   }
   return (
-    <svg viewBox="-20 -20 40 40" width={size} height={size} className="absolute inset-0 block" aria-hidden="true">
+    <svg viewBox="-20 -20 40 40" className="absolute inset-0 block size-full" aria-hidden="true">
       <circle r="19.2" fill="#17171A" stroke="#54545C" strokeWidth={small ? 1.6 : 1} />
       <path d={lines.join("")} transform={`rotate(${turn})`} stroke="#6B6760" strokeWidth={small ? 1.5 : size < 48 ? 0.9 : 0.6} fill="none" />
       <text

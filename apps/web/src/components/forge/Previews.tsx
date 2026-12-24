@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "wouter";
 import { useT, type MessageKey } from "../../i18n";
+import { Logo } from "../Logo";
 import { api } from "../../lib/api";
 import { fmtAgo, relativeDays } from "../../lib/date";
 import { toast, type MenuEntry } from "../../lib/menu";
@@ -85,7 +86,8 @@ function PreviewRow({ p, host, head, canBuild, named, onRoot }: { p: ForgePrevie
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             {named && (
-              <Link href={`/projects/${p.repo}?t=workshop`} className="title text-ivory-50 hover:text-white">
+              <Link href={`/projects/${p.repo}?t=workshop`} className="title inline-flex items-center gap-2 text-ivory-50 hover:text-white">
+                <Logo kind="project" name={p.repo} size={24} />
                 {named}
               </Link>
             )}

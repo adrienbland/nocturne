@@ -8,6 +8,7 @@ import { fmtAgo } from "../../lib/date";
 import { toast, type MenuEntry } from "../../lib/menu";
 import { MenuButton } from "../ContextMenu";
 import { Icon } from "../Icon";
+import { Logo } from "../Logo";
 import { AdminBar, bytes, useAdmin } from "../server/admin";
 import { Confirm } from "../server/kit";
 import { Dialog, Empty, Field, SectionTitle, Skeleton, SwitchRow } from "../ui";
@@ -90,6 +91,7 @@ export function ForgejoPanel({ projects }: { projects: ForgeProject[] }) {
         <ul>
           {repos.data.map((r) => (
             <li key={r.slug} className="row flex items-start gap-3 py-3.5">
+              <Logo kind="project" name={r.local ?? r.slug} size={32} className="mt-0.5" />
               <div className="min-w-0 flex-1">
                 <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                   <a className="title break-words text-[17px] text-ivory-50 hover:text-white" href={r.url} target="_blank" rel="noreferrer">

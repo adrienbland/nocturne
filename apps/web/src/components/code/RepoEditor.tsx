@@ -7,6 +7,7 @@ import { api, ApiError } from "../../lib/api";
 import { askText, toast } from "../../lib/menu";
 import { fk, sayError } from "../forge/common";
 import { Icon } from "../Icon";
+import { Logo } from "../Logo";
 import { AdminBar, useAdmin } from "../server/admin";
 import { Confirm } from "../server/kit";
 import { Empty, Skeleton } from "../ui";
@@ -102,6 +103,7 @@ export function RepoEditor({ repo, file }: { repo: string; file: string | null }
         <Link href={`/projects/${repo}`} className="pill-ghost size-10 px-0" aria-label={title}>
           <Icon name="back" className="size-[18px]" />
         </Link>
+        <Logo kind="project" name={repo} size={32} />
         <h1 className="title min-w-0 break-words text-2xl text-ivory-50">{title}</h1>
         <div className="flex flex-wrap gap-1.5 sm:ml-auto">
           <button className="pill-line lg:hidden" onClick={() => setPicking(!picking)}>

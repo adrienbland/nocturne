@@ -10,6 +10,7 @@ import { Releases } from "../forge/github/Releases";
 import { HUB_TABS, hubLink, type HubTab } from "../forge/github/shared";
 import { Threads } from "../forge/github/Threads";
 import { Icon } from "../Icon";
+import { Logo } from "../Logo";
 import { Skeleton, Tabs } from "../ui";
 import { useAdmin } from "./admin";
 import { Graph, type Commit } from "./Git";
@@ -91,12 +92,15 @@ export function GitHubView() {
           <ul className="lg:max-h-[75vh] lg:overflow-y-auto">
             {shown.map((r) => (
               <li key={r.nameWithOwner} className="row">
-                <Link href={hubLink(r.nameWithOwner)} aria-current={open === r.nameWithOwner ? "true" : undefined} className={`block py-2.5 hover:text-white ${open === r.nameWithOwner ? "text-crimson-400" : "text-ivory-100"}`}>
+                <Link href={hubLink(r.nameWithOwner)} aria-current={open === r.nameWithOwner ? "true" : undefined} className={`flex items-center gap-3 py-2.5 hover:text-white ${open === r.nameWithOwner ? "text-crimson-400" : "text-ivory-100"}`}>
+                  <Logo kind="project" name={r.name} size={28} />
+                  <span className="min-w-0 flex-1">
                   <span className="flex items-baseline gap-3">
                     <span className="min-w-0 flex-1 truncate text-[15px] font-medium">{r.name}</span>
                     <span className="shrink-0 text-xs text-ivory-500">{fmtAgo(r.pushedAt)}</span>
                   </span>
                   <span className="mt-0.5 block truncate text-[13px] text-ivory-500">{[r.primaryLanguage?.name, r.isPrivate && t("gh.private"), r.isFork && "fork"].filter(Boolean).join(", ") || r.description}</span>
+                  </span>
                 </Link>
               </li>
             ))}
@@ -123,7 +127,10 @@ function RepoPanel({ repo }: { repo: string }) {
         <Link href="/github" className="pill-ghost size-10 px-0 lg:hidden" aria-label={t("git.all")}>
           <Icon name="back" className="size-[18px]" />
         </Link>
-        <h2 className="title min-w-0 flex-1 break-words text-2xl text-ivory-50">{repo.split("/")[1]}</h2>
+        <h2 className="title flex min-w-0 flex-1 items-center gap-3 break-words text-2xl text-ivory-50">
+          <Logo kind="project" name={repo.split("/")[1]!} size={32} pick />
+          {repo.split("/")[1]}
+        </h2>
         <a href={`https://github.com/${repo}`} target="_blank" rel="noopener" className="link inline-flex min-h-10 items-center text-sm">
           {t("forge.gh.openThere")}
         </a>

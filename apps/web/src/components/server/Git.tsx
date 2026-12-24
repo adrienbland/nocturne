@@ -9,6 +9,7 @@ import { toast } from "../../lib/menu";
 import { emitXp } from "../../lib/xp";
 import { MenuButton } from "../ContextMenu";
 import { Icon } from "../Icon";
+import { Logo } from "../Logo";
 import { useTab } from "../forge/common";
 import { useJobs } from "../lab/models/api";
 import { NewPull } from "../forge/github/Threads";
@@ -64,7 +65,8 @@ export function GitView() {
       <ul className="mt-8">
         {list.map((r) => (
           <li key={r.name} className="row">
-            <Link href={`/git?repo=${encodeURIComponent(r.name)}`} className="grid gap-x-6 gap-y-1 py-3.5 text-left sm:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] sm:items-center">
+            <Link href={`/git?repo=${encodeURIComponent(r.name)}`} className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-1 py-3.5 text-left sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.3fr)]">
+              <Logo kind="project" name={r.name} size={32} />
               <span className="min-w-0">
                 <span className="title block break-words text-lg text-ivory-50">{r.name}</span>
                 <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px] text-ivory-400">
@@ -79,7 +81,7 @@ export function GitView() {
                 </span>
               </span>
               {r.last && (
-                <span className="flex min-w-0 items-baseline gap-3 text-sm text-ivory-300">
+                <span className="flex min-w-0 items-baseline gap-3 text-sm text-ivory-300 max-sm:col-start-2">
                   <span className="min-w-0 flex-1 truncate">{r.last.subject}</span>
                   <span className="shrink-0 text-[13px] text-ivory-500">{fmtAgo(r.last.date)}</span>
                 </span>
@@ -234,7 +236,10 @@ function RepoView({ repo, file, onBack }: { repo: Repo; file: string | null; onB
         <button className="pill-ghost size-10 px-0" aria-label={t("git.all")} title={t("git.all")} onClick={onBack}>
           <Icon name="back" className="size-[18px]" />
         </button>
-        <h2 className="title min-w-0 break-words text-2xl text-ivory-50">{repo.name}</h2>
+        <h2 className="title flex min-w-0 items-center gap-3 break-words text-2xl text-ivory-50">
+          <Logo kind="project" name={repo.name} size={32} pick />
+          {repo.name}
+        </h2>
         <select className="field h-10 w-auto min-w-0 max-w-full py-0 text-sm" value={status.data?.branch ?? ""} disabled={!can || run.isPending} onChange={(e) => act({ action: "checkout", ref: e.target.value })} aria-label={t("git.branch")}>
           {!here && <option value={status.data?.branch ?? ""}>{t("forge.detached")}</option>}
           {local.map((b) => (

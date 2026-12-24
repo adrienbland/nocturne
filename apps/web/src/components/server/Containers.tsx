@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearch } from "wouter";
 import { useT } from "../../i18n";
 import { api } from "../../lib/api";
+import { Logo } from "../Logo";
 import { LoadError, Segmented, Skeleton, Stat } from "../ui";
 import { bytes, useAdmin } from "./admin";
 import { Bulk } from "./docker/Bulk";
@@ -105,6 +106,7 @@ function Row({ c, s, top, picked, onPick, onOpen }: { c: Container; s?: Containe
       {picked !== null && <Tick checked={picked} onChange={onPick} label={c.name} />}
       <button className="group flex min-h-12 min-w-0 flex-1 items-center gap-3 py-2 text-left" onClick={picked === null ? onOpen : () => onPick(!picked)}>
         <StateDot tone={tone(c)} />
+        <Logo kind="app" name={c.name} hint={`${c.image} ${c.project ?? ""}`} size={28} />
         <span className="min-w-0 flex-1">
           <span className={`block truncate text-[15px] ${c.state === "running" ? "text-ivory-100" : "text-ivory-400"} group-hover:text-ivory-50`}>{GAME.test(c.name) ? t("server.c.game", { id: c.name.slice(0, 8) }) : c.name}</span>
           <span className="block truncate text-[13px] text-ivory-500">
