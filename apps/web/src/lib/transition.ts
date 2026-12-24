@@ -24,20 +24,49 @@ export function withTransition(change: () => void, passage?: string) {
   vt.finished.catch(() => undefined).then(() => (clear?.(), void (mine === last && root.classList.remove("vt", "vt-passage"))));
 }
 
+/**
+ * What was pressed becomes the title of what it opens: the name in the link travels to the heading
+ * that says the same words on the new page. When none does, it only fades with the old page.
+ */
+let pressed: Element | null = null;
+const carried = (a: Element | null) => (a?.closest("#page") ? (a.querySelector<HTMLElement>("[data-carry], .title") ?? a.closest<HTMLElement>(".title")) : null);
+function carry(from: HTMLElement | null, change: () => void) {
+  if (!from) return change;
+  const words = from.textContent?.trim();
+  from.style.viewTransitionName = "carried";
+  return () => {
+    change();
+    from.style.viewTransitionName = "";
+    const to = [...document.querySelectorAll<HTMLElement>("#page h1, #page h2, [role=dialog] h2")].find((h) => h !== from && !h.contains(from) && h.textContent?.trim() === words);
+    if (!to) return;
+    to.style.viewTransitionName = "carried";
+    setTimeout(() => (to.style.viewTransitionName = ""), 700);
+  };
+}
+
 /** Every link and `navigate()` of the app goes through the transition (wouter's `aroundNav`). */
 export function usePageTransitions() {
   const router = useRouter() as { aroundNav: (nav: (to: string, o?: unknown) => void, to: string, o?: unknown) => void };
   useEffect(() => {
     const before = router.aroundNav;
+    const press = (e: MouseEvent) => {
+      pressed = (e.target as Element | null)?.closest?.("a") ?? null;
+      setTimeout(() => (pressed = null));
+    };
+    document.addEventListener("click", press, true);
     router.aroundNav = (nav, to, o) => {
       const same = new URL(to, location.href).pathname === location.pathname;
-      if (same || (o as { replace?: boolean } | undefined)?.replace) return before(nav, to, o);
-      withTransition(() => {
-        before(nav, to, o);
-        // A new page starts at its top, except when the link points inside it.
-        if (!to.includes("#")) window.scrollTo(0, 0);
-      }, passageTo(to));
+      const from = "startViewTransition" in document && !calmMotion() ? carried(pressed) : null;
+      if ((same && !from) || (o as { replace?: boolean } | undefined)?.replace) return before(nav, to, o);
+      withTransition(
+        carry(from, () => {
+          before(nav, to, o);
+          // A new page starts at its top, except when the link points inside it.
+          if (!to.includes("#")) window.scrollTo(0, 0);
+        }),
+        passageTo(to),
+      );
     };
-    return () => void (router.aroundNav = before);
+    return () => (document.removeEventListener("click", press, true), void (router.aroundNav = before));
   }, [router]);
 }

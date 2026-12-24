@@ -104,7 +104,8 @@ export function pass(space: string, was: DOMRect | undefined): () => void {
   const back = `translate(${was.left - now.left}px, ${was.top - now.top}px)`;
   const play = (which: "old" | "new" | "group", frames: Keyframe[], easing = "linear") => all.push(root.animate(frames, { duration: LONG, easing, fill: "both", pseudoElement: `::view-transition-${which}(page)` }));
   // Only between the bars: a page that was scrolled does not slide over them.
-  const roof = document.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0;
+  // A room goes up behind the bar, which is clear over it.
+  const roof = main.querySelector(":scope > .room") ? 0 : (document.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0);
   const bar = document.querySelector(".bottombar")?.getBoundingClientRect();
   const floor = bar?.height ? bar.top : innerHeight;
   const [l, r, t, b] = [now.left > 40 ? 0 : -60, now.width + 60, Math.max(0, roof) - now.top, floor - now.top];

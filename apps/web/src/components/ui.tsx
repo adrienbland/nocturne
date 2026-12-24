@@ -22,7 +22,7 @@ export function PageHeader({ title, lead, action }: { title: string; lead?: stri
         <header className="room-low-words flex flex-wrap items-end gap-x-7 gap-y-3 max-md:justify-between">
           <div className="min-w-0">
             <h1 className={`display break-words ${long ? "text-[clamp(1.7rem,4.4vw,3.2rem)]" : "text-[clamp(1.9rem,4.6vw,3.5rem)]"}`}>{title}</h1>
-            {lead && <p className="voice mt-2 max-w-[44ch] text-[15px] text-ivory-300 max-md:hidden md:mt-3 md:text-[17px]">{lead}</p>}
+            {lead && <p className="voice mt-2 max-w-[37ch] text-[15px] text-ivory-300 max-md:hidden md:mt-3 md:text-[17px]">{lead}</p>}
           </div>
           {action && <div className="flex flex-wrap items-center gap-2 md:pb-1">{action}</div>}
         </header>

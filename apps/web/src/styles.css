@@ -113,7 +113,10 @@
 }
 
 /* Stone: the page itself, courses of large blocks one feels more than one sees. */
+/* The page goes up behind the bar, so that a passage carries the whole room with it. */
 #page {
+  margin-top: calc(-1 * var(--topbar-h));
+  padding-top: var(--topbar-h);
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='256'%3E%3Cg fill='none' stroke='%23000' stroke-opacity='.42'%3E%3Cpath d='M0 .5h520M0 64.500h520M0 128.500h520M0 192.500h520M118.500 0v64M330.500 0v64M36.500 64v64M242.500 64v64M446.500 64v64M160.500 128v64M382.500 128v64M70.500 192v64M290.500 192v64M476.500 192v64'/%3E%3C/g%3E%3Cg fill='none' stroke='%23f2ede3' stroke-opacity='.042'%3E%3Cpath d='M0 1.500h520M0 65.500h520M0 129.500h520M0 193.500h520M119.500 2v62M331.500 2v62M37.500 66v62M243.500 66v62M447.500 66v62M161.500 130v62M383.500 130v62M71.500 194v62M291.500 194v62M477.500 194v62'/%3E%3C/g%3E%3C/svg%3E") 0 300px / 520px 256px;
 }
 :root[data-theme="ivory"] #page {
@@ -151,6 +154,16 @@
 }
 :root.vt .here-mark {
   view-transition-name: here;
+}
+/* The pressed name on its way to the title of what it opens. */
+::view-transition-group(carried) {
+  animation-duration: 0.34s;
+  z-index: 3;
+}
+::view-transition-old(carried),
+::view-transition-new(carried) {
+  height: 100%;
+  width: auto;
 }
 /* ── Page changes (lib/transition.ts): the page fades and settles, the marks slide. ── */
 ::view-transition-group(*) {
@@ -719,6 +732,19 @@ select option,
 select optgroup {
   background-color: #15131a;
   color: #efe9dc;
+}
+
+/* ── The spaces: windows in the wall of the bar ── */
+@layer components {
+  .lancet {
+    fill: #0b0b0d;
+    stroke: rgb(var(--ivory-100) / 0.26);
+    stroke-width: 1;
+  }
+  /* the light of the window falls on the floor of its line */
+  .floor-lit {
+    background: linear-gradient(90deg, rgb(var(--ivory-100) / 0.13), rgb(var(--ivory-100) / 0.03) 58%, transparent);
+  }
 }
 
 /* ── Containers: the memory as a wall ── */
