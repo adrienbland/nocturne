@@ -1,0 +1,415 @@
+/* The arena: a den as wide as the page, the beast in its light, the words in its shadow. */
+.foe {
+  position: relative;
+  display: grid;
+  overflow: hidden;
+  min-height: 35rem;
+  border-radius: 10px;
+  background: #0a0a0c;
+  box-shadow: 0 0 0 1px rgb(242 237 227 / 0.09), 0 30px 60px -30px #000;
+  color-scheme: dark;
+  /* A den is dark in every theme. */
+  --ivory-50: 250 247 240;
+  --ivory-100: 242 237 227;
+  --ivory-200: 217 210 198;
+  --ivory-300: 184 176 163;
+  --ivory-400: 163 156 145;
+}
+.foe[data-rage] {
+  box-shadow: 0 0 0 1px rgb(215 38 61 / 0.55), 0 0 70px -14px rgb(215 38 61 / 0.55);
+}
+.foe-den {
+  position: absolute;
+  inset: 0;
+  width: 104%;
+  max-width: none;
+  height: 100%;
+  object-fit: cover;
+  object-position: 100% 60%;
+  transform: translate3d(calc(var(--lx, 0) * -12px - 2%), 0, 0);
+  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.foe-beast {
+  position: absolute;
+  right: 5%;
+  bottom: 5.6rem;
+  width: min(62%, 49rem);
+  transform: translate3d(calc(var(--lx, 0) * 12px), 0, 0);
+  transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+:root:not([data-life="0"]) .foe-beast {
+  animation: foe-enter 0.75s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+@keyframes foe-enter {
+  from {
+    opacity: 0;
+    filter: brightness(0);
+    translate: 7% 0;
+  }
+}
+.foe-poke {
+  position: absolute;
+  inset: 14% 18% 8%;
+  border-radius: 40%;
+  cursor: grab;
+}
+.foe-poke:active {
+  cursor: grabbing;
+}
+.foe-words {
+  position: relative;
+  z-index: 1;
+  container-type: inline-size;
+  width: min(48%, 33rem);
+  padding: 2.4rem 0 8rem 2.4rem;
+}
+.foe-name {
+  margin-top: 0.8rem;
+  line-height: 1.02 !important;
+  overflow-wrap: anywhere;
+  font-size: min(4.1rem, calc(128cqi / var(--n)));
+  text-shadow: 0 2px 22px rgb(0 0 0 / 0.7);
+}
+.foe-days {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  margin-top: 1.4rem;
+}
+.foe-days > .figure {
+  font-size: 5.4rem;
+  line-height: 0.8;
+  color: rgb(var(--ivory-50));
+}
+.foe-bar {
+  position: absolute;
+  z-index: 1;
+  inset: auto 2.4rem 1.9rem;
+}
+.foe-bar > div {
+  height: 1.35rem;
+  box-shadow: 0 0 0 3px #0a0a0c, 0 0 0 4px rgb(226 205 159 / 0.55);
+  border-radius: 3px;
+}
+@media (max-width: 767px) {
+  .foe {
+    min-height: 0;
+    margin-inline: -1rem;
+    border-radius: 0;
+    background: linear-gradient(transparent 14rem, rgb(var(--ink-950)) 22rem);
+  }
+  .foe-den {
+    height: 23rem;
+    object-position: 74% 100%;
+    -webkit-mask: linear-gradient(#000 72%, transparent);
+    mask: linear-gradient(#000 72%, transparent);
+  }
+  .foe-beast {
+    position: relative;
+    right: auto;
+    bottom: auto;
+    width: 25rem;
+    max-width: 112%;
+    margin: 2.6rem auto 0 -2%;
+  }
+  .foe-words {
+    width: 100%;
+    padding: 0.9rem 1rem 1.2rem;
+    order: 3;
+  }
+  .foe-name {
+    font-size: min(3rem, calc(128cqi / var(--n)));
+  }
+  .foe-days > .figure {
+    font-size: 4rem;
+  }
+  .foe-bar {
+    position: relative;
+    inset: auto;
+    margin: -0.4rem 1rem 0.4rem;
+    order: 2;
+  }
+}
+
+/* ── The cells: who is still standing ── */
+.cells {
+  display: flex;
+  gap: 0.6rem;
+  margin: -0.4rem -0.4rem 1.2rem;
+  padding: 0.4rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.cells > button {
+  display: grid;
+  flex: 1 0 13rem;
+  max-width: 22rem;
+  grid-template-columns: 5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.3rem 0.9rem 0.3rem 0.3rem;
+  border-radius: 3rem 8px 8px 3rem;
+  transition: background-color 0.2s, transform 0.3s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.cells > button:hover {
+  background: rgb(var(--ivory-100) / 0.06);
+  transform: translateY(-2px);
+}
+.cells > button:active {
+  transform: scale(0.98);
+}
+.cells > button[aria-checked="true"] {
+  background: rgb(var(--ivory-100) / 0.09);
+  box-shadow: inset 0 -2px 0 rgb(var(--crimson-500));
+}
+.cell-face {
+  overflow: hidden;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #0a0a0c, 0 0 0 4px #57545c;
+  filter: grayscale(0.65) brightness(0.72);
+  transition: filter 0.3s;
+}
+.cells > button:is(:hover, [aria-checked="true"]) .cell-face {
+  filter: none;
+}
+.cells > button[aria-checked="true"] .cell-face {
+  box-shadow: 0 0 0 2px #0a0a0c, 0 0 0 4px #e2cd9f;
+}
+.cells > button[data-rage] .cell-face {
+  box-shadow: 0 0 0 2px #0a0a0c, 0 0 0 4px rgb(var(--crimson-500));
+}
+.cell-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: rgb(var(--ivory-50));
+}
+.cell-life {
+  display: block;
+  height: 4px;
+  margin-top: 0.45rem;
+  background: rgb(var(--ink-600));
+}
+.cell-life > span {
+  display: block;
+  height: 100%;
+  background: rgb(var(--crimson-500));
+}
+
+/* ── The arms ── */
+.arms {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: 1.2rem 2rem;
+  padding: 1.1rem 1.2rem 1.3rem;
+  border-radius: 6px;
+  background:
+    radial-gradient(circle at 12px 12px, #b9b4ac 0 2px, #17120f 2.5px 4px, transparent 4.5px),
+    radial-gradient(circle at calc(100% - 12px) 12px, #b9b4ac 0 2px, #17120f 2.5px 4px, transparent 4.5px),
+    repeating-linear-gradient(90deg, rgb(0 0 0 / 0.42) 0 2px, rgb(255 220 180 / 0.05) 2px 3px, transparent 3px 11.5rem),
+    repeating-linear-gradient(91deg, rgb(0 0 0 / 0.12) 0 1px, transparent 1px 6px),
+    linear-gradient(#35241b, #1f1511);
+  box-shadow: inset 0 0 0 1px #0a0705, inset 0 2px 0 #7d5f49, 0 18px 40px -24px #000;
+  color-scheme: dark;
+  --ivory-50: 250 247 240;
+  --ivory-100: 242 237 227;
+  --ivory-400: 176 160 142;
+}
+.arms-arm {
+  position: relative;
+}
+.arms-take {
+  display: block;
+  width: 100%;
+  padding-bottom: 0.7rem;
+  text-align: left;
+  border-bottom: 1px solid rgb(var(--ivory-100) / 0.1);
+}
+/* Two iron pegs, in a plank. */
+.arms-pegs {
+  position: relative;
+  display: block;
+  margin-bottom: 0.6rem;
+  padding: 0.6rem 0.75rem 0.5rem;
+  border-radius: 4px;
+  background:
+    radial-gradient(circle at 24% 88%, #c9c5bd 0 2px, #3c3a42 2.4px 6px, transparent 6.5px),
+    radial-gradient(circle at 58% 88%, #c9c5bd 0 2px, #3c3a42 2.4px 6px, transparent 6.5px),
+    repeating-linear-gradient(3deg, rgb(0 0 0 / 0.2) 0 1px, transparent 1px 7px),
+    linear-gradient(#3b2b22, #251a15);
+  box-shadow: inset 0 1px 0 #7d5f49, inset 0 -2px 0 #120c09;
+  transition: background-color 0.25s;
+}
+.arms-pegs > canvas {
+  width: 100%;
+  transform-origin: 8% 50%;
+  transition: transform 0.35s cubic-bezier(0.3, 1.7, 0.5, 1), filter 0.25s;
+  filter: drop-shadow(0 5px 3px rgb(0 0 0 / 0.55));
+}
+.arms-take:is(:hover, :focus-visible) .arms-pegs > canvas {
+  transform: translate(2%, -7%) rotate(-3deg);
+  filter: drop-shadow(0 12px 7px rgb(0 0 0 / 0.6)) brightness(1.18);
+}
+.arms-take:active .arms-pegs > canvas {
+  transform: translate(-2%, 0) rotate(1deg);
+}
+.arms-arm[data-gone] .arms-pegs > canvas {
+  opacity: 0;
+}
+.arms-arm[data-next] .arms-pegs {
+  box-shadow: inset 0 1px 0 #7d5f49, inset 0 -2px 0 #120c09, 0 0 0 1.5px rgb(var(--crimson-500));
+}
+.arms-menu {
+  position: absolute !important;
+  right: -0.4rem;
+  bottom: 0.25rem;
+}
+.arms-arms {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.35rem;
+  padding: 0.35rem;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1.5px rgb(var(--ivory-100) / 0.14);
+}
+.arms-arms > button {
+  display: grid;
+  height: 3.4rem;
+  place-items: center;
+  border-radius: 3px;
+  opacity: 0.55;
+  transition: opacity 0.2s, background-color 0.2s;
+}
+.arms-arms > button > canvas {
+  width: 135%;
+  max-width: none;
+  rotate: -32deg;
+}
+.arms-arms > button {
+  overflow: hidden;
+}
+.arms-arms > button:is(:hover, [aria-checked="true"]) {
+  opacity: 1;
+  background: rgb(var(--ivory-100) / 0.1);
+}
+.arms-arms > button[aria-checked="true"] {
+  box-shadow: inset 0 -2px 0 rgb(var(--crimson-500));
+}
+.arms-spent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.6rem;
+  margin-top: 0.6rem;
+}
+.arms-spent button {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.7rem;
+  text-align: left;
+  font-size: 15px;
+  color: rgb(var(--ivory-400));
+  text-decoration: line-through;
+  text-decoration-color: rgb(var(--crimson-600));
+  text-decoration-thickness: 2px;
+}
+.arms-spent canvas {
+  width: 5.5rem;
+  flex-shrink: 0;
+  filter: grayscale(1) brightness(0.62);
+  transition: filter 0.25s, transform 0.3s;
+}
+.arms-spent button:hover canvas {
+  filter: none;
+  transform: translateX(-6px);
+}
+
+/* ── After ── */
+.won-stone {
+  position: absolute;
+  right: 17%;
+  bottom: 6%;
+  width: min(36%, 25rem);
+}
+.won-rays {
+  position: absolute;
+  right: 3%;
+  bottom: 2%;
+  width: 64%;
+  aspect-ratio: 1.3;
+  background: repeating-conic-gradient(from 0deg at 50% 52%, rgb(255 232 180 / 0.3) 0 2deg, transparent 2deg 10deg);
+  -webkit-mask: radial-gradient(closest-side, #000 20%, transparent);
+  mask: radial-gradient(closest-side, #000 20%, transparent);
+}
+:root:not([data-life="0"]) .won-rays {
+  animation: won-rays 1.4s cubic-bezier(0.1, 0.8, 0.2, 1) backwards;
+}
+@keyframes won-rays {
+  from {
+    opacity: 0;
+    transform: scale(0.3) rotate(-24deg);
+  }
+}
+.won-word {
+  margin-top: 0.4rem;
+  line-height: 1 !important;
+  font-size: min(6rem, 21cqi);
+}
+.won-word > span {
+  display: inline-block;
+}
+:root:not([data-life="0"]) .won-word > span {
+  animation: won-letter 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
+}
+@keyframes won-letter {
+  from {
+    opacity: 0;
+    transform: translateY(-0.6em) scale(1.7);
+  }
+}
+.won-arms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.8rem;
+  margin-top: 1.2rem;
+}
+.won-arms > li {
+  width: 6.4rem;
+}
+@media (max-width: 767px) {
+  .arms {
+    margin-inline: -1rem;
+    padding-inline: 1rem;
+    border-radius: 0;
+  }
+  .cells > button {
+    flex-basis: 13.5rem;
+    grid-template-columns: 3.9rem minmax(0, 1fr);
+  }
+  .won-stone {
+    position: relative;
+    right: auto;
+    bottom: auto;
+    width: 15rem;
+    margin: 6rem auto 0;
+  }
+  .won-rays {
+    inset: 0 0 auto;
+    width: 100%;
+  }
+  .foe-none .foe-words {
+    padding-top: 16rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .foe-den,
+  .foe-beast,
+  .arms-pegs > canvas {
+    transition: none;
+  }
+}

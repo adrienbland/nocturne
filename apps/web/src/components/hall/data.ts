@@ -1,5 +1,6 @@
 import type { RpgChronicle, RpgEvent, RpgStat } from "@nocturne/shared";
 import { useQuery } from "@tanstack/react-query";
+import type { KeyboardEvent } from "react";
 import { translate } from "../../i18n";
 import { api } from "../../lib/api";
 import { getPrefs } from "../../lib/prefs";
@@ -79,4 +80,17 @@ export function entries(events: RpgEvent[]): Entry[] {
     out.set(key, g);
   }
   return [...out.values()].filter((g) => g.total).sort((a, b) => b.total - a.total);
+}
+
+/** Arrow keys go from one choice to the next, as in any group of radios. */
+export function arrows(e: KeyboardEvent<HTMLElement>) {
+  const by = ({ ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as Record<string, number>)[e.key];
+  if (!by) return;
+  const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]:not(:disabled)')];
+  const i = all.indexOf(document.activeElement as HTMLElement);
+  if (i < 0) return;
+  e.preventDefault();
+  const to = all[(i + by + all.length) % all.length]!;
+  to.focus();
+  to.click();
 }

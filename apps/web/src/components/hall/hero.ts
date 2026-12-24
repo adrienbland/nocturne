@@ -14,19 +14,19 @@ export const HERO_BOX = [-170, -548, 340, 560] as const;
 export const PARTS: Record<RpgStat, readonly [number, number, number, number]> = { arcana: [0, -444, 44, 54], dominion: [0, -338, 82, 44], forge: [0, -150, 40, 122], vitality: [84, -170, 34, 130] };
 
 const LINE = "#0a0a0c";
-interface Metal {
+export interface Metal {
   c: string;
   lit: string;
   dark: string;
   trim?: string;
 }
-const CLOTH: Metal = { c: "#4a4139", lit: "#94826f", dark: "#231e1a" };
-const LEATHER: Metal = { c: "#684733", lit: "#c0906a", dark: "#2f1f16" };
-const IRON: Metal = { c: "#6c6e79", lit: "#d3d6e0", dark: "#2b2c34" };
-const STEEL: Metal = { c: "#4a4d5a", lit: "#c2c8da", dark: "#1b1c24", trim: "#c8a562" };
-const NIGHT: Metal = { c: "#26272f", lit: "#8f97b0", dark: "#0c0c11", trim: "#edcd84" };
+export const CLOTH: Metal = { c: "#4a4139", lit: "#94826f", dark: "#231e1a" };
+export const LEATHER: Metal = { c: "#684733", lit: "#c0906a", dark: "#2f1f16" };
+export const IRON: Metal = { c: "#6c6e79", lit: "#d3d6e0", dark: "#2b2c34" };
+export const STEEL: Metal = { c: "#4a4d5a", lit: "#c2c8da", dark: "#1b1c24", trim: "#c8a562" };
+export const NIGHT: Metal = { c: "#26272f", lit: "#8f97b0", dark: "#0c0c11", trim: "#edcd84" };
 const METALS = [CLOTH, LEATHER, IRON, STEEL, NIGHT] as const;
-const GOLD: Metal = { c: "#b48f4c", lit: "#fbe7b4", dark: "#543d18" };
+export const GOLD: Metal = { c: "#b48f4c", lit: "#fbe7b4", dark: "#543d18" };
 
 const flip = (p: Path2D) => {
   const q = new Path2D();
@@ -39,9 +39,9 @@ const moved = (p: Path2D, dx: number, dy: number) => {
   return q;
 };
 /** A volume cut in one matter: light on its upper left edge, cuts on its other side. */
-function solid(g: G, p: Path2D, m: Metal, o: { cut?: number; line?: number; gap?: number; a?: number } = {}) {
+export function solid(g: G, p: Path2D, m: Metal, o: { cut?: number; line?: number; gap?: number; a?: number; box?: [number, number, number, number] } = {}) {
   fill(g, p, m.c);
-  const box: [number, number, number, number] = [-190, -560, 380, 580];
+  const box = o.box ?? [-190, -560, 380, 580];
   within(g, p, () => {
     within(g, moved(p, o.cut ?? 9, 3), () => hatch(g, p, box, { a: o.a ?? 0.95, gap: o.gap ?? 3, w: 1.1, c: m.dark, alpha: 0.85 }));
     g.lineJoin = "round";

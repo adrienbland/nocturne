@@ -26,5 +26,5 @@ export function Drawing({ id, box, draw, className = "", label }: { id: string; 
     o.observe(c);
     return () => o.disconnect();
   }, [id]);
-  return <canvas ref={ref} className={`block ${className}`} style={{ aspectRatio: `${box[2]} / ${box[3]}` }} {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })} />;
+  return <canvas ref={ref} className={`block w-full ${className}`} style={{ aspectRatio: `${box[2]} / ${box[3]}` }} {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })} />;
 }

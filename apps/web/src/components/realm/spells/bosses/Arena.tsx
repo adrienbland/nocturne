@@ -24,6 +24,8 @@ export interface ArenaHandle {
   blow(o: { from: number; to: number; spell: boolean; edge: (f: number) => { x: number; y: number; h: number; left: number } | null; burnt: (f: number) => void }): Promise<void>;
   /** Its last one. */
   slay(o: { from: number; spell: boolean; burnt: (f: number) => void }): Promise<void>;
+  /** Touched for nothing, it answers; `wild`: its bats leave it. */
+  roar(wild?: boolean): void;
   /** Straight to the end of what is playing. */
   skip(): void;
 }
@@ -170,6 +172,20 @@ export const Arena = forwardRef<ArenaHandle, { kind: BeastId; hp: number; rage: 
       sees: visible,
       hurt: () => (visible() ? spot(marks.current.hurt) : null),
       skip: () => scene.current?.stop(),
+      roar(wild) {
+        const m = mood.current;
+        if (life() < 1 || scene.current || gone.current) return;
+        sound.play("breath");
+        tremble(0.7);
+        if (wild) flock(() => spot(marks.current.mouth) ?? off, (f) => ({ x: innerWidth * (0.9 - f * 0.8), y: innerHeight * 0.1 + Math.sin(f * 9) * 60 }), 1.6, size());
+        void run(1.3, (t) => {
+          m.strike = t < 0.3 ? easeOut(t / 0.3) : 1 - easeInOut((t - 0.75) / 0.55);
+          m.recoil = Math.sin((t / 1.3) * Math.PI) * 0.12;
+        }).then(() => {
+          m.recoil = m.strike = 0;
+          paint();
+        });
+      },
       async blow({ from, to, spell, edge, burnt }) {
         const m = mood.current;
         if (life() < 1 || document.hidden || !visible()) {
@@ -267,7 +283,7 @@ export const Arena = forwardRef<ArenaHandle, { kind: BeastId; hp: number; rage: 
               trophy(g, beast.trophy);
               g.globalAlpha = 1;
             }
-            if (f > 1.15) end();
+            if (f > 0.7) end();
             else if (f > 0.5) setTimeout(() => fall(performance.now()), 120);
             else requestAnimationFrame(fall);
           };

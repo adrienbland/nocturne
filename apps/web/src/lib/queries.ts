@@ -82,6 +82,9 @@ export const actions = {
     api<BossFight>("/api/bosses", { body: b }),
   toggleSubtask: (id: string, subId: string) => api<{ rpg: XpChange | null }>(`/api/bosses/${id}/subtasks/${subId}/toggle`, { method: "POST" }),
   addSubtask: (id: string, b: { title: string; damage?: number }) => api(`/api/bosses/${id}/subtasks`, { body: b }),
+  updateBoss: (id: string, b: { title?: string; stat?: RpgStat; dueAt?: string | null; order?: string[] }) => api<BossFight>(`/api/bosses/${id}`, { method: "PATCH", body: b }),
+  updateStep: (id: string, subId: string, b: { title?: string; damage?: number }) => api<BossFight>(`/api/bosses/${id}/subtasks/${subId}`, { method: "PATCH", body: b }),
+  deleteStep: (id: string, subId: string) => api<BossFight>(`/api/bosses/${id}/subtasks/${subId}`, { method: "DELETE" }),
   deleteBoss: (id: string) => api(`/api/bosses/${id}`, { method: "DELETE" }),
 
   createHabit: (b: { name: string; stat: RpgStat }) => api<HabitItem>("/api/habits", { body: b }),

@@ -8,11 +8,12 @@ const WATER = 512;
 function water(g: CanvasRenderingContext2D, t: number, stir: number) {
   g.save();
   g.beginPath();
-  g.rect(0, WATER, W, 90);
+  // A pool, not a sheet: its edge is round, so that it can lie on any ground.
+  g.ellipse(W / 2, WATER + 36, 436, 50, 0, 0, Math.PI * 2);
   g.clip();
   g.fillStyle = "#0E0E10";
-  g.globalAlpha = 0.82;
-  g.fillRect(0, WATER, W, 90);
+  g.globalAlpha = 0.86;
+  g.fillRect(0, WATER - 20, W, 110);
   g.globalAlpha = 1;
   for (let i = 0; i < 10; i++) {
     const y = WATER + 4 + i * i * 0.72 + i * 2;

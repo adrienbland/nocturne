@@ -128,7 +128,7 @@ export function Home() {
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(20rem,100%),1fr))] items-start gap-6">
           <TodayReview />
           {d.bosses.slice(0, 2).map((b) => (
-            <BossCard key={b.id} boss={b} compact />
+            <BossCard key={b.id} boss={b} />
           ))}
         </div>
       </section>
