@@ -10,6 +10,7 @@ import { LAB_SCHEMA } from "./modules/lab.js";
 import { LANG_SCHEMA } from "./modules/lang.js";
 import { REALM_SCHEMA } from "./modules/realm.js";
 import { STUDY_SCHEMA } from "./modules/study.js";
+import { READING_SCHEMA } from "./modules/reading.js";
 
 /**
  * Ordered schema migrations. `PRAGMA user_version` stores how many have run.
@@ -384,6 +385,8 @@ export const MIGRATIONS: readonly string[] = [
   GAMES_SCHEMA,
   // The notebook of mistakes.
   STUDY_SCHEMA,
+  // Readings: webtoons, manhwas, mangas.
+  READING_SCHEMA,
 ];
 
 export function migrate(db: Database.Database): void {
