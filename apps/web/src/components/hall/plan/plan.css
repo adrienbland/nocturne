@@ -180,3 +180,35 @@
   top: -5px;
   right: -8px;
 }
+/* The "More" page: a room, its name on the edge of the floor, its doors below. */
+.more-room {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  background: linear-gradient(rgb(var(--ivory-100) / 0.05), transparent 70%), rgb(var(--ink-900));
+  box-shadow: 0 0 0 1px rgb(var(--ivory-100) / 0.12), 0 24px 40px -26px #000;
+}
+.more-view {
+  display: block;
+  position: relative;
+  color-scheme: dark;
+}
+.more-view::after {
+  content: "";
+  position: absolute;
+  inset: 45% 0 0;
+  background: linear-gradient(transparent, rgb(var(--ink-900)));
+}
+.more-name {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem 0.8rem;
+  margin-top: -1.9rem;
+  padding-inline: 1rem;
+  color: rgb(var(--ivory-50));
+}
+a.more-room:active {
+  filter: brightness(1.2);
+}
