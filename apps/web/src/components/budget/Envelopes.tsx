@@ -3,13 +3,22 @@ import { useState } from "react";
 import { useT } from "../../i18n";
 import { toast } from "../../lib/menu";
 import { Icon } from "../Icon";
-import { Dialog, Empty, Field, LoadError, Meter, PageHeader, SectionTitle, Skeleton, SwitchRow } from "../ui";
-import { addMonth, centsInput, euro, fmtDay, fmtMonth, send, thisMonth, typedCents, useAccounts, useBudgetAction, useEnvelopes } from "./data";
-import { MoveDialog, Moves, PlanDialog } from "./Plan";
+import { Dialog, Field, LoadError, PageHeader, SectionTitle, Skeleton, SwitchRow } from "../ui";
+import { addMonth, centsInput, euro, fmtMonth, send, thisMonth, typedCents, useAccounts, useBudgetAction, useEnvelopes } from "./data";
+import { MoveDialog, Moves, PlanDialog, type Pour } from "./Plan";
 import { BigMoney, CategoryDialog, MoneyInput, useCategoryName } from "./parts";
+import { fly } from "./vault/carry";
+import { Jars } from "./vault/Jars";
+import { Chest } from "./vault/pieces";
+import { Outside } from "./vault/Outside";
+import { ChestWall, chestAt } from "./vault/Wall";
 
 type Editing = { categoryId: string; envelope?: BudgetEnvelope; suggested?: number };
 
+/**
+ * The strongroom: a chest per envelope, on its shelf, filled to what is left. Money is carried from one
+ * to the other by hand; what has no chest lies on the floor in bare piles; the goals fill their jars.
+ */
 export function Envelopes() {
   const t = useT();
   const [month, setMonth] = useState(thisMonth());
@@ -18,7 +27,7 @@ export function Envelopes() {
   const [edit, setEdit] = useState<Editing | null>(null);
   const [adding, setAdding] = useState(false);
   const [planning, setPlanning] = useState(false);
-  const [moving, setMoving] = useState<string | null>(null);
+  const [pour, setPour] = useState<Pour | null>(null);
   const undoMove = useBudgetAction((id: string) => send("DELETE", `/envelopes/moves/${id}`));
   const [goal, setGoal] = useState<BudgetGoal | "new" | null>(null);
   const copy = useBudgetAction(
@@ -29,6 +38,7 @@ export function Envelopes() {
   const d = q.data;
   const left = d?.items.reduce((n, e) => n + Math.max(0, e.left), 0) ?? 0;
   const amount = d?.items.reduce((n, e) => n + e.amount, 0) ?? 0;
+  const free = d ? Math.max(0, d.income - amount) : 0;
   return (
     <>
       <PageHeader
@@ -44,77 +54,54 @@ export function Envelopes() {
           </>
         }
       />
-      <div className="mb-10 flex flex-wrap items-center gap-2">
-        <button className="pill-ghost size-10 px-0" onClick={() => setMonth(addMonth(month, -1))} aria-label={t("budget.monthBefore")}>
-          <Icon name="back" className="size-[18px]" />
-        </button>
-        <h2 className="title min-w-[8.5rem] text-center text-[19px] first-letter:uppercase" aria-live="polite">
-          {fmtMonth(month)}
-        </h2>
-        <button className="pill-ghost size-10 px-0" onClick={() => setMonth(addMonth(month, 1))} aria-label={t("budget.monthAfter")}>
-          <Icon name="back" className="size-[18px] rotate-180" />
-        </button>
-        {month !== thisMonth() && (
-          <button className="link relative before:absolute before:-inset-x-1 before:-inset-y-2.5 ml-1" onClick={() => setMonth(thisMonth())}>
-            {t("budget.thisMonth")}
-          </button>
-        )}
-        {!!d?.items.length && (
-          <button className="link relative before:absolute before:-inset-x-1 before:-inset-y-2.5 sm:ml-auto" onClick={() => copy.mutate(undefined)} disabled={copy.isPending}>
-            {t("budget.copyMonth")}
-          </button>
-        )}
-      </div>
       {!d ? (
         <Skeleton className="h-80" />
       ) : (
-        <div className={`space-y-16 ${q.isPlaceholderData ? "opacity-60" : ""}`}>
-          {!d.items.length ? (
-            <Empty title={t("budget.noEnvelopes")}>{t("budget.noEnvelopesLead")}</Empty>
-          ) : (
-            <section>
-              <BigMoney cents={left} className="text-[clamp(3.6rem,9vw,6.5rem)] text-ivory-50" />
-              <p className="voice mb-10 mt-4 max-w-[44ch] text-[17px] text-ivory-300">
-                {t("budget.envelopesLine", { amount: euro(amount, { round: true }) })} {d.income > 0 && (amount <= d.income ? t("budget.envelopesFree", { amount: euro(d.income - amount, { round: true }) }) : t("budget.envelopesOver", { amount: euro(amount - d.income, { round: true }) }))}
-              </p>
-              <ul>
-                {[...d.items]
-                  .sort((a, b) => Number(b.left < 0) - Number(a.left < 0) || b.amount - a.amount)
-                  .map((e) => (
-                    <EnvelopeRow key={e.categoryId} e={e} name={name(e.categoryId)} onEdit={() => setEdit({ categoryId: e.categoryId, envelope: e })} onMove={() => setMoving(e.categoryId)} />
-                  ))}
-              </ul>
-              {d.moves.length > 0 && (
-                <div className="mt-8">
-                  <h3 className="mb-1 text-sm font-medium text-ivory-200">{t("budget.moves")}</h3>
-                  <Moves moves={d.moves} onUndo={(id) => undoMove.mutate(id)} />
+        <div className={`space-y-20 transition-opacity ${q.isPlaceholderData ? "opacity-60" : ""}`}>
+          <section>
+            <div className="mb-14 flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
+              {d.items.length > 0 ? (
+                <div>
+                  <BigMoney cents={left} className="text-[clamp(3.4rem,7vw,5.6rem)] text-ivory-50" />
+                  <p className="voice mt-3 max-w-[46ch] text-[16px] text-ivory-300">
+                    {t("budget.envelopesLine", { amount: euro(amount, { round: true }) })} {d.income > 0 && amount > d.income && t("budget.envelopesOver", { amount: euro(amount - d.income, { round: true }) })}
+                  </p>
                 </div>
+              ) : (
+                <span />
               )}
-            </section>
-          )}
-          {d.outside.length > 0 && (
-            <section>
-              <SectionTitle>{t("budget.outside")}</SectionTitle>
-              <ul className="grid gap-x-16 lg:grid-cols-2">
-                {d.outside.map((o) => (
-                  <li key={o.categoryId ?? "none"} className="flex min-h-12 items-center gap-4 border-b border-ivory-100/[.075] text-[15px]">
-                    <span className="min-w-0 flex-1 truncate text-ivory-200">{name(o.categoryId)}</span>
-                    <span className="num text-right text-ivory-100">
-                      {euro(o.spent, { round: true })}
-                      {o.average > 0 && <span className="block text-[13px] text-ivory-500">{t("budget.averageShort", { amount: euro(o.average, { round: true }) })}</span>}
-                    </span>
-                    {o.categoryId ? (
-                      <button className="pill-ghost w-20 px-0" onClick={() => setEdit({ categoryId: o.categoryId!, suggested: o.average || o.spent })} aria-label={t("budget.makeEnvelopeFor", { name: name(o.categoryId) })}>
-                        {t("budget.makeEnvelope")}
-                      </button>
-                    ) : (
-                      <span className="w-20" />
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                {!!d.items.length && (
+                  <button className="link relative mr-3 before:absolute before:-inset-x-1 before:-inset-y-2.5" onClick={() => copy.mutate(undefined)} disabled={copy.isPending}>
+                    {t("budget.copyMonth")}
+                  </button>
+                )}
+                {month !== thisMonth() && (
+                  <button className="link relative mr-3 before:absolute before:-inset-x-1 before:-inset-y-2.5" onClick={() => setMonth(thisMonth())}>
+                    {t("budget.thisMonth")}
+                  </button>
+                )}
+                <div className="panel-quiet flex items-center rounded-[7px] p-[3px]">
+                  <button className="pill-ghost size-10 px-0" onClick={() => setMonth(addMonth(month, -1))} aria-label={t("budget.monthBefore")}>
+                    <Icon name="back" className="size-[18px]" />
+                  </button>
+                  <h2 className="title min-w-[8.5rem] text-center text-[17px] first-letter:uppercase" aria-live="polite">
+                    {fmtMonth(month)}
+                  </h2>
+                  <button className="pill-ghost size-10 px-0" onClick={() => setMonth(addMonth(month, 1))} aria-label={t("budget.monthAfter")}>
+                    <Icon name="back" className="size-[18px] rotate-180" />
+                  </button>
+                </div>
+              </div>
+            </div>
+            {!d.items.length ? (
+              <FirstChests onPlan={() => setPlanning(true)} />
+            ) : (
+              <ChestWall key={month} d={d} month={month} free={free} onEdit={(e) => setEdit({ categoryId: e.categoryId, envelope: e })} onPour={setPour} onNew={() => setAdding(true)} />
+            )}
+            {d.moves.length > 0 && <Moves moves={d.moves} onUndo={(id) => undoMove.mutate(id)} />}
+          </section>
+          {d.outside.length > 0 && <Outside items={d.outside} onChest={(o) => setEdit({ categoryId: o.categoryId!, suggested: o.average || o.spent })} month={month} />}
           <section>
             <SectionTitle
               action={
@@ -125,48 +112,45 @@ export function Envelopes() {
             >
               {t("budget.goals")}
             </SectionTitle>
-            {!d.goals.length ? <p className="max-w-[52ch] text-sm leading-relaxed text-ivory-400">{t("budget.noGoals")}</p> : <ul>{d.goals.map((g) => <GoalRow key={g.id} g={g} onEdit={() => setGoal(g)} />)}</ul>}
+            <Jars goals={d.goals} onEdit={setGoal} onNew={() => setGoal("new")} />
           </section>
         </div>
       )}
       {adding && <CategoryDialog title={t("budget.newEnvelope")} kinds={["expense"]} allowNone={false} onPick={(id) => id && setEdit({ categoryId: id, envelope: d?.items.find((e) => e.categoryId === id), suggested: d?.outside.find((o) => o.categoryId === id)?.average })} onClose={() => setAdding(false)} />}
       {edit && <EnvelopeDialog key={edit.categoryId} {...edit} month={month} name={name(edit.categoryId)} onClose={() => setEdit(null)} />}
       {planning && <PlanDialog month={month} onClose={() => setPlanning(false)} />}
-      {moving && d && <MoveDialog month={month} items={d.items} to={moving} onClose={() => setMoving(null)} />}
+      {pour && d && <MoveDialog month={month} items={d.items} free={free} {...pour} onClose={() => setPour(null)} onDone={(from, to) => void fly(chestAt(from), chestAt(to))} />}
       {goal && <GoalDialog g={goal === "new" ? null : goal} onClose={() => setGoal(null)} />}
     </>
   );
 }
 
-function EnvelopeRow({ e, name, onEdit, onMove }: { e: BudgetEnvelope; name: string; onEdit: () => void; onMove: () => void }) {
+/** Nothing on the shelf yet: three chests wait, traced. */
+function FirstChests({ onPlan }: { onPlan: () => void }) {
   const t = useT();
-  const total = e.amount + e.carried + e.moved;
-  const over = e.left < 0;
-  const low = !over && total > 0 && e.spent >= total * 0.9;
   return (
-    <li className="row relative">
-      <button className="group block w-full py-4 text-left" onClick={onEdit}>
-        <span className="flex items-baseline justify-between gap-4">
-          <span className="min-w-0 truncate text-[17px] text-ivory-100 group-hover:text-ivory-50">{name}</span>
-          <span className={`num shrink-0 text-[17px] ${over ? "text-loss-500" : "text-ivory-50"}`}>{over ? t("budget.overBy", { amount: euro(-e.left) }) : t("budget.leftOf", { amount: euro(e.left) })}</span>
-        </span>
-        <span className="my-2.5 block">
-          <Meter value={total > 0 ? e.spent / total : e.spent > 0 ? 1 : 0} label={name} tone={over ? "ember" : "ivory"} className="h-2.5" />
-        </span>
-        <span className="num flex min-h-6 flex-wrap items-center gap-x-4 pr-28 text-[13px] text-ivory-400">
-          <span>{t("budget.spentOf", { spent: euro(e.spent), amount: euro(e.amount) })}</span>
-          {e.moved !== 0 && <span>{t(e.moved > 0 ? "budget.movedIn" : "budget.movedOut", { amount: euro(Math.abs(e.moved)) })}</span>}
-          {low && <span className="text-ember-400">{t(e.left ? "budget.nearlyEmpty" : "budget.emptyNow")}</span>}
-          {e.carry && <span>{e.carried ? t("budget.carried", { amount: euro(e.carried, { sign: true }) }) : t("budget.carryOn")}</span>}
+    <div>
+      <button type="button" className="v-host group block w-full text-left" onClick={onPlan} tabIndex={-1} aria-hidden="true">
+        <span className="v-wall opacity-55 grayscale transition-[opacity,filter] duration-300 group-hover:opacity-100 group-hover:grayscale-0">
+          {[190, 250, 210].map((w, i) => (
+            <span key={w} className={`v-seat ${i ? "max-sm:hidden" : ""}`} style={{ flexBasis: w }}>
+              <span className="mx-auto block" style={{ maxWidth: w }}>
+                <Chest level={[0.35, 0.8, 0.55][i]!} seed={i} />
+              </span>
+              <span className="v-ledge block" />
+            </span>
+          ))}
         </span>
       </button>
-      {/* Beside the figures, not inside the button that opens the envelope. */}
-      <button className={`${over ? "pill-line" : "pill-ghost text-ivory-400"} absolute bottom-1.5 right-0 h-9 text-[13px]`} onClick={onMove} aria-label={t("budget.moveTo", { name })}>
-        {t(over ? "budget.cover" : "budget.feed")}
+      <p className="display mt-8 text-[clamp(1.4rem,2.6vw,2rem)] text-ivory-50">{t("budget.noEnvelopes")}</p>
+      <p className="voice mt-3 max-w-[46ch] text-[18px] text-ivory-300">{t("budget.noEnvelopesLead")}</p>
+      <button className="pill-red mt-6" onClick={onPlan}>
+        {t("budget.prepare")}
       </button>
-    </li>
+    </div>
   );
 }
+
 function EnvelopeDialog({ categoryId, envelope, suggested, month, name, onClose }: Editing & { month: string; name: string; onClose: () => void }) {
   const t = useT();
   const [amount, setAmount] = useState(envelope ? centsInput(envelope.amount) : suggested ? centsInput(Math.round(suggested / 500) * 500) : "");
@@ -201,26 +185,6 @@ function EnvelopeDialog({ categoryId, envelope, suggested, month, name, onClose 
   );
 }
 
-function GoalRow({ g, onEdit }: { g: BudgetGoal; onEdit: () => void }) {
-  const t = useT();
-  const done = g.saved >= g.target;
-  return (
-    <li className="row">
-      <button className="group block w-full py-4 text-left" onClick={onEdit}>
-        <span className="flex items-baseline justify-between gap-4 text-[17px]">
-          <span className="min-w-0 truncate text-ivory-100 group-hover:text-ivory-50">{g.name}</span>
-          <span className="num shrink-0 text-ivory-50">
-            {euro(g.saved, { round: true })} <span className="text-ivory-500">/ {euro(g.target, { round: true })}</span>
-          </span>
-        </span>
-        <span className="my-2.5 block">
-          <Meter value={g.saved / g.target} label={g.name} tone={done ? "sage" : "ivory"} className="h-2.5" />
-        </span>
-        <span className="text-[13px] text-ivory-400">{done ? t("budget.goalDone") : g.monthly && g.reach ? `${t("budget.goalReach", { amount: euro(g.monthly, { round: true }), month: fmtMonth(g.reach) })} ${g.perMonth && g.monthly < g.perMonth ? t("budget.goalShort", { amount: euro(g.perMonth, { round: true }), date: fmtDay(g.date!, { day: "numeric", month: "long", year: "numeric" }) }) : ""}` : g.perMonth ? t("budget.goalMonthly", { amount: euro(g.perMonth, { round: true }), date: fmtDay(g.date!, { day: "numeric", month: "long", year: "numeric" }) }) : t("budget.goalNoDate", { amount: euro(g.target - g.saved, { round: true }) })}</span>
-      </button>
-    </li>
-  );
-}
 function GoalDialog({ g, onClose }: { g: BudgetGoal | null; onClose: () => void }) {
   const t = useT();
   const accounts = (useAccounts().data ?? []).filter((a) => !a.archived && a.kind !== "credit");

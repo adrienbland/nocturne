@@ -1,10 +1,11 @@
 import type { BudgetEnvelope } from "@nocturne/shared";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { useT } from "../../i18n";
 import { Icon } from "../Icon";
-import { Dialog, Field, Skeleton } from "../ui";
+import { Dialog, FlipList, Skeleton } from "../ui";
 import { addMonth, centsInput, euro, fmtMonth, send, typedCents, useBudgetAction, useCategories, useEnvelopes, useOverview, useRecurring } from "./data";
 import { CategoryDialog, MoneyInput, useCategoryName } from "./parts";
+import { Chest, Purse } from "./vault/pieces";
 
 /** To the next 5 euros: nobody plans 187,43 €. */
 const round5 = (cents: number) => Math.ceil(cents / 500) * 500;
@@ -118,22 +119,38 @@ export function PlanDialog({ month, onClose }: { month: string; onClose: () => v
   );
 }
 
-/** Takes from an envelope that has some left to feed another. */
-export function MoveDialog({ month, items, to, onClose }: { month: string; items: BudgetEnvelope[]; to: string; onClose: () => void }) {
+/** Where the money comes from (an envelope, or FREE: what no envelope holds) and where it goes. */
+export const FREE = "free";
+export interface Pour {
+  to: string;
+  from?: string;
+}
+/** From one chest to another: the two stand face to face and their levels move with the amount. */
+export function MoveDialog({ month, items, to, from: first, free = 0, onClose, onDone }: Pour & { month: string; items: BudgetEnvelope[]; free?: number; onClose: () => void; onDone?: (from: string, to: string) => void }) {
   const t = useT();
   const { name } = useCategoryName();
   const target = items.find((e) => e.categoryId === to)!;
-  const givers = items.filter((e) => e.categoryId !== to && e.left > 0).sort((a, b) => b.left - a.left);
-  const [from, setFrom] = useState(givers[0]?.categoryId ?? "");
-  const giver = givers.find((e) => e.categoryId === from);
-  const [amount, setAmount] = useState(target.left < 0 ? centsInput(Math.min(-target.left, givers[0]?.left ?? 0)) : "");
+  const givers = [...items.filter((e) => e.categoryId !== to && e.left > 0).sort((a, b) => b.left - a.left).map((e) => ({ id: e.categoryId, left: e.left, of: e.amount + e.carried + e.moved })), ...(free > 0 ? [{ id: FREE, left: free, of: free }] : [])];
+  const nameOf = (id: string) => (id === FREE ? t("vault.freeName") : name(id));
+  const [from, setFrom] = useState(first && givers.some((g) => g.id === first) ? first : (givers[0]?.id ?? ""));
+  const giver = givers.find((e) => e.id === from);
+  const short = Math.max(0, -target.left);
+  const [amount, setAmount] = useState(short ? centsInput(Math.min(short, giver?.left ?? 0)) : "");
   const cents = typedCents(amount) ?? 0;
   const ok = !!giver && cents > 0 && cents <= giver.left;
-  const save = useBudgetAction(() => send("POST", "/envelopes/move", { month, from, to, cents }), onClose);
+  const save = useBudgetAction(
+    () => (from === FREE ? send("PUT", `/envelopes/${to}`, { month, amount: target.amount + cents, only: true }) : send("POST", "/envelopes/move", { month, from, to, cents })),
+    () => (onClose(), onDone?.(from, to)),
+  );
+  const max = giver?.left ?? 0;
+  const moved = Math.min(Math.max(0, cents), max);
+  const total = target.amount + target.carried + target.moved;
+  const quick = [...new Set([...(short && short <= max ? [short] : []), 500, 1000, 2000, 5000].filter((v) => v <= max)), ...(max > 0 ? [max] : [])];
   return (
     <Dialog
       title={t("budget.moveTo", { name: name(to) })}
       onClose={onClose}
+      wide
       footer={
         <button className="pill-red" form="move" disabled={!ok || save.isPending}>
           {t("budget.move")}
@@ -143,20 +160,46 @@ export function MoveDialog({ month, items, to, onClose }: { month: string; items
       {!givers.length ? (
         <p className="text-sm leading-relaxed text-ivory-300">{t("budget.noGiver")}</p>
       ) : (
-        <form id="move" className="space-y-5" onSubmit={(e) => (e.preventDefault(), ok && save.mutate(undefined))}>
-          {target.left < 0 && <p className="text-sm text-ivory-300">{t("budget.toCover", { amount: euro(-target.left) })}</p>}
-          <MoneyInput big autoFocus value={amount} onChange={setAmount} aria-label={t("budget.amount")} />
-          <Field label={t("budget.takeFrom")}>
-            <select className="field" value={from} onChange={(e) => setFrom(e.target.value)}>
-              {givers.map((e) => (
-                <option key={e.categoryId} value={e.categoryId}>
-                  {name(e.categoryId)}, {t("budget.leftOf", { amount: euro(e.left) })}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <p className={`text-[13px] ${cents > (giver?.left ?? 0) ? "text-ember-400" : "text-ivory-400"}`} role="status">
-            {giver && cents > giver.left ? t("budget.tooMuch", { amount: euro(giver.left) }) : giver && cents > 0 ? t("budget.afterMove", { from: name(from), a: euro(giver.left - cents), to: name(to), b: euro(target.left + cents) }) : ""}
+        <form id="move" className="space-y-6" onSubmit={(e) => (e.preventDefault(), ok && save.mutate(undefined))}>
+          <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-x-3 pt-9 sm:gap-x-6">
+            <div>
+              {from === FREE ? <Purse className="mx-auto w-1/2 max-w-[9rem]" /> : <Chest level={giver ? (giver.left - moved) / Math.max(1, giver.of) : 0} seed={2} open={moved > 0} />}
+              <span className="v-ledge block" />
+            </div>
+            <Icon name="back" className="mb-10 size-6 rotate-180 text-ivory-400" />
+            <div>
+              <Chest level={Math.max(0, target.left + moved) / Math.max(1, total + moved)} over={target.left + moved < 0} seed={5} open={moved > 0 && target.left + moved >= 0} />
+              <span className="v-ledge block" />
+            </div>
+            <div className="min-w-0 pt-3">
+              <select className="field" value={from} onChange={(e) => setFrom(e.target.value)} aria-label={t("budget.takeFrom")}>
+                {givers.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {nameOf(e.id)}
+                  </option>
+                ))}
+              </select>
+              <p className="figure mt-3 text-[1.9rem] text-ivory-100">{euro(max - moved)}</p>
+            </div>
+            <span />
+            <div className="min-w-0 pt-3">
+              <p className="flex h-10 items-center truncate text-[15px] font-semibold text-ivory-100">{name(to)}</p>
+              <p className={`figure mt-3 text-[1.9rem] ${target.left + moved < 0 ? "text-loss-500" : "text-ivory-50"}`}>{euro(target.left + moved)}</p>
+            </div>
+          </div>
+          <input type="range" className="v-range" min={0} max={max} step={100} value={moved} onChange={(e) => setAmount(centsInput(Number(e.target.value) + 100 > max ? max : Number(e.target.value)))} aria-label={t("budget.amount")} aria-valuetext={euro(moved)} style={{ "--f": max ? moved / max : 0 } as CSSProperties} />
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="w-36">
+              <MoneyInput autoFocus value={amount} onChange={setAmount} aria-label={t("budget.amount")} />
+            </span>
+            {quick.map((v) => (
+              <button key={v} type="button" className="pill-line num px-3.5" aria-pressed={v === cents} onClick={() => setAmount(centsInput(v))}>
+                {v === short ? t("vault.justEnough", { amount: euro(v) }) : v === max ? t("vault.allOf", { amount: euro(v) }) : euro(v, { round: true })}
+              </button>
+            ))}
+          </div>
+          <p className={`min-h-5 text-[13px] ${cents > max ? "text-ember-400" : "text-ivory-400"}`} role="status">
+            {giver && cents > giver.left ? t("budget.tooMuch", { amount: euro(giver.left) }) : giver && cents > 0 ? t("budget.afterMove", { from: nameOf(from), a: euro(giver.left - cents), to: name(to), b: euro(target.left + cents) }) : from === FREE ? t("vault.freeHint") : ""}
           </p>
         </form>
       )}
@@ -164,20 +207,29 @@ export function MoveDialog({ month, items, to, onClose }: { month: string; items
   );
 }
 
+/** What went from one chest to another this month, on slips one can take back. */
 export function Moves({ moves, onUndo }: { moves: { id: string; from: string; to: string; cents: number }[]; onUndo: (id: string) => void }) {
   const t = useT();
   const { name } = useCategoryName();
   return (
-    <ul>
-      {moves.map((m) => (
-        <li key={m.id} className="row flex items-center gap-4 py-1.5 text-[15px] text-ivory-300">
-          <span className="min-w-0 flex-1">{t("budget.moved", { from: name(m.from), to: name(m.to) })}</span>
-          <span className="num text-ivory-100">{euro(m.cents)}</span>
-          <button className="pill-ghost size-10 px-0 text-ivory-500" onClick={() => onUndo(m.id)} aria-label={t("budget.undoMove", { from: name(m.from), to: name(m.to) })} title={t("budget.undo")}>
-            <Icon name="trash" className="size-4" />
-          </button>
-        </li>
-      ))}
-    </ul>
+    <div className="mt-9">
+      <h3 className="mb-3 text-sm font-medium text-ivory-200">{t("budget.moves")}</h3>
+      <FlipList as="ul" className="flex flex-wrap gap-2.5">
+        {moves.map((m) => (
+          <li key={m.id} className="panel flex items-center gap-3 py-1 pl-4 pr-1 text-[14px] text-ivory-300">
+            <span>{name(m.from)}</span>
+            <span className="num flex items-center gap-1.5 text-ivory-50">
+              <Icon name="back" className="size-3.5 rotate-180 text-ivory-500" />
+              {euro(m.cents)}
+              <Icon name="back" className="size-3.5 rotate-180 text-ivory-500" />
+            </span>
+            <span>{name(m.to)}</span>
+            <button className="pill-ghost relative z-[1] size-10 px-0 text-ivory-500" onClick={() => onUndo(m.id)} aria-label={t("budget.undoMove", { from: name(m.from), to: name(m.to) })} title={t("budget.undo")}>
+              <Icon name="refresh" className="size-4 -scale-x-100" />
+            </button>
+          </li>
+        ))}
+      </FlipList>
+    </div>
   );
 }
