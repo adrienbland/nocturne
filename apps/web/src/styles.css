@@ -1041,7 +1041,7 @@ select optgroup {
    Every colour of the app, as "R G B" (src/lib/palette.js has the charter). A theme gives them again.
    `.night` keeps its dark plate on the ivory paper: a scene, a terminal, an engraving. */
 :root,
-:root[data-theme="ivory"] :is(.night, .cm-editor, .xterm, [class*="bg-[#09080c]"], .rl, .bg-ink-950:has(> canvas), .bg-ink-950:has(> * > canvas)) {
+:root[data-theme="ivory"] :is(.night, .cm-editor, .xterm, [class*="bg-[#09080c]"], .rl, .bg-ink-950:where(:not(body)):has(> canvas), .bg-ink-950:where(:not(body)):has(> * > canvas)) {
   --shade: 1;
   --ink-950: 14 14 16;
   --ink-900: 23 23 26;
@@ -1275,7 +1275,7 @@ select optgroup {
   --moon-light: rgb(255 252 240 / 0.95) !important;
   --sky-tint: rgb(196 150 62 / 0.16) !important;
 }
-:root[data-theme="ivory"] :is(.night, .cm-editor, .xterm, [class*="bg-[#09080c]"], .rl, .bg-ink-950:has(> canvas), .bg-ink-950:has(> * > canvas)) {
+:root[data-theme="ivory"] :is(.night, .cm-editor, .xterm, [class*="bg-[#09080c]"], .rl, .bg-ink-950:where(:not(body)):has(> canvas), .bg-ink-950:where(:not(body)):has(> * > canvas)) {
   color-scheme: dark;
   color: rgb(var(--ivory-100));
 }
