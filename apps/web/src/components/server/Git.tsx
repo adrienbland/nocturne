@@ -21,6 +21,7 @@ import { useCalendar, Year } from "../forge/Year";
 import type { Source } from "../forge/tree/api";
 import { tell } from "../realm/moments";
 import { InRoom } from "../rooms/Room";
+import { Habits, Tray, useDraft, useHabits } from "../forge/smith/Mould";
 import { Shield } from "../forge/smith/Shield";
 import { strike } from "../forge/smith/strike";
 import "../forge/smith/smith.css";
@@ -179,8 +180,12 @@ function RepoView({ repo, file, onBack }: { repo: Repo; file: string | null; onB
   const status = useQuery({ queryKey: ["git", repo.name, "status"], queryFn: () => api<Repo & { files: FileState[] }>(`/api/git/${repo.name}/status`), refetchInterval: 15_000 });
   const state = useGitState(repo.name);
   const [shown, setShown] = useState<Shown>(null);
-  const [message, setMessage] = useState("");
-  const [amend, setAmend] = useState(false);
+  const [draft, setDraft] = useDraft(`nocturne.git.draft.${repo.name}`);
+  // Redoing the last commit has its own text: the one begun waits.
+  const [again, setAgain] = useState<string | null>(null);
+  const amend = again !== null;
+  const message = again ?? draft;
+  const setMessage = amend ? setAgain : setDraft;
   // The trained model writes a first message; what is committed in the end teaches it.
   const writer = useJobs().data?.some((j) => j.job === "commit" && j.line?.model);
   const idea = useRef<string | null>(null);
@@ -210,7 +215,7 @@ function RepoView({ repo, file, onBack }: { repo: Repo; file: string | null; onB
         const n = sending.current;
         if (n) strike({ title: t(n === 1 ? "smith.commit" : "smith.commits", { n }), line: t("smith.sent.branch", { branch: status.data?.branch ?? "" }) });
       }
-      if (b.action === "commit" || b.action === "amend") (setMessage(""), setAmend(false), setShown(null));
+      if (b.action === "commit" || b.action === "amend") (b.action === "commit" ? setDraft("") : setAgain(null), setShown(null));
       if (far()) toast(t("tree.done"));
     },
     onError: (e) => {
@@ -273,6 +278,7 @@ function RepoView({ repo, file, onBack }: { repo: Repo; file: string | null; onB
         : { title: t("git.discard"), lead: t("git.discardConfirm", { file: f }), run: () => act({ action: "discard", files: [f] }) },
     );
   const source: Source = { kind: "local", name: repo.name, ...(slug ? { web: (h: string) => `https://github.com/${slug}/commit/${h}` } : {}) };
+  const habits = useHabits(source);
   const start = new URLSearchParams(useSearch()).get("commit");
   const openCommit = (h: string) => go(`/git?repo=${encodeURIComponent(repo.name)}&commit=${h}`);
   const commit = (push: boolean) => (push && (sending.current = (status.data?.ahead ?? 0) + (amend ? 0 : 1)), act(amend ? { action: "amend", message } : { action: "commit", message }, ...(push ? [{ action: "push" }] : [])));
@@ -368,24 +374,37 @@ function RepoView({ repo, file, onBack }: { repo: Repo; file: string | null; onB
       {tab === "aside" && g && <Aside repo={repo.name} state={g} act={act} dirty={files.length > 0} />}
       {tab === "work" && (
         <div className="grid gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
-          <div className="min-w-0 space-y-6">
-            <FileList
+          <div className="min-w-0 space-y-4">
+            <Tray
               title={t("git.changes", { n: unstaged.length })}
               files={unstaged}
               can={can}
+              shown={shown?.kind === "file" && !shown.staged ? shown.path : null}
               actions={[
-                ["+", t("git.stage"), (p) => act({ action: "stage", files: [p] })],
                 ["↺", t("git.discard"), discard],
+                ["+", t("git.stage"), (p) => act({ action: "stage", files: [p] })],
               ]}
-              onOpen={(f) => open(f, false)}
+              onOpen={(p) => open(files.find((f) => f.path === p)!, false)}
+              onDropped={(p) => act({ action: "unstage", files: [p] })}
               all={unstaged.length ? [t("git.stageAll"), () => act({ action: "stage" })] : null}
-              empty={status.data && !files.length ? t("forge.clean") : null}
+              empty={status.data && (files.length ? t("smith.git.allIn") : t("forge.clean"))}
             />
-            {staged.length > 0 && (
-              <FileList title={t("git.staged", { n: staged.length })} files={staged} can={can} actions={[["−", t("git.unstage"), (p) => act({ action: "unstage", files: [p] })]]} onOpen={(f) => open(f, true)} all={[t("git.unstageAll"), () => act({ action: "unstage" })]} />
+            {files.length > 0 && (
+              <Tray
+                hot
+                title={t("git.staged", { n: staged.length })}
+                files={staged}
+                can={can}
+                shown={shown?.kind === "file" && shown.staged ? shown.path : null}
+                actions={[["−", t("git.unstage"), (p) => act({ action: "unstage", files: [p] })]]}
+                onOpen={(p) => open(files.find((f) => f.path === p)!, true)}
+                onDropped={(p) => act({ action: "stage", files: [p] })}
+                all={staged.length ? [t("git.unstageAll"), () => act({ action: "unstage" })] : null}
+                empty={t(wide ? "smith.git.drop" : "smith.git.put")}
+              />
             )}
             {(files.length > 0 || amend || (last && !last.pushed)) && (
-              <form onSubmit={(e) => (e.preventDefault(), commit(false))}>
+              <form className="paper p-4 sm:p-5" onSubmit={(e) => (e.preventDefault(), commit(false))}>
                 <label htmlFor="commit-msg" className="sr-only">
                   {t("git.message")}
                 </label>
@@ -398,8 +417,9 @@ function RepoView({ repo, file, onBack }: { repo: Repo; file: string | null; onB
                   onKeyDown={(e) => e.key === "Enter" && (e.ctrlKey || e.metaKey) && e.currentTarget.form?.requestSubmit()}
                   disabled={!can}
                 />
+                <Habits list={habits} message={message} onChange={setMessage} disabled={!can} />
                 {last && !last.pushed && !g?.operation && (
-                  <SwitchRow label={t("forge.git.amend")} hint={last.message.split("\n")[0]} checked={amend} disabled={!can} onChange={(v) => (setAmend(v), setMessage(v ? last.message : ""))} />
+                  <SwitchRow label={t("forge.git.amend")} hint={last.message.split("\n")[0]} checked={amend} disabled={!can} onChange={(v) => setAgain(v ? last.message : null)} />
                 )}
                 <div className="mt-2 flex flex-wrap gap-2">
                   <button className="pill-red" disabled={!can || !message.trim() || run.isPending || (!amend && !staged.length)}>
@@ -436,64 +456,6 @@ function RepoView({ repo, file, onBack }: { repo: Repo; file: string | null; onB
       )}
       {pulling !== null && slug && <NewPull slug={slug} head={pulling} onClose={() => setPulling(null)} />}
     </>
-  );
-}
-
-function FileList({
-  title,
-  files,
-  can,
-  actions,
-  onOpen,
-  all,
-  empty,
-}: {
-  title: string;
-  files: FileState[];
-  can: boolean;
-  actions: [string, string, (path: string) => void][];
-  onOpen: (f: FileState) => void;
-  all: [string, () => void] | null;
-  empty?: string | null;
-}) {
-  return (
-    <section>
-      <header className="flex items-center justify-between border-b border-ink-700/80 pb-2 text-sm">
-        <span className="font-semibold text-ivory-100">{title}</span>
-        {all && can && (
-          <button className="link -my-2 min-h-10" onClick={all[1]}>
-            {all[0]}
-          </button>
-        )}
-      </header>
-      {empty && <p className="py-3 text-sm text-ivory-400">{empty}</p>}
-      <ul className="max-h-72 overflow-y-auto">
-        {files.map((f) => (
-          <li key={f.path} className="group flex items-center gap-1 text-sm hover:bg-ink-800/50">
-            <span
-              className={`num w-6 shrink-0 text-xs ${f.code.includes("?") ? "text-sage-400" : f.code.includes("D") ? "text-crimson-400" : "text-ember-400"}`}
-            >
-              {f.code === "??" ? "N" : f.code.replace(/\./g, "").slice(0, 1)}
-            </span>
-            <button className="min-h-10 min-w-0 flex-1 truncate text-left text-ivory-200 lg:min-h-8" onClick={() => onOpen(f)} title={f.path}>
-              {f.path}
-            </button>
-            {can &&
-              actions.map(([sym, label, run]) => (
-                <button
-                  key={label}
-                  className="grid size-10 place-items-center text-base text-ivory-400 opacity-0 hover:text-ivory-50 focus:opacity-100 group-hover:opacity-100 lg:size-8 [@media(hover:none)]:opacity-100"
-                  onClick={() => run(f.path)}
-                  aria-label={`${label} ${f.path}`}
-                  title={label}
-                >
-                  {sym}
-                </button>
-              ))}
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }
 

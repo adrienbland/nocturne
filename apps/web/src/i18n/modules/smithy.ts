@@ -62,6 +62,11 @@ export const fr = {
   "smith.git.fetched": "{n} dépôts à jour avec leur serveur",
   "smith.git.year": "Les braises de l'année",
   "smith.git.week": "Par jour de la semaine",
+  "smith.git.allIn": "Tout est dans le creuset.",
+  "smith.git.drop": "Glisse ici les fichiers du prochain commit, ou appuie sur +.",
+  "smith.git.put": "Appuie sur + pour choisir les fichiers du prochain commit.",
+  "smith.git.first": "Longueur de la première ligne",
+  "smith.git.length": "{n} sur 72",
 };
 export const en: Record<keyof typeof fr, string> = {
   "room.smithy": "The smithy",
@@ -126,4 +131,9 @@ export const en: Record<keyof typeof fr, string> = {
   "smith.git.fetched": "{n} repositories checked with their server",
   "smith.git.year": "The embers of the year",
   "smith.git.week": "By day of the week",
+  "smith.git.allIn": "Everything is in the crucible.",
+  "smith.git.drop": "Drag here the files of the next commit, or press +.",
+  "smith.git.put": "Press + to choose the files of the next commit.",
+  "smith.git.first": "Length of the first line",
+  "smith.git.length": "{n} of 72",
 };

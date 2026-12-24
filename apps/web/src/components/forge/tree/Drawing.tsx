@@ -262,8 +262,11 @@ const Lanes = memo(function Lanes({ model: m, data, edges, size, first, last, wi
     return <path key={`${e.from}-${i}`} d={edgePath(e, size, top, n, first, last)} style={{ stroke: toneOf(e.tone) }} strokeWidth={bright ? 3 : 1.8} strokeOpacity={lit ? (bright ? 1 : 0.34) : 1} strokeDasharray={child === WORK || stash.has(child) ? "2 4" : undefined} />;
   };
   const dots = [];
+  const now = Date.now() / 1000;
   for (let r = first; r <= last; r++) {
     const c = list[r]!;
+    // Still hot: the iron of a commit cools in a day.
+    const warm = c.h === WORK ? 0 : 1 - (now - c.t) / 86_400;
     const s = g.strands[g.strand[r]!]!;
     const x = laneX(g.lane[r]!, W);
     const y = r * H + H / 2 - top;
@@ -273,6 +276,12 @@ const Lanes = memo(function Lanes({ model: m, data, edges, size, first, last, wi
     const head = data.head?.h === c.h;
     dots.push(
       <g key={c.h} opacity={faint ? 0.45 : 1}>
+        {warm > 0 && (
+          <>
+            <circle cx={x} cy={y} r={R + (R > 6 ? 8 : 6)} fill="#F0702C" fillOpacity={0.05 + warm * 0.13} />
+            <circle cx={x} cy={y} r={R + (R > 6 ? 5 : 3.5)} fill="#F0853A" fillOpacity={0.08 + warm * 0.24} />
+          </>
+        )}
         {head && <circle cx={x} cy={y} r={(m.merge[r] ? 6 : R) + 3.5} fill="none" strokeWidth={1.6} style={{ stroke: tone }} strokeOpacity={0.55} />}
         {r === selected && <circle cx={x} cy={y} r={(m.merge[r] && big ? 6 : R) + 3.5} fill="none" strokeWidth={2} stroke="#F2EDE3" />}
         {c.h === WORK ? (
@@ -314,7 +323,7 @@ const Lanes = memo(function Lanes({ model: m, data, edges, size, first, last, wi
 export function Tag({ label: l, tone }: { label: Label; tone: string }) {
   return (
     <span
-      className={`inline-flex h-[1.35rem] min-w-0 max-w-[13rem] shrink items-center gap-1 rounded-full px-2 text-[11.5px] font-semibold leading-none ${l.current ? "bg-crimson-600 text-white" : l.kind === "tag" ? "text-ivory-300 shadow-[inset_0_0_0_1px_#54545C]" : "text-ivory-100"}`}
+      className={`inline-flex h-[1.35rem] min-w-0 max-w-[13rem] shrink items-center gap-1 rounded-full px-2 text-[11.5px] font-semibold leading-none ${l.current ? "bg-crimson-600 text-white" : l.kind === "tag" ? "bg-[#a58a5c] text-[#150f08] shadow-[inset_0_1px_0_#f7e6bd,inset_0_0_0_1px_#6a5432]" : "text-ivory-100"}`}
       style={l.current || l.kind === "tag" ? undefined : { boxShadow: `inset 0 0 0 1.5px ${tone}` }}
       title={l.name}
     >
@@ -383,8 +392,8 @@ const Row = memo(function Row({ id, top, H, left, thumb, dense, tight, here, aim
       id={id}
       role="option"
       aria-selected={here}
-      className={`absolute inset-x-0 flex items-center rounded-md pr-3 ${here ? "bg-ivory-100/[.09]" : aimed ? "bg-ivory-100/[.045]" : ""} ${back ? "opacity-40" : ""}`}
-      style={{ top, height: H, paddingLeft: left + (thumb ? 10 : 14) }}
+      className={`absolute inset-x-0 flex items-center rounded-md pr-3 ${here ? "" : aimed ? "bg-ivory-100/[.045]" : ""} ${back ? "opacity-40" : ""}`}
+      style={{ top, height: H, paddingLeft: left + (thumb ? 10 : 14), ...(here && { background: `linear-gradient(90deg, color-mix(in srgb, ${tone} 34%, transparent), rgb(var(--ivory-100) / .07) 70%)` }) }}
     >
       {out && <span className="absolute size-1.5 rounded-full" style={{ left: out === "right" ? left - 7 : 1, background: tone }} aria-hidden="true" />}
       {thumb ? (
