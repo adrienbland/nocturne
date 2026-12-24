@@ -17,7 +17,7 @@ import { api, ApiError, UNAUTHORIZED_EVENT } from "./lib/api";
 import { queryClient } from "./lib/queries";
 import { Home } from "./pages/Home";
 import { Login } from "./pages/Login";
-import { BossesPage, GrimoirePage, MorePage } from "./pages/Pages";
+import { BossesPage, MorePage } from "./pages/Pages";
 import { ContractsPage, DeadlinesPage, HabitsPage } from "./pages/Today";
 import { SettingsPage } from "./pages/Settings";
 
@@ -42,7 +42,7 @@ const ROUTES: [string, ComponentType][] = [
   ["/contracts", ContractsPage],
   ["/deadlines", DeadlinesPage],
   ["/habits", HabitsPage],
-  ["/grimoire", GrimoirePage],
+  ["/grimoire", page(() => import("./pages/Grimoire"), "GrimoirePage")],
   ["/bosses", BossesPage],
   ["/more", MorePage],
   ["/timeline", page(() => import("./pages/Timeline"), "TimelinePage")],

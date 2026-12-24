@@ -1,0 +1,541 @@
+/* The body of the Character's pages: the armour, the thread, the book, the stair. */
+
+/* ── The one who stands there ── */
+.hero-stage {
+  display: grid;
+  gap: 2rem 2.5rem;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
+}
+.hero-words {
+  container-type: inline-size;
+  min-width: 0;
+}
+.hero-rank {
+  margin-top: 0.5rem;
+  line-height: 1 !important;
+  font-size: min(4.6rem, calc(132cqi / var(--n)));
+}
+.hero-niche {
+  --lx: 0;
+  --ly: 0;
+  position: relative;
+  max-width: 34rem;
+  width: 100%;
+  margin-inline: auto;
+}
+.hero-wall {
+  -webkit-mask: radial-gradient(64% 58% at 50% 54%, #000 74%, transparent);
+  mask: radial-gradient(64% 58% at 50% 54%, #000 74%, transparent);
+  transform: translate3d(calc(var(--lx) * 10px), calc(var(--ly) * 6px), 0) scale(1.02);
+  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.hero-ring {
+  position: absolute;
+  left: 16%;
+  top: 10%;
+  width: 68%;
+  fill: none;
+  stroke-width: 4;
+  transform: translate3d(calc(var(--lx) * -6px), calc(var(--ly) * -4px), 0);
+  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.hero-ring line {
+  stroke: rgb(242 237 227 / 0.2);
+}
+.hero-ring line[data-on] {
+  stroke: #e2cd9f;
+}
+.hero-ring circle {
+  stroke: rgb(226 205 159 / 0.3);
+  stroke-width: 1.4;
+}
+:root:not([data-life="0"]) .hero-ring line[data-on] {
+  animation: ring-cast 0.35s calc(var(--i) * 13ms + 0.2s) backwards;
+}
+@keyframes ring-cast {
+  from {
+    stroke: rgb(242 237 227 / 0.2);
+  }
+  45% {
+    stroke: #fff;
+  }
+}
+.hero-body {
+  position: absolute;
+  left: 50%;
+  bottom: 6.2%;
+  width: 56%;
+  margin-left: -28%;
+  transform: translate3d(calc(var(--lx) * -22px), calc(var(--ly) * -8px), 0);
+  transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+:root:not([data-life="0"]) .hero-body {
+  animation: hero-comes 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+@keyframes hero-comes {
+  from {
+    opacity: 0;
+    filter: brightness(3) saturate(0);
+  }
+}
+.hero-body[data-trying] > canvas {
+  filter: drop-shadow(0 0 26px rgb(255 200 110 / 0.55));
+}
+.hero-part {
+  position: absolute;
+  border-radius: 45%;
+  cursor: pointer;
+  transition: box-shadow 0.25s;
+}
+.hero-part::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 1.5px solid #e2cd9f;
+  opacity: 0;
+  transform: scale(1.18);
+  transition: opacity 0.2s, transform 0.35s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.hero-part:is(:hover, :focus-visible, [aria-pressed="true"])::after {
+  opacity: 0.85;
+  transform: none;
+}
+.hero-part[data-stat="dominion"] {
+  border-radius: 40% 40% 30% 30%;
+}
+.hero-heart {
+  position: absolute;
+  left: calc(50% - 5%);
+  top: 33.7%;
+  width: 10%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+.hero-heart::before {
+  content: "";
+  position: absolute;
+  inset: -120%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(255 80 100 / 0.75), transparent);
+  opacity: 0;
+}
+.hero-heart[data-beat]::before {
+  animation: heart-beat 1.1s ease-out;
+}
+@keyframes heart-beat {
+  0%, 34% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  8%, 46% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+.hero-pieces {
+  display: grid;
+  gap: 0.75rem;
+  align-self: center;
+}
+.hero-piece {
+  position: relative;
+  border-left: 3px solid rgb(var(--ink-700));
+  background: linear-gradient(90deg, rgb(var(--ivory-100) / 0.05), transparent 70%);
+  transition: border-color 0.2s, background-color 0.2s, transform 0.3s cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+.hero-piece:hover {
+  border-color: #a5813f;
+  transform: translateX(-4px);
+}
+.hero-piece[data-on] {
+  border-color: rgb(var(--crimson-500));
+  transform: translateX(-10px);
+}
+.hero-pick {
+  display: block;
+  width: 100%;
+  padding: 0.75rem 0.2rem 0.85rem 1.1rem;
+  text-align: left;
+}
+.hero-more {
+  display: grid;
+  grid-template-rows: 0fr;
+  padding: 0 0.2rem 0 1.1rem;
+  transition: grid-template-rows 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.hero-more > div {
+  overflow: hidden;
+  min-height: 0;
+}
+.hero-piece[data-on] .hero-more {
+  grid-template-rows: 1fr;
+  padding-bottom: 0.6rem;
+}
+@media (min-width: 640px) and (max-width: 1099px) {
+  .hero-pieces {
+    grid-template-columns: 1fr 1fr;
+    gap: 0.75rem 2rem;
+  }
+}
+@media (min-width: 1100px) {
+  .hero-stage {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr);
+    gap: 1.5rem;
+    margin-top: -1.2rem;
+  }
+}
+@media (max-width: 1099px) {
+  .hero-niche {
+    order: -1;
+    max-width: 25rem;
+    margin-block: -1rem -1rem;
+  }
+}
+
+/* ── The thread ── */
+.hall-sieve {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: -0.25rem;
+}
+.hall-sieve > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  height: 2.5rem;
+  padding: 0 0.9rem;
+  border-radius: 999px;
+  font-size: 14px;
+  color: rgb(var(--ivory-300));
+  transition: background-color 0.18s, color 0.18s, transform 0.18s;
+}
+.hall-sieve > button:hover {
+  color: rgb(var(--ivory-50));
+  background: rgb(var(--ivory-100) / 0.07);
+}
+.hall-sieve > button:active {
+  transform: translateY(1px);
+}
+.hall-sieve > button[aria-pressed="true"] {
+  color: rgb(var(--ink-950));
+  background: rgb(var(--ivory-100));
+}
+.hall-feed {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.7rem;
+}
+/* An ingot as long as what it gave. */
+.hall-ingot {
+  display: block;
+  height: 9px;
+  margin-top: 0.35rem;
+  clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 100%, 0 100%);
+  background:
+    linear-gradient(#fbe7b4 0 1.5px, transparent 1.5px 7.5px, #543d18 7.5px),
+    repeating-linear-gradient(90deg, #b48f4c 0 38px, #6b4f20 38px 40px);
+  transform-origin: 0 50%;
+}
+:root:not([data-life="0"]) .hall-ingot {
+  animation: ingot 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+@keyframes ingot {
+  from {
+    transform: scaleX(0);
+  }
+}
+.hall-medals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15.5rem, 1fr));
+  gap: 1.5rem 2rem;
+}
+.hall-medal {
+  position: relative;
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  align-items: center;
+  gap: 1.1rem;
+}
+.hall-medal > svg {
+  grid-area: 1 / 1;
+  width: 100%;
+  transform-origin: 50% 0;
+  transition: transform 0.7s cubic-bezier(0.3, 2.1, 0.5, 1);
+}
+.hall-medal > dd {
+  grid-area: 1 / 1;
+  align-self: end;
+  margin-bottom: 1.95rem;
+  text-align: center;
+  font-size: 1.75rem;
+  line-height: 1;
+  color: #fbe7b4;
+  transform-origin: 50% -5rem;
+  transition: transform 0.7s cubic-bezier(0.3, 2.1, 0.5, 1);
+}
+.hall-medal:hover > :is(svg, dd) {
+  transform: rotate(5deg);
+}
+
+/* ── The book ── */
+.tome {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 66rem;
+  margin: 0.4rem auto 0;
+  perspective: 2200px;
+  outline-offset: 14px;
+}
+.tome-cover {
+  position: absolute;
+  inset: -12px -14px -14px;
+  border-radius: 8px 10px 10px 8px;
+  background:
+    radial-gradient(circle at 18px 18px, #e2cd9f 0 4px, transparent 4.6px),
+    radial-gradient(circle at calc(100% - 18px) 18px, #e2cd9f 0 4px, transparent 4.6px),
+    linear-gradient(90deg, #3c0a14, #7c1628 6%, #5a0f1d 48%, #2a060d 50%, #5a0f1d 52%, #7c1628 94%, #3c0a14);
+  box-shadow: 0 30px 60px -20px rgb(0 0 0 / 0.8), inset 0 0 0 1.5px #12060a, inset 0 0 0 4px rgb(226 205 159 / 0.4);
+}
+.tome-page {
+  position: relative;
+  min-height: 29rem;
+  padding: 1.9rem 2.1rem 3.2rem;
+  border-radius: 3px;
+  background-color: #ece2cb;
+  background-image: repeating-linear-gradient(rgb(120 96 60 / 0.15) 0 1px, transparent 1px 2.75rem), linear-gradient(90deg, rgb(120 90 50 / 0.2), transparent 12%);
+  background-position: 0 9.7rem, 0 0;
+  box-shadow: 0 1px 0 #cbbd9d, 0 3px 0 -1px #e6dabd, 0 4px 0 -1px #b9a981, 0 7px 0 -2px #dccfae;
+  transform: none;
+}
+.tome-page.is-left {
+  background-image: repeating-linear-gradient(rgb(120 96 60 / 0.15) 0 1px, transparent 1px 2.75rem), linear-gradient(270deg, rgb(70 46 20 / 0.42), rgb(120 90 50 / 0.1) 9%, transparent 20%);
+}
+.tome-page.is-right {
+  background-image: repeating-linear-gradient(rgb(120 96 60 / 0.15) 0 1px, transparent 1px 2.75rem), linear-gradient(90deg, rgb(70 46 20 / 0.42), rgb(120 90 50 / 0.1) 9%, transparent 20%);
+}
+.tome-lines {
+  margin-top: 1.05rem;
+}
+.tome-lines > li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  font-size: 15px;
+  line-height: 1.2;
+}
+.tome-no {
+  position: absolute;
+  bottom: 1.1rem;
+  font-size: 13px;
+  color: #6b5a40;
+}
+.is-left .tome-no {
+  left: 2.1rem;
+}
+.is-right .tome-no {
+  right: 2.1rem;
+}
+.tome-ribbon {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: -14px;
+  width: 15px;
+  height: calc(100% + 62px);
+  margin-left: -7px;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, #8c1a2c, #d7465a 40%, #7c1628);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 9px), 0 100%);
+}
+@media (max-width: 767px) {
+  .tome-ribbon {
+    left: auto;
+    right: 4.6rem;
+    z-index: 2;
+    height: 3.2rem;
+  }
+}
+.tome-turn {
+  position: absolute;
+  z-index: 3;
+  bottom: 0.4rem;
+  display: grid;
+  place-items: center;
+  width: 3.4rem;
+  height: 3.4rem;
+  color: #4a3818;
+  transition: transform 0.2s cubic-bezier(0.3, 1.5, 0.5, 1), color 0.2s;
+}
+.tome-turn svg {
+  width: 1.2rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+.tome-turn.is-back {
+  left: 3.4rem;
+}
+.tome-turn.is-next {
+  right: 3.4rem;
+}
+.tome-turn:hover:not(:disabled) {
+  color: #a01c31;
+  transform: scale(1.25);
+}
+.tome-turn:disabled {
+  opacity: 0.25;
+}
+/* The sheet that turns: it only passes, the pages under it are already the right ones. */
+.tome-leaf {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  pointer-events: none;
+  transform-origin: 0 50%;
+  background: linear-gradient(90deg, #cbbd9d, #f3ead4 40%, #dccfae);
+  opacity: 0;
+  animation: tome-turn 0.62s cubic-bezier(0.4, 0.1, 0.3, 1);
+}
+.tome-leaf[data-dir="-1"] {
+  transform-origin: 0 50%;
+  animation-direction: reverse;
+}
+@keyframes tome-turn {
+  0% {
+    opacity: 1;
+    transform: rotateY(0);
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(0.7);
+  }
+  99% {
+    opacity: 1;
+    transform: rotateY(-180deg);
+    filter: brightness(1);
+  }
+  100% {
+    opacity: 0;
+    transform: rotateY(-180deg);
+  }
+}
+@media (min-width: 768px) {
+  .tome {
+    grid-template-columns: 1fr 1fr;
+  }
+  .tome-leaf {
+    left: 50%;
+  }
+}
+:root[data-life="0"] .tome-leaf {
+  display: none;
+}
+
+/* ── The stair of the ranks ── */
+.stair {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: end;
+  margin-top: 1rem;
+}
+.stair > li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.stair-one {
+  width: 88%;
+  max-width: 10.5rem;
+  margin-bottom: -0.55rem;
+  z-index: 1;
+  filter: grayscale(1) brightness(0.42) contrast(1.15);
+  transform-origin: 50% 100%;
+  transition: transform 0.4s cubic-bezier(0.3, 1.5, 0.5, 1), filter 0.4s;
+}
+.stair > li[data-reached] .stair-one {
+  filter: grayscale(0.7) brightness(0.72);
+}
+.stair > li[aria-current] .stair-one {
+  filter: none;
+  transform: scale(1.06);
+}
+.stair > li:hover .stair-one {
+  filter: none;
+  transform: scale(1.09);
+}
+.stair-step {
+  width: 100%;
+  height: calc(6.4rem + var(--i) * 1.9rem);
+  padding: 1rem 0.6rem 0;
+  text-align: center;
+  color: rgb(var(--ivory-200));
+  border-top: 2px solid #8d8590;
+  background:
+    linear-gradient(rgb(0 0 0 / 0) 40%, rgb(var(--ink-950)) 96%),
+    repeating-linear-gradient(115deg, rgb(0 0 0 / 0.3) 0 1px, transparent 1px 5px),
+    linear-gradient(90deg, #17151a 0 5px, #3b373f 5px 7px, #2c292f 7px);
+}
+.stair > li[aria-current] .stair-step {
+  border-color: rgb(var(--crimson-500));
+  background:
+    linear-gradient(rgb(0 0 0 / 0) 40%, rgb(var(--ink-950)) 96%),
+    linear-gradient(90deg, transparent 12%, rgb(140 26 44 / 0.9) 12% 88%, transparent 88%),
+    linear-gradient(90deg, #17151a 0 5px, #3b373f 5px 7px, #2c292f 7px);
+}
+@media (max-width: 767px) {
+  .stair {
+    grid-template-columns: repeat(5, 8.6rem);
+    margin-inline: -1rem;
+    padding: 0.5rem 1rem 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+  .stair > li {
+    scroll-snap-align: center;
+  }
+  .hall-medals {
+    grid-template-columns: 1fr 1fr;
+    gap: 1.75rem 1rem;
+  }
+  .hall-medal {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    gap: 0.6rem;
+    text-align: center;
+    align-content: start;
+  }
+  .hall-medal > svg {
+    width: 6rem;
+  }
+  .tome-page {
+    padding: 1.4rem 1.2rem 3.4rem;
+    min-height: 26rem;
+  }
+  .tome-cover {
+    inset: -8px -8px -10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-wall,
+  .hero-body,
+  .hero-ring,
+  .hero-piece,
+  .hero-more,
+  .stair-one,
+  .hall-medal > * {
+    transition: none !important;
+  }
+}
