@@ -2,11 +2,12 @@ import type { DaysLog, DeadlineItem, HabitItem, RpgStat } from "@nocturne/shared
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 import { Heat } from "../components/charts";
-import { DeadlineRow, Runway } from "../components/Deadlines";
+import { DeadlineRow } from "../components/Deadlines";
 import { HabitRow, WeekHeader } from "../components/Habits";
 import { Desk } from "../components/home/Desk";
 import { Mantel } from "../components/home/Mantel";
 import { MonthWall } from "../components/home/MonthWall";
+import { Road } from "../components/home/Road";
 import { Sheet } from "../components/Overlay";
 import { StatGlyph } from "../components/StatGlyph";
 import { Empty, Field, FlipList, LoadError, PageHeader, PlusIcon, SectionTitle, StatPicker, STATS } from "../components/ui";
@@ -225,20 +226,19 @@ export function DeadlinesPage() {
         <ListSkeleton />
       ) : (
         <>
-          {open.length > 0 && <Runway items={open} span={30} tall />}
+          <Road
+            items={open}
+            empty={
+              <>
+                <p className="voice min-w-0 flex-1 text-[1.15rem] text-ivory-100">{t(done.length ? "deadlines.allDone" : "deadlines.empty")}</p>
+                <button className="pill-red" onClick={() => setAdding(true)}>
+                  {t("deadlines.add")}
+                </button>
+              </>
+            }
+          />
           <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-x-14 gap-y-12 lg:grid-cols-12">
-            <div className="space-y-10 lg:col-span-7">
-              {open.length === 0 && (
-                <Empty
-                  action={
-                    <button className="pill-line" onClick={() => setAdding(true)}>
-                      {t("deadlines.add")}
-                    </button>
-                  }
-                >
-                  {t(done.length ? "deadlines.allDone" : "deadlines.empty")}
-                </Empty>
-              )}
+            <div className={`space-y-10 lg:col-span-7 ${open.length ? "" : "hidden"}`}>
               {groups.map((g) => (
                 <section key={g.id}>
                   <h2 className={`title mb-1 text-[18px] ${g.id === "late" ? "text-loss-500" : g.id === "far" ? "text-ivory-400" : "text-ivory-100"}`}>{t(`today.group.${g.id}`)}</h2>
@@ -250,7 +250,7 @@ export function DeadlinesPage() {
                 </section>
               ))}
             </div>
-            <div className="space-y-12 lg:col-span-5">
+            <div className={open.length ? "space-y-12 lg:col-span-5" : "grid gap-x-14 gap-y-12 lg:col-span-12 lg:grid-cols-2"}>
               <MonthWall items={q.data ?? []} onPick={setAdding} />
               {done.length > 0 && (
                 <section>

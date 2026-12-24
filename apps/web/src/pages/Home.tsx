@@ -1,7 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { AttentionList } from "../components/Attention";
 import { BossCard } from "../components/Bosses";
-import { DeadlineRow, Runway } from "../components/Deadlines";
 import { FocusPanel } from "../components/Focus";
 import { Extracts } from "../components/home/Extracts";
 import { Astrolabe } from "../components/home/Astrolabe";
@@ -9,9 +8,10 @@ import { Desk } from "../components/home/Desk";
 import { Decree } from "../components/home/Decree";
 import { Hero, State } from "../components/home/Hero";
 import { Mantel } from "../components/home/Mantel";
+import { Road } from "../components/home/Road";
 import { comingUp } from "../components/home/next";
 import { TodayReview } from "../components/Revision";
-import { Empty, FlipList, LoadError, SectionTitle, Skeleton } from "../components/ui";
+import { Empty, LoadError, SectionTitle, Skeleton } from "../components/ui";
 import { useT } from "../i18n";
 import { todayLocal } from "../lib/date";
 import { useExams, useToday } from "../lib/queries";
@@ -73,6 +73,24 @@ export function Home() {
         <Desk list={d.contracts} max={7} />
       </section>
 
+      <section aria-labelledby="h-deadlines">
+        <SectionTitle action={<SeeAll href="/deadlines" />}>
+          <span id="h-deadlines">{t("deadlines.title")}</span>
+        </SectionTitle>
+        <Road
+          compact
+          items={d.deadlines}
+          empty={
+            <>
+              <p className="voice min-w-0 flex-1 text-[1.1rem] text-ivory-100">{t("deadlines.empty")}</p>
+              <Link href="/deadlines" className="pill-line">
+                {t("deadlines.add")}
+              </Link>
+            </>
+          }
+        />
+      </section>
+
       <div className="grid items-end gap-x-12 gap-y-14 lg:grid-cols-12">
         <section aria-labelledby="h-habits" className="lg:col-span-8">
           <SectionTitle action={<SeeAll href="/habits" />}>
@@ -105,50 +123,15 @@ export function Home() {
 
       <Extracts />
 
-      <div className="grid gap-x-14 gap-y-14 lg:grid-cols-12">
-        <section aria-labelledby="h-deadlines" className="lg:col-span-7">
-          <SectionTitle action={<SeeAll href="/deadlines" />}>
-            <span id="h-deadlines">{t("deadlines.title")}</span>
-          </SectionTitle>
-          {openDeadlines.length === 0 ? (
-            <Empty
-              compact
-              action={
-                <Link href="/deadlines" className="pill-line">
-                  {t("deadlines.add")}
-                </Link>
-              }
-            >
-              {t("deadlines.empty")}
-            </Empty>
-          ) : (
-            <>
-              <Runway items={d.deadlines} />
-              <FlipList className="mt-3">
-                {openDeadlines.slice(0, 5).map((x) => (
-                  <DeadlineRow key={x.id} d={x} />
-                ))}
-              </FlipList>
-            </>
-          )}
-        </section>
-
-        <div className="space-y-14 lg:col-span-5">
+      <section aria-label={t("bosses.title")}>
+        {d.bosses.length > 0 && <SectionTitle action={<SeeAll href="/bosses" />}>{t("bosses.title")}</SectionTitle>}
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(20rem,100%),1fr))] items-start gap-6">
           <TodayReview />
-          {d.bosses.length > 0 && (
-            <section aria-labelledby="h-bosses">
-              <SectionTitle action={<SeeAll href="/bosses" />}>
-                <span id="h-bosses">{t("bosses.title")}</span>
-              </SectionTitle>
-              <div className="space-y-4">
-                {d.bosses.slice(0, 2).map((b) => (
-                  <BossCard key={b.id} boss={b} compact />
-                ))}
-              </div>
-            </section>
-          )}
+          {d.bosses.slice(0, 2).map((b) => (
+            <BossCard key={b.id} boss={b} compact />
+          ))}
         </div>
-      </div>
+      </section>
     </div>
   );
 }

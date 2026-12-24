@@ -493,7 +493,7 @@
   grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 50%), 1fr));
 }
 .mantel:not(.is-big) > ul {
-  grid-template-columns: repeat(auto-fit, minmax(min(7.6rem, 50%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(7rem, 33%), 1fr));
 }
 /* The shelf stays level whatever the length of a name. */
 .taper {
@@ -505,7 +505,7 @@
   justify-items: center;
 }
 @media (max-width: 519px) {
-  .taper:last-child:nth-child(odd) {
+  .is-big .taper:last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
 }
@@ -688,6 +688,8 @@
 }
 .habit-week i {
   display: block;
+  flex: none;
+  max-height: calc(100% - 1.8rem);
   background: repeating-linear-gradient(0deg, #cfc9be 0 2px, transparent 2px 4px);
   transform-origin: 50% 100%;
   animation: week-up 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -708,4 +710,367 @@
   font-size: 13px;
   font-weight: 450;
   color: rgb(var(--ivory-300));
+}
+
+/* ── The road of the days to come ── */
+.road {
+  position: relative;
+  overflow: clip;
+  border-radius: 6px;
+  background: #121115;
+  box-shadow:
+    inset 0 0 0 1px rgb(242 237 227 / 0.12),
+    0 18px 30px rgb(0 0 0 / 0.35);
+}
+.road-scene {
+  position: relative;
+  height: clamp(20rem, 40vw, 33rem);
+  overflow: hidden;
+  isolation: isolate;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+}
+.road.is-compact .road-scene {
+  height: clamp(18rem, 30vw, 25rem);
+}
+.road-scene.is-held {
+  cursor: grabbing;
+}
+.road-scene canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.road-day {
+  position: absolute;
+  z-index: 2000;
+  top: 1rem;
+  left: 1.25rem;
+  display: grid;
+  pointer-events: none;
+  text-shadow: 0 1px 8px #000;
+}
+.road-day b {
+  font-size: clamp(1.4rem, 2.6vw, 2.1rem);
+  font-weight: 750;
+  font-stretch: 116%;
+  line-height: 1.1;
+  color: #f7f1e4;
+}
+.road-day span {
+  margin-top: 0.25rem;
+  font-size: 15px;
+  color: #d3ccbe;
+}
+.road-back {
+  position: absolute;
+  z-index: 2000;
+  top: 0.9rem;
+  right: 1rem;
+  min-height: 2.5rem;
+  padding: 0 0.9rem;
+  border-radius: 4px;
+  background: rgb(18 17 21 / 0.86);
+  box-shadow: inset 0 0 0 1px rgb(242 237 227 / 0.4);
+  font-size: 14px;
+  font-weight: 600;
+  color: #f2ede3;
+  animation: astro-in 0.2s ease-out;
+}
+.stone {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  cursor: pointer;
+}
+.stone-body {
+  position: absolute;
+  bottom: -8px;
+  left: -96px;
+  display: block;
+  width: 192px;
+  height: 270px;
+  transform: rotate(var(--tilt));
+  transform-origin: 50% 100%;
+  transition: transform 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.stone:hover .stone-body {
+  transform: rotate(0deg) translateY(-6px);
+}
+.stone:active .stone-body {
+  transform: rotate(0deg) translateY(2px);
+}
+.stone-body svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.stone-face {
+  fill: color-mix(in oklab, #ddd5c4 calc(var(--k, 1) * 100%), #1d1c21);
+  stroke: #0b0b0d;
+  stroke-width: 2.5;
+}
+.stone.is-late .stone-face {
+  fill: color-mix(in oklab, #cdb6a9 calc(var(--k, 1) * 100%), #1d1c21);
+}
+.stone-lit {
+  stroke: var(--lit);
+  stroke-width: 0;
+  transition: stroke-width 0.16s;
+}
+.stone:hover .stone-lit,
+.stone.is-on .stone-lit {
+  stroke-width: 6;
+}
+.stone-text {
+  position: absolute;
+  inset: 34px 26px 14px;
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  text-align: center;
+  color: #17151a;
+}
+.stone-text b {
+  font-family: "Archivo Variable", Archivo, sans-serif;
+  font-size: 88px;
+  font-weight: 800;
+  font-stretch: 66%;
+  line-height: 0.92;
+}
+.stone.is-late .stone-text b {
+  color: #a3142a;
+}
+.stone-text small {
+  font-size: 17px;
+  font-weight: 600;
+}
+.stone-text > span {
+  display: -webkit-box;
+  margin-top: 9px;
+  overflow: hidden;
+  font-size: 18.5px;
+  font-weight: 700;
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.stone-candle {
+  position: absolute;
+  bottom: -14px;
+  left: -128px;
+}
+.stone-candle i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 22px;
+  height: 38px;
+  border: 2px solid #0b0b0d;
+  border-radius: 4px 4px 2px 2px;
+  background: repeating-linear-gradient(0deg, transparent 0 4px, rgb(93 85 72 / 0.6) 4px 5px) right / 40% 100% no-repeat #e4dcca;
+}
+.stone-candle .taper-flame {
+  bottom: 36px;
+  left: -8px;
+  width: 38px;
+  height: 66px;
+}
+.road[data-awake] .stone-candle .taper-flame svg {
+  animation: flame-live 1.6s ease-in-out infinite alternate;
+}
+.stone-tag {
+  position: absolute;
+  bottom: 268px;
+  left: 0;
+  width: max-content;
+  max-width: 15rem;
+  padding: 0.3rem 0.65rem;
+  border-radius: 3px;
+  background: #f2ede3;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.25;
+  color: #17151a;
+  opacity: 0;
+  transform: scale(var(--un, 1)) translate(-50%, 0);
+  transform-origin: 0 100%;
+  transition: opacity 0.14s;
+  pointer-events: none;
+}
+.stone:hover {
+  z-index: 1900 !important;
+}
+.stone:hover .stone-tag {
+  opacity: 1;
+}
+/* Done: it goes down in the ground. */
+.stone.is-gone {
+  clip-path: inset(-400px -300px 0 -300px);
+}
+.stone.is-gone .stone-body {
+  transform: translateY(290px) rotate(5deg);
+  transition: transform 0.6s cubic-bezier(0.6, 0, 0.9, 0.5);
+}
+.road-ruler {
+  position: relative;
+  height: 4.1rem;
+  margin: 0 1.4rem;
+}
+.road-ruler > div {
+  position: absolute;
+  inset: 0;
+}
+.road-ruler > div i {
+  position: absolute;
+  top: 0.7rem;
+  width: 11px;
+  height: 11px;
+  margin-left: -5.5px;
+  border-radius: 50%;
+  background: currentColor;
+  transition: transform 0.18s;
+}
+.road-ruler > div i::after {
+  position: absolute;
+  top: 100%;
+  left: 5px;
+  width: 1.5px;
+  height: 0.75rem;
+  background: currentColor;
+  content: "";
+}
+.road-ruler > div i.is-on {
+  z-index: 1;
+  transform: scale(1.6);
+}
+.road-ruler > div span {
+  position: absolute;
+  bottom: 0.15rem;
+  font-size: 13px;
+  white-space: nowrap;
+  color: rgb(var(--ivory-300));
+  transform: translateX(-50%);
+}
+.road-walk {
+  position: absolute;
+  inset: 0;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+.road-walk input {
+  position: absolute;
+  top: 1.35rem;
+  left: 0;
+  width: 100%;
+  height: 2.2rem;
+  margin: 0;
+  appearance: none;
+  background: linear-gradient(#a8a297, #a8a297) 0 50% / 100% 2px no-repeat;
+  pointer-events: none;
+}
+.road-walk input:focus-visible {
+  outline-offset: 2px;
+}
+.road-walk input::-webkit-slider-thumb {
+  width: 0;
+  height: 0;
+  appearance: none;
+}
+.road-walk input::-moz-range-thumb {
+  width: 0;
+  height: 0;
+  border: 0;
+}
+.road-walk input::before {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--at, 0) * 100%);
+  width: 20px;
+  height: 26px;
+  background: #f2ede3;
+  clip-path: polygon(50% 0, 100% 34%, 100% 100%, 0 100%, 0 34%);
+  content: "";
+  transform: translate(-50%, -10%);
+}
+.road-plaque {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.5rem;
+  padding: 1.1rem 1.4rem 1.3rem;
+  border-top: 1px solid rgb(242 237 227 / 0.16);
+  background: rgb(242 237 227 / 0.045);
+}
+.road-plaque > * {
+  animation: astro-in 0.24s ease-out;
+}
+.road-plaque > :first-child {
+  min-width: min(17rem, 100%);
+}
+.road-plaque.is-gone > :first-child {
+  opacity: 0.4;
+  transition: opacity 0.4s;
+}
+.road-do {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.road-step {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+}
+@media (max-width: 639px) {
+  .road-ruler {
+    margin: 0 1rem;
+  }
+  .road-plaque {
+    gap: 0.6rem;
+    padding: 1rem;
+  }
+  .road-do {
+    display: contents;
+  }
+  .road-plaque > :first-child {
+    padding-bottom: 0.4rem;
+  }
+}
+
+/* A date picked up from the wall of the month. */
+.month-day[data-over] {
+  box-shadow: inset 0 0 0 2.5px #f2ede3;
+  transform: translateY(-3px);
+}
+.month-day[data-from] {
+  opacity: 0.45;
+}
+.month-held {
+  position: fixed;
+  z-index: 80;
+  top: 0;
+  left: 0;
+  max-width: 16rem;
+  padding: 0.55rem 0.8rem;
+  background: #eee5d2;
+  box-shadow: 0 14px 22px rgb(0 0 0 / 0.5);
+  font-size: 14.5px;
+  font-weight: 650;
+  line-height: 1.25;
+  color: #17151a;
+  pointer-events: none;
+}
+.month-held b {
+  display: block;
+  font-weight: 500;
+  color: #8f1428;
 }
