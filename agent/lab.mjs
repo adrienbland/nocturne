@@ -562,6 +562,8 @@ async function notes(q) {
   if (!from) return { notes: [] };
   if (!inside(from)) throw new ctx.Bad("Dossier invalide.");
   const out = [];
+  // A search reads further than an example does.
+  const most = Math.max(1600, Math.min(8000, Number(q.chars) || 0));
   const walk = async (dir, depth) => {
     if (depth > 7 || out.length >= 3000) return;
     for (const e of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
@@ -571,7 +573,7 @@ async function notes(q) {
         const raw = await readFile(join(dir, e.name), "utf8").catch(() => "");
         if (raw.length > 200_000) continue;
         const [, head = "", body = raw] = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(raw) ?? [];
-        out.push({ folder: relative(root.path, dir), title: e.name.slice(0, -3), head: head.slice(0, 1500), body: body.trim().slice(0, 1600) });
+        out.push({ folder: relative(root.path, dir), title: e.name.slice(0, -3), head: head.slice(0, 1500), body: body.trim().slice(0, most) });
       }
     }
   };

@@ -43,7 +43,7 @@ export function features(text: string): string[] {
   const out: string[] = [];
   const t = flat(text).replace(/(-?)(\d+)[.,](\d\d)\s*€/g, (_m, sign: string, e: string) => ` €${sign ? "moins" : "plus"}${Math.min(6, Math.floor(Math.log2(Number(e) / 3 + 1)))} `);
   let before = "";
-  for (const w of t.match(/€\w+|[\p{L}\p{N}_]+/gu) ?? []) {
+  for (const w of t.match(/€\w+|[\p{L}\p{N}]+/gu) ?? []) {
     const k = /^\d+$/.test(w) ? "#" : w;
     if (k.length < 2 && k !== "#") continue;
     if (EMPTY.has(k)) continue;
@@ -275,7 +275,7 @@ export function regular(points: [number, number][], step: number): Series {
   return { step, from, values };
 }
 /** Solves (AᵀA + λI) w = Aᵀy by elimination: a dozen unknowns. */
-function ridge(a: number[][], y: number[], lambda: number): number[] {
+export function ridge(a: number[][], y: number[], lambda: number): number[] {
   const d = a[0]!.length;
   const m = Array.from({ length: d }, (_, i) => Array.from({ length: d + 1 }, (_, j) => (j === d ? a.reduce((s, r, q) => s + r[i]! * y[q]!, 0) : a.reduce((s, r) => s + r[i]! * r[j]!, 0) + (i === j && i > 0 ? lambda * a.length : 0))));
   for (let i = 0; i < d; i++) {
@@ -435,50 +435,6 @@ export async function forecast(s: Series, o: { unit: string; ahead: number; limi
 
 /* ── What is not like the rest ── */
 
-type Leaf = { n: number };
-type Branch = { f: number; cut: number; a: Tree; b: Tree };
-type Tree = Leaf | Branch;
-export interface Forest {
-  trees: Tree[];
-  size: number;
-}
-const depthOf = (n: number) => (n > 2 ? 2 * (Math.log(n - 1) + 0.5772) - (2 * (n - 1)) / n : n === 2 ? 1 : 0);
-/** An isolation forest: what is odd is alone after a few random cuts. */
-export async function learnForest(rows: number[][], o: { trees?: number; seed?: number } = {}): Promise<Forest> {
-  const roll = dice(o.seed ?? 11);
-  const size = Math.min(256, rows.length);
-  const deep = Math.ceil(Math.log2(size)) + 1;
-  const grow = (part: number[][], depth: number): Tree => {
-    if (depth >= deep || part.length <= 1) return { n: part.length };
-    for (let tries = 0; tries < 6; tries++) {
-      const f = Math.floor(roll() * part[0]!.length);
-      let [lo, hi] = [Infinity, -Infinity];
-      for (const r of part) ((lo = Math.min(lo, r[f]!)), (hi = Math.max(hi, r[f]!)));
-      if (hi <= lo) continue;
-      const cut = lo + roll() * (hi - lo);
-      return { f, cut: round(cut, 4), a: grow(part.filter((r) => r[f]! < cut), depth + 1), b: grow(part.filter((r) => r[f]! >= cut), depth + 1) };
-    }
-    return { n: part.length };
-  };
-  const trees: Tree[] = [];
-  for (let t = 0; t < (o.trees ?? 100); t++) {
-    const pick = Array.from({ length: size }, () => rows[Math.floor(roll() * rows.length)]!);
-    trees.push(grow(pick, 0));
-    await breathe();
-  }
-  return { trees, size };
-}
-/** 0.5 is ordinary, close to 1 is alone. */
-export function strange(f: Forest, row: number[]): number {
-  let sum = 0;
-  for (const t of f.trees) {
-    let at = t;
-    let d = 0;
-    while ("f" in at) ((at = row[at.f]! < at.cut ? at.a : at.b), d++);
-    sum += d + depthOf(at.n);
-  }
-  return 2 ** (-sum / f.trees.length / depthOf(f.size));
-}
 /** Middle and usual distance to it, which a few odd values do not move. */
 export function usual(v: number[]): { mid: number; wide: number } {
   const mid = median(v);
@@ -507,7 +463,7 @@ export async function directions(x: Sparse[], d: number, k: number, seed = 5): P
     return m;
   };
   straighten(q);
-  for (let it = 0; it < 8; it++) {
+  for (let it = 0; it < 5; it++) {
     const next = q.map(() => new Float32Array(d));
     for (const [ids, val] of x) {
       for (let i = 0; i < k; i++) {

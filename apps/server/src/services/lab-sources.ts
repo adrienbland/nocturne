@@ -187,7 +187,7 @@ export interface Note {
   head: string;
   body: string;
 }
-export const readNotes = async ({ agent, notes }: Pick<Ctx, "agent" | "notes">) => (await agent!.get<{ notes: Note[] }>("/lab/notes", notes)).notes;
+export const readNotes = async ({ agent, notes }: Pick<Ctx, "agent" | "notes">, chars = 1600) => (await agent!.get<{ notes: Note[] }>("/lab/notes", { ...notes, chars: String(chars) })).notes;
 
 const read: Record<LabSourceId, (c: Ctx, o: { units?: string[]; repo?: string; assistant?: boolean }) => Promise<Found> | Found> = {
   budget({ db }) {
