@@ -47,6 +47,8 @@ export const fr = {
   "vault.bySince": "Ancienneté",
   "vault.registerHint": "La chaîne commence au premier paiement connu, avec ce que tu as payé en tout.",
   "vault.registerRise": "Le losange orange marque une hausse de prix.",
+  "vault.andMore": "et {n} autres",
+  "vault.lastSlip": "C'est le dernier ticket.",
 } as const;
 
 export const en: Record<keyof typeof fr, string> = {
@@ -97,4 +99,6 @@ export const en: Record<keyof typeof fr, string> = {
   "vault.bySince": "Oldest",
   "vault.registerHint": "The chain starts at the first payment known, with all you have paid so far.",
   "vault.registerRise": "The orange diamond marks a price rise.",
+  "vault.andMore": "and {n} more",
+  "vault.lastSlip": "This is the last slip.",
 };

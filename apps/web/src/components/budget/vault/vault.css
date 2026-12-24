@@ -470,3 +470,163 @@
 .v-reg:hover .v-links {
   filter: brightness(1.25);
 }
+
+/* ── The sorting table ── */
+.v-slip {
+  clip-path: none !important;
+  padding: 1.6rem 1.7rem 1.9rem;
+  transition: transform 0.26s cubic-bezier(0.25, 1.5, 0.45, 1);
+  -webkit-mask:
+    linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 9px) no-repeat,
+    conic-gradient(from -45deg at 50% 0, #000 90deg, transparent 0) 0 100% / 14px 10px repeat-x;
+  mask:
+    linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 9px) no-repeat,
+    conic-gradient(from 135deg at 50% 0, #000 90deg, transparent 0) 0 100% / 14px 9px repeat-x;
+}
+.v-till {
+  min-height: 7.2rem;
+}
+@media (max-width: 767px) {
+  .v-slip {
+    padding: 1.1rem 1.2rem 1.4rem;
+  }
+  .v-till {
+    min-height: 0;
+    margin-top: 0.8rem;
+  }
+  .v-till > li:nth-child(n + 3):not(:last-child) {
+    display: none;
+  }
+}
+/* the pile under it */
+.v-under {
+  position: absolute;
+  inset: 0 0 9px;
+  border-radius: 2px;
+  background: #b9ad92;
+  box-shadow: inset 0 0 0 1px rgb(60 44 18 / 0.5);
+}
+.v-drawers {
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  gap: 6px;
+  padding: 10px;
+  border-radius: 5px;
+  background:
+    linear-gradient(#a08267 0 1.5px, transparent 1.5px),
+    linear-gradient(#3a2b24, #2a1e19);
+  box-shadow:
+    0 0 0 1px #17100d,
+    0 12px 18px -8px rgb(0 0 0 / 0.8);
+}
+@media (max-width: 767px) {
+  .v-drawers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .v-drawer {
+    min-height: 82px;
+  }
+  .v-drawer:last-child:nth-child(odd) {
+    grid-column: span 2;
+  }
+}
+.v-drawer {
+  position: relative;
+  min-height: 104px;
+  border-radius: 3px;
+  background: linear-gradient(#050303, #1b1310);
+  box-shadow: inset 0 3px 6px #000;
+}
+.v-drawer-front {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border-radius: 3px;
+  background:
+    linear-gradient(rgb(255 225 190 / 0.28) 0 1px, transparent 1px),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='34'%3E%3Cg fill='none' stroke='%233a2b24' stroke-width='1.100'%3E%3Cpath d='M0 7c40 6 70-5 160 1M20 17c30-4 80 5 140 0M0 27c50 3 90-3 160 1'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(#6b5040, #55403400), #5f4638;
+  box-shadow:
+    inset 0 0 0 1px #17100d,
+    inset 0 0 0 4px rgb(20 12 9 / 0.18),
+    0 2px 3px rgb(0 0 0 / 0.6);
+  transition: transform 0.22s cubic-bezier(0.25, 1.4, 0.45, 1);
+}
+.v-drawer:is(:hover, :focus-visible) .v-drawer-front {
+  transform: translateY(6px) scale(1.015);
+}
+.v-drawer.is-open .v-drawer-front {
+  transform: translateY(34px) scale(1.05);
+}
+.v-drawer:active .v-drawer-front {
+  transform: translateY(1px);
+}
+.v-drawer:focus-visible {
+  outline: 2px solid rgb(var(--crimson-400));
+  outline-offset: 3px;
+}
+.v-drawer-name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: calc(100% - 1.2rem);
+  min-height: 40px;
+  padding: 3px 12px;
+  border: 3px solid #a58a5c;
+  border-top-color: #d8bf8b;
+  border-bottom-color: #6e5a37;
+  border-radius: 3px;
+  background: #cdbf9f;
+  color: #211a12;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.15;
+  text-align: center;
+}
+.is-main .v-drawer-name {
+  background: #fffaf0;
+  box-shadow:
+    0 0 0 2px rgb(var(--crimson-500)),
+    0 0 18px rgb(255 214 130 / 0.35);
+}
+.v-drawer-ring {
+  width: 34px;
+  height: 14px;
+  border: 3px solid #a58a5c;
+  border-top: 0;
+  border-radius: 0 0 17px 17px;
+  box-shadow: 0 2px 1px rgb(0 0 0 / 0.5);
+}
+.v-fan > li + li {
+  margin-top: -7px;
+}
+.v-fan > li {
+  transform: rotate(calc((var(--i) * 73deg) - (var(--i) * 72.700deg) - 0.8deg));
+}
+.v-fan-slip {
+  display: flex;
+  width: 100%;
+  min-height: 52px;
+  align-items: center;
+  gap: 12px;
+  padding: 0.45rem 1rem;
+  border-radius: 2px;
+  background: linear-gradient(#ded3b9, #c9bc9d);
+  color: #2b241b;
+  box-shadow:
+    inset 0 1px 0 #f5ecd6,
+    0 -1px 4px rgb(0 0 0 / 0.35),
+    0 0 0 1px rgb(60 44 18 / 0.45);
+  filter: brightness(calc(0.92 - var(--i) * 0.055));
+  transition:
+    transform 0.2s cubic-bezier(0.25, 1.4, 0.45, 1),
+    filter 0.2s;
+}
+.v-fan-slip:is(:hover, :focus-visible) {
+  transform: translateX(-14px);
+  filter: none;
+}

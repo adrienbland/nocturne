@@ -1,13 +1,14 @@
 import type { BudgetMerchant, BudgetSavingsDoubt, BudgetSorted } from "@nocturne/shared";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link } from "wouter";
 import { useT } from "../../i18n";
 import { toast } from "../../lib/menu";
-import { Icon } from "../Icon";
-import { Empty, LoadError, Meter, PageHeader, Skeleton } from "../ui";
-import { errorText, euro, fmtDayFull, fmtPercent, linkClass, send, useAccounts, useSorting } from "./data";
-import { CategoryDialog, Shop, useCategoryName, useWhy } from "./parts";
+import { LoadError, Meter, PageHeader, Skeleton } from "../ui";
+import { errorText, fmtPercent, linkClass, send, useAccounts, useSorting } from "./data";
+import { CategoryDialog, useCategoryName } from "./parts";
+import { Coin } from "./vault/pieces";
+import { Drawers, Fan, MoveSlip, ShopSlip, Slip, type Drawer, type SlipHand } from "./vault/Table";
 
 type Card = { id: string; shop: BudgetMerchant } | { id: string; move: BudgetSavingsDoubt };
 
@@ -59,8 +60,16 @@ export function Sort() {
       if (!--busy.current) await qc.invalidateQueries({ queryKey: ["budget"] });
     }
   };
-  const choose = (s: BudgetMerchant, categoryId: string) => void run(s.key, () => send<BudgetSorted>("POST", "/merchants/sort", { key: s.key, categoryId }), (r) => setLast({ card: s.key, r }));
-  const settle = (m: BudgetSavingsDoubt, accountId: string | null) => void run(`t${m.id}`, () => send("POST", "/savings/settle", { operationId: m.id, accountId }), () => setLast(null));
+  const hand = useRef<SlipHand>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const choose = (s: BudgetMerchant, categoryId: string) => {
+    hand.current?.send(options.includes(categoryId) ? categoryId : "other");
+    void run(s.key, () => send<BudgetSorted>("POST", "/merchants/sort", { key: s.key, categoryId }), (r) => setLast({ card: s.key, r }));
+  };
+  const settle = (m: BudgetSavingsDoubt, accountId: string | null) => {
+    hand.current?.send(accountId ?? "none");
+    void run(`t${m.id}`, () => send("POST", "/savings/settle", { operationId: m.id, accountId }), () => setLast(null));
+  };
   const undo = () => {
     if (!last) return;
     const { card: id, r } = last;
@@ -70,7 +79,10 @@ export function Sort() {
       .then(() => (show(id, true), setLater((l) => l.filter((x) => x !== id)), setDone((n) => Math.max(0, n - 1))))
       .catch((e: unknown) => toast(errorText(e), { tone: "err" }));
   };
-  const put = (c: Card) => setLater((l) => [...l.filter((x) => x !== c.id), c.id]);
+  const put = (c: Card) => {
+    hand.current?.send("later");
+    setLater((l) => [...l.filter((x) => x !== c.id), c.id]);
+  };
   const options = card && "shop" in card ? [...(card.shop.proposal ? [card.shop.proposal] : []), ...card.shop.others.filter((o) => o !== card.shop.proposal)].slice(0, 4) : [];
 
   useEffect(() => {
@@ -96,69 +108,70 @@ export function Sort() {
   if (!q.data) return <Skeleton className="h-96" />;
   const share = q.data.total ? q.data.sure / q.data.total : 1;
   const accept = card && ("shop" in card ? (card.shop.proposal ? () => choose(card.shop, card.shop.proposal!) : null) : card.move.accounts.length === 1 ? () => settle(card.move, card.move.accounts[0]!) : null);
+  const drawers: Drawer[] = !card
+    ? []
+    : "shop" in card
+      ? [...options.map((o, n) => ({ id: o, name: name(o), key: String(n + 1), main: o === card.shop.proposal, run: () => choose(card.shop, o) })), { id: "other", name: t("budget.otherCategory"), key: "C", main: !options.length, run: () => setPicking(card.shop.key) }]
+      : [...card.move.accounts.map((a, n) => ({ id: a, name: accounts.find((x) => x.id === a)?.name ?? "…", key: String(n + 1), main: card.move.accounts.length === 1, run: () => settle(card.move, a) })), { id: "none", name: t("budget.notMine"), key: String(card.move.accounts.length + 1), run: () => settle(card.move, null) }];
+  const first = (id: string) => setLater((l) => [...l.filter((x) => x !== id), ...cards.slice(0, cards.findIndex((x) => x.id === id)).map((x) => x.id)].filter((x, i, a) => a.indexOf(x) === i));
   return (
     <>
-      <PageHeader title={t("budget.sortTitle")} lead={q.data.total ? t("budget.sortShare", { n: fmtPercent(share) }) : undefined} />
-      <Meter value={share} label={t("budget.sortShare", { n: fmtPercent(share) })} tone="ivory" className="-mt-4 mb-10 h-1.5 md:-mt-6 md:mb-14" />
+      <PageHeader title={t("budget.sortTitle")} />
+      <div className="mb-9 flex flex-wrap items-center gap-x-5 gap-y-3 md:mb-12">
+        <Meter value={share} label={t("budget.sortShare", { n: fmtPercent(share) })} tone="ivory" className="h-2 !w-auto min-w-[14rem] flex-1" />
+        {q.data.total > 0 && <p className="voice max-w-[34ch] text-[15px] text-ivory-300">{t("budget.sortShare", { n: fmtPercent(share) })}</p>}
+      </div>
       {!card ? (
-        <Empty
-          title={t("budget.allSorted")}
-          action={
-            <Link href="/budget" className="pill-line">
-              {t("budget.toBudget")}
-            </Link>
-          }
-        >
-          {t(done ? "budget.sortDone" : "budget.sortNothing", { n: done })}
-        </Empty>
+        <Tidy done={done} />
       ) : (
-        <div className="grid grid-cols-1 gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,34rem)_minmax(0,1fr)]">
-          <div>
-            <Swipe key={card.id} onRight={accept} onLeft={cards.length > 1 ? () => put(card) : null} yes={"shop" in card ? name(card.shop.proposal) : t("budget.confirm")}>
-              {"shop" in card ? <ShopCard s={card.shop} options={options} onChoose={(c) => choose(card.shop, c)} onOther={() => setPicking(card.shop.key)} /> : <MoveCard m={card.move} names={card.move.accounts.map((a) => accounts.find((x) => x.id === a)?.name ?? "…")} onChoose={(i) => settle(card.move, i === null ? null : card.move.accounts[i]!)} />}
-            </Swipe>
-            <div className="mt-4 flex items-center justify-between gap-4 text-[13px]">
-              <span className="text-ivory-500" role="status">
-                {t("budget.sortLeft", { n: cards.length })}
-              </span>
-              <span className="flex gap-1">
-                {last && (
-                  <button className="pill-ghost" onClick={undo}>
-                    {t("budget.undoLast")}
-                  </button>
-                )}
-                {cards.length > 1 && (
-                  <button className="pill-ghost" onClick={() => put(card)}>
-                    {t("budget.skip")}
-                  </button>
-                )}
-              </span>
+        <div>
+          <div className="grid grid-cols-1 gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,27rem)_minmax(0,1fr)]">
+            <div className="relative">
+              {cards.length > 2 && <span className="v-under rotate-[2.4deg]" aria-hidden="true" />}
+              {cards.length > 1 && <span className="v-under -rotate-[1.3deg] brightness-110" aria-hidden="true" />}
+              <Slip key={card.id} ref={hand} onDrop={(id) => drawers.find((d) => d.id === id)?.run()} onOver={setOver} onRight={accept} onLeft={cards.length > 1 ? () => put(card) : null} yes={"shop" in card ? name(card.shop.proposal) : t("budget.confirm")}>
+                {"shop" in card ? <ShopSlip s={card.shop} /> : <MoveSlip m={card.move} />}
+              </Slip>
             </div>
-            <p className="mt-5 hidden text-[13px] leading-loose text-ivory-500 [@media(pointer:fine)]:block">
-              <kbd className="kbd">Enter</kbd> {t("budget.keyYes")} <kbd className="kbd ml-3">1</kbd> <kbd className="kbd">4</kbd> {t("budget.keyPick")} <kbd className="kbd ml-3">C</kbd> {t("budget.keyOther")} <kbd className="kbd ml-3">S</kbd> {t("budget.keyLater")} <kbd className="kbd ml-3">U</kbd> {t("budget.keyUndo")}
-            </p>
-            <p className="mt-5 text-[13px] leading-relaxed text-ivory-500 [@media(pointer:fine)]:hidden">{t("budget.swipeHint")}</p>
+            <div className="flex min-w-0 flex-col max-lg:order-last">
+              {cards.length > 1 ? (
+                <>
+                  <h2 className="title mb-4 text-[17px] text-ivory-200">{t("budget.next")}</h2>
+                  <Fan
+                    list={cards.slice(1, 7).map((c) => ("shop" in c ? { id: c.id, label: c.shop.label, brand: c.shop.brand, cents: c.shop.total } : { id: c.id, label: c.move.label, brand: null, cents: c.move.cents }))}
+                    onPick={first}
+                  />
+                  {cards.length > 7 && <p className="mt-4 text-[13px] text-ivory-500">{t("budget.moreN", { n: cards.length - 7 })}</p>}
+                </>
+              ) : (
+                <p className="voice text-[19px] text-ivory-300">{t("vault.lastSlip")}</p>
+              )}
+            </div>
+            <div className="lg:col-span-2">
+              <Drawers key={card.id} list={drawers} over={over} />
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-[13px]">
+                <span className="flex items-center gap-1">
+                  <span className="mr-3 text-ivory-400" role="status">
+                    {t("budget.sortLeft", { n: cards.length })}
+                  </span>
+                  {last && (
+                    <button className="pill-ghost" onClick={undo}>
+                      {t("budget.undoLast")}
+                    </button>
+                  )}
+                  {cards.length > 1 && (
+                    <button className="pill-ghost" onClick={() => put(card)}>
+                      {t("budget.skip")}
+                    </button>
+                  )}
+                </span>
+                <p className="hidden leading-loose text-ivory-500 [@media(pointer:fine)]:block">
+                  <kbd className="kbd">Enter</kbd> {t("budget.keyYes")} <kbd className="kbd ml-3">1</kbd> <kbd className="kbd">4</kbd> {t("budget.keyPick")} <kbd className="kbd ml-3">C</kbd> {t("budget.keyOther")} <kbd className="kbd ml-3">S</kbd> {t("budget.keyLater")} <kbd className="kbd ml-3">U</kbd> {t("budget.keyUndo")}
+                </p>
+                <p className="leading-relaxed text-ivory-500 [@media(pointer:fine)]:hidden">{t("budget.swipeHint")}</p>
+              </div>
+            </div>
           </div>
-          {cards.length > 1 && (
-            <section className="min-w-0">
-              <h2 className="title mb-2 text-[17px] text-ivory-200">{t("budget.next")}</h2>
-              <ul>
-                {cards.slice(1, 9).map((c) => {
-                  const [label, brand, cents] = "shop" in c ? [c.shop.label, c.shop.brand, c.shop.total] : [c.move.label, null, c.move.cents];
-                  return (
-                    <li key={c.id} className="row">
-                      <button className="group flex min-h-12 w-full items-center gap-3 py-2 text-left" onClick={() => setLater((l) => [...l.filter((x) => x !== c.id), ...cards.slice(0, cards.indexOf(c)).map((x) => x.id)].filter((x, i, a) => a.indexOf(x) === i))}>
-                        <Shop brand={brand} label={label} size={24} />
-                        <span className="min-w-0 flex-1 truncate text-[15px] text-ivory-300 group-hover:text-ivory-50">{label}</span>
-                        <span className="num shrink-0 text-[13px] text-ivory-500">{euro(cents, { sign: true, round: true })}</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-              {cards.length > 9 && <p className="mt-3 text-[13px] text-ivory-500">{t("budget.moreN", { n: cards.length - 9 })}</p>}
-            </section>
-          )}
         </div>
       )}
       <p className="mt-14 max-w-[60ch] text-[13px] leading-relaxed text-ivory-500">
@@ -182,116 +195,29 @@ export function Sort() {
   );
 }
 
-function ShopCard({ s, options, onChoose, onOther }: { s: BudgetMerchant; options: string[]; onChoose: (id: string) => void; onOther: () => void }) {
+/** Nothing left on the table: the chest of drawers is shut, a lamp stays on. */
+function Tidy({ done }: { done: number }) {
   const t = useT();
-  const { name } = useCategoryName();
-  const why = useWhy();
   return (
-    <>
-      <div className="flex items-center gap-4">
-        <Shop brand={s.brand} label={s.label} size={56} />
-        <div className="min-w-0 flex-1">
-          <h2 className="title truncate text-[22px] leading-tight text-ivory-50">{s.label}</h2>
-          <p className="mt-1 truncate text-[13px] text-ivory-500" title={s.raw}>
-            {s.raw}
-          </p>
+    <div className="grid items-center gap-x-14 gap-y-8 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+      <div className="v-tidy" aria-hidden="true">
+        <Coin size={64} face="✓" className="mx-auto mb-[-6px] block" />
+        <div className="v-drawers pointer-events-none" style={{ "--n": 2 } as CSSProperties}>
+          {[0, 1, 2, 3].map((i) => (
+            <span key={i} className="v-drawer block" style={{ animationDelay: `${i * 90}ms` }}>
+              <span className="v-drawer-front">
+                <span className="v-drawer-ring" />
+              </span>
+            </span>
+          ))}
         </div>
       </div>
-      <p className="mt-5 flex items-baseline justify-between gap-4">
-        <span className={`figure text-[2.4rem] ${s.total > 0 ? "text-sage-400" : "text-ivory-50"}`}>{euro(s.total, { sign: true })}</span>
-        <span className="text-right text-[13px] text-ivory-400">
-          {t(s.count > 1 ? "budget.timesN" : "budget.times1", { n: s.count })}, {fmtDayFull(s.lastDate)}
-        </span>
-      </p>
-      <p className="mt-5 min-h-10 text-[15px] leading-snug text-ivory-300">{s.proposal ? why(s.why, s.confidence) : t("budget.noIdea")}</p>
-      <div className="mt-3 grid gap-1.5">
-        {options.map((o, i) => (
-          <Choice key={o} n={i + 1} main={o === s.proposal} onClick={() => onChoose(o)}>
-            {name(o)}
-          </Choice>
-        ))}
-        <Choice n="C" main={!options.length} onClick={onOther}>
-          {t("budget.otherCategory")}
-        </Choice>
-      </div>
-    </>
-  );
-}
-function MoveCard({ m, names, onChoose }: { m: BudgetSavingsDoubt; names: string[]; onChoose: (i: number | null) => void }) {
-  const t = useT();
-  return (
-    <>
-      <p className="text-[13px] text-ivory-400">{fmtDayFull(m.date)}</p>
-      <h2 className="title mt-1 text-[22px] leading-tight text-ivory-50">{t(m.cents < 0 ? "budget.moveIn" : "budget.moveOut", { amount: euro(Math.abs(m.cents)) })}</h2>
-      <p className="mt-1 text-[13px] text-ivory-500">{m.raw}</p>
-      <div className="mt-6 grid gap-1.5">
-        {names.map((n, i) => (
-          <Choice key={i} n={i + 1} main={names.length === 1} onClick={() => onChoose(i)}>
-            {n}
-          </Choice>
-        ))}
-        <Choice n={names.length + 1} onClick={() => onChoose(null)}>
-          {t("budget.notMine")}
-        </Choice>
-      </div>
-    </>
-  );
-}
-const Choice = ({ n, main = false, onClick, children }: { n: number | string; main?: boolean; onClick: () => void; children: string }) => (
-  <button type="button" onClick={onClick} className={`flex min-h-12 items-center gap-3 rounded-lg px-4 text-left text-[15px] transition-[background-color,transform] active:translate-y-px ${main ? "bg-ivory-100 font-semibold text-ink-950 hover:bg-ivory-50" : "bg-ivory-100/[.06] text-ivory-100 hover:bg-ivory-100/[.12]"}`}>
-    <span className="min-w-0 flex-1 truncate">{children}</span>
-    <span className={`num hidden text-[13px] [@media(pointer:fine)]:inline ${main ? "text-ink-700" : "text-ivory-500"}`} aria-hidden="true">
-      {n}
-    </span>
-  </button>
-);
-
-/** Pushed to the right: yes. To the left: later. Follows the finger, comes back when let go too soon. */
-function Swipe({ onRight, onLeft, yes, children }: { onRight: (() => void) | null; onLeft: (() => void) | null; yes: string; children: ReactNode }) {
-  const t = useT();
-  const box = useRef<HTMLDivElement>(null);
-  const from = useRef<{ x: number; y: number; on: boolean } | null>(null);
-  const [way, setWay] = useState<"yes" | "later" | null>(null);
-  const move = (x: number) => box.current && (box.current.style.transform = x ? `translateX(${x}px) rotate(${x / 60}deg)` : "");
-  const up = (e: PointerEvent) => {
-    const s = from.current;
-    from.current = null;
-    setWay(null);
-    move(0);
-    if (!s?.on || e.type === "pointercancel") return;
-    const x = e.clientX - s.x;
-    if (x > 90) onRight?.();
-    else if (x < -90) onLeft?.();
-  };
-  return (
-    <div className="relative">
-      <div className={`absolute inset-0 flex items-center justify-between px-5 text-[15px] font-semibold transition-opacity ${way ? "opacity-100" : "opacity-0"}`} aria-hidden="true">
-        <span className={`flex items-center gap-2 text-sage-400 ${way === "yes" ? "" : "invisible"}`}>
-          <Icon name="check" className="size-5" /> {yes}
-        </span>
-        <span className={`text-ivory-400 ${way === "later" ? "" : "invisible"}`}>{t("budget.skip")}</span>
-      </div>
-      <div
-        ref={box}
-        className="panel relative touch-pan-y animate-sheet-in p-5 sm:p-7"
-        onPointerDown={(e) => e.pointerType === "touch" && (from.current = { x: e.clientX, y: e.clientY, on: false })}
-        onPointerMove={(e) => {
-          const s = from.current;
-          if (!s) return;
-          const [x, y] = [e.clientX - s.x, e.clientY - s.y];
-          if (!s.on && Math.abs(x) > 12 && Math.abs(x) > Math.abs(y) * 1.4) {
-            s.on = true;
-            // The finger may leave the card, and the button under it is not pressed.
-            e.currentTarget.setPointerCapture(e.pointerId);
-          }
-          if (!s.on || (x > 0 ? !onRight : !onLeft)) return;
-          move(x);
-          setWay(Math.abs(x) < 24 ? null : x > 0 ? "yes" : "later");
-        }}
-        onPointerUp={up}
-        onPointerCancel={up}
-      >
-        {children}
+      <div>
+        <p className="display text-[clamp(1.6rem,3vw,2.4rem)] leading-[1.05] text-ivory-50">{t("budget.allSorted")}</p>
+        <p className="voice mt-3 max-w-[42ch] text-[18px] text-ivory-300">{t(done ? "budget.sortDone" : "budget.sortNothing", { n: done })}</p>
+        <Link href="/budget" className="pill-line mt-6">
+          {t("budget.toBudget")}
+        </Link>
       </div>
     </div>
   );
