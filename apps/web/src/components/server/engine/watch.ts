@@ -1,9 +1,9 @@
 import type { BackupsState, Container, GamesState, HostHistory, ImageUpdates, Power, Traffic } from "@nocturne/shared";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
 import { useT } from "../../../i18n";
 import { api } from "../../../lib/api";
 import { GAME, tone, useContainers } from "../docker/common";
+import { useMarks } from "./marks";
 
 /** Everything the server has to say to somebody who only has a second: one list, the worst first. */
 
@@ -19,25 +19,19 @@ export interface Heed {
   mend?: { name: string; action: "start" | "restart" };
 }
 
-const HUSH = "nocturne.server.hushed";
-const hushed = (): Record<string, number> => {
-  try {
-    return JSON.parse(localStorage.getItem(HUSH) ?? "{}") as Record<string, number>;
-  } catch {
-    return {};
-  }
-};
-/** What was put aside until tomorrow, on this device. */
+/** What was put aside until tomorrow. */
 export function useHush() {
-  const [list, setList] = useState(hushed);
-  const set = (id: string, on: boolean) => {
-    const now = Date.now();
-    const next = Object.fromEntries(Object.entries(hushed()).filter(([k, t]) => t > now && k !== id));
-    if (on) next[id] = now + 86_400_000;
-    localStorage.setItem(HUSH, JSON.stringify(next));
-    setList(next);
+  const { marks, set } = useMarks();
+  const list = marks?.hush ?? {};
+  return {
+    is: (id: string) => (list[id] ?? 0) > Date.now(),
+    set: (id: string, on: boolean) => {
+      const next = { ...list };
+      if (on) next[id] = Date.now() + 86_400_000;
+      else delete next[id];
+      set({ hush: next });
+    },
   };
-  return { is: (id: string) => (list[id] ?? 0) > Date.now(), set };
 }
 
 const SLOW = { retry: false as const, staleTime: 300_000, refetchInterval: 600_000 };

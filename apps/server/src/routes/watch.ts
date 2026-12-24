@@ -1,6 +1,6 @@
 import type { FastifyReply } from "fastify";
-import type { BackupItem, BackupSettings, BackupsState, Job, NewBucket, Power, Snapshot, SnapshotFolder, Storage } from "@nocturne/shared";
-import { getState } from "../lib/state.js";
+import type { BackupItem, BackupSettings, BackupsState, Job, NewBucket, Power, ServerMarks, Snapshot, SnapshotFolder, Storage } from "@nocturne/shared";
+import { getState, setState } from "../lib/state.js";
 import type { Agent } from "../services/agent.js";
 import type { Backups } from "../services/backups.js";
 import { closeDay, history, type HistoryRange, record } from "../services/metrics.js";
@@ -44,6 +44,35 @@ export function registerWatchRoutes(hub: Hub, { backups, via }: Tools) {
   const uptime = new Uptime(db, bus, () => getState<Watched[]>(db, "portals", []));
   app.get("/api/server/uptime", async () => uptime.view());
   hub.every(3, "uptime", () => uptime.tick());
+
+  /* ── What one noted on the server's pages: the same on the phone and on the computer ── */
+
+  const marks = (): ServerMarks => ({ devices: {}, doors: null, readTo: null, hush: {}, ...getState<Partial<ServerMarks>>(db, "server.marks", {}) });
+  app.get("/api/server/marks", async () => marks());
+  app.put<{ Body: Partial<ServerMarks> }>(
+    "/api/server/marks",
+    {
+      schema: {
+        body: {
+          type: "object",
+          additionalProperties: false,
+          minProperties: 1,
+          properties: {
+            devices: { type: "object", maxProperties: 200, additionalProperties: false, patternProperties: { "^[0-9a-fA-F.:]{2,45}$": { type: "string", minLength: 1, maxLength: 40 } } },
+            doors: { type: "array", maxItems: 2000, items: { type: "string", pattern: "^(tcp|udp):[0-9]{1,5}$" } },
+            readTo: { type: "integer", minimum: 0 },
+            hush: { type: "object", maxProperties: 200, additionalProperties: { type: "number" }, propertyNames: { maxLength: 300 } },
+          },
+        },
+      },
+    },
+    async (req) => {
+      const next = { ...marks(), ...req.body };
+      next.hush = Object.fromEntries(Object.entries(next.hush).filter(([, until]) => until > Date.now()));
+      setState(db, "server.marks", next);
+      return next;
+    },
+  );
 
   /* ── S3 ── */
 

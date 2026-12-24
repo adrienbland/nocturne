@@ -598,3 +598,503 @@
     padding: 0;
   }
 }
+
+/* The day on the network. */
+.e-net {
+  position: relative;
+}
+.e-net > h3 {
+  position: absolute;
+  top: 0;
+  font-size: 14px;
+  color: #b9b2a6;
+}
+:root[data-theme="ivory"] .e-net > h3 {
+  color: rgb(var(--ivory-300));
+}
+.e-net-field {
+  position: absolute;
+  inset: 34px 0 auto;
+}
+.e-net-field > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.e-line {
+  fill: none;
+  stroke: #cfc3a4;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  opacity: 0.62;
+  transition: opacity 0.18s;
+}
+.e-line.is-out {
+  stroke: #a9a6ab;
+}
+.e-line.is-foe {
+  stroke: #ee4741;
+  stroke-dasharray: 9 6;
+  opacity: 0.95;
+}
+.e-net[data-near] .e-line {
+  opacity: 0.14;
+}
+.e-net[data-near] .e-line[data-near] {
+  opacity: 1;
+  stroke: #fff6dc;
+}
+.e-net[data-near] .e-line.is-foe[data-near] {
+  stroke: #ff7a73;
+}
+.e-net-field ul {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 24.5%;
+}
+.e-net-field ul.is-world {
+  left: 70%;
+  right: 0;
+  width: auto;
+  pointer-events: none;
+}
+.e-net-field li {
+  position: absolute;
+  right: 0;
+  left: 0;
+}
+.e-node {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 44px;
+  margin: 3px 0;
+  padding: 0 14px;
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.25;
+  color: #f0e9dc;
+  background: #1a191df2;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 0 0 1px #46444b,
+    inset 0 1px 0 #ffffff1c,
+    0 3px 7px rgb(0 0 0 / 0.4);
+  pointer-events: auto;
+  transition:
+    transform 0.16s var(--ease),
+    background-color 0.16s;
+}
+.is-home .e-node {
+  border-right: 4px solid #a98d5d;
+}
+.is-world .e-node {
+  border-left: 4px solid #77757c;
+}
+.e-net li[data-foe] .e-node {
+  border-left-color: #ef8b3c;
+}
+.e-net li[data-foe="bad"] .e-node {
+  background: #4a0f1b;
+  border-left-color: #ee4741;
+}
+.e-node[data-near] {
+  background: #302e35;
+}
+.is-home .e-node[data-near] {
+  transform: translateX(5px);
+}
+.is-world .e-node[data-near] {
+  transform: translateX(-5px);
+}
+.e-node:active {
+  transform: scale(0.98);
+}
+.e-net-tower {
+  position: absolute;
+  width: 116px;
+  transform: translate(-50%, -56%);
+  filter: drop-shadow(0 10px 14px rgb(0 0 0 / 0.6));
+}
+.e-keep {
+  display: block;
+  width: 100%;
+}
+.e-net-wall {
+  position: absolute;
+  inset: -6px auto -6px;
+  width: 26px;
+  margin-left: -13px;
+  background:
+    linear-gradient(90deg, #0008, #0000 30% 60%, #000a),
+    repeating-linear-gradient(#0000 0 20px, #0c0b0d 20px 22px),
+    #4a4950;
+  border: 1.5px solid #0c0b0d;
+  border-radius: 2px;
+}
+.e-net-wall::before {
+  content: "";
+  position: absolute;
+  inset: 0 -7px;
+  background: repeating-linear-gradient(#3f3e44 0 12px, #0000 12px 22px);
+  z-index: -1;
+}
+.e-net-wall > span {
+  position: absolute;
+  left: 50%;
+  width: 34px;
+  margin: -17px;
+  transition: transform 0.2s cubic-bezier(0.25, 1.35, 0.45, 1);
+}
+.e-net-wall > span[data-near] {
+  transform: scale(1.3);
+}
+/* On a phone the ropes are one pipe down the page, and each branch as thick as what it carries. */
+.e-net-tall {
+  position: relative;
+  padding-left: 20px;
+}
+.e-net-tall::before {
+  content: "";
+  position: absolute;
+  inset: 30px auto 30px 5px;
+  width: 5px;
+  background: linear-gradient(90deg, #a98d5d, #e4cf9f 40%, #6c5735);
+  border-radius: 3px;
+}
+.e-net-tall > h3 {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.35rem;
+}
+.e-net-tall > h3.is-foe {
+  margin-top: 1.25rem;
+  color: #ff8d86;
+}
+.e-net-tall > ul + h3 {
+  margin-top: 1.25rem;
+}
+.e-net-tall li {
+  position: relative;
+}
+.e-net-tall li::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: -12px;
+  width: 16px;
+  height: var(--w, 3px);
+  margin-top: calc(var(--w, 3px) / -2);
+  background: #cfc3a4;
+}
+.e-net-tall li[data-foe]::before {
+  background: repeating-linear-gradient(90deg, #ee4741 0 4px, #0000 4px 6px);
+}
+.e-net-tall .e-node {
+  height: 46px;
+}
+.e-net-keep {
+  position: relative;
+  width: 84px;
+  margin: 1rem auto 0.5rem -24px;
+}
+
+/* The castle of the ports. */
+.e-castle {
+  display: grid;
+  gap: 2.6rem;
+}
+.e-wall {
+  position: relative;
+  display: grid;
+  gap: 1.25rem 2rem;
+  margin-inline: calc(var(--deep) * 1.1vw);
+  padding: 1.5rem 1.6rem 0;
+  background:
+    linear-gradient(#0000 60%, #0006),
+    repeating-linear-gradient(#0000 0 30px, #0c0b0d66 30px 32px),
+    #2c2b31;
+  border: 2px solid #0c0b0d;
+  border-bottom-width: 5px;
+  box-shadow:
+    inset 0 1px 0 #ffffff26,
+    0 14px 22px -8px rgb(0 0 0 / 0.6);
+}
+/* The crenels. */
+.e-wall::before {
+  content: "";
+  position: absolute;
+  inset: -17px -2px auto;
+  height: 17px;
+  background:
+    repeating-linear-gradient(90deg, #0c0b0d 0 2px, #ffffff00 2px 24px, #0c0b0d 24px 26px, #0000 26px 46px),
+    repeating-linear-gradient(90deg, #2c2b31 0 26px, #0000 26px 46px);
+}
+.e-wall[data-reach="all"] {
+  background:
+    linear-gradient(#0000 60%, #0006),
+    repeating-linear-gradient(#0000 0 30px, #0c0b0d66 30px 32px),
+    #3b2a22;
+}
+.e-wall[data-reach="all"]::before {
+  background:
+    repeating-linear-gradient(90deg, #0c0b0d 0 2px, #ffffff00 2px 24px, #0c0b0d 24px 26px, #0000 26px 46px),
+    repeating-linear-gradient(90deg, #3b2a22 0 26px, #0000 26px 46px);
+}
+.e-wall > ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.1rem, 1fr));
+  gap: 1rem 0.35rem;
+}
+@media (min-width: 900px) {
+  .e-wall {
+    grid-template-columns: 14rem minmax(0, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .e-wall {
+    margin-inline: 0;
+    padding-inline: 1rem;
+  }
+}
+.e-gate {
+  position: relative;
+  display: block;
+  width: 100%;
+  text-align: center;
+  transition: opacity 0.18s;
+}
+.e-gate > svg {
+  display: block;
+  width: 84px;
+  margin: 0 auto;
+  overflow: visible;
+}
+.e-gate-leaf {
+  transform-origin: 13px 50px;
+  transition: transform 0.36s cubic-bezier(0.25, 1.1, 0.45, 1);
+}
+.e-gate[data-reach="all"] .e-gate-leaf {
+  transform: scaleX(0.74);
+}
+.e-gate-no {
+  position: absolute;
+  top: 46px;
+  left: 50%;
+  padding: 1px 7px;
+  font-size: 1.2rem;
+  line-height: 1.25;
+  color: #fffaf0;
+  background: #0c0b0de6;
+  border-radius: 3px;
+  transform: translateX(-50%);
+}
+.e-gate-who {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  height: 2.1rem;
+  padding: 0 2px;
+  font-size: 12.5px;
+  color: #d8d0c0;
+}
+.e-gate-new {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  padding: 0 9px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+  background: #d8273f;
+  border-radius: 3px;
+  box-shadow: 0 2px 5px #000a;
+  transform: translateX(-10%) rotate(5deg);
+}
+.e-gate[data-dim] {
+  opacity: 0.28;
+}
+.e-gate[data-aimed] .e-gate-no {
+  color: #0c0b0d;
+  background: #fff6dc;
+}
+@media (hover: hover) {
+  .e-gate:hover .e-gate-leaf {
+    transform: scaleX(0.82);
+  }
+  .e-gate[data-reach="all"]:hover .e-gate-leaf {
+    transform: scaleX(0.4);
+  }
+}
+.e-gate:active > svg {
+  transform: translateY(2px);
+}
+
+/* The trap. */
+.e-web {
+  position: relative;
+  border-radius: 50%;
+  cursor: pointer;
+  touch-action: pan-y;
+  filter: drop-shadow(0 16px 22px rgb(0 0 0 / 0.5));
+}
+.e-web:focus-visible {
+  outline-offset: 6px;
+}
+.e-catch {
+  transition: transform 0.18s cubic-bezier(0.25, 1.35, 0.45, 1);
+}
+.e-catch[data-on] {
+  transform: scale(1.5);
+}
+.e-web-said {
+  position: absolute;
+  bottom: 2%;
+  left: 50%;
+  width: max-content;
+  max-width: 100%;
+  padding: 0.4rem 0.9rem;
+  font-size: 13.5px;
+  color: #fffaf0;
+  background: #0c0b0df0;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px #4a4950;
+  transform: translateX(-50%);
+}
+:root[data-present] .e-spider {
+  animation: e-breathe 2.4s steps(8) infinite;
+}
+@keyframes e-breathe {
+  50% {
+    transform: scale(1.06, 0.95);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-present] .e-spider {
+    animation: none;
+  }
+}
+
+/* The wall of the safes. */
+.e-safes {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 1.1rem 0.7rem;
+  padding: 1.1rem;
+  background:
+    repeating-linear-gradient(#0000 0 46px, #0c0b0d8c 46px 48px),
+    #232227;
+  border: 2px solid #0c0b0d;
+  box-shadow:
+    inset 0 1px 0 #ffffff22,
+    0 18px 26px -10px rgb(0 0 0 / 0.6);
+}
+.e-safe {
+  position: relative;
+  display: block;
+  width: 100%;
+  text-align: center;
+  color: #f0e9dc;
+}
+.e-safe:disabled {
+  cursor: default;
+}
+.e-safe > svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.e-safe-leaf {
+  transform-origin: 11px 60px;
+  transition: transform 0.44s cubic-bezier(0.3, 1, 0.4, 1);
+}
+.e-safe-wheel {
+  transform: rotate(var(--turn, 0deg));
+  transform-origin: 60px 60px;
+  transition: transform 0.4s cubic-bezier(0.25, 1.1, 0.45, 1);
+}
+.e-safe-seal {
+  transform-origin: 87px 89px;
+}
+.e-safe[data-open] .e-safe-leaf {
+  transform: scaleX(0.16);
+}
+.e-safe[data-open] .e-safe-seal {
+  opacity: 0;
+}
+.e-safe[data-open]::after {
+  content: "";
+  position: absolute;
+  inset: auto 38% -1.15rem;
+  height: 10px;
+  background: rgb(var(--paper, 240 233 220));
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.e-safe-day {
+  display: block;
+  margin-top: 0.4rem;
+  font-size: 13px;
+  line-height: 1.15;
+  color: #cfc8bc;
+}
+.e-safe-day .figure {
+  font-size: 1.2rem;
+  color: #fffaf0;
+}
+.e-safe-say {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: #a39d93;
+}
+.e-safe[data-state="none"] .e-safe-say {
+  font-weight: 650;
+  color: #ff7a73;
+}
+.e-safe[data-state="old"] {
+  opacity: 0.55;
+}
+.e-safe-busy {
+  transform-origin: 60px 60px;
+  animation: e-turn 2.4s steps(24) infinite;
+}
+@keyframes e-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (hover: hover) {
+  .e-safe:not(:disabled, [data-open]):hover .e-safe-wheel {
+    transform: rotate(calc(var(--turn, 0deg) + 70deg));
+  }
+  .e-safe:not(:disabled, [data-open]):hover .e-safe-leaf {
+    transform: scaleX(0.93);
+  }
+}
+.e-safe:not(:disabled):active > svg {
+  transform: translateY(2px);
+}
+@media (max-width: 640px) {
+  .e-safes {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.9rem 0.45rem;
+    margin-inline: -0.35rem;
+    padding: 0.7rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .e-safe-busy {
+    animation: none;
+  }
+  .e-safe-leaf,
+  .e-safe-wheel {
+    transition: none;
+  }
+}

@@ -70,6 +70,13 @@ test("server tools: open reads, admin mode for the rest, XP for a commit, keys s
   assert.equal((await call("GET", "/api/files/list?root=Dev")).statusCode, 403);
   assert.equal((await call("POST", "/api/auth/admin", { code: "123456" })).statusCode, 403, "needs the two-step login on");
 
+  // What one noted on the server's pages: only what is sent changes, a wrong shape is refused, the past is swept.
+  assert.deepEqual((await call("GET", "/api/server/marks")).json(), { devices: {}, doors: null, readTo: null, hush: {} });
+  await call("PUT", "/api/server/marks", { devices: { "192.0.2.8": "Phone" }, hush: { late: 1, soon: Date.now() + 60_000 } });
+  const marks = (await call("PUT", "/api/server/marks", { doors: ["tcp:80"], readTo: 12 })).json();
+  assert.deepEqual([marks.devices, marks.doors, marks.readTo, Object.keys(marks.hush)], [{ "192.0.2.8": "Phone" }, ["tcp:80"], 12, ["soon"]]);
+  assert.equal((await call("PUT", "/api/server/marks", { doors: ["http:80"] })).statusCode, 400);
+
   const setup = (await call("POST", "/api/auth/2fa/setup")).json();
   const secret = fromBase32(setup.secret);
   const step = Math.floor(Date.now() / 30_000);

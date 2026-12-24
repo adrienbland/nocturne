@@ -123,3 +123,14 @@ export interface DiscordBotState {
   channels: { key: string; name: string; topic: string; group: string; mode: "on" | "silent" | "off"; ready: boolean }[];
   commands: { name: string; description: string }[];
 }
+/** What one noted on the server's pages, the same on every device. */
+export interface ServerMarks {
+  /** A name given to an address of the network. */
+  devices: Record<string, string>;
+  /** The open ports one has seen, "tcp:80"; null as long as nothing was noted. */
+  doors: string[] | null;
+  /** The last event read in the log. */
+  readTo: number | null;
+  /** What was put aside, and until when. */
+  hush: Record<string, number>;
+}

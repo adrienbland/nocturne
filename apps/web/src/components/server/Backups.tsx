@@ -8,7 +8,8 @@ import { copyText, toast } from "../../lib/menu";
 import { Icon } from "../Icon";
 import { Dialog, LoadError, SectionTitle, Skeleton, Switch, SwitchRow } from "../ui";
 import { bytes, useAdmin } from "./admin";
-import { dayClock, Jobs, StateDot, useAgo, useSend } from "./kit";
+import { type Night, nights, Safes } from "./engine/Safes";
+import { clock, dayClock, Jobs, StateDot, useAgo, useSend } from "./kit";
 
 /** Encrypted copies on the S3 storage: what is copied, when, and how to get something back. */
 
@@ -28,6 +29,8 @@ export function BackupsView() {
   const [picking, setPicking] = useState(false);
   const [find, setFind] = useState("");
   const [secret, setSecret] = useState(false);
+  const [night, setNight] = useState<string | null | undefined>(undefined);
+  const [folder, setFolder] = useState<Snapshot | null>(null);
   const snaps = useSnapshots(admin.open && !!q.data?.ready);
   const go = useSend((what: "setup" | "run" | "check") => api<Job>(`/api/server/backups/${what}`, { method: "POST" }), ["backups", "server-jobs"]);
   const save = useSend((s: BackupSettings) => api("/api/server/backups", { method: "PUT", body: s }), ["backups"]);
@@ -52,10 +55,14 @@ export function BackupsView() {
   const list = items.filter((i) => (picking ? words.every((w) => `${i.name} ${i.containers.join(" ")}`.toLowerCase().includes(w)) : chosen.has(i.id)));
   const set = (p: Partial<BackupSettings>) => save.mutate({ ...s, ...p });
   const toggle = (id: string) => set({ items: chosen.has(id) ? s.items.filter((x) => x.id !== id) : [...s.items, { id, pause: false }] });
+  const wall = nights(snaps.data, s, items);
+  // The last night that holds something is open when one comes in.
+  const open = night === undefined ? (wall.filter((n) => n.list.length).at(-1)?.day ?? null) : night;
+  const seen = wall.find((n) => n.day === open && n.list.length);
   return (
     <>
-      <Jobs onDone={() => void q.refetch()} />
-      <div className="mb-10 flex flex-wrap items-center gap-x-8 gap-y-4">
+      <Jobs onDone={() => (void q.refetch(), void snaps.refetch())} />
+      <div className="mb-8 flex flex-wrap items-center gap-x-8 gap-y-4">
         <p className={`voice min-w-0 flex-1 basis-72 text-[clamp(1.2rem,2.2vw,1.6rem)] ${last && !last.ok ? "text-crimson-400" : "text-ivory-100"}`}>
           {running ? t("watch.b.running") : last ? t(last.ok ? "watch.b.ok" : "watch.b.bad", { t: ago(last.at) }) : t("watch.b.never")}
         </p>
@@ -68,7 +75,10 @@ export function BackupsView() {
           </button>
         </div>
       </div>
-      <div className="grid gap-x-14 gap-y-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
+      <Safes list={wall} at={s.on ? s.at : null} picked={seen?.day ?? null} running={!!running} sealed={last?.ok ? last.at : null} onPick={(d) => setNight(open === d ? null : d)} />
+      {!admin.open && <p className="mt-4 text-[14px] text-ivory-400">{t("watch.b.needAdmin")}</p>}
+      {seen && <Held key={seen.day} night={seen} items={items} missing={seen.state === "part" ? s.items.flatMap((x) => items.filter((i) => i.id === x.id && !seen.list.some((y) => y.path === i.path))) : []} onOpen={setFolder} />}
+      <div className="mt-14 grid gap-x-14 gap-y-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
         <section className="min-w-0">
           <SectionTitle
             action={
@@ -146,9 +156,46 @@ export function BackupsView() {
           </div>
         </aside>
       </div>
-      <Versions items={items} dir={restoreDir} open={admin.open} />
+      <Versions items={items} dir={restoreDir} open={admin.open} onOpen={setFolder} />
+      {folder && <Folder snap={folder} onClose={() => setFolder(null)} />}
       {secret && <Password onClose={() => setSecret(false)} />}
     </>
+  );
+}
+
+/** What one night holds, laid out under its safe. */
+function Held({ night, items, missing, onOpen }: { night: Night; items: BackupItem[]; missing: BackupItem[]; onOpen: (s: Snapshot) => void }) {
+  const t = useT();
+  const total = night.list.reduce((a, s) => a + (s.bytes ?? 0), 0);
+  const added = night.list.reduce((a, s) => a + (s.added ?? 0), 0);
+  return (
+    <section className="paper mt-3 px-5 py-5 sm:px-8" aria-live="polite">
+      <h2 className="title text-[21px] text-ivory-50 first-letter:uppercase">{night.date.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</h2>
+      <p className="num mt-1 text-[14px] text-ivory-400">
+        {t("eng.safe.holds", { n: night.list.length, s: bytes(total) })}
+        {added > 0 && `, ${t("eng.safe.added", { s: bytes(added) })}`}
+      </p>
+      {missing.length > 0 && <p className="mt-2 text-[14.5px] font-semibold text-crimson-400">{t("eng.safe.missing", { names: missing.map(short).join(", ") })}</p>}
+      <ul className="mt-3 gap-x-12 md:columns-2">
+        {night.list.map((s) => {
+          const i = items.find((x) => x.path === s.path);
+          return (
+            <li key={s.id} className="row break-inside-avoid">
+              <button className="group flex min-h-12 w-full items-center gap-4 py-1.5 text-left" onClick={() => onOpen(s)}>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] text-ivory-100 group-hover:text-ivory-50">{i ? short(i) : s.path.replace("/data/", "")}</span>
+                  <span className="num block text-[13px] text-ivory-400">
+                    {clock(s.at)}
+                    {s.files !== null && `, ${t("watch.b.files", { n: s.files.toLocaleString(), s: bytes(s.bytes) })}`}
+                  </span>
+                </span>
+                <span className="link shrink-0 text-[13px]">{t("watch.b.open")}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
@@ -193,10 +240,9 @@ function Password({ onClose }: { onClose: () => void }) {
   );
 }
 
-function Versions({ items, dir, open }: { items: BackupItem[]; dir: string; open: boolean }) {
+function Versions({ items, dir, open, onOpen }: { items: BackupItem[]; dir: string; open: boolean; onOpen: (s: Snapshot) => void }) {
   const t = useT();
   const q = useSnapshots(open);
-  const [folder, setFolder] = useState<Snapshot | null>(null);
   const [shown, setShown] = useState<string | null>(null);
   const groups = new Map<string, Snapshot[]>();
   for (const s of q.data ?? []) groups.set(s.path, [...(groups.get(s.path) ?? []), s]);
@@ -226,7 +272,7 @@ function Versions({ items, dir, open }: { items: BackupItem[]; dir: string; open
                         {s.files !== null && t("watch.b.files", { n: s.files.toLocaleString(), s: bytes(s.bytes) })}
                         {s.added !== null && <span className="ml-3 text-ivory-500">{t("watch.b.added", { s: bytes(s.added) })}</span>}
                       </span>
-                      <button className="pill-line h-9" onClick={() => setFolder(s)}>
+                      <button className="pill-line h-9" onClick={() => onOpen(s)}>
                         {t("watch.b.open")}
                       </button>
                     </li>
@@ -237,7 +283,6 @@ function Versions({ items, dir, open }: { items: BackupItem[]; dir: string; open
           );
         })}
       </ul>
-      {folder && <Folder snap={folder} onClose={() => setFolder(null)} />}
     </section>
   );
 }
