@@ -1,36 +1,30 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import { setLife } from "../components/realm/alive";
+import { Keeper } from "../components/hall/keeper/Keeper";
 import { useMailStatus } from "../components/MailBox";
 import { Icon } from "../components/Icon";
 import { MoodlePanel } from "../components/MoodlePanel";
 import { Group, PageHeader, Segmented, SwitchRow } from "../components/ui";
 import { useT } from "../i18n";
 import { api } from "../lib/api";
-import { setPrefs, usePrefs } from "../lib/prefs";
+import { askText, copyText, toast } from "../lib/menu";
+import { getPrefs, setPrefs, usePrefs, type Prefs } from "../lib/prefs";
 import { queryClient } from "../lib/queries";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AdminBar } from "../components/server/admin";
+import { THEME_IDS } from "../lib/themes";
 import { askNotifyPermission, desktopChangeServer, desktopCheckUpdates, desktopInfo, isDesktopApp, notify, notifyPermission } from "../lib/notify";
 
 const ThemeChoice = lazy(() => import("../components/realm/secrets/ThemeChoice").then((m) => ({ default: m.ThemeChoice })));
 
 /** Reminders on/off + test, and the Windows app (download, or version / updates / server when inside it). */
-function NotifyAndDesktop() {
+function NotifyAndDesktop({ perm, enable }: { perm: ReturnType<typeof notifyPermission>; enable: (on: boolean) => Promise<void> }) {
   const t = useT();
   const p = usePrefs();
-  const [perm, setPerm] = useState(notifyPermission());
   const desktop = isDesktopApp();
   const info = useQuery({ queryKey: ["desktop-info"], queryFn: desktopInfo, enabled: desktop });
   const health = useQuery({ queryKey: ["health"], queryFn: () => api<{ desktopDownloadUrl: string | null }>("/api/health"), staleTime: 3600_000 });
-  const enable = async (on: boolean) => {
-    if (on && perm !== "granted") {
-      const ok = await askNotifyPermission();
-      setPerm(notifyPermission());
-      if (!ok) return;
-    }
-    setPrefs({ notify: on });
-  };
   return (
     <Group title={t("settings.notifyTitle")}>
       <SwitchRow
@@ -77,6 +71,54 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+/** The settings of this device as a code to paste on another one, and the way back to the first ones. */
+const CARRIED = ["lang", "life", "sound", "theme", "focusMinutes"] as const;
+function Carry() {
+  const t = useT();
+  const copy = () => {
+    const p = getPrefs();
+    void copyText(btoa(JSON.stringify(Object.fromEntries(CARRIED.map((k) => [k, p[k]])))), t("keeper.copied"));
+  };
+  const paste = async () => {
+    const v = await askText({ title: t("keeper.pasteAsk"), value: "" });
+    if (!v) return;
+    try {
+      const g = JSON.parse(atob(v.trim())) as Partial<Prefs>;
+      const n = Number(g.focusMinutes);
+      const ok = { ...(g.lang === "fr" || g.lang === "en" ? { lang: g.lang } : {}), ...(typeof g.sound === "boolean" ? { sound: g.sound } : {}), ...(g.theme && THEME_IDS.includes(g.theme) ? { theme: g.theme } : {}), ...(n >= 5 && n <= 180 ? { focusMinutes: n } : {}) };
+      if (g.life === 0 || g.life === 1 || g.life === 2) setLife(g.life);
+      setPrefs(ok);
+      toast(t("keeper.pasted"));
+    } catch {
+      toast(t("keeper.bad"), { tone: "err" });
+    }
+  };
+  const reset = () => {
+    const old = getPrefs();
+    const back = Object.fromEntries(CARRIED.map((k) => [k, old[k]])) as Partial<Prefs>;
+    setLife(2);
+    setPrefs({ theme: "nocturne", sound: false, focusMinutes: 25 });
+    toast(t("keeper.resetDone"), { action: { label: t("ops.undo"), run: () => (setLife(old.life), setPrefs(back)) } });
+  };
+  return (
+    <div className="row py-4">
+      <p className="text-[15px] text-ivory-100">{t("keeper.carry")}</p>
+      <p className="mt-0.5 text-[13.5px] text-ivory-400">{t("keeper.carryLead")}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button className="pill-line" onClick={copy}>
+          {t("keeper.copy")}
+        </button>
+        <button className="pill-line" onClick={() => void paste()}>
+          {t("keeper.paste")}
+        </button>
+        <button className="pill-ghost text-ivory-400" onClick={reset}>
+          {t("keeper.reset")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 interface InstallPrompt extends Event {
   prompt: () => Promise<void>;
 }
@@ -86,6 +128,24 @@ export function SettingsPage({ onLogout }: { onLogout: () => void }) {
   const p = usePrefs();
   const mail = useMailStatus();
   const build = __APP_BUILD__;
+  const [perm, setPerm] = useState(notifyPermission());
+  const enable = async (on: boolean) => {
+    if (on && perm !== "granted") {
+      const ok = await askNotifyPermission();
+      setPerm(notifyPermission());
+      if (!ok) return;
+    }
+    setPrefs({ notify: on });
+  };
+  // What the table shows: the same questions as the drawers, asked once.
+  const tfa = useQuery({ queryKey: ["2fa"], queryFn: () => api<{ enabled: boolean; recoveryLeft: number }>("/api/auth/2fa") });
+  const conn = useQuery({ queryKey: ["connections"], queryFn: () => api<{ discord: Record<string, boolean>; pterodactyl: { url: string | null; key: boolean } }>("/api/connections") });
+  const keys = conn.data ? Object.values(conn.data.discord).filter(Boolean).length + Number(conn.data.pterodactyl.key) : 0;
+  const ownMinutes = async () => {
+    const v = await askText({ title: t("keeper.ownAsk"), value: String(p.focusMinutes) });
+    const n = Math.round(Number(v));
+    if (v && n >= 5 && n <= 180) setPrefs({ focusMinutes: n });
+  };
   const [install, setInstall] = useState<InstallPrompt | null>(null);
   useEffect(() => {
     const h = (e: Event) => (e.preventDefault(), setInstall(e as InstallPrompt));
@@ -103,7 +163,13 @@ export function SettingsPage({ onLogout }: { onLogout: () => void }) {
   return (
     <>
       <PageHeader title={t("settings.title")} />
-      <Group title={t("settings.device")} lead={t("settings.lead")}>
+      <Keeper
+        notify={p.notify && perm === "granted"}
+        locked={Boolean(tfa.data?.enabled)}
+        keys={keys}
+        onNotify={(on) => void enable(on)}
+        drawers={{
+          device: (<Group title={t("settings.device")} lead={t("settings.lead")}>
         <Line label={t("settings.language")}>
           <Segmented
             label={t("settings.language")}
@@ -116,7 +182,7 @@ export function SettingsPage({ onLogout }: { onLogout: () => void }) {
           />
         </Line>
         <Line label={t("settings.focus")}>
-          <Segmented label={t("settings.focus")} value={p.focusMinutes} options={[15, 25, 50].map((n) => [n, t("settings.minutes", { n })] as const)} onChange={(focusMinutes) => setPrefs({ focusMinutes })} />
+          <Segmented label={t("settings.focus")} value={p.focusMinutes} options={[...[...new Set([15, 25, 50, p.focusMinutes])].sort((a, b) => a - b).map((n) => [n, t("settings.minutes", { n })] as const), [0, t("keeper.other")] as const]} onChange={(n) => (n ? setPrefs({ focusMinutes: n }) : void ownMinutes())} />
         </Line>
         <Line label={t("settings.ambient")}>
           <Segmented
@@ -134,17 +200,18 @@ export function SettingsPage({ onLogout }: { onLogout: () => void }) {
           <ThemeChoice />
         </Suspense>
         <SwitchRow label={t("settings.sound")} checked={p.sound} onChange={(sound) => setPrefs({ sound })} />
-      </Group>
-      <NotifyAndDesktop />
-      <Group title={t("lights.settings")} lead={t("lights.settingsLead")}>
+        <Carry />
+      </Group>),
+          notify: <NotifyAndDesktop perm={perm} enable={enable} />,
+          lights: (<Group title={t("lights.settings")} lead={t("lights.settingsLead")}>
         <Link href="/lights" className="pill-line">
           {t("lights.settingsOpen")}
         </Link>
-      </Group>
-      <MoodlePanel />
-      <ConnectionsPanel />
-      <TwoFactorPanel />
-      <Group title={t("settings.account")}>
+      </Group>),
+          moodle: <MoodlePanel />,
+          conn: <ConnectionsPanel />,
+          tfa: <TwoFactorPanel />,
+          account: (<Group title={t("settings.account")}>
         <div className="flex flex-wrap gap-2">
           {install && (
             <button className="pill-ivory" onClick={() => void install.prompt()}>
@@ -158,8 +225,8 @@ export function SettingsPage({ onLogout }: { onLogout: () => void }) {
             {t("auth.logoutAll")}
           </button>
         </div>
-      </Group>
-      <Group title={t("settings.state")}>
+      </Group>),
+          state: (<Group title={t("settings.state")}>
         <dl>
           {[
             [t("settings.mail"), mail.data ? (mail.data.configured ? `${t("settings.on")}, ${mail.data.account}` : t("settings.off")) : "…"],
@@ -172,7 +239,9 @@ export function SettingsPage({ onLogout }: { onLogout: () => void }) {
             </div>
           ))}
         </dl>
-      </Group>
+      </Group>),
+        }}
+      />
     </>
   );
 }

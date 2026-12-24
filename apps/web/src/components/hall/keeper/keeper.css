@@ -1,0 +1,152 @@
+/* The keeper's table: things that are settings, and the drawers under it. */
+.keep-rail {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px rgb(242 237 227 / 0.1), 0 30px 60px -30px #000;
+}
+.keep-table {
+  position: relative;
+  color-scheme: dark;
+}
+.keep-thing,
+.keep-drawer {
+  position: absolute;
+  z-index: 1;
+  border-radius: 8px;
+  outline-offset: 2px;
+}
+.keep-thing {
+  transition: background-color 0.2s;
+}
+.keep-thing::before {
+  content: "";
+  position: absolute;
+  inset: -6%;
+  border-radius: 40%;
+  background: radial-gradient(closest-side, rgb(255 226 170 / 0.9), transparent);
+  mix-blend-mode: overlay;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.keep-thing:is(:hover, :focus-visible)::before {
+  opacity: 1;
+}
+.keep-thing:active::before {
+  background: radial-gradient(closest-side, rgb(255 240 210 / 0.7), transparent);
+}
+.keep-word {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% - 0.4rem);
+  z-index: 2;
+  width: max-content;
+  max-width: 13rem;
+  padding: 0.24rem 0.7rem 0.3rem;
+  transform: translate(-50%, 0.4rem);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #0a0a0c;
+  background: #f2ede3;
+  border-radius: 4px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s, transform 0.18s;
+}
+.keep-thing[data-low] .keep-word {
+  bottom: auto;
+  top: 1.4rem;
+}
+.keep-thing[data-edge] .keep-word {
+  left: 0;
+  transform: translate(0, 0.4rem);
+}
+.keep-thing:is(:hover, :focus-visible) .keep-word {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.keep-thing[data-edge]:is(:hover, :focus-visible) .keep-word {
+  transform: none;
+}
+/* A drawer: its name on a brass plate; pulled out when it is the open one. */
+.keep-drawer {
+  display: grid;
+  place-items: start center;
+  padding-top: 0.7rem;
+  border-radius: 3px;
+  color: #f4e8cd;
+  transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.3, 1), box-shadow 0.22s, background-color 0.22s;
+}
+.keep-drawer > span {
+  padding: 0.1rem 0.6rem 0.16rem;
+  font-size: clamp(12.5px, 1.05vw, 15px);
+  font-weight: 650;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: #241508;
+  background: linear-gradient(#f3d791, #c39a4f);
+  border-radius: 2px;
+  box-shadow: 0 0 0 1.5px #1a0f06, 0 2px 0 1.5px rgb(0 0 0 / 0.5);
+}
+.keep-drawer:is(:hover, :focus-visible) {
+  background: rgb(255 214 150 / 0.13);
+  transform: translateY(3px);
+}
+.keep-drawer[aria-selected="true"] {
+  background: linear-gradient(rgb(0 0 0 / 0.2), rgb(120 74 44 / 0.5));
+  box-shadow: 0 0 0 2px #0a0605, 0 14px 22px 2px rgb(0 0 0 / 0.75), inset 0 0 0 3px rgb(236 170 110 / 0.55);
+  transform: translateY(9px);
+}
+.keep-drawer[data-hit] > span {
+  box-shadow: 0 0 0 2px #fff3d6, 0 0 18px rgb(255 214 140 / 0.9);
+}
+.keep-drawer[data-miss] {
+  opacity: 0.35;
+}
+.keep-out > section {
+  border-top: 0;
+  padding: 1.6rem 1.8rem;
+}
+.keep-out > section + section {
+  border-top: 1px solid rgb(var(--ivory-100) / 0.09);
+}
+.keep-out > section > section {
+  border-top: 0;
+  padding: 0;
+}
+.keep-out {
+  position: relative;
+  margin-top: 1.6rem;
+  border-radius: 10px;
+  background: linear-gradient(rgb(var(--ivory-100) / 0.055), transparent 9rem), rgb(var(--ink-900));
+  box-shadow: 0 0 0 1px rgb(var(--ivory-100) / 0.1);
+}
+:root:not([data-life="0"]) .keep-out[data-new] > section:not([hidden]) {
+  animation: keep-pull 0.42s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes keep-pull {
+  from {
+    transform: translateY(-1.4rem);
+    opacity: 0;
+  }
+}
+@media (max-width: 767px) {
+  .keep-rail {
+    margin-inline: -1rem;
+    border-radius: 0;
+  }
+  .keep-table {
+    width: 62rem;
+  }
+  .keep-out > section {
+    padding: 1.4rem 1rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .keep-drawer,
+  .keep-word {
+    transition: none;
+  }
+}
