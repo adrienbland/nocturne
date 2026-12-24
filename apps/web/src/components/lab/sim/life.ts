@@ -1,4 +1,5 @@
 import { clamp, readParams, Rng, round, Series, TAU, wrap, type BrainData, type Engine, type EngineOptions, type Frame, type ParamDef, type SimInput } from "./core";
+import { Journal, Tape } from "./journal";
 
 /**
  * A small world without a goal: plants grow, grazers eat them, hunters eat the grazers. Everyone
@@ -22,7 +23,17 @@ const CELL = 70;
 const GW = Math.ceil(LIFE_W / CELL);
 const GH = Math.ceil(LIFE_H / CELL);
 export const YEAR = 90; // seconds
+const ACTS = ["graze", "roam", "flee", "chase", "prowl"] as const;
+/** Families are told apart by their colour, cut in so many shades. */
+export const SHADES = 12;
 
+/** Genes kept: hunter or not, colour of the family, genes, generation. */
+interface Genes {
+  m: number;
+  h: number;
+  g: number[];
+  n: number;
+}
 interface Animal {
   id: number;
   meat: boolean;
@@ -70,6 +81,8 @@ export class Life implements Engine {
   readonly series = new Series(1500);
   readonly lineages: number[][] = [];
   readonly accepted: boolean;
+  readonly journal = new Journal(ACTS, 8);
+  private tape = new Tape(ACTS.length, LIFE_W, LIFE_H);
   sceneRev = 1;
   p: Record<string, number>;
   private rng: Rng;
@@ -80,6 +93,7 @@ export class Life implements Engine {
   private pn = 0;
   private fertile: { x: number; y: number; r: number }[] = [];
   t = 0;
+  private beat = 0;
   private nextId = 1;
   private nextPoint = 0;
   private gridA: Animal[][] = Array.from({ length: GW * GH }, () => []);
@@ -95,23 +109,32 @@ export class Life implements Engine {
     this.rng = new Rng(o.seed);
     for (let i = 0; i < 6; i++) this.fertile.push({ x: this.rng.range(0, LIFE_W), y: this.rng.range(0, LIFE_H), r: this.rng.range(130, 270) });
     for (let i = 0; i < 420; i++) this.sprout(this.rng.range(0.4, 1));
-    const saved = (o.brain?.data as { pool?: { m: number; h: number; g: number[]; n: number }[] } | undefined)?.pool;
+    const saved = (o.brain?.data as { pool?: Genes[] } | undefined)?.pool;
     const pool = Array.isArray(saved) ? saved.filter((q) => q?.g?.length === G && q.g.every((v) => v >= 0 && v <= 1)) : [];
     this.accepted = !o.brain || pool.length > 0;
     if (pool.length) {
       this.t = o.brain!.generation * YEAR;
       this.nextPoint = this.t;
     }
-    const seed = (meat: boolean, n: number) => {
+    this.settle(pool);
+    this.index();
+  }
+  private settle(pool: Genes[]) {
+    for (const [meat, n] of [[false, 130], [true, 14]] as const) {
       const from = pool.filter((q) => !!q.m === meat);
       for (let i = 0; i < n; i++) {
         const q = from.length ? from[i % from.length] : undefined;
         this.born(meat, this.rng.range(0, LIFE_W), this.rng.range(0, LIFE_H), q ? Float32Array.from(q.g) : null, q?.h ?? this.rng.next(), q?.n ?? 1);
       }
+    }
+  }
+  /** Some of the living, with their genes: enough to start the same world again. */
+  private pool(rng?: Rng): Genes[] {
+    const pick = (meat: boolean, n: number) => {
+      const all = this.animals.filter((a) => a.meat === meat);
+      return rng ? rng.shuffle(all).slice(0, n) : all.filter((_, i) => i % Math.max(1, Math.ceil(all.length / n)) === 0);
     };
-    seed(false, 130);
-    seed(true, 14);
-    this.index();
+    return [...pick(false, 60), ...pick(true, 16)].map((a) => ({ m: a.meat ? 1 : 0, h: round(a.hue, 3), g: Array.from(a.g, (v) => round(v, 3)), n: a.gen }));
   }
 
   private born(meat: boolean, x: number, y: number, g: Float32Array | null, hue: number, gen: number, energy?: number) {
@@ -156,6 +179,7 @@ export class Life implements Engine {
   tick() {
     const { dt, rng } = this;
     this.t += dt;
+    this.beat++;
     this.index();
     const grow = 44 * this.p.growth! * (1 + this.season * this.p.seasons! * 0.85) * (1 - this.pn / MAX_PLANTS);
     for (let k = grow * dt; k > 0; k--) if (rng.next() < k) this.sprout(0.25);
@@ -164,7 +188,7 @@ export class Life implements Engine {
     const eaten = new Set<number>();
     const dead = new Set<Animal>();
     const babies: [Animal, Float32Array][] = [];
-    for (const a of this.animals) if (!dead.has(a)) this.live(a, eaten, dead, babies);
+    for (const a of this.animals) if (!dead.has(a)) this.breathe(a, eaten, dead, babies);
 
     if (eaten.size) {
       let n = 0;
@@ -194,7 +218,7 @@ export class Life implements Engine {
     }
   }
 
-  private live(a: Animal, eaten: Set<number>, dead: Set<Animal>, babies: [Animal, Float32Array][]) {
+  private breathe(a: Animal, eaten: Set<number>, dead: Set<Animal>, babies: [Animal, Float32Array][]) {
     const { dt, rng } = this;
     const { g, meat } = a;
     const size = sizeOf(g, meat);
@@ -266,6 +290,7 @@ export class Life implements Engine {
     const goal = Math.atan2(ty, tx);
     a.a = wrap(a.a + clamp(wrap(goal - a.a), -1, 1) * 6.5 * dt);
     const effort = clamp(meat ? (food !== null ? 1 : 0.42) : danger > 0 ? 0.55 + 0.45 * Math.min(1, danger * 2) : food !== null ? 0.62 : 0.4, 0, 1);
+    if ((a.id + this.beat) % 10 === 0) ((this.tape.acts[meat ? (food !== null ? 3 : 4) : danger > 0.05 ? 2 : food !== null ? 0 : 1]!++), this.tape.visit(a.x, a.y));
     a.v += (top * effort * (a.fed < 0.5 ? 0.3 : 1) - a.v) * Math.min(1, 5 * dt);
     a.x = (a.x + Math.cos(a.a) * a.v * dt + LIFE_W) % LIFE_W;
     a.y = (a.y + Math.sin(a.a) * a.v * dt + LIFE_H) % LIFE_H;
@@ -293,6 +318,7 @@ export class Life implements Engine {
       a.energy = Math.min(cap, a.energy + (9 + b.energy * 0.55 + sizeOf(b.g, false) * 1.3) * this.p.bite!);
       a.fed = 0;
       this.marks.push(2, b.x, b.y, this.t);
+      this.tape.mark(b.x, b.y);
     }
     if (a.energy <= 0) {
       dead.add(a);
@@ -343,6 +369,41 @@ export class Life implements Engine {
       out[`h_${GENES[i]}`] = out.hunters ? sums[1]![i]! / out.hunters : (this.series.last(`h_${GENES[i]}`) ?? 0.4);
     }
     this.series.push(round(this.t / YEAR, 3), out);
+    this.chronicle(out);
+  }
+  /** What the curves say, in the journal: disappearances, crashes, genes that drift. */
+  private chronicle(out: Record<string, number>) {
+    const { journal } = this;
+    const x = round(this.t / YEAR, 2);
+    const shades = new Map<number, number>();
+    for (const a of this.animals) if (!a.meat) shades.set(Math.floor(a.hue * SHADES) % SHADES, (shades.get(Math.floor(a.hue * SHADES) % SHADES) ?? 0) + 1);
+    const year = journal.rows.filter((r) => r.x > x - 1);
+    const top = Math.max(0, ...year.map((r) => r.v.grazers ?? 0));
+    const low = Math.min(1e9, ...year.map((r) => r.v.grazers ?? 1e9));
+    if (out.grazers! < top * 0.45 && top > 80 && x - this.crashAt > 1) (journal.say(x, "ecosysteme.crash", { a: top, b: out.grazers! }, false), (this.crashAt = x));
+    if (out.grazers! > low * 2.5 && low > 10 && x - this.boomAt > 1.5) (journal.say(x, "ecosysteme.boom", { a: low, b: out.grazers! }, false), (this.boomAt = x));
+    const had = journal.rows.at(-1)?.v.hunters ?? 0;
+    if (had && !out.hunters) journal.say(x, "ecosysteme.gone", {}, false);
+    for (const side of ["g", "h"] as const)
+      for (const k of GENES) {
+        const id = `${side}_${k}`;
+        const first = journal.rows[0]?.v[id];
+        if (first === undefined || x < 1) continue;
+        const now = journal.mean(id, -6);
+        if (Math.abs(now - first) > 0.12) journal.say(x, `ecosysteme.gene:${id}:${now > first ? "up" : "down"}`, { a: first * 100, b: now * 100 });
+      }
+    journal.close(x, { tape: this.tape, families: [...shades].sort((a, b) => a[0] - b[0]).flat(), extra: { ...out }, mind: this.pool() });
+  }
+  private crashAt = -9;
+  private boomAt = -9;
+
+  /** The world starts again with the genes of a past year. */
+  recall(mind: unknown, x: number) {
+    this.animals = [];
+    this.t = x * YEAR;
+    this.nextPoint = Infinity;
+    this.settle(mind as Genes[]);
+    this.index();
   }
 
   frame(): LifeFrame {
@@ -405,10 +466,6 @@ export class Life implements Engine {
     return { fertile: this.fertile };
   }
   save(): BrainData {
-    const pick = (meat: boolean, n: number) => {
-      const all = this.animals.filter((a) => a.meat === meat);
-      return this.rng.shuffle([...all]).slice(0, n);
-    };
     return {
       v: 1,
       world: "ecosysteme",
@@ -416,7 +473,7 @@ export class Life implements Engine {
       generation: Math.floor(this.t / YEAR),
       params: { ...this.p },
       scene: null,
-      data: { pool: [...pick(false, 60), ...pick(true, 16)].map((a) => ({ m: a.meat ? 1 : 0, h: round(a.hue, 3), g: Array.from(a.g, (v) => round(v, 3)), n: a.gen })) },
+      data: { pool: this.pool(this.rng) },
     };
   }
 }

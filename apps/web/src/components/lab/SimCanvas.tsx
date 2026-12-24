@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent, typ
 import { createDrawer, type Drawer } from "./draw";
 import { useT } from "../../i18n";
 import type { WorldId } from "./sim/core";
-import { LocalSource, type Source } from "./source";
+import { type Source } from "./source";
 
 export interface CanvasHandle {
   canvas: HTMLCanvasElement | null;
@@ -85,16 +85,15 @@ export function SimCanvas({
       const dt = last ? Math.min(0.1, (now - last) / 1000) : 0.016;
       last = now;
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      d.draw(g, canvas.width / dpr, canvas.height / dpr, source.prev ?? cur, cur, source.blend(now), { mini, follow: o.follow, layer: o.layer, now, dt, still: o.still, words: o.words });
+      d.draw(g, canvas.width / dpr, canvas.height / dpr, source.prev ?? cur, cur, source.blend, { mini, follow: o.follow, layer: o.layer, now, dt, still: o.still, words: o.words });
       shown = cur;
       dirty = false;
-      source.drawn();
       canvas.style.opacity = "";
     };
     const wake = () => {
       if (!seen || document.hidden || raf) return;
       last = 0;
-      if (source instanceof LocalSource) source.rest();
+      source.rest();
       raf = requestAnimationFrame(paint);
     };
     const io = new IntersectionObserver(([e]) => ((seen = !!e?.isIntersecting), wake()), { rootMargin: "40px" });

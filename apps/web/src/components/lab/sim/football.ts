@@ -1,5 +1,6 @@
-import { type BrainData, clamp, type Engine, type EngineOptions, type Frame, pack, type ParamDef, readParams, Rng, Series, type SimInput, Tally } from "./core";
+import { type BrainData, clamp, type Engine, type EngineOptions, type Frame, pack, type ParamDef, type Part, readParams, Rng, Series, type Share, type SimInput, Tally } from "./core";
 import { copy, Evolution, readGenomes, shares, treeRow, type Genome } from "./evolve";
+import { Journal, Tape } from "./journal";
 import { Net } from "./nn";
 
 /**
@@ -25,6 +26,7 @@ const PACE = 0.8;
 const SLOW = 0.4;
 const INPUTS = ["ballX", "ballY", "ballVx", "ballVy", "placeX", "placeY", "mateX", "mateY", "rival1X", "rival1Y", "rival2X", "rival2Y", "goalX", "goalY", "postX", "postY", "hasBall", "number", "behindX", "behindY"];
 const OUTPUTS = ["forward", "side", "kick"];
+const ACTS = ["ball", "run", "ask", "guard", "roam"] as const;
 const SIZES = [INPUTS.length, 8, OUTPUTS.length];
 
 export interface Post {
@@ -67,6 +69,12 @@ class Match {
   cheer = -1;
   since = 9;
   t = 0;
+  /** Side 0 only: passes that reached the other one, balls lost, moments with both on the ball. */
+  passes = 0;
+  lost = 0;
+  both = 0;
+  moments = 0;
+  private lastKick = -1;
   acts: Float32Array[] = [];
   constructor(
     readonly teams: [Net | null, Net | null],
@@ -170,7 +178,28 @@ class Match {
     return [(dx / l) * s * this.pace, (dy / l) * s * this.pace, -1];
   }
 
-  tick(dt: number, keep = false) {
+  private touch(i: number, kick: boolean) {
+    const l = this.lastKick;
+    if (l >= 0 && l < 2 && l !== i) i < 2 ? this.passes++ : this.lost++;
+    this.lastKick = kick || l === i ? i : -1;
+  }
+  private watch(tape: Tape) {
+    let near = 0;
+    for (let i = 0; i < 2; i++) {
+      const x = this.x[i]!;
+      const dx = this.bx - x;
+      const dy = this.by - this.y[i]!;
+      const d = Math.hypot(dx, dy);
+      const to = (this.vx[i]! * dx + this.vy[i]! * dy) / (d || 1);
+      if (d < 130) near++;
+      tape.acts[d < REACH + 10 ? 0 : to > 60 ? 1 : dx < -40 ? 2 : x < PITCH.w * 0.35 ? 3 : 4]!++;
+      tape.visit(x, this.y[i]!);
+    }
+    if (near > 1) this.both++;
+    this.moments++;
+  }
+
+  tick(dt: number, keep = false, tape?: Tape) {
     this.t += dt;
     this.since += dt;
     if (this.cheer >= 0) {
@@ -216,10 +245,12 @@ class Match {
         this.bu = (ax / n) * s * power;
         this.bv = (ay / n) * s * power;
         this.kicked[i] = 0;
+        this.touch(i, true);
       } else if (d < PLAYER_R + BALL_R) {
         // Running into the ball pushes it ahead: that is dribbling.
         const nx = bx / d;
         const ny = by / d;
+        this.touch(i, false);
         this.bx = x[i]! + nx * (PLAYER_R + BALL_R);
         this.by = y[i]! + ny * (PLAYER_R + BALL_R);
         const push = (vx[i]! - this.bu) * nx + (vy[i]! - this.bv) * ny;
@@ -261,6 +292,8 @@ class Match {
     if (open && (this.bx < -BALL_R || this.bx > PITCH.w + BALL_R)) {
       const side = this.bx > 0 ? 0 : 1;
       this.goals[side]++;
+      this.lastKick = -1;
+      tape?.mark(clamp(this.bx, 4, PITCH.w - 4), this.by, side ? 0 : 3);
       this.cheer = side;
       this.since = 0;
       return;
@@ -269,6 +302,7 @@ class Match {
       if (this.bx < BALL_R) ((this.bx = BALL_R), (this.bu = Math.abs(this.bu) * 0.75));
       if (this.bx > PITCH.w - BALL_R) ((this.bx = PITCH.w - BALL_R), (this.bu = -Math.abs(this.bu) * 0.75));
     }
+    if (tape && Math.round(this.t / dt) % 6 === 0) this.watch(tape);
     this.field += ((this.bx / PITCH.w) * 2 - 1) * dt;
     for (const s of [0, 1] as const) {
       const d = Math.min(Math.hypot(x[s * 2]! - this.bx, y[s * 2]! - this.by), Math.hypot(x[s * 2 + 1]! - this.bx, y[s * 2 + 1]! - this.by));
@@ -289,6 +323,23 @@ function makePosts(n: number, rng: Rng): Post[] {
 }
 const readPosts = (raw: unknown): Post[] | null => (Array.isArray(raw) && raw.length <= 12 && raw.every((o) => o && [o.x, o.y, o.r].every(Number.isFinite) && o.r > 4 && o.r < 80) ? raw.map((o: Post) => ({ x: o.x, y: o.y, r: o.r })) : null);
 
+/** A match to play: teams by their place in the population (-1: the reference), and its own luck. */
+interface Fixture {
+  a: number;
+  b: number;
+  pace: number;
+  seed: number;
+}
+interface Result {
+  goals: [number, number];
+  field: number;
+  near: [number, number];
+  passes: number;
+  lost: number;
+  both: number;
+  moments: number;
+}
+
 export class Football implements Engine {
   readonly world = "football" as const;
   readonly dt = 1 / 30;
@@ -296,6 +347,13 @@ export class Football implements Engine {
   readonly lineages: number[][] = [];
   readonly tree: number[][] = [];
   private readonly tally = new Tally();
+  readonly journal = new Journal(ACTS);
+  readonly scenic = ["left", "us", "them"];
+  leapt = 0;
+  private tape = new Tape(ACTS.length, PITCH.w, PITCH.h);
+  private leader: Football | null = null;
+  private readonly show: boolean;
+  private habits = { passes: 0, lost: 0, both: 0, moments: 0, matches: 0 };
   readonly accepted: boolean;
   sceneRev = 1;
   p: Record<string, number>;
@@ -319,6 +377,7 @@ export class Football implements Engine {
     this.p = readParams(FOOT_PARAMS, { ...o.brain?.params, ...o.params });
     this.rng = new Rng(o.seed);
     this.replay = !!o.replay;
+    this.show = !!o.show;
     const s = (o.scene ?? o.brain?.scene) as { posts?: unknown } | undefined;
     this.posts = readPosts(s?.posts) ?? makePosts(this.p.posts!, this.rng);
     this.evo = new Evolution(this.rng, { mutation: this.p.mutation!, elite: 2, sizes: SIZES });
@@ -334,8 +393,8 @@ export class Football implements Engine {
     this.deal();
   }
 
-  private match(a: Genome | null, b: Genome | null, pace = PACE) {
-    return new Match([a && new Net(SIZES, a.w), b && new Net(SIZES, b.w)], this.posts, this.p, this.rng, pace);
+  private match(a: Genome | null, b: Genome | null, pace = PACE, seed = this.rng.int(1e9)) {
+    return new Match([a && new Net(SIZES, a.w), b && new Net(SIZES, b.w)], this.posts, this.p, new Rng(seed), pace);
   }
   private deal() {
     this.epoch++;
@@ -345,51 +404,140 @@ export class Football implements Engine {
       this.matches = [{ m: this.match(this.pop[0]!, this.rival), a: 0, b: -1 }];
       return;
     }
+    // Only the first match is on the screen: the others are not played when nobody learns from them.
+    const list = this.fixtures().slice(0, this.show ? 1 : undefined);
+    this.seeds = list.map((f) => f.seed);
+    this.matches = list.map(({ a, b, pace, seed }) => ({ m: this.match(this.pop[a]!, this.pop[b] ?? null, pace, seed), a, b }));
+  }
+  private seeds: number[] = [];
+  private fixtures(): Fixture[] {
+    const seed = () => this.rng.int(1e9);
     if (this.round) {
       // The real opponent teaches to defend; one that dozes, or does not move at all, teaches to go and score.
-      const pace = this.round === 1 ? PACE : this.gen % 4 ? 0 : SLOW;
-      this.matches = [0, 1].flatMap(() => this.pop.map((g, a) => ({ m: this.match(g, null, pace), a, b: -1 })));
-      return;
+      const pace = this.round === 1 || this.show ? PACE : this.gen % 4 ? 0 : SLOW;
+      return [0, 1].flatMap(() => this.pop.map((_, a) => ({ a, b: -1, pace, seed: seed() })));
     }
+    if (this.pop.length < 2) return [{ a: 0, b: -1, pace: PACE, seed: seed() }];
     const order = this.rng.shuffle(this.pop.map((_, i) => i));
     // The best team of the last generation plays on the pitch that is shown.
     const at = order.indexOf(0);
     [order[0], order[at]] = [order[at]!, order[0]!];
-    this.matches = [];
-    for (let i = 0; i + 1 < order.length; i += 2) this.matches.push({ m: this.match(this.pop[order[i]!]!, this.pop[order[i + 1]!]!), a: order[i]!, b: order[i + 1]! });
+    return Array.from({ length: order.length >> 1 }, (_, i) => ({ a: order[i * 2]!, b: order[i * 2 + 1]!, pace: PACE, seed: seed() }));
   }
 
-  tick() {
-    for (let i = 0; i < this.matches.length; i++) this.matches[i]!.m.tick(this.dt, i === 0);
-    if (this.matches[0]!.m.t < ROUND) return;
-    this.tally.add(this.matches[0]!.m.goals[0], this.matches[0]!.m.goals[1]);
-    for (const { m, a, b } of this.matches) {
-      // Scoring pays more than conceding costs, or everybody would only defend.
-      const field = (m.field / ROUND) * 3;
-      this.fit[a]! += m.goals[0] * 4 - m.goals[1] * 3 + field + (m.near[0] / ROUND) * 0.5;
-      if (b >= 0) this.fit[b]! += m.goals[1] * 4 - m.goals[0] * 2 - field + (m.near[1] / ROUND) * 0.5;
+  share(n: number): Share[] | null {
+    if (this.round || this.matches[0]!.m.t || this.replay || this.leader) return null;
+    const jobs = this.matches.map(({ a, b }, i) => ({ a, b, pace: PACE, seed: this.seeds[i]! }));
+    for (this.round = 1; this.round < 3; this.round++) jobs.push(...this.fixtures());
+    this.round = 0;
+    this.plan = jobs;
+    return this.cut(jobs.map((j) => ({ a: this.pop[j.a]!.w, b: this.pop[j.b]?.w ?? null, pace: j.pace, seed: j.seed })), n);
+  }
+  private plan: Fixture[] | null = null;
+  private pieces = 1;
+  private cut(jobs: { a: Float32Array; b: Float32Array | null; pace: number; seed: number; exam?: boolean }[], n: number): Share[] {
+    this.pieces = Math.min(n, jobs.length);
+    return Array.from({ length: this.pieces }, (_, k) => ({ p: this.p, jobs: jobs.filter((_, i) => i % this.pieces === k) }));
+  }
+  run(s: Share): Part {
+    this.p = s.p as Record<string, number>;
+    const results = (s.jobs as { a: Float32Array; b: Float32Array | null; pace: number; seed: number; exam?: boolean }[]).map((j): Result => {
+      const m = new Match([new Net(SIZES, j.a), j.b && new Net(SIZES, j.b)], this.posts, this.p, new Rng(j.seed), j.pace);
+      while (m.t < ROUND) m.tick(this.dt, false, j.exam ? undefined : this.tape);
+      const { goals, field, near, passes, lost, both, moments } = m;
+      return { goals, field, near, passes, lost, both, moments };
+    });
+    const { acts, seen, fall } = this.tape;
+    const tape = { acts: acts.slice(), seen: seen.slice(), fall: fall.slice() };
+    this.tape.clear();
+    return { results, tape };
+  }
+  gather(parts: Part[]): Share[] | null {
+    const all = (k: number) => (parts[k % this.pieces]!.results as Result[])[(k / this.pieces) | 0]!;
+    if (this.plan) {
+      for (const p of parts) this.tape.add(p.tape as Tape);
+      this.tally.add(...all(0).goals);
+      this.plan.forEach(({ a, b }, k) => this.absorb(a, b, all(k)));
+      this.plan = null;
+      this.leapt += ROUND * 3;
+      const w = this.champion().w;
+      return this.cut([...Array.from({ length: 6 }, (_, k) => ({ a: w, b: null, pace: PACE, seed: 900 + k, exam: true })), ...Array.from({ length: 3 }, (_, k) => ({ a: w, b: null, pace: 0, seed: 900 + k, exam: true }))], this.pieces);
     }
-    this.round++;
-    if (this.round >= 3) {
-      this.round = 0;
-      if (!this.replay) this.breed();
-    }
+    const mean = (from: number, n: number, side: 0 | 1) => Array.from({ length: n }, (_, k) => all(from + k).goals[side]).reduce((x, y) => x + y / n, 0);
+    this.breed({ goals: mean(0, 6, 0), taken: mean(0, 6, 1) }, mean(6, 3, 0));
+    this.deal();
+    return null;
+  }
+
+  mirror(leader: Engine) {
+    this.leader = leader as Football;
+    this.round = 0;
+    this.adopt();
+  }
+  private adopt() {
+    const l = this.leader!;
+    this.p = l.p;
+    this.gen = l.gen;
+    if (l.posts !== this.posts) ((this.posts = l.posts), this.sceneRev++);
+    this.pop = l.pop;
+    this.deal();
+  }
+  recall(mind: unknown, x: number) {
+    this.leader = null;
+    this.gen = x;
+    this.round = 0;
+    this.pop = mind as Genome[];
     this.deal();
   }
 
-  private breed() {
-    this.gen++;
+  tick() {
+    const tape = this.show || this.replay ? undefined : this.tape;
+    for (let i = 0; i < this.matches.length; i++) this.matches[i]!.m.tick(this.dt, i === 0, tape);
+    if (this.matches[0]!.m.t < ROUND) return;
+    this.tally.add(...this.matches[0]!.m.goals);
+    if (this.show) {
+      // One match between themselves, one against the reference.
+      this.round ^= 1;
+      return this.leader ? this.adopt() : this.deal();
+    }
+    for (const { m, a, b } of this.matches) this.absorb(a, b, m);
+    this.round++;
+    if (this.round >= 3) {
+      this.round = 0;
+      if (!this.replay) {
+        const champ = this.champion();
+        this.breed(this.measure(champ), this.measure(champ, 0, 3).goals);
+      }
+    }
+    this.deal();
+  }
+  private absorb(a: number, b: number, m: Result) {
+    // Scoring pays more than conceding costs, or everybody would only defend.
+    const field = (m.field / ROUND) * 3;
+    this.fit[a]! += m.goals[0] * 4 - m.goals[1] * 3 + field + (m.near[0] / ROUND) * 0.5;
+    if (b >= 0) this.fit[b]! += m.goals[1] * 4 - m.goals[0] * 2 - field + (m.near[1] / ROUND) * 0.5;
+    for (const k of ["passes", "lost", "both", "moments"] as const) this.habits[k] += m[k];
+    this.habits.matches++;
+  }
+  private champion() {
     let best = 0;
     for (let i = 1; i < POP; i++) if (this.fit[i]! > this.fit[best]!) best = i;
-    const champ = this.pop[best]!;
-    this.level = this.measure(champ);
+    return this.pop[best]!;
+  }
+
+  /** `level`: the exam of the best one; `alone`: its goals when nobody moves in front of it. */
+  private breed(level: { goals: number; taken: number }, alone: number) {
+    this.gen++;
+    const champ = this.champion();
+    this.level = level;
     const diff = this.level.goals - this.level.taken;
     this.series.push(this.gen, { goals: this.level.goals, taken: this.level.taken });
     this.lineages.push(shares(this.pop));
     if (this.lineages.length > 400) this.lineages.shift();
     this.tree.push(treeRow(this.pop, this.fit));
     if (this.tree.length > 60) this.tree.shift();
-    this.hall.push({ diff, worth: this.worth(champ, diff), g: copy(champ) });
+    this.hall.push({ diff, worth: diff + Math.min(4, alone) * 0.4, g: copy(champ) });
+    this.note(champ);
     this.hall.sort((a, b) => b.worth - a.worth);
     if (this.hall.length > 6) this.hall.length = 6;
     this.evo.o.mutation = this.p.mutation!;
@@ -397,6 +545,31 @@ export class Football implements Engine {
     // Someone from the hall comes back, in case the last generations went astray.
     this.pop[POP - 1] = { ...copy(this.hall[this.gen % this.hall.length]!.g), from: -1 };
     this.fit.fill(0);
+  }
+
+  private note(champ: Genome) {
+    const { gen: x, journal, habits: h, level } = this;
+    const passes = h.passes / h.matches;
+    const both = (h.both / (h.moments || 1)) * 100;
+    journal.close(x, {
+      scores: this.fit,
+      tape: this.tape,
+      brains: this.pop.map((g) => g.w),
+      families: this.lineages.at(-1),
+      extra: { passes, both, goals: level.goals, taken: level.taken },
+      mind: [champ],
+    });
+    this.habits = { passes: 0, lost: 0, both: 0, moments: 0, matches: 0 };
+    if (level.goals >= 0.5) journal.say(x, "football.goal", { g: level.goals });
+    if (level.goals > level.taken && x > 3) journal.say(x, "football.wins", { g: level.goals, t: level.taken });
+    if (x < 9) return;
+    const p0 = journal.mean("passes", 0, 4);
+    const p1 = journal.mean("passes", -5);
+    if (p1 > 0.5 && p1 > p0 * 2) journal.say(x, "football.pass", { a: p0, b: p1 });
+    const b0 = journal.mean("both", 0, 4);
+    const b1 = journal.mean("both", -5);
+    if (b1 < b0 * 0.6) journal.say(x, "football.roles", { a: b0, b: b1 });
+    if (b1 > b0 * 1.6 && b1 > 15) journal.say(x, "football.swarm", { a: b0, b: b1 });
   }
 
   /** A team that only knows how to wait for the opponent is not a champion: it must also score when nobody moves. */

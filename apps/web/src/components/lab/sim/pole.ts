@@ -1,4 +1,5 @@
 import { type BrainData, clamp, type Engine, type EngineOptions, type Frame, pack, type ParamDef, readParams, Rng, Series, type SimInput, Tally } from "./core";
+import { Journal, Tape } from "./journal";
 
 /**
  * A cart keeps a pole (or two, one on top of the other) upright. It learns by policy gradient
@@ -22,6 +23,7 @@ const FALL = 1.15;
 export const EPISODE = 10; // seconds
 const GAMMA = 0.99;
 const LAMBDA = 0.95;
+const ACTS = ["still", "centre", "lean", "edge"] as const;
 
 /** Two hidden layers of tanh, linear output, with its gradient and its own Adam. */
 export class Mlp {
@@ -197,6 +199,13 @@ export class Pole implements Engine {
   readonly series = new Series();
   readonly lineages: number[][] = [];
   private readonly tally = new Tally();
+  /** Its map of places is the one of positions: along the rail, and how far the pole leans. */
+  readonly journal = new Journal(ACTS);
+  readonly scenic = ["up"];
+  readonly pace = 1;
+  private tape = new Tape(ACTS.length, 2 * RAIL, 2 * FALL);
+  private readonly show: boolean;
+  private leader: Pole | null = null;
   readonly accepted: boolean = true;
   sceneRev = 1;
   p: Record<string, number>;
@@ -234,6 +243,7 @@ export class Pole implements Engine {
     this.p = readParams(POLE_PARAMS, { ...o.brain?.params, ...o.params });
     this.rng = new Rng(o.seed);
     this.replay = !!o.replay;
+    this.show = !!o.show;
     this.envs = this.replay ? 1 : ENVS;
     this.two = this.p.poles === 2;
     this.nObs = this.two ? 9 : 6;
@@ -328,8 +338,15 @@ export class Pole implements Engine {
       const t2 = two ? s[i + 4]! : 0;
       const fell = Math.abs(s[i]!) > RAIL || Math.abs(t1) > FALL || Math.abs(t2) > FALL || !Number.isFinite(t1 + t2);
       const late = this.age[e]! >= EPISODE && e > 0;
+      if (!this.replay && !this.show && (k + e) % 4 === 0) {
+        const x = Math.abs(s[i]!);
+        const lean = Math.abs(t1);
+        this.tape.acts[x > 1.6 ? 3 : lean > 0.2 ? 2 : lean < 0.05 && x < 0.6 ? 0 : 1]!++;
+        this.tape.visit(s[i]! + RAIL, t1 + FALL);
+      }
+      if (fell && !this.show) this.tape.mark(s[i]! + RAIL, clamp(t1 + FALL, 0, 2 * FALL - 0.01));
       const reward = fell ? 0 : 0.1 * (1 - 0.25 * (s[i]! / RAIL) ** 2 - 0.4 * Math.min(1, t1 * t1 + t2 * t2) - 0.02 * act * act);
-      if (!this.replay && !this.lesson) {
+      if (!this.replay && !this.show && !this.lesson) {
         const b = k * ENVS + e;
         this.bufO.set(this.obs.subarray(o, o + nObs), b * nObs);
         this.bufA[b] = act;
@@ -339,7 +356,7 @@ export class Pole implements Engine {
         this.bufD[b] = fell ? 1 : late ? 2 : 0;
       }
       if (fell || late) {
-        if (late && !this.replay && !this.lesson) {
+        if (late && !this.replay && !this.show && !this.lesson) {
           this.look();
           this.endV[k * ENVS + e] = critic.forward(this.obs, o);
         }
@@ -350,6 +367,7 @@ export class Pole implements Engine {
       }
     }
     this.look();
+    if (this.show) return void (this.leader && (this.update = this.leader.update));
     if (this.replay) return;
     // The lesson is spread over the next moments (one small batch each) so that nothing freezes.
     if (this.lesson) {
@@ -422,7 +440,40 @@ export class Pole implements Engine {
     this.update++;
     const score = this.score();
     this.best = Math.max(this.best, score);
-    this.series.push(this.update, { score, longest: this.lasted.length ? Math.max(...this.lasted) : 0 });
+    const longest = this.lasted.length ? Math.max(...this.lasted) : 0;
+    this.series.push(this.update, { score, longest });
+    this.note(score, longest);
+  }
+  private note(score: number, longest: number) {
+    const { update: x, journal } = this;
+    if (longest >= EPISODE) journal.say(x, "equilibre.full", {});
+    if (score > EPISODE * 0.7) journal.say(x, "equilibre.most", { s: score });
+    const { acts } = this.tape;
+    const still = (acts[0]! / (acts.reduce((a, b) => a + b, 0) || 1)) * 100;
+    if (still > 60) journal.say(x, "equilibre.still", { p: still });
+    const noise = Math.exp(this.policy.w[this.policy.n - 1]!) * 100;
+    if (noise < 40) journal.say(x, "equilibre.sure", { p: noise });
+    journal.close(x, { scores: this.lasted, tape: this.tape, extra: { still, noise }, mind: [this.policy.w.slice(), this.critic.w.slice()] });
+  }
+
+  mirror(leader: Engine) {
+    const l = (this.leader = leader as Pole);
+    this.p = l.p;
+    // The same weights, not a copy: what is learned is played at once.
+    this.policy.w = l.policy.w;
+    this.critic.w = l.critic.w;
+    this.best = l.best;
+    for (let e = 0; e < ENVS; e++) this.reset(e);
+    this.look();
+  }
+  recall(mind: unknown, x: number) {
+    const [policy, critic] = mind as [Float64Array, Float64Array];
+    this.leader = null;
+    this.update = x;
+    this.policy.w = policy;
+    this.critic.w = critic;
+    for (let e = 0; e < ENVS; e++) this.reset(e);
+    this.look();
   }
   score() {
     return this.lasted.length ? this.lasted.reduce((a, b) => a + b, 0) / this.lasted.length : this.replay ? this.best : 0;

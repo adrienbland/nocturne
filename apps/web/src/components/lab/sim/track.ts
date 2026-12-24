@@ -46,7 +46,9 @@ function resample(pts: [number, number][], step: number): [number, number][] {
   return out;
 }
 
-export function buildTrack(points: [number, number][], half = 36): Track {
+export function buildTrack(given: [number, number][], half = 36): Track {
+  // Rounded first: a road read again from a file is exactly the same road.
+  const points = given.map(([x, y]): [number, number] => [round(x, 1), round(y, 1)]);
   const dense: [number, number][] = [];
   const n = points.length;
   for (let i = 0; i < n; i++) {
@@ -71,7 +73,7 @@ export function buildTrack(points: [number, number][], half = 36): Track {
     d = Math.atan2(Math.sin(d), Math.cos(d));
     k[i] = d / (6 * STEP);
   }
-  return { points: points.map(([px, py]) => [round(px, 1), round(py, 1)]), half, x, y, a, k, n: m, length };
+  return { points, half, x, y, a, k, n: m, length };
 }
 
 /** Tight bends or two pieces of road too close: a car could cut from one to the other. */

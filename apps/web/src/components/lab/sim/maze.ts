@@ -1,4 +1,5 @@
 import { type BrainData, clamp, type Engine, type EngineOptions, type Frame, pack, type ParamDef, readParams, Rng, Series, type SimInput, Tally } from "./core";
+import { Journal, Tape } from "./journal";
 
 /**
  * A lost traveller learns a maze by tabular Q-learning: one value per square and direction,
@@ -20,6 +21,7 @@ const DX = [0, 1, 0, -1];
 const DY = [-1, 0, 1, 0];
 const STEP_COST = -0.01;
 const MAX_STEPS = 600;
+const ACTS = ["follow", "explore", "bump"] as const;
 
 export interface MazeScene {
   w: number;
@@ -112,6 +114,14 @@ export class Maze implements Engine {
   readonly series = new Series(2000);
   readonly lineages: number[][] = [];
   private readonly tally = new Tally();
+  readonly journal = new Journal(ACTS, 2);
+  readonly scenic = ["steps", "up", "right", "down", "left"];
+  readonly pace = 1.5;
+  private tape = new Tape(ACTS.length, MAZE_W, MAZE_H);
+  /** Only walks with what another one learns. */
+  private readonly show: boolean;
+  private noted = 0;
+  private trapped = 0;
   readonly accepted: boolean;
   sceneRev = 1;
   p: Record<string, number>;
@@ -146,6 +156,7 @@ export class Maze implements Engine {
     this.p = readParams(MAZE_PARAMS, { ...o.brain?.params, ...o.params });
     this.rng = new Rng(o.seed);
     this.replay = !!o.replay;
+    this.show = !!o.show;
     const s = (o.scene ?? o.brain?.scene) as MazeScene | undefined;
     const n = this.w * this.h;
     const scene = s && s.w === this.w && s.h === this.h && s.cells?.length === n && s.start >= 0 && s.start < n ? s : generateMaze(o.seed);
@@ -207,8 +218,13 @@ export class Maze implements Engine {
     const j = this.move(i, real);
     const cell = this.cells[j];
     const r = cell === T.reward ? 1 : cell === T.trap ? -1 : j === i ? STEP_COST * 2 : STEP_COST;
-    this.visits[j]!++;
-    if (!this.replay) {
+    if (!this.show) {
+      this.visits[j]!++;
+      this.tape.acts[explore ? 1 : j === i ? 2 : 0]!++;
+      this.tape.visit((j % this.w) + 0.5, ((j / this.w) | 0) + 0.5);
+      if (cell === T.trap) this.tape.mark((j % this.w) + 0.5, ((j / this.w) | 0) + 0.5);
+    }
+    if (!this.replay && !this.show) {
       this.learn(i, a, r, j, this.p.alpha!);
       const k = i * 4 + a;
       if (this.next[k]! < 0) this.seen.push(k);
@@ -226,18 +242,59 @@ export class Maze implements Engine {
     if (cell === T.reward || cell === T.trap || this.steps >= MAX_STEPS) {
       this.event = cell === T.reward ? 1 : cell === T.trap ? -1 : 0;
       this.eventAt = j;
-      this.episode += this.replay ? 0 : 1;
+      this.episode += this.replay || this.show ? 0 : 1;
       this.recent.push(this.total);
       this.tally.add(this.total);
       if (this.recent.length > 20) this.recent.shift();
+      if (this.show) return void (this.pause = 2);
+      this.trapped = this.event < 0 ? 0 : this.trapped + 1;
+      if (!this.replay) this.note();
       if (!this.replay) this.series.push(this.episode, { total: Math.max(-2, this.total), average: Math.max(-2, this.average()) });
       this.pause = 2;
     }
+  }
+  private note() {
+    const { episode: x, journal } = this;
+    if (this.event > 0) journal.say(x, "labyrinthe.found", { n: this.steps });
+    if (x - this.noted < Math.max(1, x / 300)) return;
+    this.noted = x;
+    this.follow();
+    const n = this.path.length - 1;
+    if (this.found) journal.say(x, "labyrinthe.path", { n, m: this.shortest });
+    if (this.found && n === this.shortest) journal.say(x, "labyrinthe.shortest", { n });
+    if (x > 25 && this.trapped >= 25) journal.say(x, "labyrinthe.safe", { n: this.trapped });
+    let known = 0;
+    let open = 0;
+    for (let i = 0; i < this.cells.length; i++) if (this.cells[i] !== T.wall) (open++, (known += this.visits[i] ? 1 : 0));
+    if (known > open * 0.95) journal.say(x, "labyrinthe.known", { p: (known / open) * 100 });
+    journal.close(x, { tape: this.tape, extra: { steps: this.steps, total: Math.max(-2, this.total), average: Math.max(-2, this.average()), path: this.found ? n : 0, shortest: this.shortest, known: (known / open) * 100 }, mind: this.q.slice() });
+  }
+
+  mirror(leader: Engine) {
+    const l = leader as Maze;
+    this.p = l.p;
+    this.q = l.q;
+    this.visits = l.visits;
+    this.cells = l.cells;
+    this.start = l.start;
+    this.leader = l;
+    this.pause = 0;
+    this.restart();
+  }
+  private leader: Maze | null = null;
+  recall(mind: unknown, x: number) {
+    this.leader = null;
+    this.episode = x;
+    this.q = mind as Float32Array;
+    this.dirty = true;
+    this.pause = 0;
+    this.restart();
   }
   average() {
     return this.recent.length ? this.recent.reduce((a, b) => a + b, 0) / this.recent.length : 0;
   }
   private restart() {
+    if (this.leader) ((this.episode = this.leader.episode), (this.start = this.leader.start), (this.dirty = true));
     this.at = this.start;
     this.steps = 0;
     this.total = 0;

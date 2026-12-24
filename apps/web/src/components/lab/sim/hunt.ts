@@ -1,5 +1,6 @@
-import { type BrainData, clamp, type Engine, type EngineOptions, type Frame, pack, type ParamDef, readParams, Rng, Series, type SimInput, Tally, wrap } from "./core";
+import { type BrainData, clamp, type Engine, type EngineOptions, type Frame, pack, type ParamDef, type Part, readParams, Rng, Series, type Share, type SimInput, Tally, wrap } from "./core";
 import { copy, Evolution, readGenomes, shares, type Genome } from "./evolve";
+import { Journal, Tape } from "./journal";
 import { Net } from "./nn";
 
 /**
@@ -16,6 +17,7 @@ export const HUNT_PARAMS: ParamDef[] = [
   { id: "preySight", min: 0.4, max: 1.6, step: 0.1, value: 1, rule: true },
   { id: "rocks", min: 0, max: 12, step: 1, value: 7, reset: true, rule: true },
 ];
+const ACTS = ["chase", "search", "meal", "flee", "roam", "taken"] as const;
 const RN = 9;
 export const SIGHT = { hunter: { fov: 1.75, range: 340 }, prey: { fov: 4.7, range: 210 } };
 const MEM = 2;
@@ -63,6 +65,31 @@ function makeRocks(n: number, rng: Rng): Rock[] {
   return out;
 }
 
+interface Places {
+  x: Float32Array;
+  y: Float32Array;
+  a: Float32Array;
+}
+/** A round to play elsewhere: weights of both sides (null: the fixed opponents) and who starts where. */
+interface Job {
+  h: Float32Array[] | null;
+  p: Float32Array[] | null;
+  places?: Places;
+  exam?: number;
+}
+interface Result {
+  meals: Float32Array;
+  near: Float32Array;
+  alive: Uint8Array;
+  lived: Float32Array;
+  caught: number;
+  t: number;
+  cover: number;
+  looked: number;
+  apart: number;
+  moments: number;
+}
+
 /** One round in the arena: hunters and prey, driven by networks or by the fixed rules. */
 class Arena {
   readonly n: number;
@@ -80,12 +107,18 @@ class Arena {
   kills: number[] = [];
   t = 0;
   readonly dt = 1 / 30;
+  /** Moments a prey near a hunter had a rock between them, and moments looked at; how far apart hunters are. */
+  cover = 0;
+  looked = 0;
+  apart = 0;
   constructor(
     readonly hunters: (Net | null)[],
     readonly prey: (Net | null)[],
     readonly rocks: Rock[],
     readonly p: Record<string, number>,
     rng: Rng,
+    readonly tape: Tape | null = null,
+    places?: Places,
   ) {
     const n = (this.n = hunters.length + prey.length);
     this.x = new Float32Array(n);
@@ -109,9 +142,50 @@ class Arena {
       }
       this.a[i] = hunter ? rng.range(-0.6, 0.6) : rng.range(-3.1, 3.1);
     }
+    if (places) (this.x.set(places.x), this.y.set(places.y), this.a.set(places.a));
     for (const net of [...hunters, ...prey]) net?.acts.fill(0);
     this.look();
   }
+
+  /** What everybody is doing, a few times per second. */
+  private watch(tape: Tape) {
+    const { x, y, alive, see } = this;
+    const { acts } = tape;
+    const h = this.hunters.length;
+    const sees = (i: number) => {
+      for (let r = 0; r < RN; r++) if (see[i * RN + r]! > 0) return true;
+      return false;
+    };
+    for (let i = 0; i < this.n; i++) {
+      if (!alive[i]) {
+        acts[5]!++;
+        continue;
+      }
+      if (i < h) acts[this.fed[i]! < 1.4 ? 2 : sees(i) ? 0 : 1]!++;
+      else acts[sees(i) ? 3 : 4]!++;
+      tape.visit(x[i]!, y[i]!);
+    }
+    for (let i = 0; i < h; i++) for (let j = i + 1; j < h; j++) this.apart += Math.hypot(x[i]! - x[j]!, y[i]! - y[j]!) / ((h * (h - 1)) / 2);
+    this.moments++;
+    for (let j = h; j < this.n; j++) {
+      if (!alive[j]) continue;
+      for (let i = 0; i < h; i++) {
+        const dx = x[j]! - x[i]!;
+        const dy = y[j]! - y[i]!;
+        const d = Math.hypot(dx, dy);
+        if (d > SIGHT.hunter.range) continue;
+        this.looked++;
+        for (const o of this.rocks) {
+          const along = ((o.x - x[i]!) * dx + (o.y - y[i]!) * dy) / (d || 1);
+          if (along > 0 && along < d && (o.x - x[i]!) ** 2 + (o.y - y[i]!) ** 2 - along * along < o.r * o.r) {
+            this.cover++;
+            break;
+          }
+        }
+      }
+    }
+  }
+  moments = 0;
 
   private look() {
     const { x, y, a, n, rocks, sight, see } = this;
@@ -218,9 +292,11 @@ class Arena {
           this.fed[i] = 0;
           this.meals[i] = this.meals[i]! + 1;
           this.kills.push(x[j]!, y[j]!, this.t);
+          this.tape?.mark(x[j]!, y[j]!);
         }
       }
     this.look();
+    if (this.tape && Math.round(this.t / dt) % 8 === 0) this.watch(this.tape);
   }
   get over() {
     if (this.t >= ROUND) return true;
@@ -262,6 +338,15 @@ export class Hunt implements Engine {
   readonly series = new Series();
   readonly lineages: number[][] = [];
   private readonly tally = new Tally();
+  readonly journal = new Journal(ACTS);
+  readonly scenic = ["alive", "total", "caught", "round", "left"];
+  leapt = 0;
+  private tape = new Tape(ACTS.length, HUNT_W, HUNT_H);
+  private leader: Hunt | null = null;
+  private readonly show: boolean;
+  /** The six rounds of this generation, when they are played elsewhere. */
+  private plan: [number[], number[]][] | null = null;
+  private habits = { cover: 0, looked: 0, apart: 0, moments: 0, caught: 0 };
   readonly accepted: boolean;
   sceneRev = 1;
   p: Record<string, number>;
@@ -292,6 +377,7 @@ export class Hunt implements Engine {
     this.p = readParams(HUNT_PARAMS, { ...o.brain?.params, ...o.params });
     this.rng = new Rng(o.seed);
     this.replay = !!o.replay;
+    this.show = !!o.show;
     const s = (o.scene ?? o.brain?.scene) as { rocks?: Rock[] } | undefined;
     this.rocks = s?.rocks && s.rocks.length <= 20 && s.rocks.every((r) => [r.x, r.y, r.r].every(Number.isFinite)) ? s.rocks : makeRocks(this.p.rocks!, this.rng);
     const eo = { mutation: this.p.mutation!, elite: 2, sizes: SIZES };
@@ -337,6 +423,7 @@ export class Hunt implements Engine {
       this.rocks,
       this.p,
       this.rng,
+      this.show ? null : this.tape,
     );
     this.playing = [hs, ps];
     this.epoch++;
@@ -348,13 +435,96 @@ export class Hunt implements Engine {
     const { arena } = this;
     arena.tick();
     if (!arena.over) return;
-    const [hs, ps] = this.playing;
-    this.tally.add(ps.reduce((n, _, j) => n + (arena.alive[H + j] ? 0 : 1), 0));
-    hs.forEach((g, i) => (this.fitH[g]! += arena.meals[i]! + 0.4 * (1 - Math.min(1, arena.near[i]! / 500))));
-    ps.forEach((g, j) => (this.fitP[g]! += arena.alive[H + j] ? 1.15 : arena.lived[H + j]! / ROUND));
+    this.absorb(this.playing, { ...arena, caught: arena.kills.length / 3 } as unknown as Result);
     this.group++;
+    if (this.leader) return this.adopt();
     if (this.group < 6) return this.deal();
-    if (this.replay) return this.generation();
+    if (this.replay || this.show) return this.generation();
+    this.rank();
+    this.measure();
+    this.breed();
+  }
+  private absorb([hs, ps]: [number[], number[]], r: Result) {
+    this.tally.add(r.caught);
+    hs.forEach((g, i) => (this.fitH[g]! += r.meals[i]! + 0.4 * (1 - Math.min(1, r.near[i]! / 500))));
+    ps.forEach((g, j) => (this.fitP[g]! += r.alive[H + j] ? 1.15 : r.lived[H + j]! / ROUND));
+    for (const k of ["cover", "looked", "apart", "moments", "caught"] as const) this.habits[k] += r[k];
+  }
+
+  share(n: number): Share[] | null {
+    if (this.group || this.arena.t || this.replay || this.leader) return null;
+    const jobs: Job[] = [];
+    this.plan = [];
+    while (true) {
+      const [hs, ps] = this.playing;
+      const { x, y, a } = this.arena;
+      this.plan.push(this.playing);
+      jobs.push({ h: hs.map((i) => this.hunters[i]!.w), p: ps.map((i) => this.prey[i]!.w), places: { x, y, a } });
+      if (jobs.length === 6) break;
+      this.group++;
+      this.deal();
+    }
+    return this.cut(jobs, n);
+  }
+  private cut(jobs: Job[], n: number): Share[] {
+    this.pieces = Math.min(n, jobs.length);
+    return Array.from({ length: this.pieces }, (_, k) => ({ p: this.p, jobs: jobs.filter((_, i) => i % this.pieces === k) }));
+  }
+  private pieces = 1;
+  run(s: Share): Part {
+    this.p = s.p as Record<string, number>;
+    const results = (s.jobs as Job[]).map((j): Result => {
+      const nets = (w: Float32Array[] | null, n: number) => (w ? w.map((v) => new Net(SIZES, v)) : Array<null>(n).fill(null));
+      const fixed = j.exam !== undefined;
+      const a = new Arena(nets(j.h, H), nets(j.p, P), this.rocks, fixed ? { ...this.p, hunterSpeed: 1, preySight: 1 } : this.p, new Rng(j.exam ?? 1), fixed ? null : this.tape, j.places);
+      while (!a.over) a.tick();
+      const { meals, near, alive, lived, t, cover, looked, apart, moments } = a;
+      return { meals, near, alive, lived, t, cover, looked, apart, moments, caught: a.kills.length / 3 };
+    });
+    const { acts, seen, fall } = this.tape;
+    const tape = { acts: acts.slice(), seen: seen.slice(), fall: fall.slice() };
+    this.tape.clear();
+    return { results, tape };
+  }
+  gather(parts: Part[]): Share[] | null {
+    const all = (k: number) => (parts[k % this.pieces]!.results as Result[])[(k / this.pieces) | 0]!;
+    if (this.plan) {
+      for (const p of parts) this.tape.add(p.tape as Tape);
+      this.plan.forEach((who, k) => (this.absorb(who, all(k)), (this.leapt += all(k).t)));
+      this.plan = null;
+      this.rank();
+      return this.cut(this.exam(), this.pieces);
+    }
+    this.grade([0, 1, 2, 3, 4, 5].map((k) => all(k).caught / P));
+    this.breed();
+    return null;
+  }
+
+  mirror(leader: Engine) {
+    this.leader = leader as Hunt;
+    this.adopt();
+  }
+  private adopt() {
+    const l = this.leader!;
+    this.p = l.p;
+    this.gen = l.gen;
+    if (l.rocks !== this.rocks) ((this.rocks = l.rocks), this.sceneRev++);
+    this.hunters = l.hunters;
+    this.prey = l.prey;
+    this.group = 0;
+    this.deal();
+  }
+  recall(mind: unknown, x: number) {
+    const [h, p] = mind as [Genome[], Genome[]];
+    this.leader = null;
+    this.gen = x;
+    this.hunters = Array.from({ length: H_POP }, (_, i) => h[i % h.length]!);
+    this.prey = Array.from({ length: P_POP }, (_, i) => p[i % p.length]!);
+    this.generation();
+  }
+
+  /** The best of each side, by what they did in this generation. */
+  private rank() {
     this.gen++;
     const top = (pop: Genome[], fit: Float32Array, n: number) =>
       pop
@@ -364,10 +534,12 @@ export class Hunt implements Engine {
         .map((i) => pop[i]!);
     this.champH = top(this.hunters, this.fitH, 5);
     this.champP = top(this.prey, this.fitP, 10);
-    this.measure();
+  }
+  private breed() {
     this.series.push(this.gen, { hunters: this.skill.hunter * 100, prey: this.skill.prey * 100 });
     this.lineages.push(shares(this.hunters));
     if (this.lineages.length > 400) this.lineages.shift();
+    this.note();
     this.evoH.o.mutation = this.evoP.o.mutation = this.p.mutation!;
     this.hunters = this.evoH.next(this.hunters, this.fitH);
     this.prey = this.evoP.next(this.prey, this.fitP);
@@ -376,19 +548,57 @@ export class Hunt implements Engine {
     this.generation();
   }
 
+  private note() {
+    const { gen: x, journal } = this;
+    const h = this.habits;
+    const cover = (h.cover / (h.looked || 1)) * 100;
+    const apart = h.apart / (h.moments || 1);
+    journal.close(x, {
+      scores: this.fitH,
+      tape: this.tape,
+      brains: this.hunters.map((g) => g.w),
+      families: this.lineages.at(-1),
+      extra: { cover, apart, caught: h.caught / 6, hunters: this.skill.hunter * 100, prey: this.skill.prey * 100 },
+      mind: [this.champH, this.champP],
+    });
+    this.habits = { cover: 0, looked: 0, apart: 0, moments: 0, caught: 0 };
+    if (x < 9) return;
+    // Lately against the beginning: only a clear and lasting change is worth a line.
+    const was = journal.mean("cover", 0, 3);
+    const now = journal.mean("cover", -4);
+    if (now > 8 && now > was * 1.5) journal.say(x, "chasse.cover", { a: was, b: now });
+    const far = journal.mean("apart", 0, 3);
+    const near = journal.mean("apart", -4);
+    if (near < far * 0.72) journal.say(x, "chasse.pack", { a: far, b: near });
+    if (near > far * 1.3) journal.say(x, "chasse.spread", { a: far, b: near });
+    const hs = journal.mean("hunters", -4) - journal.mean("prey", -4);
+    const side = hs > 15 ? 1 : hs < -15 ? -1 : 0;
+    if (side && side !== this.ahead) (journal.say(x, side > 0 ? "chasse.hunters" : "chasse.prey", { a: journal.mean("hunters", -4), b: journal.mean("prey", -4) }, false), (this.ahead = side));
+  }
+  private ahead = 0;
+
   /** The best of each side against the fixed opponents, always from the same starting places. */
+  private exam(): Job[] {
+    const h = Array.from({ length: H }, (_, i) => this.champH[i % this.champH.length]!.w);
+    const p = Array.from({ length: P }, (_, i) => this.champP[i % this.champP.length]!.w);
+    return [0, 1, 2].flatMap((k) => [
+      { h, p: null, exam: 1000 + k },
+      { h: null, p, exam: 2000 + k },
+    ]);
+  }
   private measure() {
-    let caught = 0;
-    let saved = 0;
-    const fixed = { ...this.p, hunterSpeed: 1, preySight: 1 };
-    for (let k = 0; k < 3; k++) {
-      const a = new Arena(Array.from({ length: H }, (_, i) => new Net(SIZES, this.champH[i % this.champH.length]!.w)), Array<null>(P).fill(null), this.rocks, fixed, new Rng(1000 + k));
+    const r = this.exam().map((j) => {
+      const nets = (w: Float32Array[] | null, n: number) => (w ? w.map((v) => new Net(SIZES, v)) : Array<null>(n).fill(null));
+      const a = new Arena(nets(j.h, H), nets(j.p, P), this.rocks, { ...this.p, hunterSpeed: 1, preySight: 1 }, new Rng(j.exam!));
       while (!a.over) a.tick();
-      caught += a.caught() / 3;
-      const b = new Arena(Array<null>(H).fill(null), Array.from({ length: P }, (_, i) => new Net(SIZES, this.champP[i % this.champP.length]!.w)), this.rocks, fixed, new Rng(2000 + k));
-      while (!b.over) b.tick();
-      saved += (1 - b.caught()) / 3;
-    }
+      return a.caught();
+    });
+    this.grade(r);
+  }
+  /** Shares of the prey caught, in the order of the exam. */
+  private grade(r: number[]) {
+    const caught = (r[0]! + r[2]! + r[4]!) / 3;
+    const saved = 1 - (r[1]! + r[3]! + r[5]!) / 3;
     this.skill = { hunter: caught, prey: saved };
     if (caught >= this.hallH.skill) this.hallH = { skill: caught, team: this.champH.map(copy) };
     if (saved >= this.hallP.skill) this.hallP = { skill: saved, team: this.champP.map(copy) };

@@ -1,4 +1,5 @@
 import { type BrainData, clamp, type Engine, type EngineOptions, type Frame, pack, type ParamDef, readParams, Rng, Series, type SimInput, Tally } from "./core";
+import { Journal, Tape } from "./journal";
 
 /**
  * A village whose people have needs and no instructions. Each trade shares one table: for a
@@ -161,6 +162,9 @@ interface Person {
   work: number;
   faint: number;
   pose: number;
+  /** Its day so far, to compare the lives of everybody. */
+  well: number;
+  moments: number;
   /** Little offset, so that two people on a square stay two. */
   ox: number;
   oy: number;
@@ -172,6 +176,14 @@ export class Village implements Engine {
   readonly series = new Series();
   readonly lineages: number[][] = [];
   private readonly tally = new Tally();
+  readonly journal = new Journal([...DEEDS, "way", "faint"], 2);
+  readonly scenic = ["hour", "now", "faints", "meal", "berries", "fish", "coins"];
+  readonly pace = 2;
+  private tape = new Tape(A + 2, VILLAGE_W, VILLAGE_H);
+  private readonly show: boolean;
+  private leader: Village | null = null;
+  private night = { bed: 0, all: 0 };
+  private craft = { own: 0, all: 0 };
   readonly accepted: boolean;
   sceneRev = 1;
   p: Record<string, number>;
@@ -206,6 +218,7 @@ export class Village implements Engine {
     this.p = readParams(VILLAGE_PARAMS, { ...o.brain?.params, ...o.params });
     this.rng = new Rng(o.seed);
     this.replay = !!o.replay;
+    this.show = !!o.show;
     const n = V_W * V_H;
     const given = (o.scene ?? o.brain?.scene) as VillageScene | undefined;
     const ok = (i: unknown) => Number.isInteger(i) && (i as number) >= 0 && (i as number) < n;
@@ -230,7 +243,7 @@ export class Village implements Engine {
     for (let i = 0; i < this.p.people!; i++) {
       const home = i % this.houses.length;
       const [x, y] = spot(this.houses[home]!);
-      const w: Person = { x: x + this.rng.range(-30, 30), y: y + 30, dir: 1, trade: i % 2, home, hunger: this.rng.range(0.1, 0.4), tired: this.rng.range(0, 0.25), berries: 0, fish: 0, coins: 2, deed: 0, there: false, tried: false, spent: 0, gain: 0, state: 0, work: 0, faint: 0, pose: 0, ox: this.rng.range(-11, 11), oy: this.rng.range(-9, 9) };
+      const w: Person = { x: x + this.rng.range(-30, 30), y: y + 30, dir: 1, trade: i % 2, home, hunger: this.rng.range(0.1, 0.4), tired: this.rng.range(0, 0.25), berries: 0, fish: 0, coins: 2, deed: 0, there: false, tried: false, spent: 0, gain: 0, state: 0, work: 0, faint: 0, pose: 0, well: 0, moments: 0, ox: this.rng.range(-11, 11), oy: this.rng.range(-9, 9) };
       this.people.push(w);
       this.choose(w);
     }
@@ -290,7 +303,8 @@ export class Village implements Engine {
   }
   /** The deed is over: what it brought corrects what was expected of it. */
   private finish(w: Person) {
-    if (!this.replay) {
+    if (w.deed < 2 && w.there) ((this.craft.all++), (this.craft.own += w.deed === w.trade ? 1 : 0));
+    if (!this.replay && !this.show) {
       const k = w.trade as 0 | 1;
       const i = w.state * A + w.deed;
       this.seen[k][i]!++;
@@ -329,10 +343,17 @@ export class Village implements Engine {
     if (this.notes.length && this.notes[0]!.age > 1.2) this.notes.shift();
     const night = this.hour < 6 || this.hour >= 21;
     for (const w of this.people) {
-      this.live(w, night);
+      this.breathe(w, night);
       const ill = (w.hunger ** 2 + w.tired ** 2) / 2;
       this.sum += 1 - ill;
       this.count++;
+      w.well += 1 - ill;
+      w.moments++;
+      if (!this.show) {
+        this.tape.acts[w.faint ? A + 1 : w.there ? w.deed : A]!++;
+        this.tape.visit(w.x, w.y);
+        if (night) ((this.night.all++), (this.night.bed += w.deed === 5 && w.there ? 1 : 0));
+      }
       w.gain -= ill * 2 * HOUR * this.p.gamma! ** w.spent;
       w.spent += HOUR;
     }
@@ -346,12 +367,60 @@ export class Village implements Engine {
     this.lastDays.push(well);
     this.tally.add(well);
     if (this.lastDays.length > 10) this.lastDays.shift();
+    if (this.show) {
+      this.day = this.leader?.day ?? this.day;
+      this.sum = this.count = this.faints = 0;
+      return;
+    }
+    this.note(well);
     this.series.push(this.day, { wellbeing: well, faints: this.faints, berryPrice: this.price(0), fishPrice: this.price(1) });
     this.sum = this.count = this.faints = 0;
   }
 
+  private note(well: number) {
+    const { day: x, journal, people } = this;
+    const bed = (this.night.bed / (this.night.all || 1)) * 100;
+    const own = (this.craft.own / (this.craft.all || 1)) * 100;
+    const purse = people.map((w) => w.coins).sort((a, b) => a - b);
+    const total = purse.reduce((a, b) => a + b, 0);
+    // Gini: 0 when everybody owns the same, 100 when one owns everything.
+    const gini = total ? (purse.reduce((s, v, i) => s + (2 * (i + 1) - purse.length - 1) * v, 0) / (purse.length * total)) * 100 : 0;
+    this.fainted ||= this.faints > 2;
+    if (!this.faints && this.fainted) journal.say(x, "village.nofaint", {});
+    if (well > 85) journal.say(x, "village.well", { p: well });
+    if (bed > 80 && x > 1) journal.say(x, "village.night", { p: bed });
+    if (own > 85 && this.craft.all > 10 && x > 2) journal.say(x, "village.trade", { p: own });
+    if (gini > 50 && x > 3) journal.say(x, "village.rich", { p: gini });
+    journal.close(x, {
+      scores: people.map((w) => (w.well / (w.moments || 1)) * 100),
+      tape: this.tape,
+      extra: { bed, own, gini, coins: total / people.length, faints: this.faints, berryPrice: this.price(0), fishPrice: this.price(1) },
+      mind: [this.q[0].slice(), this.q[1].slice()],
+    });
+    for (const w of people) w.well = w.moments = 0;
+    this.night = { bed: 0, all: 0 };
+    this.craft = { own: 0, all: 0 };
+  }
+  private fainted = false;
+
+  mirror(leader: Engine) {
+    const l = (this.leader = leader as Village);
+    this.p = l.p;
+    this.q = l.q;
+    this.seen = l.seen;
+    this.day = l.day;
+    this.cells = l.cells;
+    this.stock = l.stock.slice();
+    this.paths();
+  }
+  recall(mind: unknown, x: number) {
+    this.leader = null;
+    this.day = x;
+    this.q = mind as [Float32Array, Float32Array];
+  }
+
   /** One moment of one life. */
-  private live(w: Person, night: boolean) {
+  private breathe(w: Person, night: boolean) {
     const asleep = w.deed === 5 && w.there && !w.faint;
     w.hunger = Math.min(1, w.hunger + (asleep ? 0.018 : 0.04) * HOUR);
     w.tired = clamp(w.tired + (asleep ? -0.14 : w.faint ? -0.06 : night ? 0.065 : 0.036) * HOUR, 0, 1);
@@ -367,6 +436,7 @@ export class Village implements Engine {
       w.gain -= 4;
       this.faints++;
       this.say(w, NOTE.faint);
+      this.tape.mark(w.x, w.y);
       return;
     }
     if (!w.there) {

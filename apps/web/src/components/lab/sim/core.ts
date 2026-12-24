@@ -1,8 +1,15 @@
+import type { Journal } from "./journal";
+
 /** What every simulated world shares: a seeded random generator, the frame sent to the screen, curves. */
 
 export const WORLDS = ["circuit", "marcheurs", "labyrinthe", "chasse", "equilibre", "ecosysteme", "cachecache", "village", "football"] as const;
 export type WorldId = (typeof WORLDS)[number];
 export const isWorld = (s: string): s is WorldId => (WORLDS as readonly string[]).includes(s);
+/** Worlds without a brain to train: a system to understand, with rules to choose and figures to read. */
+export const SYSTEMS = ["fourmis", "trafic", "epidemie", "evacuation", "marche", "serveur", "reseau", "neurones", "planning", "orbites", "nuee", "sable", "ascenseur", "entrepot"] as const;
+export type SystemId = (typeof SYSTEMS)[number];
+export const isSystem = (s: string): s is SystemId => (SYSTEMS as readonly string[]).includes(s);
+export type PlaceId = WorldId | SystemId;
 
 /** Small, fast and seeded (mulberry32): the same seed always gives the same story. */
 export class Rng {
@@ -123,7 +130,7 @@ export interface Frame {
 /** A trained brain, as saved: plain JSON. */
 export interface BrainData {
   v: 1;
-  world: WorldId;
+  world: PlaceId;
   score: number;
   generation: number;
   params: Record<string, number>;
@@ -159,8 +166,12 @@ export interface SimInput {
   value?: unknown;
 }
 
+/** A piece of a generation, computed elsewhere: plain data both ways. */
+export type Share = Record<string, unknown>;
+export type Part = Record<string, unknown>;
+
 export interface Engine {
-  readonly world: WorldId;
+  readonly world: PlaceId;
   /** Simulated seconds per tick. */
   readonly dt: number;
   tick(): void;
@@ -178,6 +189,27 @@ export interface Engine {
   readonly accepted: boolean;
   /** Who descends from whom, one row per generation (see `treeRow`). */
   readonly tree?: number[][];
+  /** What is written down at the end of every generation: spread, activities, places, events. */
+  readonly journal?: Journal;
+  /**
+   * Fast learning cannot be watched: a second engine (`show`) then plays, at a human pace, what the
+   * first one knows at that moment. It looks again each time it finishes a round.
+   */
+  mirror?(leader: Engine): void;
+  /** Plays what was known at a past generation (a `mind` of the journal), over and over. */
+  recall?(mind: unknown, x: number): void;
+  /** Figures of the header that describe the picture, not the learning. */
+  readonly scenic?: readonly string[];
+  /** Times real time when only the picture is played. */
+  readonly pace?: number;
+  /** The generation that starts now, cut in at most `n` pieces that do not depend on one another; null in the middle of one. */
+  share?(n: number): Share[] | null;
+  /** One piece, computed by another engine of the same world. */
+  run?(s: Share): Part;
+  /** Their results, in the same order. Gives more pieces when a second step is needed (the exam of the best). */
+  gather?(parts: Part[]): Share[] | null;
+  /** Simulated seconds that went by in pieces computed elsewhere. */
+  readonly leapt?: number;
 }
 
 export interface EngineOptions {
@@ -189,6 +221,8 @@ export interface EngineOptions {
   replay?: boolean;
   /** Another brain for the other side, in the worlds where two sides meet. */
   rival?: BrainData;
+  /** This engine only shows what another one learns (see `Engine.mirror`). */
+  show?: boolean;
 }
 
 export const round = (v: number, d = 3) => {

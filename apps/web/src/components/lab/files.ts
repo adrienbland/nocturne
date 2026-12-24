@@ -1,5 +1,5 @@
 import { createEngine, readBrain } from "./sim";
-import type { BrainData, WorldId } from "./sim/core";
+import type { BrainData, PlaceId } from "./sim/core";
 
 /** A brain as a file: to keep, to send to someone, to bring back. */
 export function saveFile(b: BrainData) {
@@ -19,7 +19,7 @@ export function works(brain: BrainData): boolean {
 }
 
 /** Nothing from a file is trusted: its outline, then its weights, are tried on a real engine. */
-export async function readFile(file: File, world: WorldId): Promise<{ brain: BrainData } | { problem: "size" | "shape" | "world" }> {
+export async function readFile(file: File, world: PlaceId): Promise<{ brain: BrainData } | { problem: "size" | "shape" | "world" }> {
   if (file.size > 1_000_000) return { problem: "size" };
   try {
     const raw = JSON.parse(await file.text()) as { world?: unknown };

@@ -1,5 +1,6 @@
-import { type BrainData, clamp, type Engine, type EngineOptions, type Frame, pack, type ParamDef, readParams, Rng, Series, type SimInput, Tally, wrap } from "./core";
+import { type BrainData, clamp, type Engine, type EngineOptions, type Frame, pack, type ParamDef, type Part, readParams, Rng, Series, type Share, type SimInput, Tally, wrap } from "./core";
 import { copy, Evolution, readGenomes, shares, type Genome } from "./evolve";
+import { Journal, Tape } from "./journal";
 import { Net } from "./nn";
 
 /**
@@ -34,6 +35,7 @@ const TURN = 4.2;
 const BODY = 9;
 export const CRATE_R = 14;
 const EXPOSED = 0.3; // seconds in the light before being found
+const ACTS = ["search", "chase", "still", "run", "push", "lit", "found"] as const;
 const INPUTS = [...Array.from({ length: RN }, (_, i) => `see:${i + 1}`), ...Array.from({ length: RN }, (_, i) => `wall:${i + 1}`), "crateAhead", "crateSide", "placeX", "placeY", "headX", "headY", "speed", "number", "waiting", "memory:1", "memory:2"];
 const OUTPUTS = ["turn", "run", "memory:1", "memory:2"];
 
@@ -177,6 +179,13 @@ class Game {
   been = [new Uint8Array(HOUSE_W * HOUSE_H), new Uint8Array(HOUSE_W * HOUSE_H)];
   steps = [0, 0];
   t = 0;
+  /** Moments a hider stood still, those beside a crate, in a corner, and how far crates were pushed by hiders. */
+  still = 0;
+  crate = 0;
+  corner = 0;
+  moments = 0;
+  pushed = 0;
+  private pushing = new Uint8Array(N);
   acts: Float32Array[] = [];
   private goal = new Int8Array(N).fill(-1);
   constructor(
@@ -304,7 +313,42 @@ class Game {
     return [clamp(want * 2, -1, 1), Math.abs(want) > 1 ? 0 : 0.9];
   }
 
-  tick(dt: number, keep = false) {
+  private watch(tape: Tape) {
+    const { x, y, v, crates } = this;
+    const { acts } = tape;
+    const { cells } = this.house;
+    const wait = this.waiting > 0;
+    for (let i = 0; i < N; i++) {
+      if (this.found[i]! >= 0) {
+        acts[6]!++;
+        continue;
+      }
+      if (i < SEEK) {
+        if (wait) continue;
+        let sees = false;
+        for (let r = 0; r < RN; r++) if (this.see[i * RN + r]! > 0) sees = true;
+        acts[sees ? 1 : 0]!++;
+        continue;
+      }
+      const stop = v[i]! < 25;
+      acts[this.lit[i]! > 0 ? 5 : this.pushing[i] ? 4 : stop ? 2 : 3]!++;
+      this.pushing[i] = 0;
+      tape.visit(x[i]!, y[i]!);
+      if (wait) continue;
+      this.moments++;
+      if (!stop) continue;
+      this.still++;
+      for (let k = 0; k < crates.length; k += 2)
+        if (Math.hypot(crates[k]! - x[i]!, crates[k + 1]! - y[i]!) < CRATE_R + BODY + 10) {
+          this.crate++;
+          break;
+        }
+      const c = at(x[i]!, y[i]!);
+      if ((cells[c - 1] || cells[c + 1]) && (cells[c - HOUSE_W] || cells[c + HOUSE_W])) this.corner++;
+    }
+  }
+
+  tick(dt: number, keep = false, tape?: Tape) {
     const { x, y, a, v, sight, see, crates } = this;
     this.t += dt;
     const waiting = this.waiting;
@@ -378,10 +422,11 @@ class Game {
           if (this.sees(i, j, LANTERN.fov, range)) by = i;
         }
         this.lit[j] = by >= 0 ? this.lit[j]! + dt : Math.max(0, this.lit[j]! - dt * 0.5);
-        if (this.lit[j]! >= EXPOSED) ((this.found[j] = 0), (this.caught[by] = this.caught[by]! + 1));
+        if (this.lit[j]! >= EXPOSED) ((this.found[j] = 0), (this.caught[by] = this.caught[by]! + 1), tape?.mark(x[j]!, y[j]!));
       }
     }
     this.look();
+    if (tape && Math.round(this.t / dt) % 8 === 0) this.watch(tape);
   }
 
   private free(x: number, y: number, r: number) {
@@ -407,6 +452,7 @@ class Game {
         return true;
       };
       const ok = go(crates[k]! + px * 0.5, crates[k + 1]! + py * 0.5) || go(crates[k]! + px * 0.5, crates[k + 1]!) || go(crates[k]!, crates[k + 1]! + py * 0.5);
+      if (ok) ((this.pushing[i] = 1), i >= SEEK && (this.pushed += over * 0.5));
       dx -= px * (ok ? 0.5 : 1);
       dy -= py * (ok ? 0.5 : 1);
       this.v[i] = this.v[i]! * 0.95;
@@ -417,6 +463,34 @@ class Game {
     else this.v[i] = this.v[i]! * 0.96;
   }
 }
+
+/** A game to play elsewhere. */
+interface Job {
+  s: Float32Array | null;
+  h: Float32Array | null;
+  seed: number;
+  exam?: boolean;
+}
+interface Result {
+  found: Float32Array;
+  lived: Float32Array;
+  steps: number[];
+  near: Float32Array;
+  still: number;
+  crate: number;
+  corner: number;
+  moments: number;
+  pushed: number;
+  t: number;
+}
+
+const EXAMS = 4;
+const EXAM = { lantern: 1, headStart: 5 };
+const exam = (s: Float32Array, h: Float32Array): Job[] =>
+  Array.from({ length: EXAMS }, (_, k) => [
+    { s, h: null, seed: 3000 + k, exam: true },
+    { s: null, h, seed: 4000 + k, exam: true },
+  ]).flat();
 
 const readHouse = (raw: unknown): House | null => {
   const s = raw as { cells?: unknown; crates?: unknown; door?: unknown } | undefined;
@@ -436,6 +510,13 @@ export class Hide implements Engine {
   readonly series = new Series();
   readonly lineages: number[][] = [];
   private readonly tally = new Tally();
+  readonly journal = new Journal(ACTS);
+  readonly scenic = ["found", "total", "waiting", "left", "round", "score"];
+  leapt = 0;
+  private tape = new Tape(ACTS.length, HIDE_W, HIDE_H);
+  private leader: Hide | null = null;
+  private readonly show: boolean;
+  private habits = { still: 0, crate: 0, corner: 0, moments: 0, pushed: 0, games: 0 };
   readonly accepted: boolean;
   sceneRev = 1;
   p: Record<string, number>;
@@ -446,7 +527,7 @@ export class Hide implements Engine {
   /** Seekers, then hiders. */
   pop: [Genome[], Genome[]];
   private fit = [new Float32Array(POP), new Float32Array(POP)] as const;
-  private games: { g: Game; s: number; h: number }[] = [];
+  private games: { g: Game; s: number; h: number; seed: number }[] = [];
   private round = 0;
   gen = 0;
   private epoch = 0;
@@ -459,6 +540,7 @@ export class Hide implements Engine {
     this.p = readParams(HIDE_PARAMS, { ...o.brain?.params, ...o.params });
     this.rng = new Rng(o.seed);
     this.replay = !!o.replay;
+    this.show = !!o.show;
     this.house = readHouse(o.scene ?? o.brain?.scene) ?? makeHouse(o.seed, this.p.crates!);
     this.atlas = new Atlas(this.house);
     const eo = () => new Evolution(this.rng, { mutation: this.p.mutation!, elite: 2, sizes: SIZES });
@@ -482,72 +564,139 @@ export class Hide implements Engine {
     this.deal();
   }
 
-  private game(s: Genome | null, h: Genome | null, rng = this.rng, p = this.p) {
-    const team = (g: Genome | null, n: number) => g && Array.from({ length: n }, () => new Net(SIZES, g.w));
-    return new Game(team(s, SEEK), team(h, HIDE), this.house, this.atlas, p, rng);
+  private game(s: Float32Array | null, h: Float32Array | null, seed: number, p = this.p) {
+    const team = (w: Float32Array | null, n: number) => w && Array.from({ length: n }, () => new Net(SIZES, w));
+    return new Game(team(s, SEEK), team(h, HIDE), this.house, this.atlas, p, new Rng(seed));
   }
   private deal() {
     this.epoch++;
     this.picked = -1;
-    if (this.replay) {
-      const s = this.round % this.pop[0].length;
-      const h = this.round % this.pop[1].length;
-      this.games = [{ g: this.game(this.pop[0][s]!, this.pop[1][h]!), s, h }];
-      return;
-    }
-    const old = this.round === 2 && this.hall[0].length > 0;
-    const order = this.rng.shuffle(this.pop[1].map((_, i) => i));
-    this.games = this.pop[0].map((g, s) => {
-      const h = order[s]!;
-      return { g: this.game(g, this.pop[1][h]!), s, h };
-    });
+    this.games = this.fixtures().map((f) => ({ ...f, g: this.game(this.side(0, f.s, f.h), this.side(1, f.h, f.s), f.seed) }));
+  }
+  /** Who plays: someone of today, or an old champion when the place is negative. */
+  private side(k: 0 | 1, i: number, other: number): Float32Array {
+    return i >= 0 ? this.pop[k][i]!.w : this.hall[k][other % this.hall[k].length]!.g.w;
+  }
+  private fixtures(): { s: number; h: number; seed: number }[] {
+    const seed = () => this.rng.int(1e9);
+    if (this.replay || this.show) return [{ s: this.round % this.pop[0].length, h: this.round % this.pop[1].length, seed: seed() }];
     // Old champions come back once per generation, so that their tricks are not forgotten.
-    if (old)
-      this.games = [
-        ...this.pop[0].map((g, s) => ({ g: this.game(g, this.hall[1][s % this.hall[1].length]!.g), s, h: -1 })),
-        ...this.pop[1].map((g, h) => ({ g: this.game(this.hall[0][h % this.hall[0].length]!.g, g), s: -1, h })),
-      ];
+    if (this.round === 2 && this.hall[0].length > 0) return [...this.pop[0].map((_, s) => ({ s, h: -1, seed: seed() })), ...this.pop[1].map((_, h) => ({ s: -1, h, seed: seed() }))];
+    const order = this.rng.shuffle(this.pop[1].map((_, i) => i));
+    return this.pop[0].map((_, s) => ({ s, h: order[s]!, seed: seed() }));
+  }
+
+  share(n: number): Share[] | null {
+    if (this.round || this.games[0]!.g.t || this.replay || this.leader) return null;
+    this.plan = this.games.map(({ s, h, seed }) => ({ s, h, seed }));
+    for (this.round = 1; this.round < 3; this.round++) this.plan.push(...this.fixtures());
+    this.round = 0;
+    return this.cut(this.plan.map((f) => ({ s: this.side(0, f.s, f.h), h: this.side(1, f.h, f.s), seed: f.seed })), n);
+  }
+  private plan: { s: number; h: number; seed: number }[] | null = null;
+  private pieces = 1;
+  private cut(jobs: Job[], n: number): Share[] {
+    this.pieces = Math.min(n, jobs.length);
+    return Array.from({ length: this.pieces }, (_, k) => ({ p: this.p, jobs: jobs.filter((_, i) => i % this.pieces === k) }));
+  }
+  run(q: Share): Part {
+    this.p = q.p as Record<string, number>;
+    const results = (q.jobs as Job[]).map((j): Result => {
+      const g = this.game(j.s, j.h, j.seed, j.exam ? { ...this.p, ...EXAM } : this.p);
+      while (!g.over) g.tick(this.dt, false, j.exam ? undefined : this.tape);
+      const { found, lived, steps, near, still, crate, corner, moments, pushed, t } = g;
+      return { found, lived, steps, near, still, crate, corner, moments, pushed, t };
+    });
+    const { acts, seen, fall } = this.tape;
+    const tape = { acts: acts.slice(), seen: seen.slice(), fall: fall.slice() };
+    this.tape.clear();
+    return { results, tape };
+  }
+  gather(parts: Part[]): Share[] | null {
+    const all = (k: number) => (parts[k % this.pieces]!.results as Result[])[(k / this.pieces) | 0]!;
+    if (this.plan) {
+      for (const p of parts) this.tape.add(p.tape as Tape);
+      this.tally.add([0, 1, 2].filter((j) => all(0).found[SEEK + j]! >= 0).length);
+      this.plan.forEach(({ s, h }, k) => this.absorb(all(k), s, h));
+      this.leapt += [0, 1, 2].reduce((t, r) => t + all(r * POP).t, 0);
+      this.plan = null;
+      const [s, h] = this.champions();
+      return this.cut(exam(s.w, h.w), this.pieces);
+    }
+    this.breed(this.grade(Array.from({ length: EXAMS * 2 }, (_, k) => all(k))));
+    this.deal();
+    return null;
+  }
+
+  mirror(leader: Engine) {
+    this.leader = leader as Hide;
+    this.adopt();
+  }
+  private adopt() {
+    const l = this.leader!;
+    this.p = l.p;
+    this.gen = l.gen;
+    if (l.house !== this.house) ((this.house = l.house), (this.atlas = l.atlas), this.sceneRev++);
+    this.pop = l.pop;
+    this.round = 0;
+    this.deal();
+  }
+  recall(mind: unknown, x: number) {
+    this.leader = null;
+    this.gen = x;
+    this.round = 0;
+    this.pop = mind as [Genome[], Genome[]];
+    this.deal();
   }
 
   tick() {
     let on = false;
+    const tape = this.replay || this.show ? undefined : this.tape;
     for (let i = 0; i < this.games.length; i++) {
       const { g } = this.games[i]!;
       if (g.over) continue;
-      g.tick(this.dt, i === 0);
+      g.tick(this.dt, i === 0, tape);
       on = true;
     }
-    if (on && !(this.replay && this.games[0]!.g.over)) return;
+    if (on && !(this.games.length < 2 && this.games[0]!.g.over)) return;
     this.tally.add([0, 1, 2].filter((j) => this.games[0]!.g.found[SEEK + j]! >= 0).length);
-    for (const { g, s, h } of this.games) {
-      const total = this.p.headStart! + HUNT;
-      let found = 0;
-      let lived = 0;
-      for (let j = 0; j < HIDE; j++) ((lived += (g.found[SEEK + j]! >= 0 ? g.lived[j]! - this.p.headStart! : HUNT) / HUNT / HIDE), (found += g.found[SEEK + j]! >= 0 ? 1 / HIDE : 0));
-      if (s >= 0) this.fit[0][s]! += found * 1.5 + (1 - lived) + Math.min(1, (g.steps[0]! + g.steps[1]!) / 160) * 0.35 + (2 - Math.min(1, g.near[0]! / 500) - Math.min(1, g.near[1]! / 500)) * 0.1;
-      if (h >= 0) this.fit[1][h]! += lived + (1 - found) * 0.6;
-      void total;
-    }
+    if (this.leader) return this.adopt();
+    if (!this.show) for (const { g, s, h } of this.games) this.absorb(g, s, h);
     this.round++;
-    if (!this.replay && this.round >= 3) {
+    if (!this.replay && !this.show && this.round >= 3) {
       this.round = 0;
-      this.breed();
+      const [s, h] = this.champions();
+      this.breed(this.measure(s, h));
     }
     this.deal();
   }
-
-  private breed() {
-    this.gen++;
-    const champ = [0, 1].map((k) => {
-      const f = this.fit[k]!;
+  private absorb(g: Result, s: number, h: number) {
+    let found = 0;
+    let lived = 0;
+    for (let j = 0; j < HIDE; j++) ((lived += (g.found[SEEK + j]! >= 0 ? g.lived[j]! - this.p.headStart! : HUNT) / HUNT / HIDE), (found += g.found[SEEK + j]! >= 0 ? 1 / HIDE : 0));
+    if (s >= 0) this.fit[0][s]! += found * 1.5 + (1 - lived) + Math.min(1, (g.steps[0]! + g.steps[1]!) / 160) * 0.35 + (2 - Math.min(1, g.near[0]! / 500) - Math.min(1, g.near[1]! / 500)) * 0.1;
+    if (h >= 0) this.fit[1][h]! += lived + (1 - found) * 0.6;
+    for (const k of ["still", "crate", "corner", "moments", "pushed"] as const) this.habits[k] += g[k];
+    this.habits.games++;
+  }
+  private champions(): [Genome, Genome] {
+    const best = (k: 0 | 1) => {
+      const f = this.fit[k];
       let b = 0;
       for (let i = 1; i < POP; i++) if (f[i]! > f[b]!) b = i;
-      return this.pop[k as 0 | 1][b]!;
-    });
-    this.skill = this.measure(champ[0]!, champ[1]!);
+      return this.pop[k][b]!;
+    };
+    return [best(0), best(1)];
+  }
+
+  private breed(skill: { seek: number; hide: number }) {
+    this.gen++;
+    const champ = this.champions();
+    this.skill = skill;
     this.series.push(this.gen, { seekers: this.skill.seek * 100, hiders: this.skill.hide * 100 });
     this.lineages.push(shares(this.pop[0]));
     if (this.lineages.length > 400) this.lineages.shift();
+    this.note(champ);
     for (const k of [0, 1] as const) {
       const hall = this.hall[k];
       hall.push({ skill: k ? this.skill.hide : this.skill.seek, g: copy(champ[k]!) });
@@ -560,19 +709,52 @@ export class Hide implements Engine {
     }
   }
 
+  private note(champ: [Genome, Genome]) {
+    const { gen: x, journal, habits: h } = this;
+    const of = (v: number) => (v / (h.moments || 1)) * 100;
+    journal.close(x, {
+      scores: this.fit[1],
+      tape: this.tape,
+      brains: this.pop[1].map((g) => g.w),
+      extra: { still: of(h.still), crate: of(h.crate), corner: of(h.corner), pushed: h.pushed / h.games, seekers: this.skill.seek * 100, hiders: this.skill.hide * 100 },
+      mind: [[champ[0]], [champ[1]]],
+    });
+    this.habits = { still: 0, crate: 0, corner: 0, moments: 0, pushed: 0, games: 0 };
+    if (x < 9) return;
+    const grew = (key: string, least: number, id: string) => {
+      const a = journal.mean(key, 0, 3);
+      const b = journal.mean(key, -4);
+      if (b > least && b > a * 1.6) journal.say(x, id, { a, b });
+    };
+    grew("crate", 6, "cachecache.crate");
+    grew("corner", 12, "cachecache.corner");
+    grew("still", 40, "cachecache.still");
+    grew("pushed", 40, "cachecache.push");
+    const d = journal.mean("seekers", -4) - journal.mean("hiders", -4);
+    const side = d > 12 ? 1 : d < -12 ? -1 : 0;
+    if (side && side !== this.ahead) (journal.say(x, side > 0 ? "cachecache.seekers" : "cachecache.hiders", { a: journal.mean("seekers", -4), b: journal.mean("hiders", -4) }, false), (this.ahead = side));
+  }
+  private ahead = 0;
+
   /** Always the same games: the seekers against hiders who know the house, and the other way round. */
   private measure(s: Genome, h: Genome) {
+    return this.grade(
+      exam(s.w, h.w).map((j) => {
+        const g = this.game(j.s, j.h, j.seed, { ...this.p, ...EXAM });
+        while (!g.over) g.tick(this.dt);
+        return g;
+      }),
+    );
+  }
+  private grade(played: Result[]) {
     const out = { seek: 0, hide: 0 };
-    const p = { ...this.p, lantern: 1, headStart: 5 };
-    const games = 4;
+    const games = EXAMS;
     for (let k = 0; k < games; k++) {
-      const a = this.game(s, null, new Rng(3000 + k), p);
-      while (!a.over) a.tick(this.dt);
-      const b = this.game(null, h, new Rng(4000 + k), p);
-      while (!b.over) b.tick(this.dt);
+      const a = played[k * 2]!;
+      const b = played[k * 2 + 1]!;
       for (let j = 0; j < HIDE; j++) {
         // Being found at once is worth 0, never being found 1, in proportion in between.
-        const part = (g: Game) => (g.found[SEEK + j]! >= 0 ? Math.max(0, g.lived[j]! - 5) / HUNT : 1);
+        const part = (g: Result) => (g.found[SEEK + j]! >= 0 ? Math.max(0, g.lived[j]! - 5) / HUNT : 1);
         out.seek += (1 - part(a)) / HIDE / games;
         out.hide += part(b) / HIDE / games;
       }

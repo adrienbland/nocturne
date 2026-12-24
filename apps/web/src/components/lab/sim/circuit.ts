@@ -1,7 +1,8 @@
-import { type BrainData, clamp, type Engine, type EngineOptions, type Frame, pack, type ParamDef, readParams, Rng, Series, type SimInput, Tally } from "./core";
+import { type BrainData, clamp, type Engine, type EngineOptions, type Frame, pack, type ParamDef, type Part, readParams, Rng, Series, type Share, type SimInput, Tally } from "./core";
 import { Evolution, readGenomes, shares, treeRow, type Genome } from "./evolve";
+import { Journal, Tape } from "./journal";
 import { Net } from "./nn";
-import { buildTrack, Field, generateTrack, trackFromStroke, type Track } from "./track";
+import { buildTrack, Field, generateTrack, TRACK_H, TRACK_W, trackFromStroke, type Track } from "./track";
 
 /** Cars that only see with a few rays learn to drive a road, by evolution. */
 
@@ -18,6 +19,7 @@ const SIZES = [RAYS.length + 1, 8, 2];
 const INPUTS = ["left", "frontLeft", "aheadLeft", "ahead", "aheadRight", "frontRight", "right", "speed"];
 const OUTPUTS = ["steer", "throttle"];
 const V_MAX = 350;
+const ACTS = ["gas", "coast", "brake", "slide", "out"] as const;
 
 export interface CircuitFrame extends Frame {
   x: Float32Array;
@@ -44,6 +46,14 @@ export class Circuit implements Engine {
   readonly lineages: number[][] = [];
   readonly tree: number[][] = [];
   private readonly tally = new Tally();
+  readonly journal = new Journal(ACTS);
+  readonly scenic = ["alive", "total", "score", "left", "speed"];
+  leapt = 0;
+  private tape = new Tape(ACTS.length, TRACK_W, TRACK_H);
+  /** Whoever learns, when this engine only shows it. */
+  private leader: Circuit | null = null;
+  /** Place on the starting grid of the first one, when only a piece of the population is here. */
+  private first = 0;
   readonly accepted: boolean;
   cones: Cone[] = [];
   sceneRev = 0;
@@ -75,11 +85,13 @@ export class Circuit implements Engine {
   private bestLap = 0;
   private picked = -1;
   private readonly replay: boolean;
+  private readonly show: boolean;
 
   constructor(o: EngineOptions) {
     this.p = readParams(CIRCUIT_PARAMS, { ...o.brain?.params, ...o.params });
     this.rng = new Rng(o.seed);
     this.replay = !!o.replay;
+    this.show = !!o.show;
     const scene = (o.scene ?? o.brain?.scene) as { points?: [number, number][]; cones?: unknown } | undefined;
     this.setTrack(scene?.points && scene.points.length >= 4 ? buildTrack(scene.points) : generateTrack(o.seed));
     if (Array.isArray(scene?.cones)) this.cones = scene.cones.filter((c): c is Cone => Array.isArray(c) && Number.isFinite(c[0]) && Number.isFinite(c[1])).slice(0, 30);
@@ -117,7 +129,7 @@ export class Circuit implements Engine {
     this.mark = new Float32Array(n);
     // A loose starting grid: side by side only for the eye, cars go through one another.
     for (let i = 0; i < n; i++) {
-      const side = n > 1 ? ((i % 5) - 2) * this.track.half * 0.22 : 0;
+      const side = n > 1 || this.first ? (((i + this.first) % 5) - 2) * this.track.half * 0.22 : 0;
       this.x[i] = this.track.x[0]! - Math.sin(this.track.a[0]!) * side;
       this.y[i] = this.track.y[0]! + Math.cos(this.track.a[0]!) * side;
     }
@@ -127,7 +139,13 @@ export class Circuit implements Engine {
   }
 
   tick() {
-    const { dt, track, field, n } = this;
+    if (this.step()) this.endRound();
+  }
+  /** One moment for everybody; true when the round is over. */
+  private step(): boolean {
+    const { dt, track, field, n, tape } = this;
+    const { acts } = tape;
+    const look = Math.round(this.t / dt) % 3 === 0;
     const grip = 560 * this.p.grip!;
     let running = 0;
     this.t += dt;
@@ -167,8 +185,11 @@ export class Circuit implements Engine {
       this.y[i] = ny;
       if (field.room(nx, ny) < 5 || this.cones.some(([cx, cy]) => (cx - nx) ** 2 + (cy - ny) ** 2 < (CONE_R + 5) ** 2)) {
         this.alive[i] = 0;
+        tape.mark(nx, ny);
         continue;
       }
+      acts[this.slide[i] ? 3 : gas > 0.15 ? 0 : gas < -0.15 ? 2 : 1]!++;
+      if (look) tape.visit(nx, ny);
       // Progress: the nearest point of the road, looked for around the last one.
       const from = this.at[i]!;
       let bestJ = 0;
@@ -191,7 +212,60 @@ export class Circuit implements Engine {
       if (this.stuck[i]! > 2 || this.dist[i]! < -40) this.alive[i] = 0;
       else running++;
     }
-    if (!running || this.t >= this.p.duration!) this.endRound();
+    acts[4]! += n - running;
+    return !running || this.t >= this.p.duration!;
+  }
+
+  share(n: number): Share[] | null {
+    if (this.t || this.replay || this.leader) return null;
+    const size = Math.ceil(this.pop.length / n);
+    return Array.from({ length: Math.ceil(this.pop.length / size) }, (_, k) => ({ first: k * size, p: this.p, w: this.pop.slice(k * size, (k + 1) * size).map((g) => g.w) }));
+  }
+  run(s: Share): Part {
+    this.p = s.p as Record<string, number>;
+    this.first = s.first as number;
+    this.pop = (s.w as Float32Array[]).map((w) => ({ w, g: new Float32Array(0), lineage: 0, from: -1 }));
+    this.begin();
+    this.bestLap = 0;
+    while (!this.step());
+    const out = { dist: this.dist, lap: this.bestLap, t: this.t, tape: { ...this.tape.out(), acts: this.tape.acts.slice(), seen: this.tape.seen.slice(), fall: this.tape.fall.slice() } };
+    this.tape.clear();
+    return out;
+  }
+  gather(parts: Part[]): null {
+    let at = 0;
+    let t = 0;
+    for (const p of parts) {
+      this.dist.set(p.dist as Float32Array, at);
+      at += (p.dist as Float32Array).length;
+      t = Math.max(t, p.t as number);
+      this.tape.add(p.tape as Tape);
+      const lap = p.lap as number;
+      if (lap && (!this.bestLap || lap < this.bestLap)) this.bestLap = lap;
+    }
+    this.leapt += t;
+    this.endRound();
+    return null;
+  }
+
+  mirror(leader: Engine) {
+    this.leader = leader as Circuit;
+    this.adopt();
+  }
+  private adopt() {
+    const l = this.leader!;
+    this.p = l.p;
+    this.gen = l.gen;
+    if (l.track !== this.track) this.setTrack(l.track);
+    if (l.cones !== this.cones) ((this.cones = l.cones), this.sceneRev++);
+    this.pop = l.pop;
+    this.begin();
+  }
+  recall(mind: unknown, x: number) {
+    this.leader = null;
+    this.gen = x;
+    this.pop = mind as Genome[];
+    this.begin();
   }
 
   /** Free road in a direction: up to the edge, or to a cone. */
@@ -211,6 +285,8 @@ export class Circuit implements Engine {
   }
 
   private endRound() {
+    if (this.leader) return this.adopt();
+    if (this.show) return this.begin();
     const laps = this.dist.map((d) => Math.max(0, d / this.track.length));
     const top = Math.max(...laps);
     this.tally.add(top);
@@ -225,11 +301,27 @@ export class Circuit implements Engine {
       if (top >= this.best) this.best = top;
       const order = this.pop.map((_, i) => i).sort((a, b) => laps[b]! - laps[a]!);
       this.champion = order.slice(0, 6).map((i) => this.pop[i]!);
+      this.note(laps);
       this.evo.o.mutation = this.p.mutation!;
       this.pop = this.evo.next(this.pop, laps, this.p.population!);
     } else this.best = Math.max(this.best, top);
     this.begin();
   }
+
+  private note(laps: Float32Array) {
+    const { gen: x, tape } = this;
+    const round = [...laps].filter((l) => l >= 1).length;
+    if (round) this.journal.say(x, "circuit.lap", { s: this.bestLap });
+    if (round * 2 >= laps.length) this.journal.say(x, "circuit.half", { n: round, m: laps.length });
+    const total = tape.acts.reduce((a, b) => a + b, 0) || 1;
+    const slide = tape.acts[3]! / total;
+    const brake = tape.acts[2]! / total;
+    if (x > 2 && brake > 0.06 && brake > this.firstBrake * 2) this.journal.say(x, "circuit.brake", { p: brake * 100 });
+    if (x <= 2) this.firstBrake = Math.max(this.firstBrake, brake);
+    if (slide > 0.12) this.journal.say(x, "circuit.slide", { p: slide * 100 });
+    this.journal.close(x, { scores: laps, tape, brains: this.pop.map((g) => g.w), families: this.lineages.at(-1), extra: { done: round, lap: this.bestLap }, mind: this.champion });
+  }
+  private firstBrake = 0;
 
   private selected(): number {
     if (this.picked >= 0 && this.picked < this.n) return this.picked;

@@ -1,6 +1,7 @@
 import { BODIES, readBody, settle, type Body } from "./body";
-import { type BrainData, clamp, type Engine, type EngineOptions, type Frame, pack, type ParamDef, readParams, Rng, Series, type SimInput, Tally } from "./core";
+import { type BrainData, clamp, type Engine, type EngineOptions, type Frame, pack, type ParamDef, type Part, readParams, Rng, Series, type Share, type SimInput, Tally } from "./core";
 import { copy, Evolution, readGenomes, shares, treeRow, type Genome } from "./evolve";
+import { Journal, Tape } from "./journal";
 import { Net } from "./nn";
 
 /**
@@ -17,6 +18,9 @@ export const WALKER_PARAMS: ParamDef[] = [
   { id: "bodyEvolves", min: 0, max: 1, step: 1, value: 0, choice: 2 },
 ];
 
+const ACTS = ["forward", "still", "back", "fallen"] as const;
+/** Size of the strip of ground that is watched. */
+export const WALK_VIEW = [30, 3] as const;
 const SUB = 8;
 const GRAVITY = 9.81;
 export const NODE_R = 0.05;
@@ -73,6 +77,13 @@ export class Walkers implements Engine {
   readonly lineages: number[][] = [];
   readonly tree: number[][] = [];
   private readonly tally = new Tally();
+  readonly journal = new Journal(ACTS);
+  readonly scenic = ["alive", "total", "score", "left"];
+  leapt = 0;
+  private tape = new Tape(ACTS.length, ...WALK_VIEW);
+  private leader: Walkers | null = null;
+  private readonly show: boolean;
+  private flights = 0;
   readonly accepted: boolean;
   bumps: Bump[];
   /** The best of some generations, oldest first. */
@@ -122,6 +133,7 @@ export class Walkers implements Engine {
     this.p = readParams(WALKER_PARAMS, { ...o.brain?.params, ...o.params });
     this.rng = new Rng(o.seed);
     this.replay = !!o.replay;
+    this.show = !!o.show;
     const scene = (o.scene ?? o.brain?.scene) as { body?: unknown; bumps?: unknown } | undefined;
     this.bumps = readBumps(scene?.bumps);
     const body = (this.body = settle(readBody(scene?.body) ?? BODIES.quadrupede!));
@@ -201,7 +213,11 @@ export class Walkers implements Engine {
   }
 
   tick() {
-    const { body, n, dt } = this;
+    if (this.step()) this.endRound();
+  }
+  private step(): boolean {
+    const { body, n, dt, tape } = this;
+    const { acts: did } = tape;
     const N = body.nodes.length;
     const B = body.bones.length;
     const M = body.muscles.length;
@@ -253,14 +269,80 @@ export class Walkers implements Engine {
       for (let i = o; i < o + N; i++) if (!Number.isFinite(x[i]!) || !Number.isFinite(y[i]!)) ok = false;
       let mid = 0;
       for (let i = 0; i < N; i++) mid += x[o + i]!;
-      this.dist[c] = ok ? mid / N - this.start : -10;
-      if (!ok || this.touch[o + body.head]) this.alive[c] = 0;
+      const went = ok ? mid / N - this.start : -10;
+      if (c < this.living && ok) {
+        const v = (went - this.dist[c]!) / dt;
+        did[v > 0.25 ? 0 : v < -0.25 ? 2 : 1]!++;
+        tape.visit(x[o + body.head]!, WALK_VIEW[1] - y[o + body.head]!);
+        let off = 1;
+        for (let i = 0; i < N; i++) if (this.touch[o + i]) off = 0;
+        this.flights += off;
+      }
+      this.dist[c] = went;
+      if (!ok || this.touch[o + body.head]) ((this.alive[c] = 0), c < this.living && ok && tape.mark(x[o + body.head]!, WALK_VIEW[1] - 0.1));
       else if (c < this.living) running++;
     }
-    if (!running || this.t >= this.duration) this.endRound();
+    did[3]! += this.living - running;
+    return !running || this.t >= this.duration;
+  }
+
+  share(n: number): Share[] | null {
+    if (this.t || this.replay || this.leader) return null;
+    const size = Math.ceil(this.pop.length / n);
+    return Array.from({ length: Math.ceil(this.pop.length / size) }, (_, k) => ({ p: this.p, pop: this.pop.slice(k * size, (k + 1) * size) }));
+  }
+  run(s: Share): Part {
+    this.p = { ...(s.p as Record<string, number>), ghosts: 0 };
+    this.pop = s.pop as Genome[];
+    this.begin();
+    this.flights = 0;
+    while (!this.step());
+    const { acts, seen, fall } = this.tape;
+    const out = { dist: this.dist, alive: this.alive, t: this.t, flights: this.flights, tape: { acts: acts.slice(), seen: seen.slice(), fall: fall.slice() } };
+    this.tape.clear();
+    return out;
+  }
+  gather(parts: Part[]): null {
+    let at = 0;
+    let t = 0;
+    for (const p of parts) {
+      this.dist.set(p.dist as Float64Array, at);
+      this.alive.set(p.alive as Uint8Array, at);
+      at += (p.dist as Float64Array).length;
+      t = Math.max(t, p.t as number);
+      this.flights += p.flights as number;
+      this.tape.add(p.tape as Tape);
+    }
+    this.leapt += t;
+    this.endRound();
+    return null;
+  }
+
+  mirror(leader: Engine) {
+    this.leader = leader as Walkers;
+    this.adopt();
+  }
+  private adopt() {
+    const l = this.leader!;
+    this.p = l.p;
+    this.gen = l.gen;
+    this.best = l.best;
+    if (l.bumps !== this.bumps) ((this.bumps = l.bumps), this.sceneRev++);
+    this.pop = l.pop;
+    this.past = l.past;
+    this.begin();
+  }
+  recall(mind: unknown, x: number) {
+    this.leader = null;
+    this.gen = x;
+    this.pop = mind as Genome[];
+    this.past = [];
+    this.begin();
   }
 
   private endRound() {
+    if (this.leader) return this.adopt();
+    if (this.show) return this.begin();
     const n = this.living;
     const N = this.body.nodes.length;
     const dist = this.dist.slice(0, n);
@@ -277,6 +359,7 @@ export class Walkers implements Engine {
       this.best = Math.max(this.best, top);
       const order = this.pop.map((_, i) => i).sort((a, b) => fit[b]! - fit[a]!);
       this.champion = order.slice(0, 5).map((i) => this.pop[i]!);
+      this.note(dist);
       this.tree.push(treeRow(this.pop, dist));
       if (this.tree.length > 60) this.tree.shift();
       if (milestone(this.gen)) {
@@ -288,6 +371,18 @@ export class Walkers implements Engine {
       if (!this.p.bodyEvolves) for (const g of this.pop) g.g.fill(0, 1, 1 + 2 * N);
     } else this.best = Math.max(this.best, top);
     this.begin();
+  }
+
+  private note(dist: Float64Array) {
+    const { gen: x, tape, journal } = this;
+    const up = this.alive.slice(0, this.living).reduce((a, b) => a + b, 0);
+    if (up) journal.say(x, "marcheurs.up", { n: up, d: Math.max(...dist.filter((_, i) => this.alive[i])) });
+    if (up * 2 >= this.living) journal.say(x, "marcheurs.half", { n: up, m: this.living });
+    const moving = tape.acts[0]! + tape.acts[1]! + tape.acts[2]!;
+    const air = this.flights / (moving || 1);
+    if (x > 2 && air > 0.2 && tape.acts[0]! > moving * 0.5) journal.say(x, "marcheurs.gallop", { p: air * 100 });
+    this.flights = 0;
+    journal.close(x, { scores: dist, tape, brains: this.pop.map((g) => g.w), families: this.lineages.at(-1), extra: { up, air: air * 100 }, mind: this.champion });
   }
 
   private selected(): number {
