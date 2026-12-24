@@ -1,0 +1,125 @@
+/* The great hall: what hangs, what sleeps, what waits behind bars. Nothing runs by itself. */
+.hall-air {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(46rem 22rem at 70% 92%, rgb(238 120 72 / 0.14), transparent 74%), radial-gradient(30rem 18rem at 70% 8%, rgb(215 38 61 / 0.13), transparent 76%);
+}
+.hall-lift > :first-child {
+  transition: transform 0.26s cubic-bezier(0.25, 1.6, 0.45, 1);
+  transform-origin: 50% 100%;
+}
+.hall-lift:is(:hover, :focus-visible) > :first-child {
+  transform: translateY(-5px) scale(1.04);
+}
+.hall-lift:active > :first-child {
+  transform: translateY(1px) scale(0.98);
+}
+.hall-glow::before {
+  content: "";
+  position: absolute;
+  inset: -14%;
+  background: radial-gradient(closest-side, rgb(255 184 96 / 0.4), transparent);
+  opacity: 0;
+  transition: opacity 0.22s;
+}
+.hall-glow:is(:hover, :focus-visible)::before {
+  opacity: 1;
+}
+
+/* Banners: the wind of a hand passing. */
+.hall-hang .room-tag {
+  top: 100%;
+  bottom: auto;
+}
+.hall-pennon {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #f0dcae;
+  transform-origin: 50% 0;
+  clip-path: polygon(-12% 0, 112% 0, 112% 5px, 100% 5px, 97% 100%, 50% calc(100% - 17px), 3% 100%, 0 5px, -12% 5px);
+  background:
+    linear-gradient(#d9b765, #8b6a35) 0 0 / 100% 5px no-repeat,
+    linear-gradient(90deg, #e2cd9f 0 1px, transparent 1px calc(100% - 1px), #e2cd9f 0) 50% 0 / calc(100% - 9px) 100% no-repeat,
+    linear-gradient(90deg, #4f0f1c, #a3253c 13%, #7c1628 26%, #c13a50 42%, #7c1628 56%, #a3253c 72%, #5c1120 86%, #8c1a2c);
+  transition: transform 0.7s cubic-bezier(0.3, 2, 0.5, 1);
+}
+.hall-pennon > i {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(100deg, rgb(20 4 9 / 0.5) 0 1px, transparent 1px 4px);
+  -webkit-mask: linear-gradient(90deg, transparent 40%, #000);
+  mask: linear-gradient(90deg, transparent 40%, #000);
+}
+.hall-hang:is(:hover, :focus-visible) .hall-pennon {
+  transform: perspective(300px) rotateX(-9deg) rotate(1.4deg);
+  filter: brightness(1.22);
+}
+
+/* The dens */
+.hall-den {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 50% 50% 0 0 / 34% 34% 0 0;
+}
+.hall-beast {
+  position: absolute;
+  left: -14%;
+  bottom: 0;
+  width: 128%;
+  filter: brightness(0.62) contrast(1.1);
+  transform: scaleX(-1);
+  transition: filter 0.3s, transform 0.4s cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+.hall-den[data-rage] .hall-beast {
+  filter: brightness(0.8) sepia(0.4) hue-rotate(-34deg) saturate(2);
+}
+.hall-cage:is(:hover, :focus-visible) .hall-beast {
+  filter: brightness(1.15);
+  transform: scaleX(-1) scale(1.1);
+  transform-origin: 50% 100%;
+}
+.hall-bars {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transition: transform 0.45s cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+.hall-cage:is(:hover, :focus-visible) .hall-bars {
+  transform: translateY(-9%);
+}
+.hall-cage .room-tag {
+  bottom: auto;
+  top: 12%;
+}
+.hall-void {
+  position: absolute;
+  inset: 22% 24% 4%;
+  border-radius: 50% 50% 8px 8px;
+  border: 1px dashed rgb(242 237 227 / 0.35);
+}
+.hall-shelves {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-auto-rows: 24.5%;
+  align-content: end;
+}
+.hall-shelves > svg {
+  width: 78%;
+  align-self: end;
+  justify-self: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hall-lift > :first-child,
+  .hall-pennon,
+  .hall-beast,
+  .hall-bars {
+    transition: none;
+  }
+}

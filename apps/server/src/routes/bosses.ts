@@ -187,6 +187,71 @@ export function registerBossRoutes(app: FastifyInstance, db: Database.Database) 
     },
   );
 
+  /** Its name, its attribute, its date (null takes it away), the order of its steps. */
+  app.patch<{ Params: { id: string }; Body: { title?: string; stat?: RpgStat; dueAt?: string | null; order?: string[] } }>(
+    "/api/bosses/:id",
+    {
+      schema: {
+        params: idParams,
+        body: {
+          type: "object",
+          additionalProperties: false,
+          minProperties: 1,
+          properties: {
+            title: titleSchema,
+            stat: statSchema,
+            dueAt: { anyOf: [{ type: "null" }, { type: "string", maxLength: 40 }] },
+            order: { type: "array", maxItems: 200, items: { type: "string", maxLength: 64 } },
+          },
+        },
+      },
+    },
+    async (req, reply) => {
+      const boss = getBoss(db, req.params.id);
+      if (!boss) return reply.code(404).send({ error: "Boss fight not found." });
+      const { title, stat, dueAt, order } = req.body;
+      if (dueAt && Number.isNaN(Date.parse(dueAt))) return reply.code(400).send({ error: "dueAt must be an ISO date." });
+      const place = new Map(order?.map((id, i) => [id, i]));
+      const steps = order ? [...boss.subtasks].sort((a, b) => (place.get(a.id) ?? 999) - (place.get(b.id) ?? 999)) : boss.subtasks;
+      db.prepare("UPDATE boss_fights SET title = ?, stat = ?, due_at = ?, subtasks_json = ? WHERE id = ?").run(
+        title?.trim() || boss.title,
+        stat ?? boss.stat,
+        dueAt === undefined ? (boss.dueAt ?? null) : dueAt && new Date(dueAt).toISOString(),
+        JSON.stringify(steps),
+        boss.id,
+      );
+      return getBoss(db, boss.id);
+    },
+  );
+
+  /** A step still to do is renamed, weighed again, or taken away: the life of the boss follows. One already done keeps what it paid. */
+  const change = (id: string, subId: string, edit: (s: BossSubtask) => BossSubtask | null) => {
+    const boss = getBoss(db, id);
+    const step = boss?.subtasks.find((s) => s.id === subId);
+    if (!boss || !step) return 404;
+    if (step.done) return 409;
+    const steps = boss.subtasks.flatMap((s) => (s.id === subId ? (edit(s) ?? []) : s));
+    const left = hpOf(steps.filter((s) => !s.done), 0);
+    // The last step standing cannot vanish: that would be a victory nobody won.
+    if (steps.length && !left) return 409;
+    db.prepare("UPDATE boss_fights SET max_hp = ?, current_hp = ?, subtasks_json = ? WHERE id = ?").run(hpOf(steps, 100), steps.length ? left : 100, JSON.stringify(steps), id);
+    return getBoss(db, id)!;
+  };
+  const stepParams = { type: "object", required: ["id", "subId"], properties: { id: { type: "string", maxLength: 64 }, subId: { type: "string", maxLength: 64 } } } as const;
+  const say = { 404: "Subtask not found.", 409: "This step can no longer be changed." } as const;
+  app.patch<{ Params: { id: string; subId: string }; Body: { title?: string; damage?: number } }>(
+    "/api/bosses/:id/subtasks/:subId",
+    { schema: { params: stepParams, body: { type: "object", additionalProperties: false, minProperties: 1, properties: { title: titleSchema, damage: { type: "integer", minimum: 1, maximum: 1000 } } } } },
+    async (req, reply) => {
+      const r = change(req.params.id, req.params.subId, (s) => ({ ...s, title: req.body.title?.trim() || s.title, damage: req.body.damage ?? s.damage }));
+      return typeof r === "number" ? reply.code(r).send({ error: say[r as 404] }) : r;
+    },
+  );
+  app.delete<{ Params: { id: string; subId: string } }>("/api/bosses/:id/subtasks/:subId", { schema: { params: stepParams } }, async (req, reply) => {
+    const r = change(req.params.id, req.params.subId, () => null);
+    return typeof r === "number" ? reply.code(r).send({ error: say[r as 404] }) : r;
+  });
+
   app.delete<{ Params: { id: string } }>("/api/bosses/:id", { schema: { params: idParams } }, async (req, reply) => {
     const res = db.prepare("DELETE FROM boss_fights WHERE id = ?").run(req.params.id);
     if (res.changes === 0) return reply.code(404).send({ error: "Boss fight not found." });

@@ -16,6 +16,7 @@ const load = {
   forge: () => import("./Smithy"),
   money: () => import("./Vault"),
   lab: () => import("./Observatory"),
+  rpg: () => import("./Hall"),
 };
 const Balcony = lazy(() => load.today().then((m) => ({ default: m.Balcony })));
 const Tower = lazy(() => load.server().then((m) => ({ default: m.Tower })));
@@ -24,6 +25,7 @@ const VaultRoom = lazy(() => load.money().then((m) => ({ default: m.VaultRoom })
 
 const Observatory = lazy(() => load.lab().then((m) => ({ default: m.Observatory })));
 
+const Hall = lazy(() => load.rpg().then((m) => ({ default: m.Hall })));
 const Smithy = lazy(() => load.forge().then((m) => ({ default: m.Smithy })));
 
 /** The Forge; a project or a file in hand only keeps a strip of its wall. */
@@ -103,6 +105,11 @@ export const ROOMS: Record<string, Place | undefined> = {
     get spots() {
       return labSpots();
     },
+  },
+  // The sanctuary and the constellation are scenes of their own. The place of the games is kept at x 2700.
+  rpg: {
+    room: Hall,
+    spots: { "/grimoire": { x: 0, h: "full", phone: 700 }, "/bosses": { x: 900, phone: 640 }, "/relics": { x: 1800, phone: 560 } },
   },
   server: {
     room: Tower,

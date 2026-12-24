@@ -65,6 +65,20 @@ export interface RpgEvent {
   createdAt: string;
 }
 
+/** What the essence was made of, day by day (GET /api/rpg/chronicle). */
+export interface RpgChronicle {
+  /** Oldest first; a day without any is not there. */
+  days: { date: string; stats: Partial<Record<RpgStat, number>> }[];
+  best: { date: string; total: number } | null;
+  /** Days in a row: the longest ever, and the one under way. */
+  longest: number;
+  streak: number;
+  /** The first day of all. */
+  since: string | null;
+  /** The last ninety days, the most generous first. */
+  sources: { stat: RpgStat; source: string; label: string; n: number; total: number }[];
+}
+
 export interface FocusSession {
   id: string;
   minutes: number;
