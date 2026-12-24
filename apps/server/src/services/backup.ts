@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 /**
  * The nightly backup: the database copied live (SQLite's online backup), the key that decrypts
- * the stored secrets, and the code projects, in one dated folder; the last 14 are kept.
+ * the stored secrets, the code projects and the logos, in one dated folder; the last 14 are kept.
  */
 export async function backup(db: Database.Database, dataDir: string, dest: string, keep = 14, now = new Date()) {
   const stamp = now.toISOString().slice(0, 10);
@@ -12,7 +12,7 @@ export async function backup(db: Database.Database, dataDir: string, dest: strin
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   await db.backup(join(dir, "nocturne.db"));
   for (const f of ["secret.key"]) if (existsSync(join(dataDir, f))) (cpSync(join(dataDir, f), join(dir, f)), chmodSync(join(dir, f), 0o600));
-  if (existsSync(join(dataDir, "code"))) cpSync(join(dataDir, "code"), join(dir, "code"), { recursive: true });
+  for (const d of ["code", "logos"]) if (existsSync(join(dataDir, d))) cpSync(join(dataDir, d), join(dir, d), { recursive: true });
   const size = statSync(join(dir, "nocturne.db")).size;
   const old = readdirSync(dest)
     .filter((n) => /^nocturne-\d{4}-\d{2}-\d{2}$/.test(n) && n !== `nocturne-${stamp}`)
