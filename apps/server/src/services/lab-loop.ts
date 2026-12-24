@@ -1,7 +1,10 @@
-import type { LabExamRow, LabHostState, LabJobId, LabLine, LabRival, LabRun, LabScore, LabVersion } from "@nocturne/shared";
+import type { LabExamRow, LabHostState, LabJobId, LabLine, LabNight, LabQueue, LabRival, LabRun, LabScore, LabVersion } from "@nocturne/shared";
 import { randomUUID } from "node:crypto";
 import type { Hub } from "../routes/module.js";
+import { getState, setState } from "../lib/state.js";
 import { localDate } from "../lib/time.js";
+import { RULE } from "./lab-made.js";
+import { learnLabels, reader } from "./lab-math.js";
 import { average, brief, mark, paper, type ExamRow, type Metric } from "./lab-score.js";
 import { Sets } from "./lab-sets.js";
 
@@ -62,14 +65,20 @@ export interface TrainOrder {
   rank: number;
 }
 
-/** Is it the right moment to learn alone? The night, and a machine that does nothing else. */
-export function quiet(s: LabHostState, hour: number): string | null {
-  if (hour < 1 || hour >= 6) return "jour";
-  if (!s.env.ready || s.job) return "occupé";
-  if (!s.gpu || s.gpu.temp >= 65) return "chaud";
-  if (s.gpu.busy > 0.1 || s.gpu.by.some((p) => p.kind === "other" && p.used > 5e8) || s.load > 0.35) return "occupé";
-  return null;
+/** When the machine may learn alone, and in what state. While it saves energy, it is left in peace unless told otherwise. */
+export const NIGHT: LabNight = { from: 1, to: 6, eco: false, cool: 65 };
+export const nightOf = (db: Hub["db"]): LabNight => ({ ...NIGHT, ...getState<Partial<LabNight>>(db, "lab.night", {}) });
+export const within = (n: Pick<LabNight, "from" | "to">, hour: number) => (n.from <= n.to ? hour >= n.from && hour < n.to : hour >= n.from || hour < n.to);
+/** What keeps a training from starting by itself: a machine that does something else, or that is hot. */
+export function blocked(s: LabHostState, n: LabNight = NIGHT): NonNullable<LabQueue["why"]> | null {
+  if (!s.env.ready) return "tools";
+  if (s.job) return "busy";
+  if (!s.gpu || s.gpu.temp >= n.cool) return "hot";
+  if (s.gpu.busy > 0.1 || s.gpu.by.some((p) => p.kind === "other" && p.used > 5e8) || s.load > 0.35) return "busy";
+  return s.eco && !n.eco ? "eco" : null;
 }
+/** Is it the right moment to learn alone? The night, and a machine that does nothing else. */
+export const quiet = (s: LabHostState, hour: number, n: LabNight = NIGHT) => (within(n, hour) ? blocked(s, n) : "day");
 
 export class Loop {
   readonly sets: Sets;
@@ -153,7 +162,21 @@ export class Loop {
       db.prepare("INSERT INTO lab_versions (run_id, line_id, n, rows, changes, auto, metric, exam_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(id, line, n, train.length + test.length, this.sets.changes(d.id), o.auto ? 1 : 0, p.metric, JSON.stringify(p.rows));
       for (const who of ["frequent", "nearest"] as const) this.grade(id, who, "");
     })();
+    void this.simple(id, d.id, train, p.metric).catch(() => {});
     return { id, line };
+  }
+  /** Two more rivals that need no card: a small model that learns in a second, and a rule of a few lines. When one of them wins, the page says so. */
+  private async simple(run: string, set: string, train: { prompt: string; answer: string }[], metric: Metric) {
+    const job = (this.db.prepare("SELECT job FROM lab_sources WHERE dataset_id = ?").get(set) as { job: LabJobId } | undefined)?.job;
+    const rule = job && RULE[job];
+    if (rule) {
+      this.write(run, (l) => l.forEach((r) => (r.said.rule = rule(r.prompt))));
+      this.grade(run, "rule", "");
+    }
+    if (metric !== "exact" || new Set(train.map((r) => r.answer)).size < 2) return;
+    const read = reader(await learnLabels(train.slice(-3000)));
+    this.write(run, (l) => l.forEach((r) => (r.said.small = read(r.prompt)[0]!.label)));
+    this.grade(run, "small", "");
   }
   /** The same settings on the examples of today; more examples, more steps. */
   async again(id: string, o: { gentle?: boolean } = {}) {
@@ -239,6 +262,8 @@ export class Loop {
       if (r.installed && !l.active_run) db.prepare("UPDATE lab_lines SET active_run = ? WHERE id = ?").run(r.id, l.id);
       if (!r.installed && l.active_run === r.id) db.prepare("UPDATE lab_lines SET active_run = NULL WHERE id = ?").run(l.id);
     }
+    // Someone went on with a training that had been cut.
+    for (const r of runs) if (r.status === "running") db.prepare("UPDATE lab_runs SET status = 'running' WHERE id = ? AND status IN ('stopped', 'failed')").run(r.id);
     for (const known of db.prepare("SELECT * FROM lab_runs WHERE status = 'running'").all() as RunRow[]) {
       const r = runs.find((x) => x.id === known.id);
       if (r?.status === "running") {
@@ -326,7 +351,7 @@ export class Loop {
 
   /** Every few minutes: is there something new to learn, and nobody to disturb? */
   async night(s: LabHostState, at = new Date()): Promise<string | null> {
-    if (this.exam || quiet(s, at.getHours())) return null;
+    if (this.exam || quiet(s, at.getHours(), nightOf(this.db))) return null;
     const today = localDate(at);
     for (const l of this.lines()) {
       if (!l.nightly || l.fresh < l.minNew || !l.versions.length || !l.datasetId) continue;
@@ -335,6 +360,58 @@ export class Loop {
       const r = await this.again(l.id, { gentle: true });
       this.hub.audit(undefined, "lab.train", `${l.name}, la nuit (${l.fresh} nouveaux exemples)`);
       return r.id;
+    }
+    return null;
+  }
+
+  /* ── The queue ── */
+
+  queue(s: LabHostState | null, at = new Date()): LabQueue {
+    const night = nightOf(this.db);
+    const waiting = (this.db.prepare("SELECT id, order_json, line_id, night, at, error FROM lab_queue ORDER BY rowid").all() as { id: string; order_json: string; line_id: string | null; night: number; at: string; error: string | null }[]).map((q) => {
+      const o = JSON.parse(q.order_json) as TrainOrder;
+      return { id: q.id, name: o.name, rows: this.sets.one(o.datasetId) ? this.sets.rows(o.datasetId).length : 0, steps: o.steps, base: o.base, when: q.night ? ("night" as const) : ("next" as const), at: q.at, error: q.error };
+    });
+    const why = !s ? "busy" : (blocked(s, waiting.some((w) => w.when === "next") ? { ...night, eco: true } : night) ?? (waiting.length && waiting.every((w) => w.when === "night") && !within(night, at.getHours()) ? "day" : null));
+    return { waiting, night, why };
+  }
+  wait(order: TrainOrder, o: { line?: string; night: boolean }): string {
+    if (!this.sets.one(order.datasetId)) throw new LabError("Ces exemples n'existent plus.", 404);
+    if ((this.db.prepare("SELECT COUNT(*) n FROM lab_queue").get() as { n: number }).n >= 20) throw new LabError("La file est pleine.", 409);
+    if (!o.line && this.db.prepare("SELECT 1 FROM lab_lines WHERE name = ?").get(order.name)) throw new LabError(`Il y a déjà un modèle « ${order.name} ».`, 409);
+    const id = randomUUID();
+    this.db.prepare("INSERT INTO lab_queue (id, order_json, line_id, night, at) VALUES (?, ?, ?, ?, ?)").run(id, JSON.stringify(order), o.line ?? null, o.night ? 1 : 0, new Date().toISOString());
+    return id;
+  }
+  /** The next version of a subject, for the queue. */
+  orderOf(line: string): TrainOrder {
+    const l = this.lineRow(line);
+    if (!l?.dataset_id) throw new LabError("Ses exemples ont été supprimés.", 409);
+    return { datasetId: l.dataset_id, base: l.base, name: l.name, steps: l.steps, lr: l.lr, rank: l.rank };
+  }
+  leave(id: string) {
+    return this.db.prepare("DELETE FROM lab_queue WHERE id = ?").run(id).changes > 0;
+  }
+  setNight(n: Partial<LabNight>) {
+    setState(this.db, "lab.night", { ...nightOf(this.db), ...n });
+  }
+  /** Starts the first one that may: those asked for "as soon as possible" only wait for the card; those of the night for the night. */
+  async advance(s: LabHostState, at = new Date()): Promise<string | null> {
+    if (this.exam) return null;
+    const night = nightOf(this.db);
+    const rows = this.db.prepare("SELECT id, order_json, line_id, night FROM lab_queue WHERE error IS NULL ORDER BY night, rowid").all() as { id: string; order_json: string; line_id: string | null; night: number }[];
+    for (const q of rows) {
+      if (q.night ? quiet(s, at.getHours(), night) : blocked(s, { ...night, eco: true })) continue;
+      try {
+        const r = q.line_id ? await this.again(q.line_id, { gentle: !!q.night }) : await this.train(JSON.parse(q.order_json) as TrainOrder, { gentle: !!q.night });
+        this.leave(q.id);
+        this.hub.audit(undefined, "lab.train", `file d'attente (${r.id})`);
+        return r.id;
+      } catch (e) {
+        // Said beside it, and the next one has its chance.
+        this.db.prepare("UPDATE lab_queue SET error = ? WHERE id = ?").run((e as Error).message.slice(0, 300), q.id);
+        this.hub.bus.publish({ type: "lab.queue_failed", title: `Un entraînement en attente n'a pas pu commencer : ${(e as Error).message}`, level: "warn", source: "lab", data: { id: q.id } });
+      }
     }
     return null;
   }

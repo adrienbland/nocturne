@@ -6,8 +6,10 @@ import { AgentError } from "../services/agent.js";
 import { CAPTURE_DEFAULT } from "../services/capture.js";
 import { JOBS, jobStates, judge, plug, suggest, uses } from "../services/lab-jobs.js";
 import { LabError, Loop, type TrainOrder } from "../services/lab-loop.js";
+import { counted } from "../services/lab-recipes.js";
 import type { Sets } from "../services/lab-sets.js";
-import { CLOSED, countOf, preview, SOURCES, systemOf, type SourceOptions } from "../services/lab-sources.js";
+import { CLOSED, countOf, preview, SOURCES, type Ctx, type SourceOptions } from "../services/lab-sources.js";
+import { orderSchema, registerLabMore } from "./lab-more.js";
 import type { Hub } from "./module.js";
 import { idParams, titleSchema } from "./schemas.js";
 
@@ -17,7 +19,6 @@ import { idParams, titleSchema } from "./schemas.js";
  * Whatever starts, stops, installs or removes something on the server needs the admin mode.
  */
 
-const NAME = { type: "string", pattern: "^[a-z0-9][a-z0-9-]{0,31}$" } as const;
 const MODEL = { type: "string", pattern: "^[\\w.:/-]{1,120}$" } as const;
 const IDS = Object.keys(SOURCES) as LabSourceId[];
 const sourceParams = { type: "object", required: ["id"], properties: { id: { type: "string", enum: IDS } } } as const;
@@ -57,10 +58,12 @@ export function registerLabModels(hub: Hub, sets: Sets) {
 
   /* ── What the hub already holds ── */
 
-  const context = () => ({ db, agent, notes: (({ root, folder }) => ({ root, folder }))({ ...CAPTURE_DEFAULT, ...getState<Partial<typeof CAPTURE_DEFAULT>>(db, "capture.to", {}) }) });
+  const context = (): Ctx => ({ db, agent, notes: (({ root, folder }) => ({ root, folder }))({ ...CAPTURE_DEFAULT, ...getState<Partial<typeof CAPTURE_DEFAULT>>(db, "capture.to", {}) }) });
   // The whole folder of notes, not only where the captures land: that is where the person's own filing is.
   const everywhere = () => ({ ...context(), notes: { ...context().notes, folder: "" } });
   const madeFrom = (id: LabSourceId) => db.prepare("SELECT s.dataset_id id, (SELECT COUNT(*) FROM lab_rows WHERE dataset_id = s.dataset_id) rows FROM lab_sources s WHERE s.source = ? ORDER BY s.rowid DESC LIMIT 1").get(id) as { id: string; rows: number } | undefined;
+
+  const more = registerLabMore(hub, loop, everywhere, safely);
 
   app.get("/api/lab/sources", async (): Promise<LabSource[]> => IDS.map((id) => ({ id, job: SOURCES[id], count: countOf(db, id), dataset: madeFrom(id) ?? null })));
   app.post<{ Params: { id: LabSourceId }; Body: SourceOptions }>("/api/lab/sources/:id/preview", { schema: { params: sourceParams, body: { type: "object", additionalProperties: false, properties: options } } }, async (req, reply) => {
@@ -68,7 +71,11 @@ export function registerLabModels(hub: Hub, sets: Sets) {
     // Code of every repository, notes of every folder: as closed as the files themselves.
     if (CLOSED.includes(id) && (noAgent(reply) || hub.needAdmin(req, reply))) return;
     const set = madeFrom(id);
-    return safely(reply, () => preview(everywhere(), id, req.body, set ? sets.known(set.id) : undefined));
+    return safely(reply, async () => {
+      const p = await preview(everywhere(), id, req.body, set ? sets.known(set.id) : undefined);
+      if (CLOSED.includes(id) && !req.body.repo) counted(db, id, p.rows.length);
+      return p;
+    });
   });
   /** Makes the set, or completes it: the same reading as the preview, minus what was refused, with what was corrected. */
   app.post<{ Params: { id: LabSourceId }; Body: SourceOptions & { name: string; into?: string; drop?: string[]; fix?: Record<string, string> } }>(
@@ -98,11 +105,7 @@ export function registerLabModels(hub: Hub, sets: Sets) {
         const set = into ?? randomUUID();
         const added = db.transaction(() => {
           if (!into) {
-            const at = new Date().toISOString();
-            // Enough held-out rows for an exam that means something, without starving the training.
-            const share = Math.round(Math.min(0.2, Math.max(0.05, 40 / rows.length)) * 100) / 100;
-            db.prepare("INSERT INTO lab_datasets (id, name, system, test_share, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)").run(set, name.trim(), systemOf(id), share, at, at);
-            db.prepare("INSERT INTO lab_sources (dataset_id, source, job) VALUES (?, ?, ?)").run(set, id, SOURCES[id]);
+            more.make(set, name, id, rows.length);
           }
           return sets.take(set, rows, drop);
         })();
@@ -141,19 +144,7 @@ export function registerLabModels(hub: Hub, sets: Sets) {
     "/api/lab/runs",
     {
       schema: {
-        body: {
-          type: "object",
-          required: ["datasetId", "base", "name", "steps", "lr", "rank"],
-          additionalProperties: false,
-          properties: {
-            datasetId: { type: "string", maxLength: 64 },
-            base: { type: "string", pattern: "^[a-z0-9.-]{1,60}$" },
-            name: NAME,
-            steps: { type: "integer", minimum: 5, maximum: 5000 },
-            lr: { type: "number", minimum: 1e-6, maximum: 1e-3 },
-            rank: { type: "integer", enum: [4, 8, 16, 32] },
-          },
-        },
+        body: orderSchema,
       },
     },
     async (req, reply) => {
@@ -165,10 +156,10 @@ export function registerLabModels(hub: Hub, sets: Sets) {
       });
     },
   );
-  /** Stop, install in Ollama, uninstall, delete: one fixed list. */
-  app.post<{ Params: { id: string }; Body: { action: "stop" | "install" | "uninstall" | "delete" } }>(
+  /** Stop, go on, install in Ollama, uninstall, write the file to take elsewhere, delete: one fixed list. */
+  app.post<{ Params: { id: string }; Body: { action: "stop" | "resume" | "install" | "uninstall" | "export" | "delete" } }>(
     "/api/lab/runs/:id",
-    { schema: { params: idParams, body: { type: "object", required: ["action"], additionalProperties: false, properties: { action: { type: "string", enum: ["stop", "install", "uninstall", "delete"] } } } } },
+    { schema: { params: idParams, body: { type: "object", required: ["action"], additionalProperties: false, properties: { action: { type: "string", enum: ["stop", "resume", "install", "uninstall", "export", "delete"] } } } } },
     async (req, reply) => {
       if (noAgent(reply) || hub.needAdmin(req, reply)) return;
       const { id } = req.params;

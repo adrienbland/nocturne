@@ -93,7 +93,7 @@ async function ended(job) {
     await rm(join(HOME, "uv-cache"), { recursive: true, force: true });
     return;
   }
-  const file = join(RUNS(), job.id, job.kind === "train" ? "state.json" : "install.json");
+  const file = join(RUNS(), job.id, { train: "state.json", install: "install.json", export: "export.json" }[job.kind]);
   const s = await json(file);
   if (s && s.status !== "running") return;
   const error = job.stopped ? null : "Le programme s'est arrêté sans prévenir (mémoire, ou redémarrage du serveur).";
@@ -142,10 +142,10 @@ async function exclusive(fn) {
 const HUB = () => join(HOME, "hf/hub");
 const cached = (b) => existsSync(join(HUB(), `models--${b.hf.replace("/", "--")}`, "snapshots", b.revision, "model.safetensors"));
 async function gpu() {
-  const r = await ctx.run("nvidia-smi", ["--query-gpu=name,temperature.gpu,memory.used,memory.total,utilization.gpu", "--format=csv,noheader,nounits"], { timeout: 5000 });
+  const r = await ctx.run("nvidia-smi", ["--query-gpu=name,temperature.gpu,memory.used,memory.total,utilization.gpu,power.draw", "--format=csv,noheader,nounits"], { timeout: 5000 });
   if (!r.ok) return null;
-  const [name, temp, usedMb, total, busy] = r.stdout.trim().split("\n")[0].split(",").map((x) => x.trim());
-  return { name, temp: +temp, used: +usedMb * 1048576, total: +total * 1048576, busy: (+busy || 0) / 100 };
+  const [name, temp, usedMb, total, busy, watts] = r.stdout.trim().split("\n")[0].split(",").map((x) => x.trim());
+  return { name, temp: +temp, used: +usedMb * 1048576, total: +total * 1048576, busy: (+busy || 0) / 100, watts: +watts || null };
 }
 /** Who holds the card's memory: our own training, Ollama, or another program by its name. */
 async function holders(job) {
@@ -214,7 +214,7 @@ const inOllama = (ins) => (ins?.status === "done" ? ins.name : null);
 
 async function readRun(id, job) {
   const dir = join(RUNS(), id);
-  const [spec, st, ins] = await Promise.all(["job.json", "state.json", "install.json"].map((f) => json(join(dir, f))));
+  const [spec, st, ins, exp] = await Promise.all(["job.json", "state.json", "install.json", "export.json"].map((f) => json(join(dir, f))));
   if (!spec) return null;
   const mine = job?.id === id ? job.kind : null;
   return {
@@ -252,6 +252,15 @@ async function readRun(id, job) {
     installing: mine === "install" ? (ins?.name ?? PREFIX + spec.name) : null,
     installProgress: mine === "install" ? (ins?.progress ?? 0) : 0,
     installError: !mine && ins?.status === "failed" ? ins.error : null,
+    track: st?.track ?? [],
+    hard: st?.hard ?? [],
+    sure: st?.sure ?? [],
+    pace: st?.pace ?? null,
+    // What was learned before the cut is on the disk.
+    resume: !mine && (st?.status === "stopped" || st?.status === "failed") && existsSync(join(dir, "rest.pt")) ? (st.resume ?? st.step ?? 0) : null,
+    exported: !mine && exp?.status === "done" && exp.file ? { file: join(dir, "export", exp.file).replace(`${homedir()}/`, "~/"), size: exp.size } : null,
+    exportError: !mine && exp?.status === "failed" ? exp.error : null,
+    exportProgress: mine === "export" ? (exp?.progress ?? 0) : 0,
     size: await size(dir),
   };
 }
@@ -302,9 +311,9 @@ async function state() {
       kind: job.kind,
       id: job.id ?? "",
       name: run?.name ?? "",
-      progress: installing ? Math.min(0.98, done / SETUP.disk) : job.kind === "install" ? (run?.installProgress ?? 0) : run?.fetched !== undefined ? run.fetched : run?.steps ? run.step / run.steps : 0,
+      progress: installing ? Math.min(0.98, done / SETUP.disk) : job.kind === "install" ? (run?.installProgress ?? 0) : job.kind === "export" ? (run?.exportProgress ?? 0) : run?.fetched !== undefined ? run.fetched : run?.steps ? run.step / run.steps : 0,
     },
-    runs: list.map(({ installProgress, fetched, ...r }) => r),
+    runs: list.map(({ installProgress, exportProgress, fetched, ...r }) => r),
   };
 }
 
@@ -365,6 +374,21 @@ function train(b) {
   });
 }
 
+/** Goes on with a training that was cut, from the last thing it kept. */
+async function resume(id) {
+  const { dir, spec } = await known(id);
+  const base = BASES.find((x) => x.id === spec.base);
+  const st = await json(join(dir, "state.json"));
+  if (!base || !["stopped", "failed"].includes(st?.status) || !existsSync(join(dir, "rest.pt"))) throw new ctx.Bad("Il n'y a rien à reprendre pour cet entraînement.", 409);
+  return exclusive(async () => {
+    if (!(await envReady())) throw new ctx.Bad("Installe d'abord les outils d'entraînement.", 409);
+    await freeGpu(base.vram);
+    await save(join(dir, "state.json"), { ...st, status: "running", phase: "loading", error: null, endedAt: null });
+    await launch({ kind: "train", id, mark: dir, hub: await size(HUB()) }, PYTHON(), [join(SRC, "finetune.py"), "train", dir], pyEnv(base));
+    return { ok: true };
+  });
+}
+
 async function stop() {
   const job = await currentJob();
   if (!job) return { ok: true };
@@ -399,6 +423,19 @@ async function install(id) {
     await rm(join(dir, "install.json"), { force: true });
     await save(join(dir, "install-job.json"), { name, ollama: OLLAMA });
     await launch({ kind: "install", id, mark: dir }, PYTHON(), [join(SRC, "finetune.py"), "install", dir], pyEnv(base));
+    return { ok: true };
+  });
+}
+/** One file to take elsewhere: llama.cpp reads it, and Ollama with the Modelfile beside it. */
+async function takeOut(id) {
+  const { dir, spec } = await known(id);
+  const base = BASES.find((x) => x.id === spec.base);
+  if (!base || !existsSync(join(dir, "adapter")) || (await json(join(dir, "state.json")))?.status !== "done") throw new ctx.Bad("Cet entraînement n'est pas allé au bout.", 409);
+  return exclusive(async () => {
+    await needDisk(base.download);
+    await rm(join(dir, "export.json"), { force: true });
+    await save(join(dir, "export-job.json"), { name: PREFIX + spec.name });
+    await launch({ kind: "export", id, mark: dir }, PYTHON(), [join(SRC, "finetune.py"), "export", dir], pyEnv(base));
     return { ok: true };
   });
 }
@@ -601,12 +638,12 @@ export async function handle(method, path, query, readBody) {
   if (path === "/lab/unload") return unload();
   const p = /^\/lab\/play\/([0-9a-f-]{36})\/stop$/.exec(path);
   if (p) return (plays.get(p[1])?.stop.abort(), { ok: true });
-  const m = /^\/lab\/runs\/([0-9a-f-]{36})\/(stop|install|uninstall|delete|ask)$/.exec(path);
+  const m = /^\/lab\/runs\/([0-9a-f-]{36})\/(stop|resume|install|uninstall|export|delete|ask)$/.exec(path);
   if (!m) return undefined;
   if (m[2] === "ask") return ask(m[1], (await readBody())?.prompt);
   if (m[2] === "stop") {
     if ((await currentJob())?.id !== m[1]) return { ok: true };
     return stop();
   }
-  return { install, uninstall, delete: remove }[m[2]](m[1]);
+  return { resume, install, uninstall, export: takeOut, delete: remove }[m[2]](m[1]);
 }

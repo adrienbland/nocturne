@@ -1,11 +1,13 @@
 """Fine-tunes a small language model with LoRA, or puts the result in Ollama.
 
     python finetune.py train   <run folder>     reads job.json, writes state.json, adapter/
+                                                goes on from rest.pt when there is one
     python finetune.py install <run folder>     merges, writes a GGUF file, gives it to Ollama
+    python finetune.py export  <run folder>     merges, leaves a GGUF file and its Modelfile in export/
 
 Started by agent/lab.mjs, which only passes folders it made and values it checked. Everything the
-page shows is in state.json (install.json for the second one), always written whole.
-SIGTERM stops cleanly between two steps.
+page shows is in state.json (install.json, export.json for the others), always written whole.
+SIGTERM stops cleanly between two steps, and what was learned is kept to go on later.
 """
 
 import json
@@ -31,8 +33,17 @@ class Stopped(BaseException):
     pass
 
 
+class Term:
+    """During the training itself, a stop waits for the end of the step: what is kept must be whole."""
+
+    asked = False
+    patient = False
+
+
 def on_term(*_):
-    raise Stopped
+    Term.asked = True
+    if not Term.patient:
+        raise Stopped
 
 
 def now():
@@ -61,12 +72,25 @@ class State:
         os.replace(tmp, self.path)
 
 
-def gpu_temp():
+def gauges():
+    """Temperature (°C), power (W) and memory (bytes) of the card; None for what it does not say."""
+
+    def number(x):
+        try:
+            return float(x)
+        except ValueError:
+            return None
+
     try:
-        out = subprocess.run(["nvidia-smi", "--query-gpu=temperature.gpu", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=5)
-        return int(out.stdout.split()[0])
+        out = subprocess.run(["nvidia-smi", "--query-gpu=temperature.gpu,power.draw,memory.used", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=5)
+        t, w, m = ([number(x) for x in out.stdout.strip().split("\n")[0].split(",")] + [None] * 3)[:3]
+        return {"temp": None if t is None else int(t), "power": w, "memory": None if m is None else int(m * 1048576)}
     except Exception:
-        return None
+        return {"temp": None, "power": None, "memory": None}
+
+
+def gpu_temp():
+    return gauges()["temp"]
 
 
 class Guard:
@@ -77,11 +101,13 @@ class Guard:
         self.hot, self.cool = job.get("hot", HOT), job.get("cool", COOL)
         self.gentle = bool(job.get("gentle"))
         self.waited = 0.0
+        self.last = gauges()
         if self.gentle:
             os.nice(10)
 
     def why(self, paused):
-        t = self.st.v["gpuTemp"] = gpu_temp()
+        self.last = gauges()
+        t = self.st.v["gpuTemp"] = self.last["temp"]
         if t is not None:
             self.st.v["heat"] = (self.st.v["heat"] + [t])[-120:]
             if t >= (self.cool if paused == "heat" else self.hot):
@@ -95,7 +121,7 @@ class Guard:
         if not why:
             return
         since = time.monotonic()
-        while why:
+        while why and not Term.asked:
             self.st.set(force=True, paused=why)
             time.sleep(3)
             why = self.why(why)
@@ -175,9 +201,36 @@ def batch_of(rows, pad, device):
     return {"input_ids": ids, "attention_mask": mask, "labels": labels}
 
 
-def answers_to(model, tok, system, questions, end, longest, each):
-    """Greedy answers, eight questions at a time; `each` hears about every one of them."""
+def losses_of(model, rows, pad):
+    """How badly each example is still known: the mean error on the words of its answer."""
     import torch
+
+    out = []
+    with torch.no_grad(), torch.autocast(model.device.type, dtype=torch.float16, enabled=model.device.type == "cuda"):
+        for i in range(0, len(rows), 4):
+            b = batch_of(rows[i : i + 4], pad, model.device)
+            labels = b.pop("labels")[:, 1:]
+            logits = model(**b, use_cache=False).logits[:, :-1]
+            for line, want in zip(logits, labels):
+                on = want != -100
+                out.append(float(torch.nn.functional.cross_entropy(line[on].float(), want[on])))
+    return out
+
+
+def answers_to(model, tok, system, questions, end, longest, each):
+    """Greedy answers, eight questions at a time; `each` hears about every one of them, and how sure it was."""
+    import torch
+    from transformers import LogitsProcessor, LogitsProcessorList
+
+    class Sure(LogitsProcessor):
+        """Listens without touching: the chance given to the word that will be chosen."""
+
+        def __init__(self):
+            self.steps = []
+
+        def __call__(self, input_ids, scores):
+            self.steps.append(torch.log_softmax(scores.float(), -1).max(-1).values)
+            return scores
 
     tok.padding_side = "left"
     if tok.pad_token_id is None:
@@ -185,18 +238,32 @@ def answers_to(model, tok, system, questions, end, longest, each):
     for i in range(0, len(questions), 8):
         texts = [chat(tok, system, q)[-6000:] for q in questions[i : i + 8]]
         enc = tok(texts, add_special_tokens=False, return_tensors="pt", padding=True).to(model.device)
+        sure = Sure()
         with torch.no_grad(), torch.autocast(model.device.type, dtype=torch.float16, enabled=model.device.type == "cuda"):
-            out = model.generate(**enc, max_new_tokens=longest, do_sample=False, temperature=None, top_p=None, top_k=None, repetition_penalty=1.05, eos_token_id=end, pad_token_id=tok.pad_token_id)
+            out = model.generate(**enc, max_new_tokens=longest, do_sample=False, temperature=None, top_p=None, top_k=None, repetition_penalty=1.05, eos_token_id=end, pad_token_id=tok.pad_token_id, logits_processor=LogitsProcessorList([sure]))
+        chances = torch.stack(sure.steps, 1).tolist()
         for k, line in enumerate(out):
-            each(i + k, tok.decode(line[enc["input_ids"].shape[1] :], skip_special_tokens=True).strip())
+            said = line[enc["input_ids"].shape[1] :]
+            n = (said == end).nonzero()
+            n = int(n[0]) + 1 if len(n) else len(said)
+            known = chances[k][:n]
+            each(i + k, tok.decode(said, skip_special_tokens=True).strip(), round(math.exp(sum(known) / max(1, len(known))), 3))
 
 
 def train(folder: Path):
     job = json.loads((folder / "job.json").read_text())
-    st = State(folder / "state.json", status="running", phase="loading", step=0, steps=job["steps"], loss=[], evalLoss=[], eta=None, gpuTemp=gpu_temp(), heat=[], paused=None, exam=False, examDone=0, examTotal=0, seen=0, speed=None, arch=None, change=None, reading=None, kept=None, error=None, answers=[], startedAt=now(), endedAt=None)
+    first = dict(status="running", phase="loading", step=0, steps=job["steps"], loss=[], evalLoss=[], track=[], eta=None, gpuTemp=gpu_temp(), heat=[], paused=None, exam=False, examDone=0, examTotal=0, seen=0, speed=None, arch=None, change=None, reading=None, kept=None, error=None, answers=[], hard=None, sure=None, pace=None, resume=None, startedAt=now(), endedAt=None)
+    if (folder / "rest.pt").exists():
+        try:
+            old = json.loads((folder / "state.json").read_text())
+            first |= {k: old[k] for k in ("step", "loss", "evalLoss", "track", "heat", "seen", "arch", "change", "answers", "resume", "startedAt") if k in old}
+        except (OSError, ValueError):
+            pass
+    st = State(folder / "state.json", **first)
     try:
         run_training(job, folder, st)
-        st.set(status="done", phase="done", eta=None, endedAt=now(), gpuTemp=gpu_temp())
+        (folder / "rest.pt").unlink(missing_ok=True)
+        st.set(status="done", phase="done", resume=None, eta=None, endedAt=now(), gpuTemp=gpu_temp())
     except Stopped:
         st.set(status="stopped", eta=None, paused=None, exam=False, endedAt=now())
     except BaseException as e:
@@ -224,21 +291,32 @@ def run_training(job, folder, st):
     lengths = [len(tok(r["answer"], add_special_tokens=False)["input_ids"]) for r in job["train"] + held]
     longest = min(MAX_NEW, max(16, int(max(lengths) * 1.4) + 4))
     guard = Guard(st, job)
+    rest = None
+    if (folder / "rest.pt").exists():
+        rest = torch.load(folder / "rest.pt", map_location="cpu", weights_only=True)
     c = model.config
     st.v["arch"] = {"layers": c.num_hidden_layers, "hidden": c.hidden_size, "heads": c.num_attention_heads, "words": c.vocab_size, "frozen": sum(p.numel() for p in model.parameters()), "added": 0}
 
-    st.set(phase="before", examTotal=len(held), examDone=0)
     model.eval()
+    sure: list[float] = [0.0] * len(held)
     answers = [{"prompt": r["prompt"], "expected": r["answer"], "before": "", "after": None} for r in held]
 
     def told(key):
-        def each(i, text):
+        def each(i, text, chance):
             answers[i][key] = text
+            sure[i] = chance
             st.set(answers=answers[: i + 1] if key == "before" else answers, examDone=i + 1, gpuTemp=gpu_temp() if i % 8 == 0 else st.v["gpuTemp"])
 
         return each
 
-    answers_to(model, tok, system, questions, end, longest, told("before"))
+    done = {a["prompt"]: a["before"] for a in st.v["answers"]} if rest else {}
+    if rest and all(q in done for q in questions):
+        for a in answers:
+            a["before"] = done[a["prompt"]]
+        st.set(answers=answers, examTotal=len(held))
+    else:
+        st.set(phase="before", examTotal=len(held), examDone=0)
+        answers_to(model, tok, system, questions, end, longest, told("before"))
 
     rows = [encode(tok, system, r, end) for r in job["train"]]
     tests = [encode(tok, system, r, end) for r in job["test"][:64]]
@@ -283,18 +361,41 @@ def run_training(job, folder, st):
             best.update(loss=got, step=step, weights={k: v.detach().cpu().clone() for k, v in get_peft_model_state_dict(model).items()})
         st.set(force=True, exam=False)
 
-    st.set(phase="training")
+    def keep_rest(step):
+        """Everything needed to go on from here, written whole or not at all."""
+        tmp = folder / "rest.new"
+        torch.save({"step": step, "weights": {k: v.detach().cpu() for k, v in get_peft_model_state_dict(model).items()}, "opt": opt.state_dict(), "sched": sched.state_dict(), "scaler": scaler.state_dict(), "order": order, "best": best, "tokens": tokens, "spent": spent()}, tmp)
+        os.replace(tmp, folder / "rest.pt")
+        st.v["resume"] = step
+
+    first = 1
+    order: list[int] = []
+    tokens, before = 0, 0.0  # read so far, and the seconds of the parts before a cut
+    if rest:
+        set_peft_model_state_dict(model, rest["weights"])
+        opt.load_state_dict(rest["opt"])
+        sched.load_state_dict(rest["sched"])
+        scaler.load_state_dict(rest["scaler"])
+        best, order, first, tokens, before = rest["best"], rest["order"], rest["step"] + 1, rest["tokens"], rest["spent"]
+        random.seed(7 + first)
+        for key in ("loss", "evalLoss", "track"):  # what came after the last thing kept did not happen
+            st.v[key] = [p for p in st.v[key] if p["step"] < first]
+        del rest
+    st.set(phase="training", step=first - 1)
     model.train()
-    evaluate(0)
+    if first == 1:
+        evaluate(0)
     every = max(1, min(50, round(steps / 12)))
     keep = max(1, math.ceil(steps / 300))
     look = max(1, steps // 60)
-    order: list[int] = []
+    save_every = max(10, steps // 10)
     recent: list[float] = []
+    Term.patient = True
     size, split = job["batch"], 1
     started = time.monotonic()
+    spent = lambda: before + time.monotonic() - started - guard.waited
     window: list[tuple[float, int]] = []  # when, tokens read: the real speed
-    for step in range(1, steps + 1):
+    for step in range(first, steps + 1):
         while len(order) < size:
             order += random.sample(range(len(rows)), len(rows))
         picked = [rows[i] for i in order[:size]]
@@ -320,7 +421,8 @@ def run_training(job, folder, st):
         if not math.isfinite(got):
             raise RuntimeError("L'erreur est devenue infinie : baisse la vitesse d'apprentissage.")
         scaler.unscale_(opt)
-        torch.nn.utils.clip_grad_norm_(params, 1.0)
+        grad = float(torch.nn.utils.clip_grad_norm_(params, 1.0))
+        lr = sched.get_last_lr()[0]
         scaler.step(opt)
         scaler.update()
         opt.zero_grad(set_to_none=True)
@@ -329,7 +431,9 @@ def run_training(job, folder, st):
         if step % keep == 0 or step == steps:
             st.v["loss"].append({"step": step, "loss": round(sum(recent) / len(recent), 4)})
         at = time.monotonic()
-        window = (window + [(at, sum(len(i) for i, _ in picked))])[-12:]
+        read = sum(len(i) for i, _ in picked)
+        tokens += read
+        window = (window + [(at, read)])[-12:]
         if len(window) > 2:
             st.v["speed"] = round(sum(n for _, n in window[1:]) / max(1e-3, window[-1][0] - window[0][0]))
         st.v["seen"] += len(picked)
@@ -339,9 +443,19 @@ def run_training(job, folder, st):
             guard.check()
             if guard.waited:
                 window = []
-        st.set(step=step, eta=round((time.monotonic() - started - guard.waited) / step * (steps - step)))
+        if step % keep == 0 or step == steps:
+            # The first steps of a mixed-precision training can overflow, and are then skipped: no size to show.
+            st.v["track"].append({"step": step, "lr": lr, "grad": round(grad, 3) if math.isfinite(grad) else 0, "speed": st.v["speed"], **guard.last})
+        st.set(step=step, eta=round(spent() / step * (steps - step)))
         if step % every == 0 or step == steps:
             evaluate(step)
+        if Term.asked:
+            keep_rest(step)
+            raise Stopped
+        if step % save_every == 0 and step < steps:
+            keep_rest(step)
+    Term.patient = False
+    st.v["pace"] = {"speed": round(tokens / max(1e-3, spent())), "seconds": round(spent())}
 
     # The last step is not always the best: what the test liked most is what is kept.
     if best["weights"] and best["step"] != steps:
@@ -352,9 +466,13 @@ def run_training(job, folder, st):
     if job["checkpoint"]:
         base = model.get_base_model()
         (getattr(base, "activation_checkpointing_disable", None) or base.gradient_checkpointing_disable)()
+    # The examples it still knows worst: often a wrong answer, or one that contradicts another.
+    some = random.sample(range(len(rows)), min(400, len(rows)))
+    known = sorted(zip(losses_of(model, [rows[i] for i in some], end), some), reverse=True)[:12]
+    st.v["hard"] = [{"prompt": job["train"][i]["prompt"][:400], "answer": job["train"][i]["answer"][:300], "loss": round(v, 3)} for v, i in known]
     model.config.use_cache = True
     answers_to(model, tok, system, questions, end, longest, told("after"))
-    st.set(phase="saving")
+    st.set(phase="saving", sure=sure)
     model.save_pretrained(folder / "adapter")
 
 
@@ -459,6 +577,42 @@ def ollama(url, path, payload=None, data=None, method="POST", timeout=600):
         raise RuntimeError(f"Ollama : {why or e.code}") from None
 
 
+def merged(job, folder, out, name, st, share):
+    """The base model with what was learned, in one GGUF file; the first `share` of the progress."""
+    import torch
+    from huggingface_hub import snapshot_download
+    from peft import PeftModel
+
+    tok, model = load(job, "cpu", torch.float32)
+    model = PeftModel.from_pretrained(model, folder / "adapter").merge_and_unload()
+    st.set(force=True, progress=round(share * 0.28, 3))
+    source = Path(snapshot_download(job["hf"], revision=job["revision"], local_files_only=True, allow_patterns=["*.json", "*.txt"]))
+    write_gguf(model, tok, source, out, name, lambda p: st.set(progress=round(share * (0.28 + 0.72 * p), 3)))
+    return tok
+
+
+def export(folder: Path):
+    """For llama.cpp, or for Ollama on another machine."""
+    job = json.loads((folder / "job.json").read_text())
+    name = json.loads((folder / "export-job.json").read_text())["name"]
+    st = State(folder / "export.json", status="running", progress=0.02, error=None, file=None, size=0)
+    out = folder / "export"
+    out.mkdir(exist_ok=True)
+    file = out / f"{name}.gguf"
+    try:
+        tok = merged(job, folder, file.with_suffix(".part"), name, st, 0.97)
+        system = job["system"] or default_system(tok)
+        quoted = system.replace('"' * 3, "'" * 3)
+        (out / "Modelfile").write_text(f'FROM ./{file.name}\nTEMPLATE """{TEMPLATE}"""\nSYSTEM """{quoted}"""\nPARAMETER stop "<|im_end|>"\nPARAMETER stop "<|im_start|>"\nPARAMETER temperature 0.3\nPARAMETER repeat_penalty 1.05\nPARAMETER num_ctx 4096\n')
+        os.replace(file.with_suffix(".part"), file)
+        st.set(status="done", progress=1, file=file.name, size=file.stat().st_size)
+    except BaseException as e:
+        file.with_suffix(".part").unlink(missing_ok=True)
+        st.set(status="stopped" if isinstance(e, Stopped) else "failed", error=None if isinstance(e, Stopped) else (str(e).strip().split("\n")[0][:400] or type(e).__name__))
+        if not isinstance(e, Stopped):
+            raise
+
+
 def install(folder: Path):
     job = json.loads((folder / "job.json").read_text())
     order = json.loads((folder / "install-job.json").read_text())
@@ -468,16 +622,7 @@ def install(folder: Path):
     try:
         import hashlib
 
-        import torch
-        from huggingface_hub import snapshot_download
-        from peft import PeftModel
-
-        tok, model = load(job, "cpu", torch.float32)
-        model = PeftModel.from_pretrained(model, folder / "adapter").merge_and_unload()
-        st.set(force=True, progress=0.2)
-        source = Path(snapshot_download(job["hf"], revision=job["revision"], local_files_only=True, allow_patterns=["*.json", "*.txt"]))
-        write_gguf(model, tok, source, out, order["name"], lambda p: st.set(progress=round(0.2 + 0.5 * p, 3)))
-        del model
+        tok = merged(job, folder, out, order["name"], st, 0.7)
         with out.open("rb") as f:
             digest = "sha256:" + hashlib.file_digest(f, "sha256").hexdigest()
         st.set(force=True, progress=0.75)
@@ -522,4 +667,4 @@ def install(folder: Path):
 
 if __name__ == "__main__":
     signal.signal(signal.SIGTERM, on_term)
-    {"train": train, "install": install}[sys.argv[1]](Path(sys.argv[2]).resolve())
+    {"train": train, "install": install, "export": export}[sys.argv[1]](Path(sys.argv[2]).resolve())

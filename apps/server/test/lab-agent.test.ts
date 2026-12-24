@@ -19,6 +19,7 @@ const script = (p: string, body: string) => (writeFileSync(p, `#!/bin/sh\n${body
 
 // "train" writes a state then waits when asked to, "install" says it is done.
 const PYTHON = `dir="$3"
+if [ "$2" = export ]; then echo '{"status":"done","file":"nocturne-test-un.gguf","size":9,"progress":1}' > "$dir/export.json"; exit 0; fi
 if [ "$2" = install ]; then echo '{"status":"done","name":"nocturne-test-un","progress":1}' > "$dir/install.json"; exit 0; fi
 if grep -q '"name":"crash"' "$dir/job.json"; then exit 137; fi
 echo '{"status":"running","phase":"training","step":1,"steps":5,"loss":[],"evalLoss":[],"answers":[],"startedAt":"2030-01-01T00:00:00Z"}' > "$dir/state.json"
@@ -126,6 +127,24 @@ test("a running training refuses a second one and stops cleanly", async () => {
   assert.equal(s.job, null);
   assert.deepEqual([s.runs.find((r: any) => r.id === id(2)).status, s.runs.find((r: any) => r.id === id(2)).error], ["stopped", null]);
   assert.throws(() => process.kill(-pid, 0), "nothing of the job is left");
+});
+
+test("a training that was cut goes on, once there is something to go on from", async () => {
+  await assert.rejects(post(`/lab/runs/${id(2)}/resume`), status(409));
+  writeFileSync(join(HOME, "runs", id(2), "rest.pt"), "x");
+  assert.equal((await state()).runs.find((r: any) => r.id === id(2)).resume, 1);
+  await post(`/lab/runs/${id(2)}/resume`);
+  const s = await state();
+  assert.deepEqual([s.job.kind, s.runs.find((r: any) => r.id === id(2)).status], ["train", "running"]);
+  await post(`/lab/runs/${id(2)}/stop`);
+  await assert.rejects(post(`/lab/runs/${id(1)}/resume`), status(409), "a finished one has nothing to go on with");
+});
+
+test("the file to take elsewhere", async () => {
+  await assert.rejects(post(`/lab/runs/${id(2)}/export`), status(409));
+  await post(`/lab/runs/${id(1)}/export`);
+  const s = await until((s) => !s.job);
+  assert.match(s.runs.find((r: any) => r.id === id(1)).exported.file, /export\/nocturne-test-un\.gguf$/);
 });
 
 test("a training that dies without a word is told as failed", async () => {

@@ -32,7 +32,7 @@ const ALONE: [string, string[]][] = [
   ["docker ps", ["liste les conteneurs", "qu'est-ce qui tourne ?", "les conteneurs en marche"]],
   ["docker ps -a --filter status=exited", ["quels conteneurs sont arrêtés ?", "les conteneurs éteints"]],
   ["docker system df", ["quelle place prend docker ?", "docker occupe combien sur le disque ?"]],
-  ["docker stats --no-stream", ["qui consomme le plus de mémoire ?", "consommation de tous les conteneurs"]],
+  ["docker stats --no-stream", ["quel conteneur consomme le plus de mémoire ?", "consommation de tous les conteneurs"]],
   ["ps aux --sort=-%cpu | head -15", ["quels programmes font travailler le processeur ?", "qu'est-ce qui fait chauffer la machine ?"]],
   ["ps aux --sort=-%mem | head -15", ["quels programmes prennent la mémoire ?", "le plus gourmand en RAM"]],
   ["du -sh * | sort -h", ["quel dossier est le plus gros ici ?", "taille des dossiers", "qu'est-ce qui prend de la place ici ?"]],

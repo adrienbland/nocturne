@@ -212,6 +212,7 @@ export interface LabRun {
   resume?: number | null;
   /** Its file for llama.cpp or Ollama elsewhere. */
   exported?: { file: string; size: number } | null;
+  exportError?: string | null;
 }
 /** One reading of the instruments. */
 export interface LabTrack {
