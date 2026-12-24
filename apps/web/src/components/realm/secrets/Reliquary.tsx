@@ -1,10 +1,18 @@
 import type { Relic, RelicRarity, RpgStat } from "@nocturne/shared";
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { useT } from "../../../i18n";
+import { fmtDayMonth } from "../../../lib/date";
+import { toast } from "../../../lib/menu";
 import { usePrefs } from "../../../lib/prefs";
+import { sound } from "../../../lib/sound";
+import { Drawing } from "../../hall/Drawing";
+import { monthYear } from "../../hall/data";
+import { cloth, CLOTH_BOX } from "../../hall/hoard/chamber";
+import { Plinths, wornOf } from "../../hall/hoard/Plinths";
+import "../../hall/hoard/hoard.css";
 import { StatGlyph } from "../../StatGlyph";
-import { LoadError, Meter, PageHeader, Segmented, Skeleton, STATS } from "../../ui";
-import { useReliquary } from "./queries";
+import { LoadError, Meter, PageHeader, SectionTitle, Segmented, Skeleton, STATS } from "../../ui";
+import { useReliquary, wear } from "./queries";
 import { RelicArt } from "./RelicArt";
 import { RelicView } from "./RelicView";
 import { roman, SHELVES } from "./shelves";
@@ -13,16 +21,18 @@ import { tale } from "./tales";
 type Show = "all" | "found" | "missing";
 const RARITIES: RelicRarity[] = ["pewter", "silver", "vermeil", "blood"];
 
-/** The page /relics: a cabinet of niches. A relic opens with its address (/relics#chalice). */
+/** The page /relics: the strongroom and its shelves. A relic opens with its address (/relics#chalice). */
 export function Reliquary() {
   const t = useT();
   const { lang } = usePrefs();
   const { data, isError, refetch } = useReliquary();
   const [show, setShow] = useState<Show>("all");
+  const [order, setOrder] = useState<"shelf" | "date">("shelf");
   const [stat, setStat] = useState<RpgStat | "">("");
   const [rarity, setRarity] = useState<RelicRarity | "">("");
   const [open, setOpen] = useState<string | null>(() => location.hash.slice(1) || null);
-  const cabinet = useRef<HTMLDivElement>(null);
+  const shelvesBox = useRef<HTMLDivElement>(null);
+  const [held, setHeld] = useState<{ id: string; x: number; y: number } | null>(null);
 
   useEffect(() => {
     const h = () => setOpen(location.hash.slice(1) || null);
@@ -37,30 +47,55 @@ export function Reliquary() {
   const by = useMemo(() => new Map(data?.relics.map((r) => [r.id, r])), [data]);
   const number = useMemo(() => new Map(SHELVES.flatMap(([, ids]) => [...ids]).map((id, i) => [id as string, roman(i + 1)])), []);
   const kept = (r: Relic) => (show === "all" || (show === "found") === !!r.foundAt) && (!stat || r.stat === stat) && (!rarity || (r.rarity === rarity && (!r.secret || !!r.foundAt)));
-  const shelves = SHELVES.map(([name, ids]) => [name, ids.map((id) => by.get(id)).filter((r): r is Relic => !!r && kept(r))] as const).filter(([, list]) => list.length);
-  const flat = shelves.flatMap(([, l]) => l);
 
   if (isError) return <LoadError onRetry={() => void refetch()} />;
   if (!data) return <Skeleton className="h-96" />;
 
+  const shelves: { key: string; name: string; tone: string; list: Relic[]; count?: string }[] =
+    order === "shelf"
+      ? SHELVES.map(([name, ids]) => {
+          const list = ids.map((id) => by.get(id)).filter((r): r is Relic => !!r && kept(r));
+          return { key: name, name: t(`relics.s.${name}`), tone: name, list, count: `${list.filter((r) => r.foundAt).length}/${list.length}` };
+        }).filter((s) => s.list.length)
+      : // By the month they were found, the last one first.
+        [...data.relics]
+          .filter((r) => r.foundAt && kept(r))
+          .sort((a, b) => b.foundAt!.localeCompare(a.foundAt!))
+          .reduce<{ key: string; name: string; tone: string; list: Relic[] }[]>((all, r) => {
+            const key = r.foundAt!.slice(0, 7);
+            if (all.at(-1)?.key !== key) all.push({ key, name: monthYear(r.foundAt!.slice(0, 10)), tone: "time", list: [] });
+            all.at(-1)!.list.push(r);
+            return all;
+          }, []);
+  const flat = shelves.flatMap((s) => s.list);
   const found = data.relics.filter((r) => r.foundAt);
   const quiet = found.filter((r) => r.secret).length;
-  // The one nearest to be given, among those already begun.
-  const next = data.relics
+  // Those nearest to be given, among the ones already begun.
+  const soon = data.relics
     .filter((r) => !r.foundAt && !r.secret && r.progress && r.progress.of > 1 && r.progress.at > 0)
-    .sort((a, b) => b.progress!.at / b.progress!.of - a.progress!.at / a.progress!.of)[0];
+    .sort((a, b) => b.progress!.at / b.progress!.of - a.progress!.at / a.progress!.of)
+    .slice(0, 3);
+  const last = [...found].sort((a, b) => b.foundAt!.localeCompare(a.foundAt!))[0];
   const shown = open ? by.get(open) : undefined;
+  const worn = wornOf(data).map((r) => r.id);
 
-  /** One niche takes Tab; the arrows go from one to the next, by where they stand. */
+  const put = async (id: string, slot: number) => {
+    const rest = worn.filter((x) => x !== id);
+    rest.splice(Math.min(slot, rest.length), rest.length > 2 || slot < worn.length ? 1 : 0, id);
+    sound.play("stone");
+    await wear(rest.slice(0, 3)).catch(() => toast(t("common.error"), { tone: "err" }));
+  };
+
+  /** One relic takes Tab; the arrows go from one to the next, by where they stand. */
   const steer = (e: KeyboardEvent<HTMLDivElement>) => {
     const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-    const from = (e.target as HTMLElement).closest<HTMLElement>(".niche");
+    const from = (e.target as HTMLElement).closest<HTMLElement>(".stood");
     if (!dir || !from) return;
     e.preventDefault();
     const a = from.getBoundingClientRect();
     let best: HTMLElement | null = null;
     let least = Infinity;
-    for (const el of cabinet.current!.querySelectorAll<HTMLElement>(".niche")) {
+    for (const el of shelvesBox.current!.querySelectorAll<HTMLElement>(".stood")) {
       if (el === from) continue;
       const b = el.getBoundingClientRect();
       const dx = b.left + b.width / 2 - a.left - a.width / 2;
@@ -77,36 +112,79 @@ export function Reliquary() {
   return (
     <>
       <PageHeader title={t("relics.title")} lead={t("relics.lead")} />
-      <div className="mb-8 grid grid-cols-[minmax(0,1fr)] items-end gap-x-14 gap-y-6 md:grid-cols-2">
-        <div>
-          <p className="flex items-baseline gap-2.5">
-            <span className="figure text-[4.5rem] text-ivory-50">{found.length}</span>
-            <span className="voice text-lg text-ivory-300">{t("relics.count", { of: data.relics.length })}</span>
-          </p>
-          <Meter value={found.length / data.relics.length} label={t("relics.count", { of: data.relics.length })} className="mt-3 h-2" />
-          <p className="mt-2.5 text-sm text-ivory-400">{t("relics.secretCount", { n: quiet, of: data.relics.filter((r) => r.secret).length })}</p>
-        </div>
-        {next && (
-          <button className="tap group text-left" onClick={() => choose(next.id)}>
-            <span className="text-sm text-ivory-400">{t("relics.next")}</span>
-            <span className="title mt-0.5 block text-xl text-ivory-50 underline decoration-ink-600 decoration-1 underline-offset-[6px] group-hover:decoration-crimson-500">{tale(next.id, lang).name}</span>
-            <Meter value={next.progress!.at / next.progress!.of} label={tale(next.id, lang).name} tone="ivory" className="mt-3 h-2" />
-            <span className="num mt-2.5 block text-sm text-ivory-400">{t("relics.of", { at: next.progress!.at, of: next.progress!.of })}</span>
-          </button>
+      <Plinths all={data} onOpen={choose}>
+        <p className="flex items-baseline gap-3">
+          <span className="figure text-[clamp(4.5rem,8vw,7rem)] leading-[0.85] text-ivory-50">{found.length}</span>
+          <span className="voice text-lg text-ivory-200">{t("relics.count", { of: data.relics.length })}</span>
+        </p>
+        <Meter value={found.length / data.relics.length} label={t("relics.count", { of: data.relics.length })} className="mt-4 h-2" />
+        <p className="mt-2.5 text-[15px] text-ivory-300">{t("relics.secretCount", { n: quiet, of: data.relics.filter((r) => r.secret).length })}</p>
+        {last ? (
+          <>
+            <p className="mt-6 text-[15px] text-ivory-300">
+              {t("hoard.last", { day: fmtDayMonth(new Date(last.foundAt!)) })}{" "}
+              <button type="button" className="link text-ivory-50" onClick={() => choose(last.id)}>
+                {tale(last.id, lang).name}
+              </button>
+            </p>
+            <button type="button" className="pill-ivory mt-5" onClick={() => (sound.play("stone"), choose(found[Math.floor(Math.random() * found.length)]!.id))}>
+              {t("hoard.random")}
+            </button>
+          </>
+        ) : (
+          <p className="voice mt-6 max-w-[32ch] text-[17px] text-ivory-200">{t("hoard.none")}</p>
         )}
-      </div>
+      </Plinths>
 
-      <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-3">
+      {soon.length > 0 && (
+        <section className="mt-12" aria-labelledby="h-soon">
+          <SectionTitle>
+            <span id="h-soon">{t("hoard.soon")}</span>
+          </SectionTitle>
+          <ul className="veiled">
+            {soon.map((r, i) => (
+              <li key={r.id}>
+                <button type="button" onClick={() => choose(r.id)}>
+                  <span className="veiled-thing">
+                    <RelicArt id={r.id} as="etched" className="veiled-art" />
+                    <Drawing id={`cloth${i}`} box={CLOTH_BOX} draw={(g) => cloth(g, i)} className="veiled-cloth" />
+                    <span className="veiled-foot" />
+                  </span>
+                  <span className="min-w-0 text-left">
+                    <span className="title block text-[19px] leading-tight text-ivory-50">{tale(r.id, lang).name}</span>
+                    <span className="voice mt-1.5 block text-[15px] leading-snug text-ivory-300">{tale(r.id, lang).riddle}</span>
+                    <Meter value={r.progress!.at / r.progress!.of} label={tale(r.id, lang).name} tone="ivory" className="mt-3 h-2" />
+                    <span className="num mt-2 block text-[14px] text-ivory-400">{t("relics.of", { at: r.progress!.at, of: r.progress!.of })}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <div id="shelves" className="mb-5 mt-14 flex scroll-mt-24 flex-wrap items-center gap-x-4 gap-y-3">
         <Segmented
-          label={t("relics.show")}
-          value={show}
-          onChange={setShow}
+          label={t("hoard.order")}
+          value={order}
+          onChange={setOrder}
           options={[
-            ["all", t("relics.all")],
-            ["found", t("relics.found")],
-            ["missing", t("relics.missing")],
+            ["shelf", t("hoard.byShelf")],
+            ["date", t("hoard.byDate")],
           ]}
         />
+        {order === "shelf" && (
+          <Segmented
+            label={t("relics.show")}
+            value={show}
+            onChange={setShow}
+            options={[
+              ["all", t("relics.all")],
+              ["found", t("relics.found")],
+              ["missing", t("relics.missing")],
+            ]}
+          />
+        )}
         <div className="flex items-center gap-1" role="group" aria-label={t("relics.stat")}>
           {STATS.map((s) => (
             <button key={s} aria-pressed={stat === s} aria-label={t(`stat.${s}`)} title={t(`stat.${s}`)} onClick={() => setStat(stat === s ? "" : s)} className={`grid size-10 place-items-center rounded-full transition-colors ${stat === s ? "bg-ivory-100 text-ink-950" : "text-ivory-400 hover:bg-ivory-100/[.07] hover:text-ivory-50"}`}>
@@ -123,28 +201,40 @@ export function Reliquary() {
           ))}
         </div>
       </div>
+      {found.length > 0 && <p className="mb-5 text-[15px] text-ivory-400 max-md:hidden">{t("hoard.dragHint")}</p>}
 
-      <div ref={cabinet} className="cabinet night" onKeyDown={steer}>
-        <Pediment />
-        {shelves.length === 0 && <p className="voice px-6 py-20 text-center text-lg text-ivory-300">{t("relics.none")}</p>}
-        {shelves.map(([name, list]) => (
-          <section key={name} aria-label={t(`relics.s.${name}`)}>
-            <h2 className="cabinet-shelf title">
-              <span>{t(`relics.s.${name}`)}</span>
-              <span className="num text-ivory-400">
-                {list.filter((r) => r.foundAt).length}/{list.length}
-              </span>
+      <div ref={shelvesBox} className="trove" onKeyDown={steer}>
+        {shelves.length === 0 && <p className="voice px-6 py-20 text-center text-lg text-ivory-300">{t(order === "date" && !found.length ? "hoard.none" : "relics.none")}</p>}
+        {shelves.map((s) => (
+          <section key={s.key} aria-label={s.name} data-tone={s.tone} className="trove-case">
+            <h2 className="trove-plaque">
+              <span>{s.name}</span>
+              {s.count && <span className="num">{s.count}</span>}
             </h2>
-            <ul className="cabinet-row">
-              {list.map((r) => (
+            <ul className="trove-row">
+              {s.list.map((r) => (
                 <li key={r.id}>
-                  <Niche r={r} no={number.get(r.id)!} name={tale(r.id, lang).name} first={r === flat[0]} onOpen={choose} />
+                  <Kept r={r} no={number.get(r.id)!} name={tale(r.id, lang).name} first={r === flat[0]} onOpen={choose} held={held?.id === r.id} onHold={setHeld} onDrop={put} />
                 </li>
               ))}
             </ul>
           </section>
         ))}
       </div>
+      {held && (
+        <>
+          <div className="dock" aria-hidden="true">
+            {[0, 1, 2].map((i) => (
+              <span key={i} data-slot={i}>
+                {worn[i] && <RelicArt id={worn[i]!} className="dock-art" />}
+              </span>
+            ))}
+          </div>
+          <span className="held" style={{ transform: `translate(${held.x}px, ${held.y}px)` }} aria-hidden="true">
+            <RelicArt id={held.id} className="size-full" />
+          </span>
+        </>
+      )}
       {shown && <RelicView key="view" relic={shown} no={number.get(shown.id)!} list={flat.length ? flat : data.relics} all={data} onMove={choose} onClose={() => choose(null)} />}
     </>
   );
@@ -161,92 +251,82 @@ export function Gem({ rarity, className = "size-3.5" }: { rarity: RelicRarity; c
   );
 }
 
-function Niche({ r, no, name, first, onOpen }: { r: Relic; no: string; name: string; first: boolean; onOpen: (id: string) => void }) {
+interface KeptProps {
+  r: Relic;
+  no: string;
+  name: string;
+  first: boolean;
+  held: boolean;
+  onOpen: (id: string) => void;
+  onHold: (h: { id: string; x: number; y: number } | null) => void;
+  onDrop: (id: string, slot: number) => void;
+}
+/** A relic on its shelf. With a mouse it can be carried to one of the three plinths. */
+function Kept({ r, no, name, first, held, onOpen, onHold, onDrop }: KeptProps) {
   const t = useT();
-  const [lit, setLit] = useState(false);
   const empty = r.secret && !r.foundAt;
-  const follow = (e: PointerEvent<HTMLElement>) => {
-    const box = e.currentTarget.getBoundingClientRect();
-    e.currentTarget.style.setProperty("--mx", `${e.clientX - box.left}px`);
-    e.currentTarget.style.setProperty("--my", `${e.clientY - box.top}px`);
-  };
+  const from = useRef<{ x: number; y: number; on: boolean } | null>(null);
+  const over = useRef<Element | null>(null);
   const label = empty ? t("relics.a.empty", { no }) : r.foundAt ? t("relics.a.found", { name, rarity: t(`relics.r.${r.rarity}`) }) : t("relics.a.missing", { name });
+  const slotAt = (e: PointerEvent) => document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.hasAttribute("data-slot")) ?? null;
+  const move = (e: PointerEvent<HTMLElement>) => {
+    const f = from.current;
+    if (!f || (!f.on && Math.hypot(e.clientX - f.x, e.clientY - f.y) < 8)) return;
+    if (!f.on) {
+      f.on = true;
+      sound.play("unseal");
+    }
+    onHold({ id: r.id, x: e.clientX, y: e.clientY });
+    const slot = slotAt(e);
+    if (slot !== over.current) {
+      over.current?.removeAttribute("data-over");
+      slot?.setAttribute("data-over", "");
+      over.current = slot;
+    }
+  };
+  const drop = (e: PointerEvent<HTMLElement>, take: boolean) => {
+    const f = from.current;
+    if (!f?.on) return void (from.current = null);
+    const slot = take ? slotAt(e) : null;
+    onHold(null);
+    if (slot) onDrop(r.id, Number(slot.getAttribute("data-slot")));
+    // The click that follows is only the end of the gesture.
+    setTimeout(() => (from.current = null));
+  };
   return (
     <button
-      className="niche"
+      className="stood"
       data-state={r.foundAt ? "found" : empty ? "empty" : "missing"}
       data-rarity={r.foundAt ? r.rarity : undefined}
+      data-held={held || undefined}
       tabIndex={first ? 0 : -1}
       aria-label={label}
-      onClick={() => onOpen(r.id)}
-      onPointerEnter={r.foundAt ? (e) => e.pointerType === "mouse" && (follow(e), setLit(true)) : undefined}
-      onPointerMove={lit ? follow : undefined}
-      onPointerLeave={() => setLit(false)}
+      onClick={() => !from.current?.on && onOpen(r.id)}
+      onPointerDown={(e) => {
+        if (e.pointerType !== "mouse" || e.button || !r.foundAt) return;
+        from.current = { x: e.clientX, y: e.clientY, on: false };
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={move}
+      onPointerUp={(e) => drop(e, true)}
+      onPointerCancel={(e) => drop(e, false)}
+      onDragStart={(e) => e.preventDefault()}
       onFocus={(e) => {
         // The one just visited is where Tab comes back to.
-        for (const el of e.currentTarget.closest(".cabinet")?.querySelectorAll<HTMLElement>('.niche[tabindex="0"]') ?? []) el.tabIndex = -1;
+        for (const el of e.currentTarget.closest(".trove")?.querySelectorAll<HTMLElement>('.stood[tabindex="0"]') ?? []) el.tabIndex = -1;
         e.currentTarget.tabIndex = 0;
       }}
     >
-      <Stone empty={empty} found={!!r.foundAt} />
-      {!empty && <RelicArt id={r.id} as={r.foundAt ? "solid" : "etched"} className="niche-art" />}
-      {lit && (
-        <span className="niche-light" aria-hidden="true">
-          <RelicArt id={r.id} className="niche-art" />
-        </span>
-      )}
-      {r.worn && <span className="niche-worn">{t("relics.worn")}</span>}
-      <span className="niche-no num">{no}</span>
-      <span className="niche-name">
-        {empty ? <span className="niche-hole" /> : name}
+      <span className="stood-back" aria-hidden="true">
+        {empty ? <span className="stood-ring" /> : <RelicArt id={r.id} as={r.foundAt ? "solid" : "etched"} className="stood-art" />}
+      </span>
+      <span className="stood-front">
+        <span className="stood-name">{empty ? no : name}</span>
         {!r.foundAt && r.progress && r.progress.of > 1 && (
-          <span className="niche-rule" aria-hidden="true">
-            <i style={{ width: `${(100 * Math.min(r.progress.at, r.progress.of)) / r.progress.of}%` }} />
-          </span>
+          <span className="stood-rule" aria-hidden="true" style={{ "--p": Math.min(1, r.progress.at / r.progress.of) } as CSSProperties} />
         )}
       </span>
+      {r.worn && <span className="stood-worn">{t("relics.worn")}</span>}
     </button>
-  );
-}
-
-const HOLE = "M14 150V66C14 42 36 26 60 8C84 26 106 42 106 66V150Z";
-/** The niche: a pointed arch cut in the wall, lit from the upper left, with its ledge. */
-function Stone({ empty, found }: { empty: boolean; found: boolean }) {
-  return (
-    <svg viewBox="0 0 120 168" className="niche-stone" aria-hidden="true">
-      <path className="st-arch" d="M6 156V64C6 36 32 20 60 0C88 20 114 36 114 64V156Z" />
-      <path className="st-hole" d={HOLE} />
-      <path className="st-shade" d="M14 150V66C14 42 36 26 60 8C66 12 72 17 78 21C54 36 34 48 32 72V150Z" />
-      <path className="st-far" d="M60 8C84 26 106 42 106 66V150H100V70C100 48 84 34 54 13Z" />
-      <path className="st-line" d={HOLE} />
-      {found && <path className="st-pool" d="M34 146.500H88M42 143H80M28 149.500H96" />}
-      {empty && (
-        <>
-          <path className="st-web" d="M106 66C98 48 84 32 72 18M106 66C94 58 82 50 66 13M106 66L88 26M106 66L99 42M98 63C97 55 95 50 91 46M89 61C88 48 84 41 78 36M80 56C78 43 75 36 70 27" />
-          <path className="st-ring" d="M42 146.500C42 142.500 78 142.500 78 146.500C78 150 42 150 42 146.500Z" />
-        </>
-      )}
-      <path className="st-ledge" d="M2 150H118V160L114 168H6L2 160Z" />
-      <path className="st-edge" d="M2 150H118" />
-      <path className="st-under" d="M8 163H112" />
-    </svg>
-  );
-}
-
-/** The top of the cabinet: a cornice, two pinnacles, and the raven who counts. */
-function Pediment() {
-  return (
-    <div className="pediment" aria-hidden="true">
-      <span />
-      <svg viewBox="0 0 320 74">
-        <path className="pd-body" d="M0 74V58H70C96 58 112 46 128 30L160 2L192 30C208 46 224 58 250 58H320V74Z" />
-        <path className="pd-line" d="M0 58H70C96 58 112 46 128 30L160 2L192 30C208 46 224 58 250 58H320" />
-        <path className="pd-fine" d="M0 64H74C102 64 118 52 134 36L160 13L186 36C202 52 218 64 246 64H320M128 30L122 20L134 24M192 30L198 20L186 24" />
-        <circle className="pd-moon" cx="160" cy="44" r="13" />
-        <path className="pd-lit" d="M160 31A13 13 0 0 0 160 57A18 18 0 0 1 160 31Z" />
-        <path className="pd-fine" d="M134 60C140 66 180 66 186 60M100 62L104 68M220 62L216 68" />
-      </svg>
-      <span />
-    </div>
   );
 }

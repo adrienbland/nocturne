@@ -39,7 +39,7 @@ export function RelicView({ relic: r, no, list, all, onMove, onClose }: { relic:
   const theme = all.themes.find((x) => x.relic === r.id);
   return (
     <div className="veil night fixed inset-0 z-40 overflow-y-auto overscroll-contain" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={empty ? t("relics.a.empty", { no }) : name} className="relic-view outline-none" onMouseDown={(e) => e.target === e.currentTarget && onClose()} onKeyDown={(e) => (e.key === "PageDown" ? step(1) : e.key === "PageUp" && step(-1))}>
+      <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={empty ? t("relics.a.empty", { no }) : name} data-rarity={r.rarity} className="relic-view outline-none" onMouseDown={(e) => e.target === e.currentTarget && onClose()} onKeyDown={(e) => (e.key === "PageDown" ? step(1) : e.key === "PageUp" && step(-1))}>
         <Hand key={r.id} relic={r} label={t(found ? "relics.turn" : "relics.turnOutline")} />
         <div className="relic-words" key={`w${r.id}`}>
           <p className="flex items-center gap-2.5 text-sm text-ivory-400">
@@ -83,8 +83,8 @@ export function RelicView({ relic: r, no, list, all, onMove, onClose }: { relic:
               <p className="voice mt-5 text-[clamp(1.1rem,1.7vw,1.4rem)] text-ivory-200">{empty ? t("relics.emptyText") : riddle}</p>
               {r.progress && r.progress.of > 1 && (
                 <div className="mt-6 max-w-xs">
-                  <span className="niche-rule !mt-0 !h-1.5 !w-full" aria-hidden="true">
-                    <i style={{ width: `${(100 * Math.min(r.progress.at, r.progress.of)) / r.progress.of}%` }} />
+                  <span className="block h-1.5 bg-ink-600" aria-hidden="true">
+                    <i className="block h-full bg-ivory-300" style={{ width: `${(100 * Math.min(r.progress.at, r.progress.of)) / r.progress.of}%` }} />
                   </span>
                   <p className="num mt-2 text-sm text-ivory-400">{t("relics.of", { at: Math.min(r.progress.at, r.progress.of), of: r.progress.of })}</p>
                 </div>
