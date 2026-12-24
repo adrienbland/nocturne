@@ -100,6 +100,12 @@ test("API keys, quick actions, capture, events and shares through the real app",
   assert.equal((await as("POST", "/api/server/containers/web", { action: "stop" })).json().state, "exited");
   assert.equal((await as("POST", "/api/server/containers/web", { action: "rm" })).statusCode, 400);
   assert.equal((await as("GET", "/api/server/events?type=container.")).json()[0].type, "container.stop");
+  assert.equal((await as("GET", "/api/server/events?q=CONTAINER.st")).json()[0].type, "container.stop");
+  assert.equal((await as("GET", "/api/server/events?q=nowhere")).json().length, 0);
+  assert.equal((await as("GET", "/api/server/events?type=container.&day=2020-01-01")).json().length, 0);
+  const days = (await as("GET", "/api/server/events/days?type=container.")).json();
+  assert.equal(days.length, 30);
+  assert.equal(days.at(-1).n, 1);
   assert.equal(db.prepare("SELECT detail FROM audit_log WHERE action = 'container.stop'").pluck().get(), "web");
 
   // A quick action, then two keys with different rights.

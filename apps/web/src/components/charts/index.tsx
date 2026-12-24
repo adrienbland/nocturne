@@ -13,12 +13,14 @@ import "./charts.css";
  *   <Areas keys={["CPU", "GPU"]} points={[{ at, v: [1, 2] }]} say label />       stacked
  *   <Ring  parts={[{ name: "Docker", v: 12 }]} say label>centre</Ring>
  *   <Heat  days={[{ day: "2026-12-24", v: 3 }]} say label onPick={(day) => …} />  weeks as columns
+ *   <Strips at={["14:00"]} rows={[{ name, v: [0.4], max: 1, say, hot: 0.9 }]} label />   several, one time
  *   <Dial  value={0.4} label="CPU" text="40" />                                  0 to 1, open below
  *
  * `say(v)` writes a value, unit included. `max` fixes the top (a share: 1); without it the chart
- * takes the nearest round figure. A null value leaves a gap.
+ * takes the nearest round figure. `limit` on a curve draws the line not to cross. A null value leaves a gap.
  */
 export { Said, useWalk, useWidth } from "./walk";
+export { Strips, type Strip } from "./strips";
 
 export interface Point {
   /** What is written for it: an hour, a date. */
@@ -26,6 +28,8 @@ export interface Point {
   v: number | null;
   /** Not yet: hatched. */
   expected?: boolean;
+  /** A word more, under its value. */
+  note?: string;
   /** Wrong: crimson. */
   bad?: boolean;
 }
@@ -89,7 +93,7 @@ function Engraving({ id, top, h }: { id: string; top: number; h: number }) {
 }
 
 /** What went up and down in time. `now`: the last point is the present, and is marked. */
-export function Curve({ points, label, say, height = 170, max, now = true, className = "", bare = false }: Base & { points: Point[]; now?: boolean; bare?: boolean }) {
+export function Curve({ points, label, say, height = 170, max, now = true, className = "", bare = false, limit }: Base & { points: Point[]; now?: boolean; bare?: boolean; limit?: number }) {
   const id = useId();
   const [box, w] = useWidth<HTMLDivElement>();
   const n = points.length;
@@ -98,7 +102,7 @@ export function Curve({ points, label, say, height = 170, max, now = true, class
   const foot = bare ? 2 : FOOT;
   const x = (i: number) => LEFT + (n > 1 ? (i / (n - 1)) * (w - LEFT - (now ? 6 : 1)) : 0);
   const y = (v: number) => h - foot - (Math.min(v, top) / top) * (h - foot - HEAD);
-  const { at, props } = useWalk({ n, label, say: (i) => `${points[i]!.at}: ${points[i]!.v === null ? "–" : say(points[i]!.v!)}`, find: (f) => Math.min(n - 1, Math.max(0, Math.round(f * (n - 1)))) });
+  const { at, props } = useWalk({ n, label, say: (i) => `${points[i]!.at}: ${points[i]!.v === null ? "–" : say(points[i]!.v!)}${points[i]!.note ? `, ${points[i]!.note}` : ""}`, find: (f) => Math.min(n - 1, Math.max(0, Math.round(f * (n - 1)))) });
   const shape = useMemo(() => {
     if (!w) return null;
     let s = "";
@@ -136,6 +140,7 @@ export function Curve({ points, label, say, height = 170, max, now = true, class
           </clipPath>
           {!bare && <Frame w={w} h={h} max={top} say={say} />}
           <Engraving id={id} top={shape.peak} h={h - foot + FOOT} />
+          {limit !== undefined && limit <= top && <line x1={0} x2={w} y1={y(limit)} y2={y(limit)} className="chart-limit" />}
           <path d={shape.s} className="chart-line" />
           <path d={shape.d} className="chart-line chart-expected" />
           {points.map((q, i) => q.bad && q.v !== null && <circle key={i} cx={x(i)} cy={y(q.v)} r="2.6" className="chart-bad" />)}
@@ -152,6 +157,7 @@ export function Curve({ points, label, say, height = 170, max, now = true, class
       {p && (
         <Said x={x(at!)} w={w} title={p.at}>
           <span className="figure block text-[1.35rem] text-ivory-50">{p.v === null ? "–" : say(p.v)}</span>
+          {p.note && <span className="block text-ivory-400">{p.note}</span>}
         </Said>
       )}
     </div>
@@ -170,7 +176,7 @@ export function Bars({ points, label, say, height = 170, max, now = false, onPic
   const thick = Math.max(1.5, Math.min(44, each - Math.max(1.5, each * 0.22)));
   const x = (i: number) => each * (i + 0.5);
   const y = (v: number) => h - foot - (Math.min(v, top) / top) * (h - foot - HEAD);
-  const { at, props } = useWalk({ n, label, onPick, say: (i) => `${points[i]!.at}: ${points[i]!.v === null ? "–" : say(points[i]!.v!)}`, find: (f) => Math.min(n - 1, Math.max(0, Math.floor(f * n))) });
+  const { at, props } = useWalk({ n, label, onPick, say: (i) => `${points[i]!.at}: ${points[i]!.v === null ? "–" : say(points[i]!.v!)}${points[i]!.note ? `, ${points[i]!.note}` : ""}`, find: (f) => Math.min(n - 1, Math.max(0, Math.floor(f * n))) });
   const p = at === null ? undefined : points[at];
   return (
     <div {...props} ref={box} className={`${props.className} ${className}`} style={{ height: h }}>
@@ -198,6 +204,7 @@ export function Bars({ points, label, say, height = 170, max, now = false, onPic
       {p && (
         <Said x={x(at!)} w={w} title={p.at}>
           <span className="figure block text-[1.35rem] text-ivory-50">{p.v === null ? "–" : say(p.v)}</span>
+          {p.note && <span className="block text-ivory-400">{p.note}</span>}
         </Said>
       )}
     </div>

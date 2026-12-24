@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useT, type MessageKey } from "../../i18n";
 import { api } from "../../lib/api";
-import { LineChart } from "../learn/charts";
+import { Curve, Strips, type Point } from "../charts";
 import { Empty, LoadError, SectionTitle, Segmented, Skeleton, Stat } from "../ui";
 
 /** The machine over time: load, heat, disks filling up, battery wearing out. */
@@ -36,66 +36,69 @@ export function HistoryView() {
       {h.points.length < 2 ? (
         <Empty title={t("watch.noHistory")}>{t("watch.noHistoryLead")}</Empty>
       ) : (
-        <div className="mb-12 grid gap-x-14 gap-y-10 lg:grid-cols-2">
-          {MEASURES.map(([m, label]) => {
-            const heat = m.endsWith("Temp");
-            const points = h.points.filter((p) => p[m] !== null).map((p) => ({ label: when(p.at), value: heat ? Math.round(p[m]!) : Math.round(p[m]! * 100) }));
-            if (points.length < 2) return null;
-            const values = points.map((p) => p.value);
-            const max = Math.max(...values);
-            return (
-              <section key={m} className="min-w-0">
-                <h2 className="title text-[17px] text-ivory-50">{t(label)}</h2>
-                <p className="num mb-2 text-[13px] text-ivory-400">{heat ? t("watch.max", { m: max }) : t("watch.avg", { a: Math.round(values.reduce((a, b) => a + b, 0) / values.length), m: max })}</p>
-                <LineChart points={points} unit={heat ? "°C" : "%"} label={t(label)} height={170} />
-              </section>
-            );
-          })}
-        </div>
+        <section className="panel mb-14 px-5 pb-4 pt-6 max-sm:-mx-2 sm:px-8" aria-label={t("tower.history")}>
+          <Strips
+            label={t("tower.history")}
+            at={h.points.map((p) => when(p.at))}
+            row={92}
+            rows={MEASURES.filter(([m]) => h.points.some((p) => p[m] !== null)).map(([m, label]) => {
+              const heat = m.endsWith("Temp");
+              const v = h.points.map((p) => p[m]);
+              const real = v.filter((x) => x !== null);
+              const [avg, max] = [real.reduce((a, b) => a + b, 0) / real.length, Math.max(...real)];
+              const n = (x: number) => Math.round(heat ? x : x * 100);
+              return { name: t(label), v, max: heat ? 100 : 1, hot: heat ? 88 : 0.9, say: (x) => `${n(x)} ${heat ? "°C" : "%"}`, note: heat ? t("watch.max", { m: n(max) }) : t("watch.avg", { a: n(avg), m: n(max) }) };
+            })}
+          />
+        </section>
       )}
-      <div className="grid gap-x-14 gap-y-10 lg:grid-cols-2">
-        {h.disks.length > 0 && (
-          <section>
-            <SectionTitle>{t("watch.disks")}</SectionTitle>
-            <ul>
-              {h.disks.map((d) => (
-                <li key={d.label} className="row flex items-center gap-5 py-3">
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] text-ivory-100">{d.label}</span>
-                    <span className={`block text-[13px] ${d.fullIn !== null && d.fullIn < 60 ? "text-ember-400" : "text-ivory-400"}`}>
-                      {d.fullIn === null ? t("watch.steady") : d.fullIn === 0 ? t("watch.fullToday") : t("watch.fullIn", { n: d.fullIn })}
-                    </span>
+      {h.disks.length > 0 && (
+        <section className="mb-14">
+          <SectionTitle>{t("tower.disks")}</SectionTitle>
+          <ul className="mt-4">
+            {h.disks.map((d) => (
+              <li key={d.label} className="row grid items-center gap-x-10 gap-y-2 py-5 md:grid-cols-[13rem_minmax(0,1fr)]">
+                <span>
+                  <span className="title block truncate text-[17px] text-ivory-100">{d.label}</span>
+                  <span className="figure mt-1.5 block text-[2.1rem] text-ivory-50">{Math.round(d.days.at(-1)!.use * 100)} %</span>
+                  <span className={`mt-1 block text-[13px] ${d.fullIn !== null && d.fullIn < 60 ? "text-ember-400" : "text-ivory-400"}`}>
+                    {d.fullIn === null ? t("watch.steady") : d.fullIn === 0 ? t("watch.fullToday") : t("watch.fullIn", { n: d.fullIn })}
                   </span>
-                  <Spark values={d.days.map((x) => x.use)} />
-                  <span className="num w-12 text-right text-ivory-100">{Math.round(d.days.at(-1)!.use * 100)} %</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        {last && (
-          <section>
-            <SectionTitle>{t("watch.battery")}</SectionTitle>
-            <div className="flex flex-wrap items-end gap-x-10 gap-y-4">
+                </span>
+                {d.days.length > 1 && <Curve height={110} max={1} now={false} label={`${t("watch.disks")}, ${d.label}`} say={(v) => `${Math.round(v * 100)} %`} points={ahead(d)} />}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {last && (
+        <section>
+          <SectionTitle>{t("watch.battery")}</SectionTitle>
+          <div className="mt-4 grid items-center gap-x-10 gap-y-5 md:grid-cols-[13rem_minmax(0,1fr)]">
+            <div className="flex gap-9">
               <Stat value={Math.round(last.health * 100)} unit="%" label={t("watch.batteryNow", { n: Math.round(last.health * 100) })} />
               {!!last.cycles && <Stat size="sm" value={last.cycles} label={t("watch.batteryCycles", { n: last.cycles })} />}
-              <Spark values={h.battery.map((b) => b.health)} />
             </div>
-            <p className="mt-4 max-w-[52ch] text-[13px] leading-relaxed text-ivory-400">{t("watch.batteryLead")}</p>
-          </section>
-        )}
-      </div>
+            {h.battery.length > 1 && <Curve height={90} max={1} label={t("watch.battery")} say={(v) => `${Math.round(v * 100)} %`} points={h.battery.map((b) => ({ at: dayName(b.date), v: b.health }))} />}
+          </div>
+          <p className="mt-4 max-w-[52ch] text-[13px] leading-relaxed text-ivory-400">{t("watch.batteryLead")}</p>
+        </section>
+      )}
     </>
   );
 }
 
-/** A share (0 to 1) over the days, in one small stroke. */
-function Spark({ values }: { values: number[] }) {
-  if (values.length < 2) return null;
-  const d = values.map((v, i) => `${i ? "L" : "M"}${((i / (values.length - 1)) * 118 + 1).toFixed(1)} ${(27 - v * 26).toFixed(1)}`).join("");
-  return (
-    <svg viewBox="0 0 120 28" className="h-7 w-[7.5rem] shrink-0 border-b border-ivory-100/10 text-ivory-300" aria-hidden="true">
-      <path d={d} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" />
-    </svg>
-  );
+const dayName = (d: string) => new Date(`${d}T12:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+/** The days measured, then a month at the same pace, dashed. */
+function ahead(d: HostHistory["disks"][number]): Point[] {
+  const past: Point[] = d.days.map((x) => ({ at: dayName(x.date), v: x.use }));
+  if (d.fullIn === null || !past.length) return past;
+  const from = d.days.at(-1)!;
+  const n = Math.min(30, Math.max(1, d.fullIn));
+  for (let i = 1; i <= n; i++) {
+    const day = new Date(`${from.date}T12:00`);
+    day.setDate(day.getDate() + i);
+    past.push({ at: day.toLocaleDateString(undefined, { day: "numeric", month: "short" }), v: Math.min(1, from.use + ((1 - from.use) * i) / Math.max(1, d.fullIn)), expected: true });
+  }
+  return past;
 }

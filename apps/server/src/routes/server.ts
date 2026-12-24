@@ -220,9 +220,11 @@ export function registerServerRoutes(hub: Hub) {
 
   /* ── Events ── */
 
-  app.get<{ Querystring: { type?: string; before?: string } }>("/api/server/events", async (req) =>
-    bus.list({ type: req.query.type?.slice(0, 80), before: Number(req.query.before) || undefined, limit: 60 }),
+  const asked = (q: { type?: string; q?: string }) => ({ type: q.type?.slice(0, 80), find: q.q?.trim().slice(0, 80) });
+  app.get<{ Querystring: { type?: string; q?: string; before?: string; day?: string } }>("/api/server/events", async (req) =>
+    bus.list({ ...asked(req.query), day: /^\d{4}-\d{2}-\d{2}$/.test(req.query.day ?? "") && !Number.isNaN(Date.parse(req.query.day!)) ? req.query.day : undefined, before: Number(req.query.before) || undefined, limit: 60 }),
   );
+  app.get<{ Querystring: { type?: string; q?: string } }>("/api/server/events/days", async (req) => bus.days(30, asked(req.query)));
 
   /* ── Automations ── */
 

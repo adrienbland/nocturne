@@ -30,7 +30,7 @@ export const ROOMS: Record<string, Place | undefined> = {
   server: {
     room: Tower,
     spots: {
-      "/server": { x: 0, h: "full", phone: 560 },
+      "/server": { x: 0, h: "full", phone: 690 },
       "/server/containers": { x: 420, phone: 620 },
       "/server/services": { x: 860, phone: 620 },
       "/server/games": { x: 1300, phone: 620 },

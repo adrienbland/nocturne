@@ -24,7 +24,8 @@ export const useAdmin = () => {
   return { ...q, open: left > 0, left };
 };
 
-export function AdminBar() {
+/** `tucked`: open, it stands at the end of the tabs instead of taking a line. */
+export function AdminBar({ tucked = false }: { tucked?: boolean }) {
   const t = useT();
   const a = useAdmin();
   const qc = useQueryClient();
@@ -45,19 +46,20 @@ export function AdminBar() {
   if (!a.data) return null;
   if (a.open)
     return (
-      <div className="mb-8 flex flex-wrap items-center gap-x-3 border-l-[3px] border-crimson-500 pl-3 text-sm text-ivory-300" role="status">
+      <div className={`mb-6 flex items-center gap-x-3 text-[13px] text-ivory-400 ${tucked ? "max-md:-mt-3 md:relative md:z-[1] md:-mt-[5rem] md:mb-10 md:ml-auto md:h-10 md:w-fit" : "md:-mt-3"}`} role="status">
+        <span className="size-2 rounded-full bg-crimson-500" aria-hidden="true" />
         <span>
           {t("admin.open")} <span className="num text-ivory-100">{timeLeft(a.left)}</span>
         </span>
         <span className="ml-auto flex items-center gap-1">
-          <select className="field h-10 !w-[5.5rem] border-0 bg-transparent py-0 text-[13px]" aria-label={t("admin.hours")} title={t("admin.hours")} value={hours.isPending ? hours.variables : a.data.hours} onChange={(e) => hours.mutate(Number(e.target.value))}>
+          <select className="field h-9 !w-[4.9rem] border-0 bg-transparent py-0 text-[13px]" aria-label={t("admin.hours")} title={t("admin.hours")} value={hours.isPending ? hours.variables : a.data.hours} onChange={(e) => hours.mutate(Number(e.target.value))}>
             {[1, 12, 24, 168].map((h) => (
               <option key={h} value={h}>
                 {h === 168 ? t("admin.week") : `${h} h`}
               </option>
             ))}
           </select>
-          <button className="pill-ghost min-h-10" onClick={() => close.mutate()}>
+          <button className="pill-ghost h-9 px-3 text-[13px] max-md:min-h-10" onClick={() => close.mutate()}>
             {t("admin.close")}
           </button>
         </span>

@@ -1,4 +1,5 @@
 import type Database from "better-sqlite3";
+import { localDate, localDateMinus } from "../lib/time.js";
 
 /**
  * The hub's event bus. Any part of the app publishes what happened ("container.stopped",
@@ -67,11 +68,25 @@ export class EventBus {
     return () => void this.listeners.delete(fn);
   }
 
-  /** Newest first. `type` may be a prefix ("container."). */
-  list(o: { type?: string; before?: number; limit?: number } = {}): HubEvent[] {
+  /** Newest first. `type` may be a prefix ("container."); `find` looks in the title and the type; `day` is a local date. */
+  list(o: { type?: string; before?: number; limit?: number; find?: string; day?: string } = {}): HubEvent[] {
+    const [from, to] = o.day ? [new Date(`${o.day}T00:00:00`).toISOString(), new Date(`${o.day}T23:59:59.999`).toISOString()] : ["", "9"];
     const rows = this.db
-      .prepare("SELECT * FROM hub_events WHERE id < ? AND (? = '' OR type = ? OR substr(type, 1, length(?)) = ?) ORDER BY id DESC LIMIT ?")
-      .all(o.before ?? Number.MAX_SAFE_INTEGER, ...Array(4).fill(o.type ?? ""), Math.min(200, o.limit ?? 50)) as (Omit<HubEvent, "data"> & { data_json: string })[];
+      .prepare(`SELECT * FROM hub_events WHERE id < ? AND at >= ? AND at <= ? AND ${MATCH} ORDER BY id DESC LIMIT ?`)
+      .all(o.before ?? Number.MAX_SAFE_INTEGER, from, to, ...match(o), Math.min(200, o.limit ?? 50)) as (Omit<HubEvent, "data"> & { data_json: string })[];
     return rows.map(({ data_json, ...r }) => ({ ...r, data: JSON.parse(data_json) as Record<string, unknown> }));
   }
+
+  /** How many a day over the last `n` days, and how many of them were errors. */
+  days(n: number, o: { type?: string; find?: string } = {}): { day: string; n: number; bad: number }[] {
+    const by = new Map(Array.from({ length: n }, (_, i) => [localDateMinus(n - 1 - i), { n: 0, bad: 0 }]));
+    const from = new Date(`${localDateMinus(n - 1)}T00:00:00`).toISOString();
+    for (const e of this.db.prepare(`SELECT at, level FROM hub_events WHERE at >= ? AND ${MATCH}`).iterate(from, ...match(o)) as Iterable<{ at: string; level: EventLevel }>) {
+      const d = by.get(localDate(new Date(e.at)));
+      if (d) (d.n++, (d.bad += Number(e.level === "error")));
+    }
+    return [...by].map(([day, d]) => ({ day, ...d }));
+  }
 }
+const MATCH = "(? = '' OR type = ? OR substr(type, 1, length(?)) = ?) AND (? = '' OR instr(lower(title || ' ' || type), lower(?)) > 0)";
+const match = (o: { type?: string; find?: string }) => [...Array(4).fill(o.type ?? ""), ...Array(2).fill(o.find ?? "")];

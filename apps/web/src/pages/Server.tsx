@@ -102,10 +102,10 @@ const OLD: Record<string, string> = {
   audit: "/server/log?t=audit",
 };
 
-function Loaded({ view: View }: { view: ComponentType }) {
+function Loaded({ view: View, tucked }: { view: ComponentType; tucked?: boolean }) {
   return (
     <>
-      <AdminBar />
+      <AdminBar tucked={tucked} />
       <Suspense fallback={<Skeleton className="h-64" />}>
         <View />
       </Suspense>
@@ -130,7 +130,7 @@ export function ServerPage() {
       {page.tabs.length > 1 && (
         <Tabs label={t(item?.label ?? "nav.pulse")} value={tab[0]} options={page.tabs.map(([id, label]) => [id, t(label)])} onChange={(id) => go(`${loc}?t=${id}`)} />
       )}
-      <Loaded view={tab[2]} />
+      <Loaded view={tab[2]} tucked={page.tabs.length > 1} />
     </>
   );
 }
