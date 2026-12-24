@@ -1,6 +1,7 @@
 import type { GitTreeCommitDetail, GitTreePage } from "@nocturne/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useT } from "../../../i18n";
 import { api } from "../../../lib/api";
 import { fmtAgo, fmtDateTime } from "../../../lib/date";
@@ -194,9 +195,13 @@ function Diff({ source, hash, path, title, onClose }: { source: Source; hash: st
   const t = useT();
   const q = useQuery({ queryKey: ["git", "tree-diff", source.kind, source.name, hash, path], queryFn: () => api<{ text: string; cut: boolean }>(treeUrl(source, "/diff", { hash, path })), staleTime: Infinity, retry: false });
   return (
-    <Dialog title={title} wide onClose={onClose}>
-      {q.isError ? <p className="text-sm text-ivory-300">{(q.error as Error).message}</p> : !q.data ? <Skeleton className="h-60" /> : <DiffView text={path ? q.data.text.slice(Math.max(0, q.data.text.search(/^@@ /m))) : q.data.text} />}
-      {q.data?.cut && <p className="mt-2 text-[13px] text-ivory-500">{t("tree.cut")}</p>}
-    </Dialog>
+    // Out of the sticky panel, which would keep it under the bars of the page.
+    createPortal(
+      <Dialog title={title} wide onClose={onClose}>
+        {q.isError ? <p className="text-sm text-ivory-300">{(q.error as Error).message}</p> : !q.data ? <Skeleton className="h-60" /> : <DiffView text={path ? q.data.text.slice(Math.max(0, q.data.text.search(/^@@ /m))) : q.data.text} />}
+        {q.data?.cut && <p className="mt-2 text-[13px] text-ivory-500">{t("tree.cut")}</p>}
+      </Dialog>,
+      document.body,
+    )
   );
 }

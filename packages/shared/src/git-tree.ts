@@ -20,6 +20,8 @@ export interface GitTreeRef {
   name: string;
   kind: "branch" | "remote" | "tag";
   h: string;
+  /** When only a file is followed: the first commit below `h` that touches it. */
+  near?: string;
   /** Its own date, in seconds. */
   t: number;
   /** The remote branch it follows. */
@@ -38,7 +40,7 @@ export interface GitTreePage {
   key: string;
   main: string | null;
   /** Where the work goes on; null for a repository that is not on this machine. */
-  head: { branch: string | null; h: string } | null;
+  head: { branch: string | null; h: string; near?: string } | null;
   refs: GitTreeRef[];
   stashes: GitTreeStash[];
   authors: string[];

@@ -118,6 +118,25 @@ async function refsOf(git, far) {
 }
 
 /**
+ * With a path, the last commit of a branch is often not shown: `near` is the first one below that is.
+ * The most recent forty places are enough to name the lines.
+ */
+async function nearest(git, refs, head, what) {
+  const places = [...new Set([...(head ? [head.h] : []), ...refs.filter((r) => r.kind !== "tag").map((r) => r.h)])].slice(0, 40);
+  const near = new Map();
+  await Promise.all(
+    [0, 1, 2].map(async (lane) => {
+      for (let i = lane; i < places.length; i += 3) {
+        const r = await git(["log", "-1", "--format=%h", places[i], ...what]);
+        if (r.ok && r.stdout.trim()) near.set(places[i], r.stdout.trim());
+      }
+    }),
+  );
+  const put = (x) => (near.has(x.h) && near.get(x.h) !== x.h ? { ...x, near: near.get(x.h) } : x);
+  return { refs: refs.map(put), head: head && put(head) };
+}
+
+/**
  * `q.key`: what the page already has; when nothing moved the answer is one word. `q.skip`: where the
  * next page starts. `q.path`: only the commits that touch it, linked to each other as if the rest did
  * not exist. `q.order`: "date", or "topo" to keep the commits of a branch together.
@@ -135,9 +154,10 @@ async function tree(b, q) {
   if (q.path !== undefined && !okFile(q.path)) throw bad("Chemin refusé.");
   const from = ["--branches", "--tags", "--remotes", ...(head ? ["HEAD"] : []), ...stashes.map((s) => s.hash)];
   const what = q.path ? ["--", q.path] : ["--"];
-  const [log, count] = await Promise.all([
+  const [log, count, named] = await Promise.all([
     git(["log", ...from, q.order === "topo" ? "--topo-order" : "--date-order", "--parents", `--skip=${skip}`, `-n${PAGE}`, `--format=${US}%h${US}%p${US}%aN${US}%at${US}%s`, ...what], { maxBuffer: 60_000_000 }),
     skip ? null : git(["rev-list", "--count", ...from, ...what]),
+    q.path && !skip ? nearest(git, refs, head, what) : null,
   ]);
   if (!log.ok) throw bad(said(log) || "Git a refusé.", 502);
   // Beside its own commit, a stash keeps one or two others for the index and the new files: not history.
@@ -152,7 +172,7 @@ async function tree(b, q) {
     const parents = p ? p.split(" ") : [];
     base.commits.push({ h, p: kept.has(h) ? parents.slice(0, 1) : parents, a: authors.get(author), t: Number(at), s: s.slice(0, 300) });
   }
-  return { ...base, authors: [...authors.keys()], next: rows.length === PAGE ? skip + PAGE : null, total: count?.ok ? Math.max(0, Number(count.stdout) - inner.size) : 0 };
+  return { ...base, ...named, authors: [...authors.keys()], next: rows.length === PAGE ? skip + PAGE : null, total: count?.ok ? Math.max(0, Number(count.stdout) - inner.size) : 0 };
 }
 
 /** One commit: who, when, why, the size of the change in each file, and what holds it. */

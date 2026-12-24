@@ -53,7 +53,10 @@ function tipsOf(d: GitTreePage, at: Map<string, number>, list: readonly Node[], 
   ];
 }
 
-export function build(d: GitTreePage, f: TreeFilter, dirty: number): Model {
+export function build(page: GitTreePage, f: TreeFilter, dirty: number): Model {
+  // Following a file, a line starts at the first commit that touches it; the names stay where they are.
+  const near = <T extends { h: string; near?: string }>(x: T): T => (x.near ? { ...x, h: x.near } : x);
+  const d: GitTreePage = { ...page, refs: page.refs.map(near), head: page.head && near(page.head) };
   let list = d.commits;
   const work = dirty > 0 && Boolean(d.head) && (!f.branch || f.branch === d.head!.branch) && f.author === null;
   if (work) list = [{ h: WORK, p: [d.head!.h], a: -1, t: Math.floor(Date.now() / 1000), s: "" }, ...list];
@@ -90,13 +93,13 @@ export function build(d: GitTreePage, f: TreeFilter, dirty: number): Model {
 
   const labels = new Map<string, Label[]>();
   const add = (h: string, l: Label) => void (labels.get(h)?.push(l) ?? labels.set(h, [l]));
-  if (d.head && !d.head.branch) add(d.head.h, { name: "HEAD", kind: "head", current: true, both: false });
+  if (page.head && !page.head.branch) add(page.head.h, { name: "HEAD", kind: "head", current: true, both: false });
   const rank = { branch: 0, remote: 1, tag: 2 };
-  for (const r of [...refs].sort((a, b) => Number(b.name === d.head?.branch) - Number(a.name === d.head?.branch) || rank[a.kind] - rank[b.kind])) {
+  for (const r of page.refs.filter((r) => f.remotes || r.kind !== "remote").sort((a, b) => Number(b.name === page.head?.branch) - Number(a.name === page.head?.branch) || rank[a.kind] - rank[b.kind])) {
     // "dev" and "origin/dev" at the same place: one label.
     const same = r.kind === "remote" && labels.get(r.h)?.find((l) => l.kind === "branch" && l.name === bare(r.name));
     if (same) same.both = true;
-    else add(r.h, { name: r.name, kind: r.kind, current: r.kind === "branch" && r.name === d.head?.branch, both: false });
+    else add(r.h, { name: r.name, kind: r.kind, current: r.kind === "branch" && r.name === page.head?.branch, both: false });
   }
   const first = starts[0];
   return { list, at, g, labels, main: d.main && first?.name === d.main ? (at.get(first.h) ?? -1) : -1, merge };

@@ -81,6 +81,10 @@ test("only the commits of a file, linked to each other", async () => {
   const r = await get<GitTreePage>("history", { path: "b.txt" });
   assert.deepEqual(r.commits.filter((c) => c.h === feat).map((c) => c.p), [[]]);
   assert.ok(!r.commits.some((c) => c.h === second));
+  // The main branch stands on a merge that is not shown: its line starts at the first commit that is.
+  assert.equal(r.refs.find((x) => x.name === "main")!.h, merge);
+  assert.ok(r.commits.some((c) => c.h === (r.head!.near ?? r.head!.h)));
+  assert.equal((await get<GitTreePage>("history", { path: "a.txt" })).refs.find((x) => x.name === "main")!.near, second);
   await assert.rejects(get("history", { path: "../etc" }), /Chemin/);
 });
 
