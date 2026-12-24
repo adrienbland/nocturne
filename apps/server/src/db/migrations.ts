@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import { HUB_SCHEMA } from "./modules/hub.js";
 import { DOCKER_SCHEMA } from "./modules/docker.js";
-import { BUDGET_MORE_SCHEMA, BUDGET_SCHEMA } from "./modules/budget.js";
+import { BUDGET_AUTO_SCHEMA, BUDGET_MORE_SCHEMA, BUDGET_SCHEMA } from "./modules/budget.js";
 import { FORGE_MORE_SCHEMA, FORGE_SCHEMA } from "./modules/forge.js";
 import { LEARN_SCHEMA } from "./modules/learn.js";
 import { WATCH_SCHEMA } from "./modules/watch.js";
@@ -376,6 +376,8 @@ export const MIGRATIONS: readonly string[] = [
   DOCKER_SCHEMA,
   // The realm: relics, secrets, counts kept for good.
   REALM_SCHEMA,
+  // Budget, third step: sorted, followed and linked by itself.
+  BUDGET_AUTO_SCHEMA,
 ];
 
 export function migrate(db: Database.Database): void {

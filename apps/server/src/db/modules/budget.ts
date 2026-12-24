@@ -227,3 +227,45 @@ export const BUDGET_MORE_SCHEMA = `
     PRIMARY KEY (shared_id, person)
   );
 `;
+
+/** Third step: why a category was chosen, the local model's answers, savings accounts kept by themselves, the bank's daily limit, what a subscription asks for. */
+export const BUDGET_AUTO_SCHEMA = `
+  -- why: "kind|detail" (shop|Lidl, rule|LOYER, ai|…). mirror: 1 when written from the other half seen on the bank's account, 2 for computed interest.
+  ALTER TABLE budget_ops ADD COLUMN why TEXT NOT NULL DEFAULT '';
+  ALTER TABLE budget_ops ADD COLUMN mirror INTEGER NOT NULL DEFAULT 0;
+  -- What the local model said of a shop, asked once. NULL category: it has no idea.
+  CREATE TABLE budget_ai (
+    key TEXT PRIMARY KEY,
+    category_id TEXT REFERENCES budget_categories(id) ON DELETE CASCADE,
+    confidence REAL NOT NULL DEFAULT 0,
+    reason TEXT NOT NULL DEFAULT '',
+    at TEXT NOT NULL
+  );
+  -- known_*: the balance the user gave, and its day; the opening balance is worked out from it.
+  CREATE TABLE budget_savings (
+    account_id TEXT PRIMARY KEY REFERENCES budget_accounts(id) ON DELETE CASCADE,
+    product TEXT NOT NULL CHECK (product IN ('livret_a', 'ldds', 'lep', 'livret_jeune', 'cel', 'pel', 'pea', 'other')),
+    opened_on TEXT,
+    percent REAL,
+    follow INTEGER NOT NULL DEFAULT 1,
+    match TEXT NOT NULL DEFAULT '',
+    known_cents INTEGER,
+    known_date TEXT
+  );
+  -- Rates typed by the user, over the official ones known by the app.
+  CREATE TABLE budget_rates (
+    product TEXT NOT NULL,
+    from_date TEXT NOT NULL,
+    percent REAL NOT NULL,
+    PRIMARY KEY (product, from_date)
+  );
+  ALTER TABLE budget_bank_sessions ADD COLUMN reads_day TEXT;
+  ALTER TABLE budget_bank_sessions ADD COLUMN reads INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE budget_bank_sessions ADD COLUMN retry_after TEXT;
+  ALTER TABLE budget_bank_sessions ADD COLUMN last_added INTEGER NOT NULL DEFAULT 0;
+  -- trial_end: free until then. notice_days: to cancel before the renewal. commit_until: bound until then. used_on: the user last said it was of use.
+  ALTER TABLE budget_recurring ADD COLUMN commit_until TEXT;
+  ALTER TABLE budget_recurring ADD COLUMN trial_end TEXT;
+  ALTER TABLE budget_recurring ADD COLUMN notice_days INTEGER;
+  ALTER TABLE budget_recurring ADD COLUMN used_on TEXT;
+`;

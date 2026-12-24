@@ -28,6 +28,15 @@ export interface BudgetSplit {
   note: string;
 }
 export type BudgetCategorySource = "user" | "rule" | "guess";
+/**
+ * Why a category was chosen. rule: a rule of the user; same: the user sorted this shop before; learned: it
+ * looks like what the user sorted; shop: a shop Nocturne knows; word: a word of the label; ai: the local
+ * model of the server; lab: the model trained in the lab. `text`: the rule, the shop, the word or the reason.
+ */
+export interface BudgetWhy {
+  kind: "rule" | "same" | "learned" | "shop" | "word" | "ai" | "lab";
+  text: string;
+}
 export interface BudgetOperation {
   id: string;
   accountId: string;
@@ -39,8 +48,11 @@ export interface BudgetOperation {
   categoryId: string | null;
   source: BudgetCategorySource | null;
   confidence: number | null;
+  why: BudgetWhy | null;
+  /** The shop, when it is a known one: what its logo is asked by. */
+  brand: string | null;
   /** A category proposed but not sure enough to be filled in. */
-  proposal: { categoryId: string; confidence: number } | null;
+  proposal: { categoryId: string; confidence: number; why: BudgetWhy } | null;
   adjustment: boolean;
   manual: boolean;
   /** The other half when it is a transfer between own accounts. */
@@ -69,8 +81,32 @@ export interface BudgetMerchant {
   count: number;
   total: number;
   lastDate: string;
-  /** What Nocturne would choose. */
+  /** What Nocturne would choose, how sure it is and why. */
   proposal: string | null;
+  confidence: number;
+  why: BudgetWhy | null;
+  brand: string | null;
+  /** One label as the bank wrote it. */
+  raw: string;
+  /** Other categories that could fit, the likeliest first. */
+  others: string[];
+}
+/** GET /api/budget/sorting: the doubtful ones, to settle one by one. */
+export interface BudgetSorting {
+  shops: BudgetMerchant[];
+  /** Transfers that may go to a savings account. */
+  transfers: BudgetSavingsDoubt[];
+  /** Sorted without a doubt over the last 90 days, out of all of them. */
+  sure: number;
+  total: number;
+  /** The local model: there or not, and how many shops wait for its opinion. */
+  ai: { on: boolean; waiting: number; model: string };
+}
+/** What POST /merchants/sort did, to take it back. */
+export interface BudgetSorted {
+  changed: number;
+  ids: string[];
+  rule: string | null;
 }
 export interface BudgetDuplicate {
   /** again: brought twice, by two files or by hand. twice: the bank itself shows it twice the same day. */
@@ -99,6 +135,8 @@ export interface BudgetLearning {
   accuracy: number | null;
   /** Operations with a guessed category still to confirm. */
   toConfirm: number;
+  /** Among them, those it is not sure of. */
+  doubtful: number;
   uncategorised: number;
   threshold: number;
 }
@@ -228,6 +266,44 @@ export interface BudgetRecurring {
   chargedAfter: string | null;
   /** Days of notice before the next payment: null follows the settings, 0 is never. */
   remind: number | null;
+  brand: string | null;
+  /** What it is for (music, video, mobile, cloud…), when the shop is known. */
+  service: string | null;
+  /** Free until that day. */
+  trialEnd: string | null;
+  /** To cancel that many days before the renewal; null: not known. */
+  notice: number | null;
+  /** Bound until that day. */
+  commitUntil: string | null;
+  /** The last day it can be cancelled before the next payment. */
+  cancelBy: string | null;
+  usedOn: string | null;
+  /** Nothing said about its use for months: worth asking. */
+  unused: boolean;
+  /** What was paid since the first payment known. */
+  paid: number;
+  since: string | null;
+  /** early: proposed after one or two payments, because the shop only sells subscriptions. */
+  early: boolean;
+}
+/** Two running subscriptions that do the same thing. */
+export interface BudgetTwin {
+  service: string;
+  ids: string[];
+  /** The cheapest one stopped. */
+  yearCents: number;
+}
+/** GET /api/budget/subscriptions: the figures around the list. */
+export interface BudgetSubscriptions {
+  items: BudgetRecurring[];
+  /** Confirmed ones that take money, per year, the rent and the bills apart. */
+  year: number;
+  bills: number;
+  /** Net pay for an hour of work, from the salary and the weekly hours; null without a salary. */
+  hourly: number | null;
+  twins: BudgetTwin[];
+  /** What left each month for subscriptions, the last twelve. */
+  months: { month: string; cents: number }[];
 }
 export interface BudgetCalendarItem {
   id: string;
@@ -256,7 +332,11 @@ export type BudgetAttentionKind =
   | "unusual"
   | "charged"
   | "duplicates"
-  | "loan";
+  | "loan"
+  | "savings"
+  | "rates"
+  | "trial"
+  | "cancel";
 export interface BudgetAttention {
   kind: BudgetAttentionKind;
   /** One French sentence, ready to show. */
@@ -297,6 +377,9 @@ export interface BudgetForecastDay {
   certain: number;
   /** With the usual spending on top. */
   likely: number;
+  /** Nine times out of ten the balance is between the two. */
+  low: number;
+  high: number;
   events: { label: string; cents: number }[];
 }
 export interface BudgetOverview {
@@ -323,6 +406,8 @@ export interface BudgetSettings {
   renewalDays: number | null;
   /** Remind when nothing came for that long; null: never. */
   staleDays: number | null;
+  /** Hours of work in a week, to say a price in hours. */
+  weekHours: number;
   /** The day found from the salary, when there is one. */
   detectedPayday: number | null;
 }
@@ -379,6 +464,134 @@ export interface BudgetReport {
   first: string | null;
 }
 
+// ── Where the money goes ──
+/** Money from left to right: incomes, then what it became. */
+export interface BudgetFlowMap {
+  from: string;
+  to: string;
+  incomes: { id: string | null; cents: number }[];
+  groups: { group: string; cents: number; categories: { id: string | null; cents: number }[] }[];
+  /** Put on savings accounts, less what was taken back. */
+  saved: number;
+  /** Not spent and not put aside: it stayed on the account. Negative: taken from it. */
+  left: number;
+}
+/** One thing that changed, with the shop that explains it. */
+export interface BudgetChange {
+  categoryId: string | null;
+  now: number;
+  before: number;
+  shop: { label: string; brand: string | null; now: number; before: number; times: number; timesBefore: number } | null;
+}
+export interface BudgetInsights {
+  month: string;
+  /** The month under way is compared with the same days of the others. */
+  day: number;
+  /** Spent since the 1st, day by day: this month (up to today), the one before, and the usual one. */
+  pace: { now: number[]; before: number[]; usual: number[] };
+  changes: BudgetChange[];
+  /** Per month: bills and subscriptions, the rest, put aside. */
+  living: { month: string; fixed: number; variable: number; income: number; saved: number }[];
+  /** Spent each day, the last twelve months; days without spending are left out. */
+  days: { date: string; cents: number; top: string }[];
+}
+export interface BudgetYear {
+  year: number;
+  years: number[];
+  /** The year is not over. */
+  partial: boolean;
+  income: number;
+  spent: number;
+  saved: number;
+  previous: { income: number; spent: number; saved: number } | null;
+  months: { month: string; income: number; spent: number }[];
+  operations: number;
+  quietDays: number;
+  days: number;
+  topDay: { date: string; cents: number; labels: string[] } | null;
+  biggest: { label: string; brand: string | null; date: string; cents: number } | null;
+  /** Most visited, and most paid. */
+  often: { label: string; brand: string | null; count: number; cents: number }[];
+  most: { label: string; brand: string | null; count: number; cents: number }[];
+  subscriptions: number;
+  interest: number;
+  worth: { from: number; to: number };
+  groups: { group: string; cents: number; previous: number }[];
+  firsts: { label: string; brand: string | null; date: string }[];
+}
+
+// ── Savings ──
+export type BudgetSavingsKind = "livret_a" | "ldds" | "lep" | "livret_jeune" | "cel" | "pel" | "pea" | "other";
+export interface BudgetSavingsAccount {
+  accountId: string;
+  name: string;
+  /** null: a savings account that was not described yet. */
+  kind: BudgetSavingsKind | null;
+  balance: number;
+  /** Where its balance comes from: the bank, an imported file, the transfers seen on the other accounts, or typed. */
+  source: "bank" | "file" | "follow" | "manual";
+  follow: boolean;
+  match: string;
+  openedOn: string | null;
+  /** Per year, in percent, before tax; null when there is none (PEA). */
+  percent: number | null;
+  /** Typed by the user rather than the official one. */
+  ownPercent: boolean;
+  /** After tax. */
+  net: number | null;
+  ceiling: number | null;
+  /** What can still be paid in. */
+  room: number | null;
+  /** Earned since 1 January, and expected on 31 December, net of tax. */
+  earned: number;
+  expected: number;
+  /** The balance at the start of the year is not known: it was taken as the first one known. */
+  rough: boolean;
+  /** Net of what went out, over twelve months, and the last movement. */
+  put: number;
+  last: { date: string; cents: number } | null;
+  history: { month: string; cents: number }[];
+}
+export interface BudgetSavingsDoubt {
+  id: string;
+  date: string;
+  cents: number;
+  label: string;
+  raw: string;
+  /** The accounts it could be, the likeliest first. */
+  accounts: string[];
+}
+export interface BudgetRate {
+  kind: BudgetSavingsKind;
+  from: string;
+  percent: number;
+  own: boolean;
+}
+/** The facts about a product, to compare them. */
+export interface BudgetProduct {
+  kind: BudgetSavingsKind;
+  percent: number | null;
+  /** Part of the interest taken by tax, in percent. */
+  tax: number;
+  ceiling: number | null;
+  /** The official page. */
+  source: string;
+}
+export interface BudgetSavings {
+  accounts: BudgetSavingsAccount[];
+  doubts: BudgetSavingsDoubt[];
+  products: BudgetProduct[];
+  rates: BudgetRate[];
+  /** The official rates are known up to that day, checked on that one. */
+  ratesUntil: string;
+  ratesChecked: string;
+  total: number;
+  earned: number;
+  expected: number;
+  /** Mean spending of a month: how many months the savings would last. */
+  monthly: number;
+}
+
 // ── Shared expenses ──
 export interface BudgetPerson {
   id: string;
@@ -414,6 +627,8 @@ export interface BudgetBankAccount {
   ibanEnd: string;
   currency: string;
   accountId: string | null;
+  /** What the bank says it is: CACC, CARD, SVGS… */
+  kind: string;
 }
 export interface BudgetBankSession {
   id: string;
@@ -423,17 +638,44 @@ export interface BudgetBankSession {
   status: "ok" | "expired";
   lastSyncAt: string | null;
   lastError: string | null;
+  lastAdded: number;
+  /** Automatic readings left today (banks allow four), and when the next one is. */
+  readsLeft: number;
+  nextSyncAt: string | null;
   accounts: BudgetBankAccount[];
+}
+/** What Enable Banking says of the application the user created, step by step. */
+export interface BudgetBankApp {
+  name: string;
+  production: boolean;
+  /** Its return address is the one of this page. */
+  redirectOk: boolean;
+  redirects: string[];
+  /** Accounts were linked in Enable Banking: it can be used. */
+  active: boolean;
+}
+export interface BudgetBankSetup {
+  /** The public half of the key, to give to Enable Banking; null before it is made. */
+  certificate: string | null;
+  appId: string | null;
+  app: BudgetBankApp | null;
+  checkedAt: string | null;
 }
 export interface BudgetBankState {
   configured: boolean;
   /** The application's id, to recognise it; the key never leaves the server. */
   appId: string | null;
   sessions: BudgetBankSession[];
+  setup: BudgetBankSetup;
 }
 export interface BudgetInstitution {
   name: string;
   country: string;
   logo: string | null;
   beta: boolean;
+  /** For a bank made of regional ones: its name, and the departments of this one. */
+  group: string | null;
+  departments: string[];
+  /** Days before the access must be renewed. */
+  days: number;
 }
