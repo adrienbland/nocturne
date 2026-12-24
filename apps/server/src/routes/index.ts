@@ -6,6 +6,7 @@ import { registerDockerRoutes } from "./docker.js";
 import { registerLearnRoutes } from "./learn.js";
 import { registerLangRoutes } from "./lang.js";
 import { registerLabRoutes } from "./lab.js";
+import { registerLogoRoutes } from "./logos.js";
 import { registerConstellationRoutes } from "./constellation.js";
 import { registerRealmRoutes } from "./realm.js";
 import { EventBus } from "../services/events.js";
@@ -123,6 +124,7 @@ export async function registerRoutes(app: FastifyInstance, config: AppConfig, db
   registerDockerRoutes(hub);
   registerBudgetRoutes(hub);
   registerForgeRoutes(hub);
+  registerLogoRoutes(hub);
   registerLearnRoutes(hub);
   registerLangRoutes(hub);
   registerLabRoutes(hub);

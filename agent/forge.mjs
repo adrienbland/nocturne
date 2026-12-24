@@ -12,6 +12,7 @@ import { dirname, join, resolve, sep } from "node:path";
 import { rows } from "./containers.mjs";
 import * as gitMore from "./forge-git.mjs";
 import * as github from "./forge-github.mjs";
+import * as pictures from "./forge-pictures.mjs";
 import * as tools from "./forge-tools.mjs";
 
 // `hours`: how long it lives. `most`: how far from now it can be put off.
@@ -49,6 +50,7 @@ export function init(c) {
   tools.init(c, { dir: S.dir, ownRepo, tail });
   gitMore.init(c);
   github.init(c);
+  pictures.init(c, { ownRepo, repoNames });
   for (const f of readdirSync(join(S.dir, "previews")).filter((x) => x.endsWith(".json"))) {
     try {
       const e = JSON.parse(readFileSync(join(S.dir, "previews", f), "utf8"));
@@ -1018,7 +1020,7 @@ async function extendWorkspace(repo, hours) {
 export async function handle(method, path, query, readBody) {
   if (!path.startsWith("/forge/")) return undefined;
   const p = path.slice(7);
-  for (const part of [tools, gitMore, github]) {
+  for (const part of [tools, gitMore, github, pictures]) {
     const answer = await part.handle(method, p, query, readBody);
     if (answer !== undefined) return answer;
   }

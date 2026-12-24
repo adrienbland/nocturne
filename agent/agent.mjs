@@ -45,7 +45,7 @@ const run = (cmd, args, o = {}) =>
     execFile(
       cmd,
       args,
-      { maxBuffer: 30_000_000, timeout: o.timeout ?? 60_000, cwd: o.cwd, env: { ...env, GIT_TERMINAL_PROMPT: "0", GH_PROMPT_DISABLED: "1", ...(o.env ?? {}) } },
+      { maxBuffer: o.maxBuffer ?? 30_000_000, encoding: o.encoding ?? "utf8", timeout: o.timeout ?? 60_000, cwd: o.cwd, env: { ...env, GIT_TERMINAL_PROMPT: "0", GH_PROMPT_DISABLED: "1", ...(o.env ?? {}) } },
       (err, stdout, stderr) => res({ ok: !err, code: err?.code ?? 0, stdout: String(stdout), stderr: String(stderr) }),
     );
   });
