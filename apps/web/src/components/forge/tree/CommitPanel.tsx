@@ -112,7 +112,7 @@ export function CommitPanel({ source, data, model: m, row, here, menu, bare = fa
               <p className="text-sm text-ivory-200">{t("tree.leaves", { name: way.name || t("tree.unnamed"), main: data.main! })}</p>
               <ul>{link(way.base, m.list[way.base]!.h)}</ul>
               <p className="text-[13px] text-ivory-400">
-                {fmtAgo(new Date(m.list[way.base]!.t * 1000).toISOString())}. {t("tree.leavesCount", { a: way.ahead, b: way.behind, main: data.main! })}
+                {fmtAgo(new Date(m.list[way.base]!.t * 1000).toISOString())}, {t("tree.leavesCount", { a: way.ahead, b: way.behind, main: data.main! })}
               </p>
             </>
           )}

@@ -290,3 +290,15 @@ test("GitHub: fixed commands, checked arguments, clear refusals", async () => {
   answer = () => new Error("HTTP 403: Must have admin rights to Repository.");
   await assert.rejects(hub("rerun", { id: 7 }), /pas le droit/);
 });
+
+test("detach: the files as they were at a commit, no branch moves", async () => {
+  mkdirSync(join(DEV, "past"));
+  sh("past", "init", "-q");
+  for (const n of ["un", "deux"]) (write("a.txt", n, "past"), sh("past", "add", "-A"), sh("past", "commit", "-qm", n));
+  const [tip, first] = [sh("past", "rev-parse", "HEAD"), sh("past", "rev-parse", "HEAD~1")];
+  await git("detach", { hash: first }, "past");
+  assert.equal(readFileSync(join(DEV, "past", "a.txt"), "utf8"), "un");
+  assert.equal(sh("past", "rev-parse", "main"), tip);
+  assert.equal(sh("past", "rev-parse", "HEAD"), first);
+  await assert.rejects(git("detach", { hash: "--orphan" }, "past"));
+});

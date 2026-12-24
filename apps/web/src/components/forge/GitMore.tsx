@@ -249,7 +249,7 @@ export function Aside({ repo, state, act, dirty }: { repo: string; state: GitSta
       <section className="min-w-0 lg:col-span-2">
         <SectionTitle
           action={
-            <button className="link min-h-10" disabled={off || !dirty} onClick={() => void askText({ title: t("forge.git.stashName"), value: "" }).then((m) => m !== null && act({ action: "stash", message: m }))}>
+            <button className="link min-h-10" disabled={off || !dirty} onClick={() => void askText({ title: t("forge.git.stashName"), value: t("tree.asideName", { branch: state.branches.find((b) => b.current)?.name ?? t("forge.detached") }) }).then((m) => m !== null && act({ action: "stash", message: m }))}>
               {t("forge.git.stashDo")}
             </button>
           }

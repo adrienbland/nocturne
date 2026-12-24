@@ -161,6 +161,8 @@ function RepoView({ repo, file, onBack }: { repo: Repo; file: string | null; onB
   const [pulling, setPulling] = useState<string | null>(null);
   const detail = useRef<HTMLDivElement>(null);
   const [output, setOutput] = useState<{ text: string; bad: boolean } | null>(null);
+  // Git answers at the top of the page: far down in a tree, it is said where one is.
+  const far = () => window.scrollY > 320;
   const run = useMutation({
     mutationFn: (b: { action: string } & Record<string, unknown>) =>
       api<{ output: string; rpg?: Parameters<typeof emitXp>[0] }>(PLAIN.has(b.action) ? `/api/git/${repo.name}` : gitUrl(repo.name), { body: b }),
@@ -170,8 +172,14 @@ function RepoView({ repo, file, onBack }: { repo: Repo; file: string | null; onB
       if (r.rpg) emitXp(r.rpg);
       if (b.action === "push") tell({ kind: "machine", what: "push", good: true });
       if (b.action === "commit" || b.action === "amend") (setMessage(""), setAmend(false), setShown(null));
+      if (far()) toast(t("tree.done"));
     },
-    onError: (e) => (tell({ kind: "machine", what: "git", good: false }), setOutput({ text: e instanceof ApiError ? e.message : String(e), bad: true })),
+    onError: (e) => {
+      const text = e instanceof ApiError ? e.message : String(e);
+      tell({ kind: "machine", what: "git", good: false });
+      setOutput({ text, bad: true });
+      if (far()) toast(text.split("\n")[0]!, { tone: "err" });
+    },
     onSettled: () => qc.invalidateQueries({ queryKey: ["git"] }),
   });
   // One command at a time: Git locks the repository. A chain stops at its first failure.
