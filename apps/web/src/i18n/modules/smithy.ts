@@ -39,7 +39,6 @@ export const fr = {
   "smith.sort.waits": "Ce qui attend",
   "smith.sort.name": "Par nom",
   "smith.find": "Chercher un projet",
-  "smith.blade": "Chaque trait est un jour, sur huit semaines. La pointe est aujourd'hui.",
   "smith.task": "Ajouter une tâche",
   "smith.task.for": "Une tâche pour {name}",
   "smith.task.added": "Tâche ajoutée à {name}",
@@ -52,7 +51,6 @@ export const fr = {
   "smith.cold.clone": "Cloner depuis GitHub",
   "smith.git.none": "Le mur est nu",
   "smith.git.noneLead": "Chaque dépôt du serveur y accroche son bouclier. Commence par un projet neuf, ou clone le tien.",
-  "smith.more": "Ouvrir le projet",
 
   "smith.commit": "1 commit",
   "smith.commits": "{n} commits",
@@ -150,7 +148,6 @@ export const en: Record<keyof typeof fr, string> = {
   "smith.sort.waits": "What waits",
   "smith.sort.name": "By name",
   "smith.find": "Find a project",
-  "smith.blade": "Each stroke is a day, over eight weeks. The point is today.",
   "smith.task": "Add a task",
   "smith.task.for": "A task for {name}",
   "smith.task.added": "Task added to {name}",
@@ -163,7 +160,6 @@ export const en: Record<keyof typeof fr, string> = {
   "smith.cold.clone": "Clone from GitHub",
   "smith.git.none": "The wall is bare",
   "smith.git.noneLead": "Each repository of the server hangs its shield here. Begin with a new project, or clone yours.",
-  "smith.more": "Open the project",
 
   "smith.commit": "1 commit",
   "smith.commits": "{n} commits",
