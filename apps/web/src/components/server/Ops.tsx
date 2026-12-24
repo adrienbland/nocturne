@@ -1,11 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import type { PortalUptime } from "@nocturne/shared";
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { useT, type MessageKey } from "../../i18n";
 import { api } from "../../lib/api";
 import { Icon } from "../Icon";
 import { Logo } from "../Logo";
-import { Dialog, Empty, Field, LoadError, SectionTitle, Skeleton } from "../ui";
+import { copyText, type MenuEntry } from "../../lib/menu";
+import { useMenu } from "../ContextMenu";
+import { Dialog, Empty, Field, LoadError, Skeleton } from "../ui";
+import { useDigits, useOpened, WindowArt } from "./engine/Facade";
 import { useAdmin } from "./admin";
 import { Day, Scroll, Stamp } from "./engine/Scroll";
 import { clock, useSend } from "./kit";
@@ -36,7 +39,7 @@ function UptimeStrip({ u }: { u?: PortalUptime }) {
   if (!u || u.share === null) return null;
   const pc = (v: number) => (v === 1 ? "100" : (Math.floor(v * 1000) / 10).toLocaleString());
   return (
-    <span className="mt-2.5 flex h-4 items-end gap-[2px]" role="img" aria-label={t("watch.uptime", { n: pc(u.share) })} title={t("watch.uptime", { n: pc(u.share) })}>
+    <span className="mx-auto mt-2 flex h-3 w-full max-w-28 items-end gap-px" role="img" aria-label={t("watch.uptime", { n: pc(u.share) })} title={t("watch.uptime", { n: pc(u.share) })}>
       {u.days.map((d) => (
         <span
           key={d.date}
@@ -56,6 +59,10 @@ export function AppsView() {
   const [form, setForm] = useState<Partial<Portal> | null>(null);
   const [frame, setFrame] = useState<Portal | null>(null);
   const [words, setWords] = useState("");
+  const { opened, mark } = useOpened();
+  const usual = (q.data ?? []).filter((p) => opened[p.id]).sort((a, b) => opened[b.id]! - opened[a.id]!).slice(0, 6);
+  const open = (p: Portal) => (mark(p.id), void window.open(p.url, /^https?:/.test(p.url) ? "_blank" : "_self", "noopener"));
+  useDigits((n) => usual[n - 1] && open(usual[n - 1]!));
   const save = useSend(
     (p: Partial<Portal>) => {
       const body = { name: p.name, url: p.url, category: p.category || "Apps", healthUrl: p.healthUrl || "", description: p.description || "" };
@@ -105,61 +112,47 @@ export function AppsView() {
           onSubmit={(e) => {
             e.preventDefault();
             const first = [...groups.values()][0]?.[0];
-            if (words.trim() && first) window.open(first.url, /^https?:/.test(first.url) ? "_blank" : "_self", "noopener");
+            if (words.trim() && first) open(first);
           }}
         >
           <input className="field min-w-0 flex-1 basis-64 md:max-w-md" type="search" value={words} onChange={(e) => setWords(e.target.value)} placeholder={t("tower.apps.find")} aria-label={t("tower.apps.find")} />
           <p className="voice text-[17px] text-ivory-300">
-            {down ? <span className="text-crimson-400">{t("tower.apps.down", { n: down })}</span> : t("tower.apps.up")}
+            {down ? <span className="font-semibold text-crimson-400">{t(down === 1 ? "eng.app.down1" : "tower.apps.down", { n: down })}</span> : t("tower.apps.up")}
           </p>
+          <button type="button" className="pill-line ml-auto" disabled={!admin.open} onClick={() => setForm({ category: "Apps" })}>
+            {t("apps.add")}
+          </button>
         </form>
       )}
       {q.data.length > 0 && !groups.size && <p className="voice pb-10 text-lg text-ivory-300">{t("tower.log.none")}</p>}
-      {[...groups].map(([cat, list], i) => (
-        <section key={cat} className="mb-11">
-          <SectionTitle
-            action={
-              i === 0 && (
-                <button className="pill-line" disabled={!admin.open} onClick={() => setForm({ category: "Apps" })}>
-                  {t("apps.add")}
-                </button>
-              )
-            }
-          >
-            {cat}
-          </SectionTitle>
-          <ul className="shelf">
-            {list.map((p) => (
-              <li key={p.id} className="shelf-place group" data-off={p.online === false || undefined}>
-                <a
-                  href={p.url}
-                  target={/^https?:/.test(p.url) ? "_blank" : undefined}
-                  rel="noopener"
-                  className="shelf-thing"
-                  title={p.description || p.url.replace(/^\w+:\/\//, "")}
-                  onClick={(e) => {
-                    // Shift-click: inside Nocturne (works only for apps that allow it).
-                    if (e.shiftKey && /^https:/.test(p.url)) (e.preventDefault(), setFrame(p));
-                  }}
-                >
-                  <span className="shelf-icon">
-                    <Logo kind="app" name={p.name} hint={p.url} size={60} />
-                  </span>
-                  <span className="shelf-ledge" aria-hidden="true" />
-                  <span className="title mt-3 block truncate text-[16px] text-ivory-50">{p.name}</span>
-                  <span className="block truncate text-[13px] text-ivory-400">{p.description || p.url.replace(/^\w+:\/\//, "")}</span>
-                  <span className={`num mt-0.5 block text-[13px] ${p.online === false ? "font-semibold text-crimson-400" : "text-ivory-500"}`}>{p.online === false ? t("apps.offline") : p.ms !== null ? `${p.ms} ms` : "\u00a0"}</span>
-                  <UptimeStrip u={uptime?.find((u) => u.id === p.id)} />
-                </a>
-                <button className="absolute -top-1 right-0 grid size-10 place-items-center text-ivory-500 hover:text-ivory-100 disabled:opacity-0 md:opacity-0 md:focus-visible:opacity-100 md:group-hover:opacity-100" disabled={!admin.open} onClick={() => setForm(p)} aria-label={t("apps.editName", { name: p.name })}>
-                  <Icon name="more" className="size-5" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
-      <p className="text-[13px] text-ivory-500">{t("apps.shiftHint")}</p>
+      {groups.size > 0 && (
+        <div className="e-facade">
+          {!seek && usual.length > 0 && (
+            <section className="e-storey" style={{ "--n": 9 } as CSSProperties}>
+              <div className="e-storey-name">
+                <h2 className="title text-[19px] text-ivory-50">{t("eng.app.usual")}</h2>
+                <p className="text-[13px] leading-snug text-ivory-300 max-md:hidden">{t("eng.app.keys", { n: usual.length })}</p>
+              </div>
+              <ul className="e-wins">
+                {usual.map((p, i) => (
+                  <Window key={p.id} p={p} n={i + 1} onOpen={mark} onFrame={setFrame} onEdit={admin.open ? setForm : undefined} />
+                ))}
+              </ul>
+            </section>
+          )}
+          {[...groups].map(([cat, list]) => (
+            <section key={cat} className="e-storey" style={{ "--n": Math.min(8, list.length) } as CSSProperties}>
+              <h2 className="e-storey-name title text-[19px] text-ivory-50">{cat}</h2>
+              <ul className="e-wins">
+                {list.map((p) => (
+                  <Window key={p.id} p={p} u={uptime?.find((u) => u.id === p.id)} onOpen={mark} onFrame={setFrame} onEdit={admin.open ? setForm : undefined} />
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      )}
+      <p className="mt-5 text-[13px] text-ivory-400 max-md:hidden">{t("apps.shiftHint")}</p>
       {form && (
         <Dialog
           title={form.id ? t("apps.editName", { name: form.name ?? "" }) : t("apps.add")}
@@ -188,6 +181,53 @@ export function AppsView() {
         </Dialog>
       )}
     </>
+  );
+}
+
+/** One app, one window: pressed, it opens. */
+function Window({ p, u, n, onOpen, onFrame, onEdit }: { p: Portal; u?: PortalUptime; n?: number; onOpen: (id: string) => void; onFrame: (p: Portal) => void; onEdit?: (p: Portal) => void }) {
+  const t = useT();
+  const web = /^https?:/.test(p.url);
+  const menu = useMenu(
+    (): MenuEntry[] => [
+      { label: t("eng.app.open"), icon: "external", run: () => (onOpen(p.id), void window.open(p.url, web ? "_blank" : "_self", "noopener")) },
+      ...(/^https:/.test(p.url) ? [{ label: t("eng.app.inside"), icon: "server" as const, run: () => onFrame(p) }] : []),
+      { label: t("eng.app.copy"), icon: "link", run: () => void copyText(p.url, t("eng.app.copied")) },
+      ...(onEdit ? [{ label: t("eng.app.edit"), icon: "settings" as const, run: () => onEdit(p) }] : []),
+    ],
+    p.name,
+  );
+  return (
+    <li className="group relative min-w-0" {...menu}>
+      <a
+        href={p.url}
+        target={web ? "_blank" : undefined}
+        rel="noopener"
+        className="e-window"
+        title={p.description || p.url.replace(/^\w+:\/\//, "")}
+        onClick={(e) => {
+          onOpen(p.id);
+          // Shift-click: inside Nocturne (works only for apps that allow it).
+          if (e.shiftKey && /^https:/.test(p.url)) (e.preventDefault(), onFrame(p));
+        }}
+      >
+        <span className="relative mx-auto block w-full max-w-28">
+          <WindowArt on={p.online} />
+          <span className="e-window-logo">
+            <Logo kind="app" name={p.name} hint={p.url} size={44} />
+          </span>
+          {n && <span className="e-window-key max-md:hidden">{n}</span>}
+        </span>
+        <span className="mt-2 block truncate text-center text-[15px] font-semibold text-ivory-50">{p.name}</span>
+        {n ? null : <span className={`num block truncate text-center text-[13px] ${p.online === false ? "font-semibold text-crimson-400" : "text-ivory-300"}`}>{p.online === false ? t("apps.offline") : p.ms !== null ? `${p.ms} ms` : "\u00a0"}</span>}
+        <UptimeStrip u={u} />
+      </a>
+      {onEdit && !n && (
+        <button className="absolute -right-1 -top-2 grid size-10 place-items-center text-ivory-300 hover:text-ivory-50 md:opacity-0 md:focus-visible:opacity-100 md:group-hover:opacity-100" onClick={() => onEdit(p)} aria-label={t("apps.editName", { name: p.name })}>
+          <Icon name="more" className="size-5" />
+        </button>
+      )}
+    </li>
   );
 }
 

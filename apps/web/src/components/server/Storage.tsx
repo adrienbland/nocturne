@@ -6,8 +6,9 @@ import { useT } from "../../i18n";
 import { api } from "../../lib/api";
 import { copyText } from "../../lib/menu";
 import { Icon } from "../Icon";
-import { Dialog, Empty, Field, LoadError, Meter, SectionTitle, Skeleton } from "../ui";
+import { Dialog, Empty, Field, FlipList, LoadError, SectionTitle, Skeleton } from "../ui";
 import { bytes, useAdmin } from "./admin";
+import { Pail } from "./engine/Facade";
 import { Confirm, useSend } from "./kit";
 
 /** The home S3: one bucket per use, each opened by its own key. */
@@ -38,6 +39,8 @@ export function StorageView() {
   const url = s.endpoint ? `http://${host}:${s.endpoint.port}` : "";
   const env = (b: Pick<NewBucket, "name" | "accessKeyId" | "secretAccessKey">) =>
     [`S3_ENDPOINT=${url}`, `S3_REGION=${s.endpoint?.region ?? "garage"}`, `S3_BUCKET=${b.name}`, `S3_ACCESS_KEY_ID=${b.accessKeyId}`, `S3_SECRET_ACCESS_KEY=${b.secretAccessKey}`, "S3_FORCE_PATH_STYLE=true"].join("\n");
+  const most = Math.max(1, ...s.buckets.filter((b) => !b.maxBytes).map((b) => b.bytes)) * 1.25;
+  const code = `const s3 = new S3Client({\n  endpoint: "${url}",\n  region: "${s.endpoint?.region}",\n  forcePathStyle: true,\n  credentials: { accessKeyId, secretAccessKey },\n});`;
   return (
     <>
       <p className="voice mb-8 max-w-[56ch] text-lg text-ivory-200">{t("watch.s3.lead")}</p>
@@ -50,35 +53,51 @@ export function StorageView() {
       >
         {t("watch.s3.buckets")}
       </SectionTitle>
-      <ul className="mb-12">
-        {s.buckets.map((b) => (
-          <li key={b.id} className="row flex items-center gap-4 py-3.5">
-            <span className="min-w-0 flex-1">
-              <span className="title block truncate text-[17px] text-ivory-50">
-                {b.name}
-                {b.backups && <span className="ml-3 font-sans text-[13px] font-normal text-ivory-400">{t("watch.s3.backups")}</span>}
-              </span>
-              <span className="num mt-0.5 block text-sm text-ivory-400">
-                {b.objects ? t("watch.s3.line", { n: b.objects.toLocaleString(), s: bytes(b.bytes) }) : t("watch.s3.empty")}
-                {b.maxBytes ? ` ${t("watch.s3.of", { s: bytes(b.maxBytes) })}` : ""}
-                {b.keys.length > 0 && <span className="text-ivory-500 max-sm:hidden">, {t("watch.s3.key", { k: b.keys.map((k) => k.name).join(", ") })}</span>}
-              </span>
-              {b.maxBytes && <Meter className="mt-2 h-1.5 max-w-xs" value={b.bytes / b.maxBytes} label={b.name} tone="ivory" />}
-            </span>
-            {!b.backups && !b.objects && (
-              <button className="grid size-10 place-items-center text-ivory-500 hover:text-ivory-100 disabled:opacity-30" disabled={!admin.open} aria-label={t("watch.s3.remove")} onClick={() => setDrop(b)}>
-                <Icon name="trash" className="size-5" />
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
+      <FlipList as="ul" className="e-pails mb-14">
+        {s.buckets.map((b) => {
+          const share = b.maxBytes ? b.bytes / b.maxBytes : b.bytes / most;
+          const tight = !!b.maxBytes && share > 0.9;
+          return (
+            <li key={b.id} className="min-w-0">
+              <Pail id={b.id} level={share} bound={!!b.maxBytes} sealed={b.backups} />
+              <div className="e-plank" aria-hidden="true" />
+              <div className="flex items-start gap-2 pr-2 pt-3">
+                <div className="min-w-0 flex-1">
+                  <h3 className="title truncate text-[17px] text-ivory-50">{b.name}</h3>
+                  <p className={`num text-[15px] ${tight ? "font-semibold text-crimson-400" : "text-ivory-100"}`}>
+                    {b.objects ? bytes(b.bytes) : t("watch.s3.empty")}
+                    {b.maxBytes ? ` ${t("watch.s3.of", { s: bytes(b.maxBytes) })}` : ""}
+                  </p>
+                  <p className="text-[13px] leading-snug text-ivory-300">
+                    {b.backups ? t("watch.s3.backups") : b.maxBytes ? "" : t("eng.s3.noMax")}
+                    {b.objects > 0 && <span className="num block">{t("eng.s3.files", { n: b.objects.toLocaleString() })}</span>}
+                    {b.keys.length > 0 && <span className="block truncate">{t("watch.s3.key", { k: b.keys.map((k) => k.name).join(", ") })}</span>}
+                  </p>
+                </div>
+                {!b.backups && !b.objects && (
+                  <button className="grid size-10 shrink-0 place-items-center text-ivory-300 hover:text-ivory-50 disabled:opacity-30" disabled={!admin.open} aria-label={`${t("watch.s3.remove")} ${b.name}`} onClick={() => setDrop(b)}>
+                    <Icon name="trash" className="size-5" />
+                  </button>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </FlipList>
       {s.endpoint && (
         <section>
-          <SectionTitle>{t("watch.s3.how")}</SectionTitle>
+          <SectionTitle
+            action={
+              <button className="pill-line" onClick={() => void copyText(code, t("eng.s3.copied"))}>
+                {t("eng.s3.copy")}
+              </button>
+            }
+          >
+            {t("watch.s3.how")}
+          </SectionTitle>
           <p className="mb-3 text-[15px] text-ivory-300">{t("watch.s3.howLead")}</p>
           <pre className="panel-quiet scrollbar-thin max-w-3xl overflow-x-auto p-4 font-mono text-[13px] leading-relaxed text-ivory-200">
-            {`const s3 = new S3Client({\n  endpoint: "${url}",\n  region: "${s.endpoint.region}",\n  forcePathStyle: true,\n  credentials: { accessKeyId, secretAccessKey },\n});`}
+            {code}
           </pre>
         </section>
       )}

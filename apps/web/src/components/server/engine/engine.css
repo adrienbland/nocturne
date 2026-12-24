@@ -1779,3 +1779,199 @@
     transform: scaleX(0.6);
   }
 }
+
+/* The tower from outside: a storey a family, a window an app. */
+.e-facade {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  padding: 9px;
+  border: 2px solid #0c0b0d;
+  border-radius: 6px;
+  background: linear-gradient(#5a5862, #3a3941 40%, #2c2b32);
+  box-shadow: 0 0 0 1px rgb(var(--ivory-100) / 0.12);
+}
+.e-storey {
+  flex: 1 1 100%;
+  min-width: 0;
+  padding: 1.25rem 1rem 1.5rem;
+  background:
+    linear-gradient(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.42)),
+    repeating-linear-gradient(0deg, transparent 0 31px, rgb(0 0 0 / 0.36) 31px 33px),
+    repeating-linear-gradient(90deg, transparent 0 93px, rgb(0 0 0 / 0.22) 93px 95px),
+    #2b2a31;
+  box-shadow: 0 0 0 2px #0c0b0d;
+}
+.e-storey-name {
+  margin-bottom: 1.1rem;
+}
+.e-wins {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.5rem 0.75rem;
+}
+.e-window {
+  display: block;
+  border-radius: 8px;
+  transition: transform 0.2s var(--ease);
+}
+.e-window:active {
+  transform: scale(0.96);
+}
+.e-win {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.e-win-light {
+  opacity: 0.62;
+  transition: opacity 0.25s;
+}
+.e-win[data-on="no"] .e-win-light {
+  opacity: 0;
+}
+.e-window-logo {
+  position: absolute;
+  left: 50%;
+  bottom: 18%;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 3px 3px rgb(20 8 0 / 0.55));
+  transition: transform 0.25s var(--ease);
+}
+.e-window-key {
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 20px;
+  margin-left: -11px;
+  border: 2px solid #1f1709;
+  border-radius: 4px;
+  background: linear-gradient(#e4cf9f, #a98d5d);
+  font-size: 12px;
+  font-weight: 700;
+  color: #1f1709;
+}
+@media (hover: hover) {
+  .e-window:hover .e-win-light {
+    opacity: 1;
+  }
+  .e-win[data-on="no"] .e-win-light {
+    opacity: 0 !important;
+  }
+  .e-window:hover .e-window-logo {
+    transform: translate(-50%, -5px) scale(1.08);
+  }
+}
+@media (min-width: 768px) {
+  .e-storey {
+    flex: var(--n) 1 calc(var(--n) * 128px + 3rem);
+    padding: 1.4rem 1.5rem 1.6rem;
+  }
+  .e-storey-name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 1rem;
+  }
+  .e-wins {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.5rem 1rem;
+  }
+  .e-wins > li {
+    width: 112px;
+  }
+}
+
+/* Levers and wheels of the services. */
+.e-lever {
+  align-self: start;
+  width: 56px;
+  flex-shrink: 0;
+  border-radius: 8px;
+}
+.e-lever svg {
+  display: block;
+  width: 100%;
+}
+.e-lever:disabled {
+  opacity: 0.55;
+}
+.e-lever-arm {
+  transform-origin: 28px 42px;
+  transform: scaleY(-1);
+  transition: transform 0.32s cubic-bezier(0.5, 0, 0.3, 1.35);
+}
+.e-lever[aria-checked="true"] .e-lever-arm {
+  transform: none;
+}
+.e-lever:active:not(:disabled) .e-lever-arm {
+  transform: scaleY(0.15);
+}
+.e-lever-lamp {
+  opacity: 0.12;
+  transition: opacity 0.2s 0.15s;
+}
+.e-lever[aria-checked="true"] .e-lever-lamp {
+  opacity: 1;
+}
+.e-mesh {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.e-mesh-two {
+  transition: transform 0.8s cubic-bezier(0.5, 0, 0.3, 1.3);
+}
+.e-mesh:not([data-state="synced"]) .e-mesh-two {
+  transform: translate(9px, 9px) rotate(14deg);
+  transform-origin: 72px 40px;
+}
+
+/* The buckets of the store, on their plank. */
+.e-pails {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2.25rem 0;
+}
+.e-pail {
+  display: block;
+  width: min(72%, 150px);
+  margin-inline: auto;
+  overflow: visible;
+}
+.e-pail-water {
+  transition: transform 1s cubic-bezier(0.4, 0, 0.3, 1);
+}
+.e-pail-arc {
+  transform-origin: 70px 32px;
+  transition: transform 0.3s var(--ease);
+}
+.e-plank {
+  height: 12px;
+  border-block: 2px solid #140c06;
+  background: linear-gradient(#8a5f3c, #573721);
+}
+@keyframes e-wave {
+  to {
+    transform: translateX(-14px);
+  }
+}
+@media (hover: hover) {
+  li:hover > .e-pail .e-pail-arc {
+    transform: rotate(-9deg);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-present] li:hover > .e-pail .e-pail-wave {
+    animation: e-wave 0.9s ease-in-out infinite alternate;
+  }
+}
+@media (min-width: 768px) {
+  .e-pails {
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  }
+}

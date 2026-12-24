@@ -7,11 +7,12 @@ import { api } from "../../lib/api";
 import { toast } from "../../lib/menu";
 import { Icon } from "../Icon";
 import { Logo } from "../Logo";
-import { Empty, LoadError, PlusIcon, SectionTitle, Skeleton, Switch, SwitchRow } from "../ui";
+import { Empty, LoadError, PlusIcon, SectionTitle, Skeleton, SwitchRow } from "../ui";
 import { useAdmin } from "./admin";
 import { Impact } from "./docker/common";
 import { NewService, ServiceSheet } from "./docker/Service";
-import { Confirm, Jobs, StateDot, useAgo, useSend } from "./kit";
+import { Lever, Mesh } from "./engine/Facade";
+import { Confirm, Jobs, useAgo, useSend } from "./kit";
 
 /** Services described in Git: the repository says what must run, this page shows the gap and closes it. */
 
@@ -54,7 +55,10 @@ export function StacksView() {
       </>
     );
   const gap = stacks.filter((s) => s.state === "drift" || s.state === "extra").length;
+  const ill = (s: Stack) => s.state === "drift" || s.state === "extra" || s.state === "error" || s.missing.length > 0;
   const cats = [...new Set(stacks.map((s) => s.category))].sort((a, b) => a.localeCompare(b));
+  // What needs a hand comes before every family.
+  const groups = [["", stacks.filter(ill)] as const, ...cats.map((c) => [c, stacks.filter((s) => s.category === c && !ill(s))] as const)].filter(([, l]) => l.length);
   return (
     <>
       <p className="voice mb-6 max-w-[42ch] text-[clamp(1.2rem,2.2vw,1.6rem)] text-ivory-100">{gap ? t(gap > 1 ? "server.s.gapN" : "server.s.gap1", { n: gap }) : t("server.s.ok")}</p>
@@ -66,59 +70,13 @@ export function StacksView() {
         {!admin.open && <span className="text-[13px] text-ivory-500">{t("server.needAdmin")}</span>}
       </div>
       <Jobs onDone={() => void q.refetch()} />
-      {cats.map((cat) => (
-        <section key={cat} className="mb-9">
-          <h3 className="mb-1 text-sm font-medium text-ivory-400">{cat}</h3>
-          <ul>
-            {stacks
-              .filter((s) => s.category === cat)
-              .map((s) => (
-                <li key={s.name} className="row flex gap-4 py-4">
-                  <Logo kind="app" name={s.title} hint={s.services.map((x) => x.name).join(" ")} size={36} pick className="self-start" />
-                  <div className="min-w-0 flex-1">
-                    <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <button className="title text-left text-lg text-ivory-50 underline-offset-4 hover:underline" onClick={() => show(s.name)}>
-                        {s.title}
-                      </button>
-                      <span className={`flex items-center gap-2 text-sm ${s.state === "error" || s.state === "drift" ? "text-ember-400" : "text-ivory-400"}`}>
-                        <StateDot tone={s.state === "synced" ? "on" : s.state === "off" ? "off" : s.state === "error" ? "bad" : "wait"} />
-                        {t(STATE[s.state])}
-                      </span>
-                    </p>
-                    <p className="mt-1 max-w-[60ch] text-[15px] leading-relaxed text-ivory-300">{s.about}</p>
-                    {s.note && <p className="mt-1.5 max-w-[60ch] text-[13px] leading-relaxed text-ivory-500">{s.note}</p>}
-                    {s.error && <p className="mt-2 break-words font-mono text-xs text-crimson-400">{s.error}</p>}
-                    {s.missing.length > 0 && <p className="mt-2 text-sm text-ember-400">{t("server.s.missing", { file: `${s.name}/.env`, keys: s.missing.join(", ") })}</p>}
-                    {(s.state === "drift" || s.state === "extra") && (
-                      <ul className="mt-2 space-y-0.5 text-[13px] text-ivory-400">
-                        {s.services
-                          .filter((x) => x.sync !== "ok" || x.state !== "running")
-                          .map((x) => (
-                            <li key={x.name}>
-                              {x.name} : {t(x.sync === "drift" ? "server.s.changed" : x.sync === "removed" ? "server.s.removed" : x.state === "paused" ? "server.c.paused" : "server.s.absent")}
-                            </li>
-                          ))}
-                      </ul>
-                    )}
-                    <p className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
-                        {s.enabled && s.url && (
-                          <a className="link text-ivory-100" href={s.url} target="_blank" rel="noopener">
-                            {t("server.s.open")}
-                          </a>
-                        )}
-                        <button className="link" onClick={() => show(s.name)}>
-                          {t("dk.sv.edit")}
-                        </button>
-                        {s.enabled && (
-                          <button className="link" disabled={!admin.open || run.isPending} onClick={() => run.mutate({ name: s.name, action: "update" })}>
-                            {t("server.s.update")}
-                          </button>
-                        )}
-                    </p>
-                  </div>
-                  <Switch label={s.title} checked={s.enabled} disabled={!admin.open || run.isPending} onChange={(on) => (on ? run.mutate({ name: s.name, action: "enable" }) : setOff(s))} />
-                </li>
-              ))}
+      {groups.map(([cat, list]) => (
+        <section key={cat || "care"} className="mb-11">
+          <h2 className="title mb-4 text-[19px] text-ivory-50">{cat || t("eng.sv.care")}</h2>
+          <ul className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-2">
+            {list.map((s) => (
+              <Plate key={s.name} s={s} off={!admin.open || run.isPending} onShow={() => show(s.name)} onUpdate={() => run.mutate({ name: s.name, action: "update" })} onTurn={(on) => (on ? run.mutate({ name: s.name, action: "enable" }) : setOff(s))} />
+            ))}
           </ul>
         </section>
       ))}
@@ -148,5 +106,58 @@ export function StacksView() {
       {maker}
       {open && stacks.some((s) => s.name === open) && <ServiceSheet key={open} name={open} swap={from && to ? { from, to } : undefined} onClose={() => show(null)} />}
     </>
+  );
+}
+
+/** A service on its plate: what Git says and what runs, wheel against wheel, and the lever that turns it on. */
+function Plate({ s, off, onShow, onUpdate, onTurn }: { s: Stack; off: boolean; onShow: () => void; onUpdate: () => void; onTurn: (on: boolean) => void }) {
+  const t = useT();
+  const wrong = s.state === "error" ? "text-crimson-400" : s.state === "drift" || s.state === "extra" ? "text-ember-400" : "text-ivory-300";
+  return (
+    <li className="panel grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 p-5 sm:grid-cols-[5.5rem_minmax(0,1fr)_auto]">
+      <div className="max-sm:hidden">
+        <Mesh state={s.state} />
+      </div>
+      <div className="min-w-0">
+        <div className="flex items-center gap-3">
+          <Logo kind="app" name={s.title} hint={s.services.map((x) => x.name).join(" ")} size={30} pick />
+          <button className="title min-w-0 text-left text-lg leading-tight text-ivory-50 underline-offset-4 hover:underline" onClick={onShow}>
+            {s.title}
+          </button>
+        </div>
+        <p className={`mt-1.5 text-sm font-medium ${wrong}`}>{t(STATE[s.state])}</p>
+        <p className="mt-1 max-w-[52ch] text-[15px] leading-relaxed text-ivory-200">{s.about}</p>
+        {s.note && <p className="mt-1 max-w-[52ch] text-[13px] leading-relaxed text-ivory-400">{s.note}</p>}
+        {s.error && <p className="mt-2 break-words font-mono text-xs text-crimson-400">{s.error}</p>}
+        {s.missing.length > 0 && <p className="mt-2 text-sm text-ember-400">{t("server.s.missing", { file: `${s.name}/.env`, keys: s.missing.join(", ") })}</p>}
+        {(s.state === "drift" || s.state === "extra") && (
+          <ul className="mt-2 space-y-0.5 text-[13px] text-ivory-300">
+            {s.services
+              .filter((x) => x.sync !== "ok" || x.state !== "running")
+              .map((x) => (
+                <li key={x.name}>
+                  {x.name} : {t(x.sync === "drift" ? "server.s.changed" : x.sync === "removed" ? "server.s.removed" : x.state === "paused" ? "server.c.paused" : "server.s.absent")}
+                </li>
+              ))}
+          </ul>
+        )}
+        <p className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1">
+          {s.enabled && s.url && (
+            <a className="link tap text-ivory-100" href={s.url} target="_blank" rel="noopener">
+              {t("server.s.open")}
+            </a>
+          )}
+          <button className="link tap" onClick={onShow}>
+            {t("dk.sv.edit")}
+          </button>
+          {s.enabled && (
+            <button className="link tap" disabled={off} onClick={onUpdate}>
+              {t("server.s.update")}
+            </button>
+          )}
+        </p>
+      </div>
+      <Lever label={s.title} checked={s.enabled} disabled={off} onChange={onTurn} />
+    </li>
   );
 }

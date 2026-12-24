@@ -49,6 +49,15 @@ export function EngineInk() {
           <stop offset=".34" stopColor="#fff" stopOpacity=".02" />
           <stop offset="1" stopColor="#000" stopOpacity=".56" />
         </linearGradient>
+        <radialGradient id="e-window" cx=".5" cy=".62" r=".7">
+          <stop offset="0" stopColor="#ffe0a0" />
+          <stop offset=".5" stopColor="#e9a552" />
+          <stop offset="1" stopColor="#9b5a26" />
+        </radialGradient>
+        <linearGradient id="e-water" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stopColor="#6fb3c2" />
+          <stop offset="1" stopColor="#24505f" />
+        </linearGradient>
         <radialGradient id="e-warm">
           <stop offset="0" stopColor="#ffd58a" stopOpacity=".9" />
           <stop offset=".45" stopColor="#f0a24c" stopOpacity=".34" />
