@@ -1,0 +1,235 @@
+/* The rooms (Room.tsx). One window, a few plates that slide behind it: transforms only. */
+.room {
+  position: relative;
+  overflow: hidden;
+  /* the room goes up behind the top bar */
+  margin-top: calc(-1 * var(--topbar-h));
+  background: #0b0b0d;
+  color: rgb(var(--ivory-100));
+  isolation: isolate;
+  contain: layout paint style;
+}
+.room-view {
+  position: absolute;
+  inset: 0;
+  --lean: 0;
+}
+.room-layer {
+  position: absolute;
+  inset: 0;
+  transform: translate3d(calc(var(--x) + var(--lean) * var(--d) * 14px), 0, 0);
+  transition: transform 0.42s cubic-bezier(0.3, 0.7, 0.2, 1);
+  pointer-events: none;
+}
+.room-drift {
+  position: absolute;
+  inset: 0;
+}
+/* Scrolling, the far things stay a little behind: done by the browser itself, no script. */
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .room-drift {
+      animation: room-drift linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 364px;
+    }
+  }
+}
+@keyframes room-drift {
+  to {
+    transform: translate3d(0, calc((1 - var(--d)) * 90px), 0);
+  }
+}
+.room-plate {
+  position: absolute;
+  bottom: 0;
+}
+.room-plate > canvas {
+  display: block;
+  max-width: none;
+}
+/* Words are read over the drawing: the left of a spot is in the shade. */
+.room-shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, rgb(11 11 13 / 0.93), rgb(11 11 13 / 0.78) 30%, transparent 56%),
+    linear-gradient(180deg, rgb(11 11 13 / 0.75), transparent 5.5rem);
+}
+.room-full .room-shade {
+  background: linear-gradient(180deg, rgb(11 11 13 / 0.6), transparent 5rem);
+}
+/* the ledge the page begins under */
+.room::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 3px;
+  background: linear-gradient(#0b0b0d 0 1px, rgb(242 237 227 / 0.3) 1px 2px, #0b0b0d 2px);
+  pointer-events: none;
+}
+.room-words {
+  position: absolute;
+  inset: var(--topbar-h) 0 0 0;
+  margin-inline: auto;
+  max-width: 1280px;
+  padding: 0 1rem 0.9rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+.room-words > div > * {
+  pointer-events: none;
+}
+.room-words :is(a, button, input, select, [data-act]) {
+  pointer-events: auto;
+}
+.room-words > div:not(:empty) + .room-name {
+  display: none;
+}
+.room-name {
+  font-size: clamp(1.9rem, 4.6vw, 3.5rem);
+}
+@media (min-width: 768px) {
+  .room-words {
+    padding: 0 2.5rem 1.6rem;
+  }
+}
+
+/* ── What can be named and opened ── */
+.room-thing {
+  position: absolute;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.room-thing::before {
+  /* the finger gets its 40 px */
+  content: "";
+  position: absolute;
+  inset: min(0px, calc((100% - 40px) / 2));
+}
+.room-thing:focus-visible {
+  outline: 2px solid rgb(var(--crimson-400));
+  outline-offset: 5px;
+}
+.room-tag {
+  position: absolute;
+  z-index: 5;
+  bottom: calc(100% + 9px);
+  left: 50%;
+  width: max-content;
+  max-width: 15rem;
+  padding: 0.4rem 0.65rem 0.45rem;
+  border-radius: 3px;
+  background: #17171a;
+  box-shadow:
+    inset 0 1px 0 rgb(242 237 227 / 0.32),
+    0 0 0 1px rgb(242 237 227 / 0.1),
+    0 8px 18px rgb(0 0 0 / 0.55);
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: left;
+  opacity: 0;
+  transform: translate(-50%, 4px);
+  transition:
+    opacity 0.14s,
+    transform 0.16s var(--ease);
+  pointer-events: none;
+}
+.room-thing[data-side="start"] .room-tag {
+  left: 0;
+  transform: translate(0, 4px);
+}
+.room-thing[data-side="end"] .room-tag {
+  left: auto;
+  right: 0;
+  transform: translate(0, 4px);
+}
+.room-thing:is(:hover, :focus-visible) {
+  z-index: 4;
+}
+.room-thing:is(:hover, :focus-visible) .room-tag {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.room-thing:is([data-side="start"], [data-side="end"]):is(:hover, :focus-visible) .room-tag {
+  transform: none;
+}
+
+/* ── The balcony ── */
+.room-moon {
+  border-radius: 50%;
+}
+.room-moon .room-tag {
+  bottom: auto;
+  top: 58%;
+}
+.room-bell > svg {
+  transform-origin: 50% 0;
+  transition: transform 0.5s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+.room-bell:hover > svg {
+  transform: rotate(9deg);
+}
+/* A tag that stays inside what it names. */
+.room-flat .room-tag,
+.room-wheel .room-tag {
+  bottom: auto;
+  top: 50%;
+}
+
+/* ── The tower ── */
+.room-wheel {
+  border-radius: 50%;
+}
+.room-turn {
+  position: absolute;
+  inset: 0;
+  transform: rotate(calc(var(--a) + var(--n) * var(--step)));
+  /* the tooth goes a little too far, and settles */
+  transition: transform 0.34s cubic-bezier(0.3, 1.7, 0.5, 1);
+}
+.room-wheel:hover svg {
+  filter: brightness(1.35);
+}
+.room-smoke {
+  position: absolute;
+  left: calc(50% - 30px);
+  bottom: 62%;
+  width: 60px;
+  height: 90px;
+  pointer-events: none;
+}
+
+/* ── The date, standing in the sky over the rail ── */
+.room-full .room-words {
+  justify-content: flex-start;
+  padding-top: 0.6rem;
+}
+.room-full:has(.room-low-words) .room-words {
+  justify-content: flex-end;
+}
+@media (min-width: 768px) {
+  .room-full .room-words {
+    padding-top: 0.9rem;
+  }
+}
+/* the pages of the space are written across the top of the room */
+@media (max-width: 767px) {
+  .room .room-shade {
+    background: linear-gradient(180deg, rgb(11 11 13 / 0.86) 5rem, transparent 8.5rem);
+  }
+  .room:not(.room-full) .room-shade,
+  .room-full:has(.room-low-words) .room-shade {
+    background:
+      linear-gradient(180deg, rgb(11 11 13 / 0.86) 5rem, transparent 8.5rem),
+      linear-gradient(0deg, rgb(11 11 13 / 0.88), transparent 5.5rem);
+  }
+}
+/* lanterns in a row under one name, on a phone */
+.room-lanterns {
+  display: flex;
+  justify-content: space-between;
+}

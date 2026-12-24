@@ -97,7 +97,7 @@ function AddBlock() {
             type="button"
             aria-pressed={kind === k}
             onClick={() => setKind(k)}
-            className={`h-10 rounded-full px-3.5 text-[13px] transition-colors md:h-9 ${kind === k ? "bg-ivory-100 font-semibold text-ink-950" : "text-ivory-300 shadow-[inset_0_0_0_1px_#3F3F46] hover:text-ivory-50"}`}
+            className={`h-10 rounded-key px-3.5 text-[13px] transition-colors md:h-9 ${kind === k ? "bg-ivory-100 font-semibold text-ink-950" : "text-ivory-300 shadow-[inset_0_0_0_1px_#3F3F46] hover:text-ivory-50"}`}
           >
             {t(`day.kind.${k}`)}
           </button>

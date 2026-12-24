@@ -39,7 +39,7 @@ export function Verbs({ language, onStart }: { language: LearnLanguage; onStart:
               if (!n.delete(x.id)) n.add(x.id);
               setPicked(n);
             }}
-            className={`h-10 rounded-full px-4 text-sm font-medium transition-colors ${on.has(x.id) ? "bg-ivory-100 text-ink-950" : "text-ivory-300 shadow-[inset_0_0_0_1px_#3F3F46] hover:text-ivory-50"}`}
+            className={`h-10 rounded-key px-4 text-sm font-medium transition-colors ${on.has(x.id) ? "bg-ivory-100 text-ink-950" : "text-ivory-300 shadow-[inset_0_0_0_1px_#3F3F46] hover:text-ivory-50"}`}
           >
             {x.name}
           </button>

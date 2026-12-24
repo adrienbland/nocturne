@@ -15,6 +15,8 @@
     color-scheme: dark;
     --sidebar-w: 15.5rem;
     /* Phone: height of the bottom bar, for what floats above it. */
+    /* What the top bar takes, the pages of the space included on a phone. */
+    --topbar-h: calc(6.25rem + env(safe-area-inset-top));
     --bar-h: calc(4rem + env(safe-area-inset-bottom));
     /* The one light (lib/sky.ts writes these three). */
     --moon-light: rgb(242 237 227 / 0.08);
@@ -22,6 +24,11 @@
     --sky-x: 30vw;
     --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
     --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .95 0 0 0 0 .93 0 0 0 0 .89 0 0 0 .55 -.18'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.16'/%3E%3C/svg%3E");
+  }
+  @media (min-width: 768px) {
+    :root {
+      --topbar-h: 4rem;
+    }
   }
   html {
     -webkit-text-size-adjust: 100%;
@@ -105,9 +112,33 @@
   }
 }
 
+/* Stone: the page itself, courses of large blocks one feels more than one sees. */
+#page {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='256'%3E%3Cg fill='none' stroke='%23000' stroke-opacity='.42'%3E%3Cpath d='M0 .5h520M0 64.500h520M0 128.500h520M0 192.500h520M118.500 0v64M330.500 0v64M36.500 64v64M242.500 64v64M446.500 64v64M160.500 128v64M382.500 128v64M70.500 192v64M290.500 192v64M476.500 192v64'/%3E%3C/g%3E%3Cg fill='none' stroke='%23f2ede3' stroke-opacity='.042'%3E%3Cpath d='M0 1.500h520M0 65.500h520M0 129.500h520M0 193.500h520M119.500 2v62M331.500 2v62M37.500 66v62M243.500 66v62M447.500 66v62M161.500 130v62M383.500 130v62M71.500 194v62M291.500 194v62M477.500 194v62'/%3E%3C/g%3E%3C/svg%3E") 0 300px / 520px 256px;
+}
+:root[data-theme="ivory"] #page {
+  background: none;
+}
+
 /* The names only exist during a change: they would otherwise trap what floats above the page. */
-:root.vt #main {
+:root.vt #page {
   view-transition-name: page;
+}
+/* Inside a space the room stays: the eye walks along the wall while the page changes under it. */
+:root.vt:not(.vt-passage) .room {
+  view-transition-name: room;
+}
+::view-transition-group(room) {
+  animation-duration: 0.42s;
+}
+::view-transition-old(room) {
+  display: none;
+}
+::view-transition-new(room) {
+  animation: none;
+  height: 100%;
+  object-fit: none;
+  object-position: 0 100%;
 }
 :root.vt .topbar {
   view-transition-name: topbar;
@@ -246,50 +277,66 @@
     padding-bottom: 0.12em;
   }
 
-  /* ── Pills: the only button style. The edge under the button disappears when it is pressed. ── */
+  /* ── Keys: the only button style. Struck metal on a thick edge, which disappears under the finger. ── */
   .pill {
-    @apply inline-flex items-center justify-center gap-2 rounded-full px-4 h-9 text-sm font-semibold whitespace-nowrap select-none disabled:opacity-40 disabled:pointer-events-none;
+    @apply inline-flex items-center justify-center gap-2 rounded-key px-4 h-9 text-sm font-semibold whitespace-nowrap select-none disabled:opacity-40 disabled:pointer-events-none;
+    font-stretch: 106%;
     transition:
       background-color 0.15s,
-      border-color 0.15s,
       color 0.15s,
       box-shadow 0.12s,
       transform 0.12s var(--ease);
   }
-  .pill:active,
-  .pill-ghost:active,
-  .pill-line:active {
-    transform: scale(0.97);
-  }
   .pill-red {
     @apply pill bg-crimson-500 text-white hover:bg-[#e02f46] disabled:bg-transparent disabled:text-ivory-500 disabled:opacity-100;
+    background-image: linear-gradient(rgb(255 255 255 / 0.1), rgb(0 0 0 / 0.12));
     box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.22),
-      0 2px 0 #7c1423;
+      inset 0 1px 0 rgb(255 255 255 / 0.4),
+      inset 0 0 0 1px rgb(0 0 0 / 0.18),
+      0 3px 0 #7c1423;
   }
   .pill-ivory {
     @apply pill bg-ivory-100 text-ink-950 hover:bg-white;
-    box-shadow: 0 2px 0 #a8a192;
+    background-image: linear-gradient(transparent, rgb(0 0 0 / 0.07));
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.8),
+      0 3px 0 #a8a192;
   }
   .pill-red:active,
   .pill-ivory:active {
-    transform: translateY(2px);
+    transform: translateY(3px);
     box-shadow:
       inset 0 1px 0 rgb(255 255 255 / 0.1),
       0 0 0 transparent;
   }
   .pill-red:disabled {
+    background-image: none;
     box-shadow: inset 0 0 0 1px theme("colors.ink.600");
   }
   .pill-ghost {
-    @apply pill text-ivory-200 hover:bg-ivory-100/[.07] hover:text-ivory-50;
+    @apply pill text-ivory-200 hover:bg-ivory-100/[.08] hover:text-ivory-50;
+  }
+  .pill-ghost:active {
+    transform: scale(0.96);
   }
   .pill-line {
-    @apply pill text-ivory-100 hover:bg-ivory-100/[.05];
-    box-shadow: inset 0 0 0 1px theme("colors.ink.600");
+    @apply pill text-ivory-100;
+    background: linear-gradient(rgb(var(--ivory-100) / 0.09), rgb(var(--ivory-100) / 0.03));
+    box-shadow:
+      inset 0 1px 0 rgb(var(--ivory-100) / 0.3),
+      inset 0 0 0 1px rgb(var(--ivory-100) / 0.13),
+      0 2px 0 rgb(0 0 0 / 0.55);
   }
   .pill-line:hover {
-    box-shadow: inset 0 0 0 1px theme("colors.ivory.500");
+    background-color: rgb(var(--ivory-100) / 0.06);
+    box-shadow:
+      inset 0 1px 0 rgb(var(--ivory-100) / 0.55),
+      inset 0 0 0 1px rgb(var(--ivory-100) / 0.28),
+      0 2px 0 rgb(0 0 0 / 0.55);
+  }
+  .pill-line:active {
+    transform: translateY(2px);
+    box-shadow: inset 0 0 0 1px rgb(var(--ivory-100) / 0.2);
   }
   @media (pointer: coarse) {
     .pill,
@@ -308,7 +355,7 @@
     }
   }
   .chip {
-    @apply inline-flex items-center gap-1.5 rounded-full px-2.5 h-6 text-xs font-medium whitespace-nowrap bg-ivory-100/[.07] text-ivory-300;
+    @apply inline-flex items-center gap-1.5 rounded-[3px] px-2 h-6 text-xs font-medium whitespace-nowrap bg-ivory-100/[.08] text-ivory-200;
   }
   .link {
     @apply text-sm text-ivory-400 transition-colors hover:text-ivory-50;
@@ -321,24 +368,71 @@
     text-decoration-color: theme("colors.crimson.500");
   }
 
-  /* ── Surfaces: they take the light on their upper edge ── */
+  /* ── Three matters (docs/DIRECTION.md, rule 3). Stone is the page itself. ── */
+  /* Plate: ink that takes the moon on its upper edge, held at its four corners. */
   .panel {
-    @apply relative rounded-xl;
+    @apply relative rounded-lg;
     background:
-      linear-gradient(205deg, rgb(242 237 227 / 0.062), rgb(242 237 227 / 0.022) 42%, rgb(242 237 227 / 0.014)),
+      radial-gradient(70% 1px at 72% 0, rgb(var(--ivory-50) / 0.75), transparent) top / 100% 1px no-repeat,
+      linear-gradient(200deg, rgb(var(--ivory-100) / 0.095), rgb(var(--ivory-100) / 0.034) 38%, rgb(var(--ivory-100) / 0.02)),
       theme("colors.ink.950");
     box-shadow:
-      inset 0 1px 0 rgb(242 237 227 / 0.1),
-      inset 0 0 0 1px rgb(242 237 227 / 0.035),
-      0 1px 0 rgb(0 0 0 / 0.6);
+      inset 0 0 0 1px rgb(var(--ivory-100) / 0.085),
+      0 0 0 1px rgb(0 0 0 / 0.7),
+      0 2px 0 rgb(0 0 0 / 0.5);
   }
+  .panel::after {
+    --c: rgb(var(--ivory-100) / 0.34);
+    content: "";
+    position: absolute;
+    inset: 5px;
+    pointer-events: none;
+    background:
+      linear-gradient(var(--c) 0 0) 0 0 / 9px 1px, linear-gradient(var(--c) 0 0) 0 0 / 1px 9px,
+      linear-gradient(var(--c) 0 0) 100% 0 / 9px 1px, linear-gradient(var(--c) 0 0) 100% 0 / 1px 9px,
+      linear-gradient(var(--c) 0 0) 0 100% / 9px 1px, linear-gradient(var(--c) 0 0) 0 100% / 1px 9px,
+      linear-gradient(var(--c) 0 0) 100% 100% / 9px 1px, linear-gradient(var(--c) 0 0) 100% 100% / 1px 9px;
+    background-repeat: no-repeat;
+  }
+  /* A hollow in the stone: the light stops at its lower edge. */
   .panel-quiet {
-    @apply relative rounded-xl;
-    background: rgb(0 0 0 / 0.22);
+    @apply relative rounded-lg;
+    background: rgb(0 0 0 / 0.3);
     box-shadow:
-      inset 0 1px 2px rgb(0 0 0 / 0.55),
-      inset 0 0 0 1px rgb(242 237 227 / 0.055);
+      inset 0 2px 4px rgb(0 0 0 / 0.6),
+      inset 0 -1px 0 rgb(var(--ivory-100) / 0.13),
+      inset 0 0 0 1px rgb(var(--ivory-100) / 0.045);
   }
+  /* Paper: the one thing to act on, one sheet a page. Everything on it turns to ink by itself (the colours of the ivory theme). */
+  .paper {
+    position: relative;
+    color: rgb(var(--ivory-100));
+    background:
+      radial-gradient(120% 90% at 78% -10%, #fffaf0, transparent 60%),
+      repeating-linear-gradient(90deg, rgb(90 66 28 / 0.045) 0 1px, transparent 1px 26px),
+      repeating-linear-gradient(0deg, rgb(90 66 28 / 0.04) 0 1px, transparent 1px 3px),
+      #ece2cb;
+    clip-path: polygon(0 3px, 7% 0, 19% 2px, 34% 0, 52% 2px, 68% 0, 83% 2px, 96% 0, 100% 4px, calc(100% - 2px) 22%, 100% 41%, calc(100% - 2px) 63%, 100% 84%, calc(100% - 3px) 100%, 91% calc(100% - 2px), 76% 100%, 60% calc(100% - 3px), 43% 100%, 27% calc(100% - 2px), 12% 100%, 2px calc(100% - 2px), 0 78%, 2px 57%, 0 33%);
+  }
+  .paper .panel-quiet {
+    background: rgb(120 92 40 / 0.09);
+    box-shadow: inset 0 0 0 1px rgb(120 92 40 / 0.2);
+  }
+  .paper .pill-ivory {
+    box-shadow: 0 3px 0 #8d6d2c;
+  }
+  .paper .pill-ivory:hover {
+    background-color: #3a3128;
+  }
+  .paper .pill-line {
+    box-shadow:
+      inset 0 0 0 1px rgb(90 66 28 / 0.4),
+      0 2px 0 rgb(90 66 28 / 0.22);
+  }
+  .paper .row + .row::before {
+    background: rgb(90 66 28 / 0.22);
+  }
+  /* A line of a list, parted from the last by a cut in the stone: its shadow, its lit edge. */
   .row {
     position: relative;
     transition: background-color 0.15s;
@@ -346,9 +440,61 @@
   .row + .row::before {
     content: "";
     position: absolute;
-    inset: 0 0 auto 0;
-    height: 1px;
-    background: rgb(242 237 227 / 0.075);
+    inset: -1px 0 auto 0;
+    height: 2px;
+    background: linear-gradient(rgb(0 0 0 / 0.6) 1px, rgb(var(--ivory-100) / 0.1) 1px);
+  }
+
+  /* ── Tabs: pennons hung under a ledge; the one you read is of cloth ── */
+  .pennons {
+    position: relative;
+    box-shadow: inset 0 1px 0 rgb(var(--ivory-100) / 0.2);
+  }
+  /* right under a room, they hang from its ledge */
+  .room ~ main > .pennons:first-child {
+    margin-top: -1.75rem;
+    box-shadow: none;
+  }
+  @media (min-width: 768px) {
+    .room ~ main > .pennons:first-child {
+      margin-top: -2rem;
+    }
+  }
+  .pennon {
+    isolation: isolate;
+    position: relative;
+    height: 3.25rem;
+    padding: 0 1.1rem 0.55rem;
+    flex-shrink: 0;
+    font-size: 15px;
+    color: rgb(var(--ivory-300));
+    transition: color 0.15s;
+  }
+  .pennon::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background:
+      linear-gradient(rgb(0 0 0 / 0.42), transparent 40%),
+      repeating-linear-gradient(90deg, transparent 0 9px, rgb(0 0 0 / 0.16) 9px 10px),
+      rgb(var(--crimson-500));
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 9px), 0 100%);
+    transform: translateY(-101%);
+    transition: transform 0.24s cubic-bezier(0.3, 1.3, 0.5, 1);
+  }
+  .pennon:hover {
+    color: rgb(var(--ivory-50));
+  }
+  .pennon:hover::before {
+    transform: translateY(-86%);
+  }
+  .pennon[aria-current] {
+    color: #fff;
+    font-weight: 650;
+  }
+  .pennon[aria-current]::before {
+    transform: none;
   }
 
   /* Pressable tactile tile (solid offset shadow), reserved for things you act on. */
@@ -364,24 +510,27 @@
 
   /* Fields are hollows: the light stops at their lower edge. */
   .field {
-    @apply w-full rounded-lg px-3 h-10 text-sm text-ivory-100 placeholder:text-ivory-600 focus:outline-none;
-    background-color: rgb(0 0 0 / 0.28);
+    @apply w-full rounded-key px-3.5 h-10 text-[15px] text-ivory-100 placeholder:text-ivory-600 focus:outline-none;
+    background-color: rgb(0 0 0 / 0.36);
     box-shadow:
-      inset 0 1px 2px rgb(0 0 0 / 0.5),
-      inset 0 0 0 1px theme("colors.ink.600");
+      inset 0 2px 4px rgb(0 0 0 / 0.6),
+      inset 0 0 0 1px rgb(var(--ivory-100) / 0.1),
+      inset 0 -1px 0 rgb(var(--ivory-100) / 0.38);
     transition: box-shadow 0.15s;
   }
   .field:hover {
     box-shadow:
-      inset 0 1px 2px rgb(0 0 0 / 0.5),
-      inset 0 0 0 1px theme("colors.ivory.600");
+      inset 0 2px 4px rgb(0 0 0 / 0.6),
+      inset 0 0 0 1px rgb(var(--ivory-100) / 0.22),
+      inset 0 -1px 0 rgb(var(--ivory-100) / 0.7);
   }
   .field:focus,
   .field:focus-visible {
     outline: none;
     box-shadow:
-      inset 0 0 0 1.5px theme("colors.crimson.500"),
-      0 0 0 3px rgb(215 38 61 / 0.18);
+      inset 0 0 0 1px rgb(var(--ivory-100) / 0.3),
+      inset 0 -2px 0 theme("colors.crimson.500"),
+      0 0 0 3px rgb(var(--crimson-500) / 0.2);
   }
   .field[aria-invalid="true"] {
     box-shadow: inset 0 0 0 1.5px theme("colors.loss.500");
@@ -569,76 +718,23 @@ select optgroup {
   color: #efe9dc;
 }
 
-/* ── Home: the date in front of the moon ── */
+/* ── Home: the date, standing in the sky ── */
 @layer components {
-  .hero {
-    container-type: inline-size;
-    position: relative;
-    /* every size is known, so the knock-out below can follow the moon */
-    --moon-w: 15.5rem;
-    --moon-top: -3.25rem;
-    --moon-right: -5rem;
-    --wd: clamp(1.35rem, 3.4cqw, 2.4rem);
-    --day: clamp(8.5rem, 23cqw, 17rem);
-    --mo: clamp(2.6rem, 11.2cqw, 8rem);
+  .hero-date {
+    font-size: clamp(2.2rem, 6.6vw, 5.7rem);
+    line-height: 0.86;
+    margin-left: -0.03em;
+    color: theme("colors.ivory.50");
   }
-  @media (min-width: 768px) {
-    .hero {
-      --moon-w: min(44cqw, 31rem);
-      --moon-top: -0.5rem;
-      --moon-right: -1.5rem;
+  /* The next decree is laid on the last one. */
+  .decree {
+    animation: decree 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  @keyframes decree {
+    from {
+      opacity: 0;
+      transform: translateY(0.35em);
     }
-  }
-  .hero-moon {
-    position: absolute;
-    top: var(--moon-top);
-    right: var(--moon-right);
-    width: var(--moon-w);
-    height: var(--moon-w);
-    border-radius: 999px;
-  }
-  .hero-weekday {
-    font-size: var(--wd);
-    line-height: 1;
-    color: theme("colors.ivory.300");
-  }
-  .hero-day,
-  .hero-month {
-    position: relative;
-    white-space: nowrap;
-    color: theme("colors.ivory.100");
-  }
-  .hero-day {
-    --y: calc(var(--wd) + 0.07 * var(--day));
-    font-size: var(--day);
-    line-height: 0.82;
-    margin-top: 0.07em;
-  }
-  .hero-month {
-    --y: calc(var(--wd) + 0.89 * var(--day) + 0.06 * var(--mo));
-    font-size: var(--mo);
-    line-height: 0.95;
-    margin-top: 0.06em;
-  }
-  .hero-day > span,
-  .hero-month > span {
-    position: relative;
-    margin-left: -0.05em;
-  }
-  /* Where the letters pass over the moon, an edge of ink cuts them out of the engraving. */
-  .hero-day::before,
-  .hero-month::before {
-    content: attr(data-text);
-    position: absolute;
-    inset: -0.2em 0;
-    padding-top: 0.2em;
-    margin-left: -0.05em;
-    color: #0e0e10;
-    -webkit-text-stroke: 0.1em #0e0e10;
-    --r: calc(var(--moon-w) * 0.383);
-    --at: calc(100% + 0.05em - var(--moon-right) - var(--moon-w) / 2) calc(var(--moon-top) + var(--moon-w) / 2 - var(--y) + 0.2em);
-    -webkit-mask: radial-gradient(circle at var(--at), #000 var(--r), transparent calc(var(--r) + 1px));
-    mask: radial-gradient(circle at var(--at), #000 var(--r), transparent calc(var(--r) + 1px));
   }
 }
 
@@ -871,7 +967,8 @@ select optgroup {
   --ember-500: 191 107 34;
   --loss-500: 242 96 90;
 }
-:root[data-theme="ivory"] {
+:root[data-theme="ivory"],
+.paper {
   color-scheme: light;
   --shade: 0.16;
   --ink-950: 244 238 224;
@@ -938,6 +1035,9 @@ select optgroup {
     inset 0 1px 0 #fff,
     inset 0 0 0 1px rgb(150 116 48 / 0.24),
     0 1px 2px rgb(74 52 16 / 0.14);
+}
+:root[data-theme="ivory"] .panel::after {
+  --c: rgb(150 116 48 / 0.5);
 }
 :root[data-theme="ivory"] .panel-quiet {
   background: rgb(120 92 40 / 0.07);

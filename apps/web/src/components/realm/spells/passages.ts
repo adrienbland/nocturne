@@ -93,7 +93,7 @@ export function passageTo(to: string): string | undefined {
 
 /** Cuts the old page (it stood at `was`) out of the new one. Called when the browser holds both pictures; what it returns takes everything away. */
 export function pass(space: string, was: DOMRect | undefined): () => void {
-  const main = document.getElementById("main");
+  const main = document.getElementById("page");
   const all: Animation[] = [];
   // Kept to their last picture, then removed: left on the root they would cut the next passage too.
   const clear = () => all.forEach((a) => a.cancel());

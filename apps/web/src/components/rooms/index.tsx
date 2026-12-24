@@ -1,0 +1,71 @@
+import { Component, lazy, Suspense, useEffect, type ComponentType, type ReactNode } from "react";
+import type { Spot } from "./Room";
+
+/**
+ * The room of each space, and where each of its pages stands in it (path → spot). A space with no
+ * room yet keeps its plain title. A page not listed takes the spot of the closest path above it.
+ */
+interface Place {
+  room: ComponentType;
+  spots: Record<string, Spot>;
+}
+const load = {
+  today: () => import("./Balcony"),
+  server: () => import("./Tower"),
+};
+const Balcony = lazy(() => load.today().then((m) => ({ default: m.Balcony })));
+const Tower = lazy(() => load.server().then((m) => ({ default: m.Tower })));
+
+export const ROOMS: Record<string, Place | undefined> = {
+  today: {
+    room: Balcony,
+    spots: {
+      "/": { x: 0, h: "full" },
+      "/timeline": { x: 460, phone: 700 },
+      "/contracts": { x: 920, phone: 700 },
+      "/deadlines": { x: 1380, phone: 700 },
+      "/habits": { x: 1840, phone: 700 },
+    },
+  },
+  server: {
+    room: Tower,
+    spots: {
+      "/server": { x: 0, h: "full", phone: 560 },
+      "/server/containers": { x: 420, phone: 620 },
+      "/server/services": { x: 860, phone: 620 },
+      "/server/games": { x: 1300, phone: 620 },
+      "/server/network": { x: 1740, phone: 620 },
+      "/server/access": { x: 2180, phone: 620 },
+      "/server/automations": { x: 2620, phone: 620 },
+      "/lights": { x: 3060, phone: 620 },
+      "/server/log": { x: 3500, phone: 620 },
+    },
+  },
+};
+
+/** The rooms' code is fetched once the app is at rest, so that no door opens on the dark. */
+export function useRoomsReady() {
+  useEffect(() => {
+    const wait = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 1500));
+    wait(() => Object.values(load).forEach((l) => void l().catch(() => undefined)));
+  }, []);
+}
+
+/** A drawing that fails leaves the dark and the words. */
+class Safe extends Component<{ children: ReactNode }, { bad: boolean }> {
+  state = { bad: false };
+  static getDerivedStateFromError = () => ({ bad: true });
+  render() {
+    return this.state.bad ? null : this.props.children;
+  }
+}
+export function RoomOf({ space }: { space: string }) {
+  const Drawn = ROOMS[space]?.room;
+  return Drawn ? (
+    <Safe key={space}>
+      <Suspense fallback={null}>
+        <Drawn />
+      </Suspense>
+    </Safe>
+  ) : null;
+}

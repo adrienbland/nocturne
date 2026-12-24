@@ -2,18 +2,35 @@ import type { RpgStat } from "@nocturne/shared";
 import { Children, lazy, Suspense, useId, useLayoutEffect, useRef, type ComponentPropsWithoutRef, type KeyboardEvent, type ReactNode } from "react";
 import { useT } from "../i18n";
 import { calmMotion } from "../lib/transition";
+import { InRoom, useRoom } from "./rooms/Room";
 import { StatGlyph } from "./StatGlyph";
 
 export { Sheet as Dialog } from "./Overlay";
 export { Etching } from "./Etching";
 export { PhaseDisc } from "./MoonRing";
+export { Dial as Gauge } from "./charts";
 
 export const STATS: RpgStat[] = ["arcana", "forge", "dominion", "vitality"];
 
+/** The name of a page: on the room of its space when it has one (rooms/Room.tsx), else at the top of the page. */
 export function PageHeader({ title, lead, action }: { title: string; lead?: string; action?: ReactNode }) {
+  const room = useRoom();
+  const long = title.length > 12;
+  if (room)
+    return (
+      <InRoom>
+        <header className="room-low-words flex flex-wrap items-end gap-x-7 gap-y-3 max-md:justify-between">
+          <div className="min-w-0">
+            <h1 className={`display break-words ${long ? "text-[clamp(1.7rem,4.4vw,3.2rem)]" : "text-[clamp(1.9rem,4.6vw,3.5rem)]"}`}>{title}</h1>
+            {lead && <p className="voice mt-2 max-w-[44ch] text-[15px] text-ivory-300 max-md:hidden md:mt-3 md:text-[17px]">{lead}</p>}
+          </div>
+          {action && <div className="flex flex-wrap items-center gap-2 md:pb-1">{action}</div>}
+        </header>
+      </InRoom>
+    );
   return (
     <header className="mb-8 grid grid-cols-[minmax(0,1fr)] gap-x-6 gap-y-4 md:mb-12 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
-      <h1 className={`display min-w-0 break-words ${title.length > 12 ? "text-[clamp(1.9rem,6vw,4.5rem)]" : "text-[clamp(2.4rem,6vw,4.5rem)]"}`}>{title}</h1>
+      <h1 className={`display min-w-0 break-words ${long ? "text-[clamp(1.9rem,6vw,4.5rem)]" : "text-[clamp(2.4rem,6vw,4.5rem)]"}`}>{title}</h1>
       {lead && <p className="voice max-w-[46ch] text-[clamp(1.05rem,1.6vw,1.25rem)] text-ivory-300 lg:col-span-2 lg:row-start-2">{lead}</p>}
       {action && <div className="flex flex-wrap items-center gap-2 max-lg:mt-1 lg:col-start-2 lg:row-start-1 lg:pb-1.5">{action}</div>}
     </header>
@@ -29,20 +46,13 @@ export function Tabs<T extends string>({ label, value, options, onChange }: { la
     if (el && strip) strip.scrollLeft = el.offsetLeft - (strip.clientWidth - el.offsetWidth) / 2;
   }, [value]);
   return (
-    <div className="mb-7 border-b border-ink-700/80">
-      <nav className="scrollbar-none relative -mb-px flex gap-5 overflow-x-auto max-md:fade-x max-md:pr-9" aria-label={label}>
+    <div className="pennons isolate mb-7">
+      <nav className="scrollbar-none relative flex overflow-x-auto max-md:fade-x max-md:-mx-4 max-md:pl-1 max-md:pr-9 md:-ml-[1.1rem]" aria-label={label}>
         {options.map(([id, text]) => {
           const on = id === value;
           return (
-            <button
-              key={id}
-              ref={on ? active : undefined}
-              onClick={() => onChange(id)}
-              aria-current={on ? "page" : undefined}
-              className={`group relative h-11 shrink-0 text-[15px] transition-colors ${on ? "font-semibold text-ivory-50" : "text-ivory-400 hover:text-ivory-100"}`}
-            >
+            <button key={id} ref={on ? active : undefined} onClick={() => onChange(id)} aria-current={on ? "page" : undefined} className="pennon overflow-hidden">
               {text}
-              <span className={`absolute inset-x-0 bottom-0 h-[3px] origin-left transition-transform duration-200 ease-night ${on ? "bg-crimson-500" : "scale-x-0 bg-ink-600 group-hover:scale-x-100"}`} aria-hidden="true" />
             </button>
           );
         })}
@@ -55,7 +65,7 @@ export function Tabs<T extends string>({ label, value, options, onChange }: { la
 export function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
     <div className="mb-4 flex items-baseline justify-between gap-4">
-      <h2 className="title min-w-0 text-[19px] leading-snug text-ivory-50">{children}</h2>
+      <h2 className="title min-w-0 text-[21px] leading-snug text-ivory-50">{children}</h2>
       {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
     </div>
   );
@@ -108,8 +118,8 @@ export function Segmented<T extends string | number>({ label, value, options, on
     return () => o.disconnect();
   }, [value, options.length]);
   return (
-    <div ref={box} role="radiogroup" aria-label={label} onKeyDown={arrows} className={`panel-quiet inline-flex max-w-full rounded-full ${className}`}>
-      <span ref={plate} className="absolute inset-y-0 left-0 rounded-full bg-ivory-100 transition-[transform,width] duration-200 ease-night" aria-hidden="true" />
+    <div ref={box} role="radiogroup" aria-label={label} onKeyDown={arrows} className={`panel-quiet inline-flex max-w-full rounded-[7px] p-[3px] ${className}`}>
+      <span ref={plate} className="absolute inset-y-[3px] left-0 rounded-key bg-ivory-100 shadow-[inset_0_1px_0_#fff,0_1px_0_#000] transition-[transform,width] duration-200 ease-night" aria-hidden="true" />
       {options.map(([id, text]) => (
         <button
           key={id}
@@ -118,7 +128,7 @@ export function Segmented<T extends string | number>({ label, value, options, on
           aria-checked={id === value}
           tabIndex={id === value ? 0 : -1}
           onClick={() => onChange(id)}
-          className={`relative h-10 min-w-10 flex-auto whitespace-nowrap rounded-full px-4 text-sm font-medium transition-colors duration-200 md:h-9 ${id === value ? "text-ink-950" : "text-ivory-400 hover:text-ivory-100"}`}
+          className={`relative h-10 min-w-10 flex-auto whitespace-nowrap rounded-key px-4 text-sm font-medium transition-colors duration-200 md:h-[34px] ${id === value ? "text-ink-950" : "text-ivory-400 hover:text-ivory-100"}`}
         >
           {text}
         </button>
@@ -195,38 +205,6 @@ export function Meter({ value, label, tone = "crimson", marks, className = "h-2"
   );
 }
 
-/** A dial of engraved ticks, open at the bottom. */
-export function Gauge({ value, label, text, warn = 0.85, className = "size-28" }: { value: number | null; label: string; text?: string; warn?: number; className?: string }) {
-  const v = Math.min(1, Math.max(0, value ?? 0));
-  const hot = value !== null && v >= warn;
-  const N = 40;
-  return (
-    <figure className={`relative ${className}`} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(v * 100)}>
-      <svg viewBox="0 0 100 100" className="size-full" aria-hidden="true">
-        {Array.from({ length: N + 1 }, (_, i) => {
-          const a = ((-135 + (270 * i) / N) * Math.PI) / 180;
-          const on = value !== null && i / N <= v && v > 0;
-          return (
-            <line
-              key={i}
-              x1={50 + 38 * Math.sin(a)}
-              y1={50 - 38 * Math.cos(a)}
-              x2={50 + (on ? 48 : 44) * Math.sin(a)}
-              y2={50 - (on ? 48 : 44) * Math.cos(a)}
-              stroke={on ? (hot ? "#D7263D" : "#E6DFD1") : "#3F3F46"}
-              strokeWidth={on ? 2.2 : 1.1}
-            />
-          );
-        })}
-      </svg>
-      <figcaption className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className={`figure text-[1.6rem] ${hot ? "text-crimson-400" : "text-ivory-50"}`}>{text ?? (value === null ? "–" : `${Math.round(v * 100)}`)}</span>
-        <span className="mt-1 text-xs text-ivory-400">{label}</span>
-      </figcaption>
-    </figure>
-  );
-}
-
 /** Rows that slide to their new place when their order changes, and appear softly when added. */
 export function FlipList({ as: Tag = "ul", children, ...rest }: { as?: "ul" | "ol" | "div"; children: ReactNode } & Omit<ComponentPropsWithoutRef<"div">, "children">) {
   const box = useRef<HTMLElement>(null);
@@ -300,36 +278,35 @@ export function Field({ label, children, hint }: { label: string; children: Reac
   );
 }
 
-/** The moon, low over still water: nothing here yet. */
-function StillWater({ className }: { className: string }) {
+/** An empty niche and its lamp, out: nothing stands here yet. */
+function Niche({ className }: { className: string }) {
   const id = useId();
   return (
-    <svg viewBox="0 0 240 96" className={className} aria-hidden="true">
+    <svg viewBox="0 0 120 150" className={className} aria-hidden="true">
       <defs>
         <clipPath id={id}>
-          <rect width="240" height="60" />
+          <path d="M22 132V62C22 36 42 20 60 10 78 20 98 36 98 62V132Z" />
         </clipPath>
       </defs>
-      <g clipPath={`url(#${id})`} stroke="#CFC9BE">
-        {/* the disc, cut in lines that get finer towards the water */}
-        {Array.from({ length: 12 }, (_, i) => {
-          const y = 18 + i * 3.5;
-          const half = Math.sqrt(Math.max(0, 27 * 27 - (y - 42) ** 2));
-          return <line key={i} x1={120 - half} x2={120 + half} y1={y} y2={y} strokeWidth={2.1 - i * 0.13} />;
-        })}
+      <path d="M10 140V60C10 28 36 10 60 0 84 10 110 28 110 60V140Z" fill="rgb(var(--ink-800))" stroke="rgb(var(--ink-600))" />
+      <path d="M22 132V62C22 36 42 20 60 10 78 20 98 36 98 62V132Z" fill="rgb(0 0 0/.55)" stroke="rgb(var(--ivory-300))" strokeWidth="1.200" />
+      <g clipPath={`url(#${id})`} stroke="rgb(var(--ivory-300))">
+        {/* the shade of the hollow, cut closer to its left side */}
+        {Array.from({ length: 26 }, (_, i) => (
+          <path key={i} d={`M22 ${18 + i * 4.6}l${30 - (i % 3) * 7} -9`} strokeWidth=".7" opacity={0.5 - (i % 3) * 0.1} />
+        ))}
       </g>
-      <line x1="0" x2="240" y1="60.500" y2="60.500" stroke="#54545C" />
-      {/* its reflection breaks up as it comes closer */}
-      <g stroke="#CFC9BE" strokeLinecap="round">
-        <path d="M97 66h46" strokeWidth="1.500" opacity=".75" />
-        <path d="M104 71h13M121 71h19" strokeWidth="1.300" opacity=".6" />
-        <path d="M100 76.500h20M127 76.500h9" strokeWidth="1.200" opacity=".45" />
-        <path d="M108 82h9M122 82h14" strokeWidth="1" opacity=".32" />
-        <path d="M112 88h17" strokeWidth="1" opacity=".22" />
+      <g fill="rgb(var(--ink-900))" stroke="rgb(var(--ivory-300))" strokeWidth="1.100">
+        <path d="M54 88a6 6 0 1 1 12 0" fill="none" />
+        <path d="M46 96 60 86 74 96Z" />
+        <path d="M49 96h22v28h-22z" />
+        <path d="M60 96v4M60 124v-8" />
+        <path d="M45 124h30v8h-30z" />
       </g>
-      <g stroke="#3F3F46">
-        <path d="M10 70h34M196 68h28M24 79h22M190 78h38M52 88h26M168 89h22" />
-      </g>
+      <path d="M52 100h8M52 104h11M52 108h9M52 112h13M52 116h10M52 120h15" stroke="rgb(var(--ink-550))" strokeWidth=".8" />
+      <path d="M4 132h112v7H4z" fill="rgb(var(--ink-700))" stroke="rgb(var(--ink-600))" strokeWidth=".8" />
+      <path d="M4 132h112" stroke="rgb(var(--ivory-100))" strokeWidth="1.500" />
+      <path d="M12 143h96M18 147h84" stroke="rgb(var(--ink-600))" />
     </svg>
   );
 }
@@ -339,7 +316,7 @@ export function Empty({ children, title, action, compact = false }: { children?:
   if (compact)
     return (
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3 py-1">
-        <StillWater className="h-11 w-[6.9rem] shrink-0" />
+        <Niche className="h-16 w-[3.2rem] shrink-0" />
         <div className="min-w-[12rem] flex-1 text-sm leading-relaxed text-ivory-400">
           {title && <p className="title text-ivory-100">{title}</p>}
           {children}
@@ -348,14 +325,16 @@ export function Empty({ children, title, action, compact = false }: { children?:
       </div>
     );
   return (
-    <div className="relative px-5 py-10 text-center sm:py-14">
+    <div className="relative grid items-center gap-x-12 gap-y-6 px-2 py-8 sm:grid-cols-[auto_minmax(0,1fr)] sm:px-6 sm:py-10">
       <Suspense fallback={null}>
         <Web />
       </Suspense>
-      <StillWater className="mx-auto h-24 w-60 max-w-full" />
-      {title && <p className="title mt-6 text-xl text-ivory-50">{title}</p>}
-      {children && <div className={`voice mx-auto max-w-[34ch] text-[17px] text-ivory-300 ${title ? "mt-2" : "mt-6"}`}>{children}</div>}
-      {action && <div className="mt-6 flex justify-center">{action}</div>}
+      <Niche className="h-40 w-32 sm:h-52 sm:w-[10.4rem]" />
+      <div>
+        {title && <p className="display text-[clamp(1.4rem,2.6vw,2rem)] leading-[1.05] text-ivory-50">{title}</p>}
+        {children && <div className={`voice max-w-[38ch] text-[18px] text-ivory-300 ${title ? "mt-3" : ""}`}>{children}</div>}
+        {action && <div className="mt-6 flex">{action}</div>}
+      </div>
     </div>
   );
 }

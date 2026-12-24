@@ -129,7 +129,7 @@ export function CategoryDialog({ title, value, onPick, onClose, kinds, allowNone
                   type="button"
                   aria-pressed={c.id === value}
                   onClick={() => pick(c.id)}
-                  className={`min-h-9 rounded-full px-3.5 py-1.5 text-left text-sm transition-colors [@media(pointer:coarse)]:min-h-11 ${c.id === value || (q.trim() && c === hits[0]) ? "bg-ivory-100 text-ink-950" : "bg-ivory-100/[.06] text-ivory-200 hover:bg-ivory-100/[.13]"}`}
+                  className={`min-h-9 rounded-key px-3.5 py-1.5 text-left text-sm transition-colors [@media(pointer:coarse)]:min-h-11 ${c.id === value || (q.trim() && c === hits[0]) ? "bg-ivory-100 text-ink-950" : "bg-ivory-100/[.06] text-ivory-200 hover:bg-ivory-100/[.13]"}`}
                 >
                   {c.name}
                 </button>

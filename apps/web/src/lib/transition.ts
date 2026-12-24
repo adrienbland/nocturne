@@ -15,7 +15,7 @@ export function withTransition(change: () => void, passage?: string) {
   const root = document.documentElement;
   root.classList.add("vt");
   root.classList.toggle("vt-passage", !!passage);
-  const was = passage ? document.getElementById("main")?.getBoundingClientRect() : undefined;
+  const was = passage ? document.getElementById("page")?.getBoundingClientRect() : undefined;
   const vt = document.startViewTransition(() => flushSync(change));
   const mine = ++last;
   // A transition cut short by the next one is not an error.

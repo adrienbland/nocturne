@@ -15,7 +15,7 @@ const Choice = ({ on, onClick, children }: { on: boolean; onClick: () => void; c
   <button
     aria-pressed={on}
     onClick={onClick}
-    className={`inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full px-3 text-[13.5px] transition-colors pointer-coarse:min-h-10 ${on ? "bg-ivory-100 font-semibold text-ink-950" : "text-ivory-300 shadow-[inset_0_0_0_1px_#3F3F46] hover:text-ivory-50"}`}
+    className={`inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-key px-3 text-[13.5px] transition-colors pointer-coarse:min-h-10 ${on ? "bg-ivory-100 font-semibold text-ink-950" : "text-ivory-300 shadow-[inset_0_0_0_1px_#3F3F46] hover:text-ivory-50"}`}
   >
     {children}
   </button>

@@ -653,7 +653,7 @@ function ExamSheet({ exam, fromMail, onClose }: { exam: ExamItem | null; fromMai
                     aria-pressed={on}
                     title={u.title}
                     onClick={() => setUnitIds((ids) => (on ? ids.filter((x) => x !== u.id) : [...ids, u.id]))}
-                    className={`min-h-10 rounded-full border px-3.5 text-sm md:min-h-9 ${on ? "border-ivory-100 bg-ivory-100 font-semibold text-ink-950" : "border-ink-600 text-ivory-300 hover:text-ivory-50"}`}
+                    className={`min-h-10 rounded-key border px-3.5 text-sm md:min-h-9 ${on ? "border-ivory-100 bg-ivory-100 font-semibold text-ink-950" : "border-ink-600 text-ivory-300 hover:text-ivory-50"}`}
                   >
                     {u.label}
                   </button>

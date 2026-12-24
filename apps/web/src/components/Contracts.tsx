@@ -122,7 +122,7 @@ export function AddContract({ autoFocus }: { autoFocus?: boolean }) {
               onClick={() => setStat(s)}
               title={t(`stat.${s}.hint`)}
               aria-label={t(`stat.${s}`)}
-              className={`flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-full px-2.5 text-[13px] transition-colors md:h-9 md:min-w-9 ${stat === s ? "bg-ivory-100/[.1] font-semibold text-ivory-50" : "text-ivory-400 hover:text-ivory-50"}`}
+              className={`flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-key px-2.5 text-[13px] transition-colors md:h-9 md:min-w-9 ${stat === s ? "bg-ivory-100/[.1] font-semibold text-ivory-50" : "text-ivory-400 hover:text-ivory-50"}`}
             >
               <StatGlyph stat={s} className="size-4" />
               {stat === s && <span>{t(`stat.${s}`)}</span>}

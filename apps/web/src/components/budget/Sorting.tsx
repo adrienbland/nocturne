@@ -94,7 +94,7 @@ export function BulkDialog({ ids, tags, onClose, onDone }: { ids: string[]; /** 
             <p className="mb-2 text-sm font-medium text-ivory-200">{t("budget.dropTags")}</p>
             <div className="flex flex-wrap gap-1.5">
               {tags.map((x) => (
-                <button key={x} type="button" aria-pressed={remove.includes(x)} onClick={() => setRemove(remove.includes(x) ? remove.filter((y) => y !== x) : [...remove, x])} className={`min-h-9 rounded-full px-3.5 text-sm [@media(pointer:coarse)]:min-h-11 ${remove.includes(x) ? "bg-ivory-100 text-ink-950 line-through" : "bg-ivory-100/[.06] text-ivory-200 hover:bg-ivory-100/[.13]"}`}>
+                <button key={x} type="button" aria-pressed={remove.includes(x)} onClick={() => setRemove(remove.includes(x) ? remove.filter((y) => y !== x) : [...remove, x])} className={`min-h-9 rounded-key px-3.5 text-sm [@media(pointer:coarse)]:min-h-11 ${remove.includes(x) ? "bg-ivory-100 text-ink-950 line-through" : "bg-ivory-100/[.06] text-ivory-200 hover:bg-ivory-100/[.13]"}`}>
                   {x}
                 </button>
               ))}

@@ -1,13 +1,15 @@
 import { Link } from "wouter";
+import { AttentionList } from "../components/Attention";
 import { BossCard } from "../components/Bosses";
 import { AddContract, ContractRow } from "../components/Contracts";
 import { DeadlineRow, Runway } from "../components/Deadlines";
 import { FocusPanel } from "../components/Focus";
 import { HabitRow, WeekHeader } from "../components/Habits";
 import { Extracts } from "../components/home/Extracts";
-import { Hero } from "../components/home/Hero";
+import { Decree } from "../components/home/Decree";
+import { Hero, State } from "../components/home/Hero";
 import { comingUp } from "../components/home/next";
-import { DayRule, Now } from "../components/home/Now";
+import { DayRule, NextUp } from "../components/home/Now";
 import { TodayReview } from "../components/Revision";
 import { Empty, FlipList, LoadError, SectionTitle, Skeleton } from "../components/ui";
 import { useT } from "../i18n";
@@ -33,8 +35,9 @@ export function Home() {
   if (isError) return <LoadError onRetry={() => void refetch()} />;
   if (isLoading || !d)
     return (
-      <div className="space-y-14">
-        <Skeleton className="h-[24rem]" />
+      <div className="space-y-10">
+        <Hero />
+        <Skeleton className="h-7 max-w-md" />
         <div className="grid gap-8 lg:grid-cols-12">
           <Skeleton className="h-52 lg:col-span-7" />
           <Skeleton className="h-52 lg:col-span-5" />
@@ -47,9 +50,18 @@ export function Home() {
   const blocks = mergeBlocks(d.dayBlocks, seanceBlocks(tt.data?.seances, todayLocal()));
   return (
     <div className="space-y-14 md:space-y-20">
-      <div className="space-y-12 md:space-y-16">
-        <Hero d={d} blocks={blocks} />
-        <Now list={comingUp(d.dayBlocks, tt.data?.seances, exams, d.deadlines)} />
+      <Hero />
+      <div className="space-y-6 !mt-0 md:space-y-7">
+        <State d={d} blocks={blocks} />
+        <div className="grid gap-x-12 gap-y-10 lg:grid-cols-12">
+          <div className="lg:col-span-8">
+            <Decree d={d} />
+          </div>
+          <div className="lg:col-span-4 lg:pt-2">
+            <NextUp list={comingUp(d.dayBlocks, tt.data?.seances, exams, d.deadlines)} />
+          </div>
+        </div>
+        <AttentionList />
       </div>
       <DayRule blocks={blocks} />
 

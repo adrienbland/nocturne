@@ -123,7 +123,7 @@ export function StudyRoom({
               key={m}
               aria-current={target.mode === m ? "page" : undefined}
               onClick={() => onChange({ ...target, mode: m } as StudyTarget)}
-              className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-full px-3.5 text-sm font-medium transition-colors ${
+              className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-key px-3.5 text-sm font-medium transition-colors ${
                 target.mode === m ? "bg-ivory-100 text-ink-950" : "text-ivory-300 hover:bg-ivory-100/[.07] hover:text-ivory-50"
               }`}
             >

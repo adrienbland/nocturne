@@ -116,7 +116,7 @@ export function Reliquary() {
         </div>
         <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t("relics.rarity")}>
           {RARITIES.map((r) => (
-            <button key={r} aria-pressed={rarity === r} onClick={() => setRarity(rarity === r ? "" : r)} className={`flex h-10 items-center gap-2 rounded-full px-3 text-sm transition-colors ${rarity === r ? "bg-ivory-100 text-ink-950" : "text-ivory-400 hover:bg-ivory-100/[.07] hover:text-ivory-50"}`}>
+            <button key={r} aria-pressed={rarity === r} onClick={() => setRarity(rarity === r ? "" : r)} className={`flex h-10 items-center gap-2 rounded-key px-3 text-sm transition-colors ${rarity === r ? "bg-ivory-100 text-ink-950" : "text-ivory-400 hover:bg-ivory-100/[.07] hover:text-ivory-50"}`}>
               <Gem rarity={r} />
               {t(`relics.r.${r}`)}
             </button>

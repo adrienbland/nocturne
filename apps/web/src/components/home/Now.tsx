@@ -2,7 +2,6 @@ import type { DayBlock } from "@nocturne/shared";
 import { Link } from "wouter";
 import { useT } from "../../i18n";
 import { setUi } from "../../lib/ui";
-import { AttentionList } from "../Attention";
 import { SectionTitle } from "../ui";
 import { hm, inDays, when, type Coming } from "./next";
 
@@ -24,13 +23,13 @@ export function NextUp({ list }: { list: Coming[] }) {
       <span className="flex items-end gap-2.5">
         {days > 1 ? (
           <>
-            <span className={`figure text-[5.25rem] ${days > 14 ? "etched" : "text-ivory-50"}`}>{days}</span>
+            <span className={`figure text-[4.4rem] ${days > 14 ? "etched" : "text-ivory-50"}`}>{days}</span>
             <span className="voice pb-1 text-lg text-ivory-300">{t("home.days")}</span>
           </>
         ) : (
           <>
             {on && c.end && <span className="voice pb-1 text-lg text-ivory-300">{t("home.until", { t: "" }).trim()}</span>}
-            <span className="figure text-[5.25rem] text-ivory-50">{hm(on && c.end ? c.end : c.at)}</span>
+            <span className="figure text-[4.4rem] text-ivory-50">{hm(on && c.end ? c.end : c.at)}</span>
             {days === 1 && !on && <span className="voice pb-1 text-lg text-ivory-300">{t("home.tomorrow")}</span>}
           </>
         )}
@@ -163,18 +162,5 @@ export function DayRule({ blocks }: { blocks: DayBlock[] }) {
       </ul>
       {!blocks.length && <p className="mt-3 text-sm text-ivory-400">{t("day.empty")}</p>}
     </section>
-  );
-}
-
-export function Now({ list }: { list: Coming[] }) {
-  return (
-    <div className="grid gap-x-14 gap-y-10 lg:grid-cols-12">
-      <div className="lg:order-2 lg:col-span-5">
-        <NextUp list={list} />
-      </div>
-      <div className="lg:col-span-7">
-        <AttentionList />
-      </div>
-    </div>
   );
 }

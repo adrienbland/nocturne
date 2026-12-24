@@ -164,10 +164,10 @@ export function Ledger({ s, onPage, onClose }: { s: Citadel["treasury"]; onPage:
       <div className="flex flex-col justify-between">
         <p className="title text-[21px]">{t("sanctuary.ledger")}</p>
         <div className="flex gap-1 max-sm:order-last max-sm:col-span-full max-sm:mt-1">
-          <button className="sanct-ink h-10 rounded-full px-4 text-sm font-semibold max-md:h-11" onClick={onPage}>
+          <button className="sanct-ink h-10 rounded-key px-4 text-sm font-semibold max-md:h-11" onClick={onPage}>
             {t("sanctuary.ledger.page")}
           </button>
-          <button data-first className="h-10 rounded-full px-3 text-sm font-semibold underline-offset-4 hover:underline max-md:h-11" onClick={onClose}>
+          <button data-first className="h-10 rounded-key px-3 text-sm font-semibold underline-offset-4 hover:underline max-md:h-11" onClick={onClose}>
             {t("sanctuary.ledger.shut")}
           </button>
         </div>

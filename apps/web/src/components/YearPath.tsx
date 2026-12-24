@@ -141,7 +141,7 @@ export function YearPath() {
               <li>
                 <Link href={phase === "past" ? "/exams" : `/revision?exam=${exam.id}`} className="group flex gap-4 rounded-md sm:block">
                   {phase === "past" ? (
-                    <span className="grid size-10 shrink-0 place-items-center rounded-full bg-crimson-700 text-white" aria-hidden="true">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-key bg-crimson-700 text-white" aria-hidden="true">
                       <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M3.5 8.500l3 3 6-7" />
                       </svg>

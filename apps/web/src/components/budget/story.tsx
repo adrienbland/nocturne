@@ -128,7 +128,7 @@ export function MoneyFlow({ f }: { f: BudgetFlowMap }) {
         <ul className="mt-5 flex flex-wrap gap-1.5" aria-label={shown.label}>
           {shown.parts.map((c) => (
             <li key={c.id ?? "none"}>
-              <Link href={operationsLink({ category: c.id ?? "none", from: f.from, to: f.to })} className="flex min-h-10 items-center gap-2 rounded-full bg-ivory-100/[.06] px-4 text-sm text-ivory-200 hover:bg-ivory-100/[.13]">
+              <Link href={operationsLink({ category: c.id ?? "none", from: f.from, to: f.to })} className="flex min-h-10 items-center gap-2 rounded-key bg-ivory-100/[.06] px-4 text-sm text-ivory-200 hover:bg-ivory-100/[.13]">
                 {name(c.id)} <span className="num text-ivory-50">{euro(c.cents, { round: true })}</span>
               </Link>
             </li>

@@ -13,8 +13,8 @@ export default {
         display: ["Archivo", "Arial Black", "sans-serif"],
         mono: ["JetBrains Mono Variable", "ui-monospace", "monospace"],
       },
-      // Tight corners on surfaces: engraved plates, not bubbles. What you press is round.
-      borderRadius: { sm: "2px", DEFAULT: "3px", md: "4px", lg: "6px", xl: "8px", "2xl": "12px", "3xl": "18px" },
+      // Tight corners on surfaces: engraved plates, not bubbles. What you press is a struck key.
+      borderRadius: { key: "5px", sm: "2px", DEFAULT: "3px", md: "4px", lg: "6px", xl: "8px", "2xl": "12px", "3xl": "18px" },
       boxShadow: {
         press: "0 6px 0 #000",
         "press-red": "0 6px 0 #8d1524",

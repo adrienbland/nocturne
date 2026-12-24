@@ -141,7 +141,7 @@ export function WorkshopView({ run, host, rows, title, party, onPartyEnd }: { ru
       />
       <div className="mt-3 flex flex-wrap gap-x-1 gap-y-0" role="group" aria-label={t("lab.w.what")}>
         {SPOTS.filter((s) => (s === "queue" ? queue : s === "apprentices" ? small.n : s === "furnace" ? gpu : true)).map((s) => (
-          <button key={s} type="button" aria-pressed={held === s} onClick={() => setHeld((h) => (h === s ? null : s))} onPointerEnter={(e) => e.pointerType === "mouse" && setSpot(s)} onPointerLeave={() => setSpot(null)} className={`min-h-10 rounded-full px-3 text-[13.5px] transition-colors ${lit === s ? "bg-ivory-100/[.09] text-ivory-50" : "text-ivory-400 hover:text-ivory-100"}`}>
+          <button key={s} type="button" aria-pressed={held === s} onClick={() => setHeld((h) => (h === s ? null : s))} onPointerEnter={(e) => e.pointerType === "mouse" && setSpot(s)} onPointerLeave={() => setSpot(null)} className={`min-h-10 rounded-key px-3 text-[13.5px] transition-colors ${lit === s ? "bg-ivory-100/[.09] text-ivory-50" : "text-ivory-400 hover:text-ivory-100"}`}>
             {t(`lab.w.${s}` as MessageKey)}
           </button>
         ))}

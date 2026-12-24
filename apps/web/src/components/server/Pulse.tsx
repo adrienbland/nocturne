@@ -8,7 +8,7 @@ import { clock, useAgo } from "./kit";
 
 /** The server's pulse: dials, the last two hours, disks, and what needs a look. Read-only. */
 
-interface Pulse {
+export interface Pulse {
   host: string;
   uptime: number;
   load: number[];

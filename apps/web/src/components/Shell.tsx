@@ -16,6 +16,8 @@ import { MoonButton } from "./realm/secrets/MoonButton";
 import { openNight } from "./realm/secrets/overlays";
 import { Familiar } from "./realm/creatures/Familiar";
 import { usePageTransitions } from "../lib/transition";
+import { RoomFrame, type Spot } from "./rooms/Room";
+import { RoomOf, ROOMS, useRoomsReady } from "./rooms";
 
 function Crescent({ className = "size-7" }: { className?: string }) {
   return (
@@ -43,15 +45,28 @@ const strongest = (list: (Badge | undefined)[]) => (list.filter(Boolean) as Badg
 const lastPage = new Map<string, string>();
 const spaceHome = (s: Space) => lastPage.get(s.id) ?? s.items[0]!.path;
 
+/** The pointed window every space has in the tower. */
+const LANCET = "M3.500 39V17C3.500 9 10 3.500 16 1 22 3.500 28.500 9 28.500 17V39Z";
 /**
- * Where you are is lit: the icon of the current space sits on a full moon, which slides from one
- * space to the next (`--vt` names it during a page change only, see styles.css).
+ * Where you are is lit: the window of the current space is full of light, which goes from one window
+ * to the next (`--vt` names it during a page change only, see styles.css). The others are cut in the
+ * stone. On the phone's bar the window is lower.
  */
 function Lit({ icon, on, small = false }: { icon: IconName; on: boolean; small?: boolean }) {
   return (
-    <span className={`relative grid shrink-0 place-items-center ${small ? "h-8 w-8" : "size-8"}`}>
-      {on && <span className="lit-moon absolute inset-0 rounded-full bg-ivory-100" aria-hidden="true" />}
-      <Icon name={icon} className={`relative ${small ? "size-[20px]" : "size-[18px]"} ${on ? "lit-icon text-ink-950" : ""}`} />
+    <span className={`relative grid shrink-0 place-items-center ${small ? "h-9 w-8" : "h-10 w-8"}`}>
+      {!small && (
+        <svg viewBox="0 0 32 40" className="absolute inset-0 size-full" aria-hidden="true">
+          <path d={LANCET} className={`lancet transition-colors duration-200 ${on ? "" : "group-hover:fill-ivory-100/[.09] group-hover:stroke-ivory-400"}`} />
+        </svg>
+      )}
+      {on && (
+        <svg viewBox="0 0 32 40" className="lit-moon absolute inset-0 size-full text-ivory-100" aria-hidden="true">
+          <path d={LANCET} fill="currentColor" />
+          <path d="M5.500 37.500V17C5.500 10.500 11 5.500 16 3.300 21 5.500 26.500 10.500 26.500 17V37.500" fill="none" stroke="#a8a192" strokeWidth=".8" />
+        </svg>
+      )}
+      <Icon name={icon} className={`relative translate-y-[3px] ${small ? "size-[20px]" : "size-[17px]"} ${on ? "lit-icon text-ink-950" : ""}`} />
     </span>
   );
 }
@@ -61,10 +76,10 @@ function SpaceLink({ href, icon, label, active, badge }: { href: string; icon: I
     <Link
       href={href}
       aria-current={active ? "true" : undefined}
-      className={`group relative flex h-11 items-center gap-3 rounded-full pl-1.5 pr-3 transition-colors ${active ? "text-ivory-50" : "text-ivory-400 hover:text-ivory-50"}`}
+      className={`group relative flex h-12 items-center gap-3 rounded-[4px] pl-1.5 pr-3 transition-colors ${active ? "floor-lit text-ivory-50" : "text-ivory-400 hover:text-ivory-50"}`}
     >
       <Lit icon={icon} on={active} />
-      <span className={`flex-1 truncate ${active ? "title text-[19px]" : "text-[15px] transition-transform duration-200 ease-night group-hover:translate-x-0.5"}`}>{label}</span>
+      <span className={`relative flex-1 truncate ${active ? "title text-[20px]" : "text-[15px] transition-transform duration-200 ease-night group-hover:translate-x-0.5"}`}>{label}</span>
       <Dot badge={badge} count={false} />
     </Link>
   );
@@ -86,7 +101,7 @@ function SideSpace({ space, badges }: { space: Space; badges: Record<string, Bad
         badge={open ? undefined : strongest(space.items.map((n) => badges[n.path]))}
       />
       {open && (
-        <ul className="relative mb-4 ml-[21px] mt-1 before:absolute before:inset-y-1 before:left-0 before:w-px before:bg-ink-700">
+        <ul className="relative mb-4 ml-[21px] mt-0.5 before:absolute before:inset-y-1 before:left-0 before:w-px before:bg-ink-700">
           {space.items.map((n) => (
             <li key={n.path}>
               <Link
@@ -181,11 +196,12 @@ function useScrolled(min = 8) {
   return on;
 }
 
-function Topbar() {
+function Topbar({ roomy, foldRef }: { roomy: number; foldRef: (el: HTMLElement | null) => void }) {
   const t = useT();
   const [loc] = useLocation();
-  const scrolled = useScrolled();
-  const deep = useScrolled(130);
+  // Over a room the bar has no ground of its own, until the page has covered the room.
+  const scrolled = useScrolled(roomy ? roomy - 72 : 8);
+  const deep = useScrolled(roomy ? roomy - 72 : 130);
   const space = currentSpace(loc);
   const item = currentItem(loc);
   const name = loc.startsWith(SETTINGS.path) ? t(SETTINGS.label) : item ? t(item.label) : loc === "/more" ? t("nav.more") : "";
@@ -199,7 +215,7 @@ function Topbar() {
   ];
   return (
     // Over a scene that fills the window, the bar is of the night too, whatever the theme.
-    <div className={`topbar ${loc.startsWith("/constellation") ? "night" : ""} sticky top-0 z-10 pt-safe`}>
+    <div className={`topbar ${loc.startsWith("/constellation") || (roomy && !scrolled) ? "night" : ""} sticky top-0 z-10 pt-safe`}>
       {/* clear at the top of the page, ink once it covers something */}
       <span className={`absolute inset-0 bg-ink-950/[.96] shadow-[0_1px_0_rgb(242_237_227/.08)] transition-opacity duration-200 ${scrolled ? "opacity-100" : "opacity-0"}`} aria-hidden="true" />
       <div className="relative mx-auto flex h-14 max-w-[1280px] items-center gap-1 px-4 md:h-16 md:gap-1.5 md:px-10">
@@ -213,6 +229,7 @@ function Topbar() {
         >
           {name}
         </span>
+        <span ref={foldRef} className={`num hidden max-w-[22rem] truncate pl-3 text-[13.5px] text-ivory-400 transition-opacity duration-200 md:block ${deep && roomy ? "" : "opacity-0"}`} aria-hidden="true" />
         <Familiar />
         <div className="ml-auto flex shrink-0 items-center md:gap-1">
           <button className="pill-ghost size-11 px-0 md:hidden" onClick={() => setUi({ palette: true })} aria-label={t("nav.search")}>
@@ -281,12 +298,25 @@ function BottomNav() {
   );
 }
 
+/** The room a page stands in: that of its space, at the page's own place. */
+function spotOf(space: Space | undefined, loc: string): Spot | undefined {
+  const spots = space && ROOMS[space.id]?.spots;
+  if (!spots) return;
+  const best = Object.keys(spots).filter((p) => p === loc || (p !== "/" && loc.startsWith(`${p}/`))).sort((a, b) => b.length - a.length)[0];
+  return best ? spots[best] : undefined;
+}
+
 export function Shell({ children }: { children: ReactNode }) {
   usePrefs();
   const t = useT();
   const [loc, go] = useLocation();
   const badges = useBadges(t as never);
   usePageTransitions();
+  useRoomsReady();
+  const inside = currentSpace(loc);
+  const spot = spotOf(inside, loc);
+  const [fold, setFold] = useState<HTMLElement | null>(null);
+  const item = currentItem(loc);
   useEffect(() => {
     const space = currentSpace(loc);
     if (space) lastPage.set(space.id, currentItem(loc)!.path);
@@ -319,6 +349,11 @@ export function Shell({ children }: { children: ReactNode }) {
     { label: t("cmd.copyLink"), icon: "link", run: () => void copyText(location.href, t("ops.copied")) },
     { label: t("cmd.reload"), icon: "refresh", run: () => location.reload() },
   ]);
+  const main = (
+    <main id="main" className="mx-auto max-w-[1280px] px-4 pb-[calc(var(--bar-h)+3rem)] pt-7 md:px-10 md:pb-20 md:pt-8" {...pageMenu}>
+      {children}
+    </main>
+  );
   return (
     <div className="relative z-[1] min-h-dvh overflow-x-clip">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-ivory-100 focus:px-3 focus:py-2 focus:text-ink-950">
@@ -326,10 +361,16 @@ export function Shell({ children }: { children: ReactNode }) {
       </a>
       <Sidebar />
       <div className="md:pl-[var(--sidebar-w)]">
-        <Topbar />
-        <main id="main" className="mx-auto max-w-[1280px] px-4 pb-[calc(var(--bar-h)+3rem)] pt-7 md:px-10 md:pb-20 md:pt-8" {...pageMenu}>
-          {children}
-        </main>
+        <Topbar roomy={spot ? (spot.h === "full" ? 364 : spot.h === "band" ? 148 : 236) : 0} foldRef={setFold} />
+        <div id="page">
+          {spot && inside ? (
+            <RoomFrame spot={spot} name={item ? t(item.label) : t(inside.label)} fold={fold} page={main}>
+              <RoomOf space={inside.id} />
+            </RoomFrame>
+          ) : (
+            main
+          )}
+        </div>
       </div>
       <BottomNav />
     </div>

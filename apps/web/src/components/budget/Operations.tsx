@@ -431,7 +431,7 @@ function Row({
             <button
               type="button"
               onClick={onCategory}
-              className={`min-h-8 min-w-0 truncate [@media(pointer:coarse)]:min-h-10 rounded-full px-3 text-left text-[13px] transition-colors max-md:-ml-3 ${cat === null ? "text-crimson-400 hover:bg-crimson-950" : guessed ? "text-ivory-300 shadow-[inset_0_0_0_1px_#54545C] hover:text-ivory-50 max-md:ml-0" : "text-ivory-300 hover:bg-ivory-100/[.07] hover:text-ivory-50"}`}
+              className={`min-h-8 min-w-0 truncate [@media(pointer:coarse)]:min-h-10 rounded-key px-3 text-left text-[13px] transition-colors max-md:-ml-3 ${cat === null ? "text-crimson-400 hover:bg-crimson-950" : guessed ? "text-ivory-300 shadow-[inset_0_0_0_1px_#54545C] hover:text-ivory-50 max-md:ml-0" : "text-ivory-300 hover:bg-ivory-100/[.07] hover:text-ivory-50"}`}
               title={why(o.why ?? o.proposal?.why ?? null, o.confidence ?? o.proposal?.confidence) || undefined}
             >
               {name(cat)}

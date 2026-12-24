@@ -179,7 +179,7 @@ function PeoplePicker({ picked, onChange, single = false, withMe = false }: { pi
             type="button"
             aria-pressed={picked.includes(p.id)}
             onClick={() => toggle(p.id)}
-            className={`min-h-9 rounded-full px-3.5 py-1.5 text-sm transition-colors [@media(pointer:coarse)]:min-h-11 ${picked.includes(p.id) ? "bg-ivory-100 text-ink-950" : "bg-ivory-100/[.06] text-ivory-200 hover:bg-ivory-100/[.13]"}`}
+            className={`min-h-9 rounded-key px-3.5 py-1.5 text-sm transition-colors [@media(pointer:coarse)]:min-h-11 ${picked.includes(p.id) ? "bg-ivory-100 text-ink-950" : "bg-ivory-100/[.06] text-ivory-200 hover:bg-ivory-100/[.13]"}`}
           >
             {p.name}
           </button>
