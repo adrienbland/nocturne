@@ -199,7 +199,7 @@ export function PlanReal({ source, real, onPlay }: { source: WorkerSource | null
             </ul>
             {(["week", "end"] as const).map((k) => (
               <div key={k} className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-[15px] text-ivory-200">
-                <span className="basis-52">{w(k === "week" ? "planning.real.weekday" : "planning.real.weekend")}</span>
+                <span className="basis-full sm:basis-52">{w(k === "week" ? "planning.real.weekday" : "planning.real.weekend")}</span>
                 {hour(k, 0)}
                 <span>{w("planning.real.to")}</span>
                 {hour(k, 1)}

@@ -137,7 +137,7 @@ export const SYSTEM: Record<SystemId, SystemDef> = {
     measures: [["best", 1], ["median", 1]],
     seconds: 20,
     trials: [{ param: "mutation", measure: "best" }, null],
-    aspect: "aspect-[4/3] sm:aspect-[2/1]",
+    aspect: "aspect-[2/1]",
   },
   ascenseur: {
     params: [
