@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { Link, useLocation, useSearch } from "wouter";
 import { Icon } from "../components/Icon";
 import { WeekTimetable } from "../components/School";
+import { YearWheel } from "../components/home/YearWheel";
 import { YearPath } from "../components/YearPath";
 import { Empty, LoadError, PageHeader, Segmented, Skeleton, Tabs } from "../components/ui";
 import { plain, splitTitle } from "../lib/titles";
@@ -95,27 +96,28 @@ function pack(all: TimelineItem[], x0: number, px: number, labelPx: (i: Timeline
 
 /* ── page ─────────────────────────────────────────────────── */
 
-type View = "path" | "week" | "calendar";
+type View = "year" | "path" | "week" | "calendar";
 
 export function TimelinePage() {
   const t = useT();
   const [, navigate] = useLocation();
-  const view = (new URLSearchParams(useSearch()).get("v") as View | null) ?? "path";
+  const view = (new URLSearchParams(useSearch()).get("v") as View | null) ?? "year";
   const views: [View, string][] = [
+    ["year", t("sky.yearTab")],
     ["path", t("path.view.path")],
     ["week", t("path.view.week")],
     ["calendar", t("path.view.calendar")],
   ];
   return (
     <>
-      <PageHeader title={t("nav.timeline")} lead={t("path.lead")} />
+      <PageHeader title={t("nav.timeline")} lead={t(view === "year" ? "sky.yearLead" : "path.lead")} />
       <Tabs
         label={t("path.views")}
         value={view}
         options={views}
-        onChange={(v) => navigate(v === "path" ? "/timeline" : `/timeline?v=${v}`, { replace: true })}
+        onChange={(v) => navigate(v === "year" ? "/timeline" : `/timeline?v=${v}`, { replace: true })}
       />
-      {view === "path" ? <YearPath /> : view === "week" ? <WeekTimetable /> : <CalendarView />}
+      {view === "year" ? <YearWheel /> : view === "path" ? <YearPath /> : view === "week" ? <WeekTimetable /> : <CalendarView />}
     </>
   );
 }

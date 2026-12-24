@@ -1074,3 +1074,160 @@
   font-weight: 500;
   color: #8f1428;
 }
+
+/* ── The wheel of the year ── */
+.year {
+  display: grid;
+  gap: 1.5rem 3.5rem;
+  align-items: start;
+  margin-top: 1.5rem;
+}
+.year-box {
+  position: relative;
+  width: 100%;
+  max-width: 47rem;
+  aspect-ratio: 1;
+  margin: 0 auto;
+  border-radius: 50%;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+}
+.year-box.is-held {
+  cursor: grabbing;
+}
+.year-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.year-turn {
+  transform-origin: 0 0;
+}
+.year-month,
+.year-pin,
+.year-unit {
+  cursor: pointer;
+}
+.year-month > path:first-child {
+  transition: stroke 0.16s;
+}
+.year-month:hover > path:first-child {
+  stroke: #3b373d;
+}
+.year-name {
+  fill: #f2ede3;
+  font-size: 21px;
+  font-weight: 650;
+  font-stretch: 112%;
+  pointer-events: none;
+}
+.year-unit {
+  transition: stroke-width 0.16s;
+}
+.year-unit:hover {
+  stroke-width: 11;
+}
+.year-sign {
+  transition: transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+.year-pin:hover .year-sign {
+  transform: scale(1.55);
+}
+.year-pin.is-done {
+  opacity: 0.38;
+}
+.year-heart {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 35%;
+  text-align: center;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.year-heart a {
+  pointer-events: auto;
+}
+.year-date {
+  font-size: clamp(1.4rem, 2.3vw, 2rem);
+  font-weight: 750;
+  font-stretch: 108%;
+  line-height: 1.08;
+  color: rgb(var(--ivory-50));
+}
+.year-here {
+  display: -webkit-box;
+  margin-top: 0.45rem;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.2;
+  color: #ff8294;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.year-side {
+  min-width: 0;
+}
+.year-next li {
+  border-bottom: 1px solid rgb(242 237 227 / 0.12);
+}
+.year-next button {
+  display: flex;
+  width: 100%;
+  min-height: 3.6rem;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.5rem 0.4rem;
+  text-align: left;
+  border-radius: 4px;
+  transition:
+    background 0.16s,
+    padding 0.16s;
+}
+.year-next button:hover {
+  padding-left: 0.8rem;
+  background: rgb(242 237 227 / 0.07);
+}
+.year-next b {
+  display: block;
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: rgb(var(--ivory-50));
+  overflow-wrap: anywhere;
+}
+.year-next span > span {
+  font-size: 13.5px;
+  color: rgb(var(--ivory-300));
+}
+@media (min-width: 1100px) {
+  .year {
+    grid-template-columns: minmax(0, 47rem) minmax(17rem, 1fr);
+  }
+  .year-side {
+    padding-top: 3.5rem;
+  }
+}
+/* On a phone the wheel is larger than the screen: its top is what one reads. */
+@media (max-width: 639px) {
+  .year {
+    overflow: clip;
+    margin-inline: -1rem;
+  }
+  .year-box {
+    left: 50%;
+    width: 40rem;
+    max-width: none;
+    margin: 0 0 -9.5rem -20rem;
+  }
+  .year-side {
+    z-index: 1;
+    padding: 1.25rem 1rem 0;
+    background: linear-gradient(transparent, #17141a 1.2rem, #17141a 9rem, transparent 13rem);
+  }
+}

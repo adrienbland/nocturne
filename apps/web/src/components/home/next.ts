@@ -20,7 +20,7 @@ export function comingUp(blocks: DayBlock[], seances: Seance[] | undefined, exam
   const list: Coming[] = [];
   for (const b of blocks) if (!b.id.startsWith("tt:")) list.push({ key: b.id, title: b.title, where: b.place, at: at(b.start), end: at(b.end) });
   for (const s of seances ?? [])
-    list.push({ key: s.code, title: s.title, where: [s.subject !== s.title ? s.subject : null, s.room].filter(Boolean).join(", ") || undefined, at: new Date(s.startsAt), end: new Date(s.endsAt), href: "/timeline" });
+    list.push({ key: s.code, title: s.title, where: [s.subject !== s.title ? s.subject : null, s.room].filter(Boolean).join(", ") || undefined, at: new Date(s.startsAt), end: new Date(s.endsAt), href: "/timeline?v=week" });
   for (const e of exams ?? []) list.push({ key: e.id, title: e.title, where: e.room ?? undefined, at: new Date(e.startsAt), href: `/exams#exam-${e.id}` });
   for (const d of deadlines) {
     if (d.completed) continue;
