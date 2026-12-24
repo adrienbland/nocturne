@@ -1,13 +1,17 @@
-import type { LabJobId, LabJobState, LabLine, LabSmall, LabSuggestion, LabUse } from "@nocturne/shared";
-import { useState } from "react";
+import type { LabJobId, LabJobState, LabSuggestion, LabUse } from "@nocturne/shared";
+import { useState, type CSSProperties } from "react";
 import { useT, type MessageKey } from "../../../i18n";
 import { api } from "../../../lib/api";
 import { fmtDayMonth } from "../../../lib/date";
-import { copyText } from "../../../lib/menu";
+import { copyText, toast } from "../../../lib/menu";
 import { LoadError, SectionTitle, Skeleton } from "../../ui";
+import { calm } from "../api";
 import { Person, type Held, type Pose } from "../people";
 import { fr, percent, useAct, useJobs, useLines, useSmalls, useUses } from "./api";
+import { Board, lineKey, type Jack } from "./Board";
 import { INK } from "./charts";
+import "../lab.css";
+import "./models.css";
 import { SMALL_JOB } from "./Small";
 
 const LOOK: Record<LabJobId, { pose: Pose; hold: Held | null }> = {
@@ -29,122 +33,124 @@ const LOOK: Record<LabJobId, { pose: Pose; hold: Held | null }> = {
   file: { pose: "push", hold: "crate" },
 };
 
-/** Where each model works: a cable between a trained model and a place of the hub. */
+/** Where each model works: a cord between a trained model and a place of the hub. */
 export function Jobs({ onTrain }: { onTrain: () => void }) {
   const t = useT();
   const jobs = useJobs();
   const lines = useLines();
   const smalls = useSmalls();
-  if (!jobs.data || !lines.data) return jobs.isError || lines.isError ? <LoadError onRetry={() => (void jobs.refetch(), void lines.refetch())} /> : <Skeleton className="h-96" />;
+  const [picked, setPicked] = useState<LabJobId | null>(null);
+  const plug = useAct(
+    ({ job, key }: { job: LabJobId; key: string | null; was: string | null }) => api(`/api/lab/jobs/${job}`, { method: "PUT", body: key?.startsWith("s:") ? { small: key.slice(2) } : { line: key?.slice(2) || null } }),
+    (_, { job, key, was }) => !key && was && toast(t("md.j.out", { job: t(`lab.j.${job}` as MessageKey) }), { action: { label: t("md.j.back"), run: () => plug.mutate({ job, key: was, was: null }) } }),
+  );
+  if (!jobs.data || !lines.data) return jobs.isError || lines.isError ? <LoadError onRetry={() => (void jobs.refetch(), void lines.refetch())} /> : <Skeleton className="h-[34rem]" />;
   const ready = lines.data.lines.filter((l) => l.versions.some((v) => v.installed));
-  const small = (job: LabJobId) => smalls.data?.filter((s) => s.kind === "class" && SMALL_JOB[s.recipe] === job) ?? [];
-  const any = (j: LabJobState) => !!j.line || j.asked > 0 || small(j.job).length > 0;
-  const [busy, idle] = [jobs.data.filter(any), jobs.data.filter((j) => !any(j))];
+  const small = smalls.data?.filter((s) => s.kind === "class" && SMALL_JOB[s.recipe]) ?? [];
+  const jacks: Jack[] = [
+    ...ready.map((l) => ({ key: `l:${l.id}`, name: l.name, note: t("md.j.any"), job: null })),
+    ...small.map((s) => ({ key: `s:${s.id}`, name: s.name, note: `${percent(s.score)} ${t("md.s.score")}`, job: SMALL_JOB[s.recipe]! })),
+  ];
+  // Plugged in, but no longer in Ollama: the cord still has to start somewhere.
+  for (const j of jobs.data) if (j.line && !jacks.some((k) => k.key === lineKey(j))) jacks.push({ key: lineKey(j)!, name: j.line.name, note: t("md.j.lost"), job: j.line.small ? j.job : null });
+  const change = (job: LabJobId, key: string | null) => plug.mutate({ job, key, was: lineKey(jobs.data.find((j) => j.job === job)!) });
+  const look = (job: LabJobId) => {
+    setPicked(job);
+    // On a phone the plate is far under the board.
+    if (innerWidth < 768) requestAnimationFrame(() => document.getElementById("mdl-job")?.scrollIntoView({ behavior: calm() ? "auto" : "smooth", block: "start" }));
+  };
+  const open = jobs.data.find((j) => j.job === picked) ?? jobs.data.find((j) => j.line) ?? null;
   return (
     <>
-      <section>
-        <SectionTitle>{t("lab.j.title")}</SectionTitle>
-        <p className="-mt-1 mb-6 max-w-[68ch] text-[14.5px] leading-relaxed text-ivory-400">{t("lab.j.lead")}</p>
-        {!ready.length && !smalls.data?.length && (
-          <div className="panel mb-8 flex flex-wrap items-center gap-x-6 gap-y-4 p-5">
-            <p className="min-w-0 flex-1 basis-72 text-[15px] leading-relaxed text-ivory-200">{t("lab.j.none")}</p>
-            <button className="pill-red" onClick={onTrain}>
-              {t("md.s.pick")}
-            </button>
-          </div>
-        )}
-        <ul>
-          {busy.map((j) => (
-            <Job key={j.job} j={j} ready={ready} small={small(j.job)} />
-          ))}
-        </ul>
-      </section>
-      <Brought />
-      {idle.length > 0 && (
-        <section className="mt-16">
-          <SectionTitle>{t("md.j.more")}</SectionTitle>
-          <p className="-mt-1 mb-4 text-[14.5px] text-ivory-400">{t("md.j.moreLead")}</p>
-          <ul>
-            {idle.map((j) => (
-              <Job key={j.job} j={j} ready={ready} small={[]} />
-            ))}
-          </ul>
-        </section>
+      <SectionTitle>{t("lab.j.title")}</SectionTitle>
+      <p className="voice -mt-2 mb-6 max-w-[62ch] text-[clamp(1rem,1.4vw,1.15rem)] text-ivory-300">{t("lab.j.lead")}</p>
+      {!jacks.length && (
+        <div className="lab-plate night mb-6 flex flex-wrap items-center gap-x-6 gap-y-4">
+          <p className="min-w-0 flex-1 basis-72 text-[15px] leading-relaxed text-ivory-200">{t("lab.j.none")}</p>
+          <button className="pill-red" onClick={onTrain}>
+            {t("md.s.pick")}
+          </button>
+        </div>
       )}
+      <Board jobs={jobs.data} jacks={jacks} picked={picked} busy={plug.isPending} onPick={look} onPlug={change} />
+      {open && <Job key={open.job} j={open} jacks={jacks.filter((k) => !k.job || k.job === open.job)} busy={plug.isPending} onPlug={(key) => change(open.job, key)} />}
+      <Brought />
       <Door />
     </>
   );
 }
 
-function Job({ j, ready, small }: { j: LabJobState; ready: LabLine[]; small: LabSmall[] }) {
+/** The place one looks at: who works there, how well, something to try, and the last things it said. */
+function Job({ j, jacks, busy, onPlug }: { j: LabJobState; jacks: Jack[]; busy: boolean; onPlug: (key: string | null) => void }) {
   const t = useT();
-  const [open, setOpen] = useState(false);
-  const plug = useAct((v: string) => api(`/api/lab/jobs/${j.job}`, { method: "PUT", body: v.startsWith("s:") ? { small: v.slice(2) } : { line: v.slice(2) || null } }));
   const on = !!j.line?.model;
   const judged = j.kept + j.corrected + j.dismissed;
-  const many = ready.length + small.length > 0;
+  const [all, setAll] = useState(false);
+  const [bigs, smalls] = [jacks.filter((k) => k.key.startsWith("l:")), jacks.filter((k) => k.key.startsWith("s:"))];
   return (
-    <li className={`row ${on || j.asked ? "py-6" : "py-3.5"}`}>
-      <div className="grid items-center gap-x-6 gap-y-4 md:grid-cols-[84px_minmax(0,1fr)_minmax(3rem,8rem)_15rem]">
-        <div className="flex items-center gap-4 md:contents">
-          <Person size={on ? 84 : 60} still={!on} pose={on ? LOOK[j.job].pose : "sleep"} hold={on ? LOOK[j.job].hold : null} cloak={on ? "crimson" : "ink"} seed={j.job.length} />
-          <div className="min-w-0">
-            <h3 className="text-[16px] font-semibold text-ivory-50">{t(`lab.j.${j.job}` as MessageKey)}</h3>
-            <p className="mt-1 max-w-[52ch] text-[14px] leading-relaxed text-ivory-400">{t(`lab.j.${j.job}.what` as MessageKey)}</p>
-          </div>
+    <section id="mdl-job" className="lab-plate lit night arrive mt-6 scroll-mt-20">
+      <div className="grid items-center gap-x-7 gap-y-5 md:grid-cols-[auto_minmax(0,1fr)_16rem]">
+        <Person size={104} still={!on} pose={on ? LOOK[j.job].pose : "sleep"} hold={on ? LOOK[j.job].hold : null} cloak={on ? "crimson" : "ink"} seed={j.job.length} className="max-md:hidden" />
+        <div className="min-w-0">
+          <h3 className="title text-[1.4rem] leading-tight text-ivory-50">{t(`lab.j.${j.job}` as MessageKey)}</h3>
+          <p className="mt-1.5 max-w-[52ch] text-[15px] leading-relaxed text-ivory-300">{t(`lab.j.${j.job}.what` as MessageKey)}</p>
+          {(j.asked > 0 || on) && (
+            <div className="mt-3 flex flex-wrap items-center gap-x-8 gap-y-1">
+              <Fact v={j.asked.toLocaleString("fr-FR")} k={t("lab.j.asked")} />
+              <Fact v={judged ? percent(j.kept / judged) : "–"} k={t("lab.j.kept")} />
+              <Fact v={j.ms === null ? "–" : j.ms < 100 ? t("md.j.instant") : `${(j.ms / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} s`} k={j.ms !== null && j.ms < 100 ? "" : t("lab.j.speed")} />
+            </div>
+          )}
         </div>
-        <Cable on={on} />
-        {(many || j.line) && (
-          <select className="field w-full" aria-label={t("lab.j.pick", { job: t(`lab.j.${j.job}` as MessageKey) })} value={j.line ? `${j.line.small ? "s" : "l"}:${j.line.id}` : ""} disabled={plug.isPending} onChange={(e) => plug.mutate(e.target.value)}>
-            <option value="">{t("lab.j.nobody")}</option>
-            {j.line && !j.line.small && !ready.some((l) => l.id === j.line!.id) && <option value={`l:${j.line.id}`}>{j.line.name}</option>}
-            {small.length > 0 && (
-              <optgroup label={t("md.j.small")}>
-                {small.map((s) => (
-                  <option key={s.id} value={`s:${s.id}`}>
-                    {s.name} ({percent(s.score)})
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            {ready.length > 0 && (
-              <optgroup label={t("md.j.big")}>
-                {ready.map((l) => (
-                  <option key={l.id} value={`l:${l.id}`}>
-                    {l.name}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </select>
+        {jacks.length > 0 && (
+          <label>
+            <span className="mb-1.5 block text-[13.5px] text-ivory-300">{t("md.j.who")}</span>
+            <select className="field w-full" aria-label={t("lab.j.pick", { job: t(`lab.j.${j.job}` as MessageKey) })} value={lineKey(j) ?? ""} disabled={busy} onChange={(e) => onPlug(e.target.value || null)}>
+              <option value="">{t("lab.j.nobody")}</option>
+              {(
+                [
+                  ["md.j.small", smalls],
+                  ["md.j.big", bigs],
+                ] as const
+              ).map(
+                ([k, list]) =>
+                  list.length > 0 && (
+                    <optgroup key={k} label={t(k)}>
+                      {list.map((x) => (
+                        <option key={x.key} value={x.key}>
+                          {x.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ),
+              )}
+            </select>
+          </label>
         )}
       </div>
       {j.line && !j.line.model && <p className="mt-3 text-sm text-ember-400">{t("lab.j.gone")}</p>}
-      {(j.asked > 0 || on) && (
-        <div className="mt-4 flex flex-wrap items-center gap-x-8 gap-y-2 md:pl-[108px]">
-          <Fact v={j.asked.toLocaleString("fr-FR")} k={t("lab.j.asked")} />
-          <Fact v={judged ? percent(j.kept / judged) : "–"} k={t("lab.j.kept")} />
-          <Fact v={j.ms === null ? "–" : j.ms < 100 ? t("md.j.instant") : `${(j.ms / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} s`} k={j.ms !== null && j.ms < 100 ? "" : t("lab.j.speed")} />
-          <button className="pill-line ml-auto" aria-expanded={open} onClick={() => setOpen(!open)}>
-            {t(open ? "lab.m.less" : "lab.j.open")}
-          </button>
+      {on && (
+        <div className="mt-6 border-t border-ivory-100/15 pt-5">
+          <Try job={j.job} />
         </div>
       )}
-      {open && (
-        <div className="mt-5 grid gap-6 md:pl-[108px]">
-          {on && <Try job={j.job} />}
-          {j.recent.length > 0 && (
-            <ul>
-              {j.recent.map((r) => (
-                <li key={r.id} className="row py-3">
-                  <Judge s={{ id: r.id, text: r.output, model: "", ms: r.ms }} input={r.input} verdict={r.verdict} correction={r.correction} when={r.at} />
-                </li>
-              ))}
-            </ul>
+      {j.recent.length > 0 && (
+        <>
+          <ul className="mt-5 grid gap-x-12 lg:grid-cols-2 lg:[&>li:nth-child(2)]:border-t-0">
+            {j.recent.slice(0, all ? undefined : 4).map((r) => (
+              <li key={r.id} className="row py-3">
+                <Judge s={{ id: r.id, text: r.output, model: "", ms: r.ms }} input={r.input} verdict={r.verdict} correction={r.correction} when={r.at} />
+              </li>
+            ))}
+          </ul>
+          {j.recent.length > 4 && (
+            <button className="pill-ghost mt-2" aria-expanded={all} onClick={() => setAll(!all)}>
+              {t(all ? "lab.m.less" : "md.j.all", { n: j.recent.length })}
+            </button>
           )}
-        </div>
+        </>
       )}
-    </li>
+    </section>
   );
 }
 
@@ -154,7 +160,7 @@ const PARTS = [
   { k: "kept", color: INK.test },
   { k: "corrected", color: INK.warm },
   { k: "dismissed", color: INK.main },
-  { k: "silent", color: "#54545C" },
+  { k: "silent", color: "#5b6a8c" },
 ] as const;
 /** Week after week, and the time it was worth, with the way it is counted. */
 function Brought() {
@@ -166,25 +172,28 @@ function Brought() {
   return (
     <section className="mt-16">
       <SectionTitle>{t("md.u.title")}</SectionTitle>
-      <p className="-mt-1 mb-6 max-w-[66ch] text-[14.5px] leading-relaxed text-ivory-400">{t(judged.length ? "md.u.lead" : "md.u.none")}</p>
+      <p className="voice -mt-2 mb-6 max-w-[62ch] text-[clamp(1rem,1.4vw,1.15rem)] text-ivory-300">{t(judged.length ? "md.u.lead" : "md.u.none")}</p>
       {judged.length > 0 && (
-        <>
-          <p className="mb-6">
-            <span className="figure num text-[3.4rem] leading-none text-ivory-50">{fr(Math.abs(total), Math.abs(total) < 10 ? 1 : 0)}</span> <span className="text-[14px] text-ivory-300">{t(total >= 0 ? "md.u.saved" : "md.u.lost")}</span>
-          </p>
-          <ul className="mb-3 flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-ivory-300">
-            {PARTS.map((p) => (
-              <li key={p.k} className="inline-flex items-center gap-2">
-                <span className="size-2.5 rounded-[2px]" style={{ background: p.color }} /> {t(`md.u.${p.k}` as MessageKey)}
-              </li>
-            ))}
-          </ul>
-          <ul className="grid gap-x-12 md:grid-cols-2">
+        <div className="lab-plate lit night grid gap-x-10 gap-y-7 lg:grid-cols-[13rem_minmax(0,1fr)]">
+          <div>
+            <p>
+              <span className="figure num block text-[4.4rem] leading-none text-ivory-50">{fr(Math.abs(total), Math.abs(total) < 10 ? 1 : 0)}</span>
+              <span className="mt-1 block text-[14px] text-ivory-300">{t(total >= 0 ? "md.u.saved" : "md.u.lost")}</span>
+            </p>
+            <ul className="mt-5 grid gap-1.5 text-[13.5px] text-ivory-300 max-lg:grid-cols-2">
+              {PARTS.map((p) => (
+                <li key={p.k} className="inline-flex items-center gap-2">
+                  <span className="size-2.5" style={{ background: p.color }} /> {t(`md.u.${p.k}` as MessageKey)}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <ul className="grid gap-x-10 gap-y-8 md:grid-cols-2">
             {judged.map((u) => (
               <Weeks key={u.job} u={u} />
             ))}
           </ul>
-        </>
+        </div>
       )}
     </section>
   );
@@ -196,15 +205,15 @@ function Weeks({ u }: { u: LabUse }) {
   const top = Math.max(...u.weeks.map(sum), 1);
   const w = on === null ? null : u.weeks[on];
   return (
-    <li className="row py-5">
+    <li className="min-w-0">
       <p className="flex items-baseline justify-between gap-3">
         <span className="text-[15px] font-semibold text-ivory-50">{t(`lab.j.${u.job}` as MessageKey)}</span>
         <span className="num text-[14px] text-ivory-200">{`${u.minutes > 0 ? "+" : ""}${fr(u.minutes, 1)} min`}</span>
       </p>
-      <div className="mt-3 flex h-28 max-w-md items-end gap-1.5 border-b border-ivory-100/25" onPointerLeave={() => setOn(null)} role="img" aria-label={u.weeks.map((x) => `${t("md.u.week", { d: fmtDayMonth(new Date(x.from)) })} : ${PARTS.map((p) => `${x[p.k]} ${t(`md.u.${p.k}` as MessageKey)}`).join(", ")}`).join(". ")}>
+      <div className="mdl-week mt-3" onPointerLeave={() => setOn(null)} role="img" aria-label={u.weeks.map((x) => `${t("md.u.week", { d: fmtDayMonth(new Date(x.from)) })} : ${PARTS.map((p) => `${x[p.k]} ${t(`md.u.${p.k}` as MessageKey)}`).join(", ")}`).join(". ")}>
         {u.weeks.map((x, i) => (
-          <span key={x.from} className="flex h-full max-w-10 flex-1 flex-col justify-end gap-[2px]" onPointerEnter={() => setOn(i)} onPointerDown={() => setOn(i)}>
-            {[...PARTS].reverse().map((p) => x[p.k] > 0 && <span key={p.k} className="block w-full rounded-[2px]" style={{ height: `${(x[p.k] / top) * 94}%`, background: p.color, opacity: on === null || on === i ? 1 : 0.5 }} />)}
+          <span key={x.from} style={{ opacity: on === null || on === i ? 1 : 0.45 }} onPointerEnter={() => setOn(i)} onPointerDown={() => setOn(i)}>
+            {[...PARTS].reverse().map((p) => x[p.k] > 0 && <span key={p.k} style={{ height: `${(x[p.k] / top) * 94}%`, "--ink": p.color, animationDelay: `${i * 50}ms` } as CSSProperties} />)}
           </span>
         ))}
       </div>
@@ -226,8 +235,8 @@ function Door() {
   return (
     <section className="mt-16">
       <SectionTitle>{t("md.j.api")}</SectionTitle>
-      <p className="-mt-1 mb-4 max-w-[66ch] text-[14.5px] leading-relaxed text-ivory-400">{t("md.j.apiLead")}</p>
-      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-ivory-100/15 bg-ink-900 px-4 py-3">
+      <p className="voice -mt-2 mb-5 max-w-[62ch] text-[clamp(1rem,1.4vw,1.1rem)] text-ivory-300">{t("md.j.apiLead")}</p>
+      <div className="lab-plate night flex flex-wrap items-center gap-3">
         <code className="min-w-0 flex-1 basis-60 break-all font-mono text-[13px] leading-relaxed text-ivory-100">{line}</code>
         <button className="pill-line" onClick={() => void copyText(line, t("md.a.copied"))}>
           {t("md.a.copy")}
@@ -242,17 +251,6 @@ const Fact = ({ v, k }: { v: string; k: string }) => (
     <span className="text-[13px] text-ivory-400">{k}</span>
   </p>
 );
-
-/** Plugged in it is a solid thread; otherwise only its trace. */
-function Cable({ on }: { on: boolean }) {
-  return (
-    <svg viewBox="0 0 120 40" className="h-8 w-full max-md:hidden" preserveAspectRatio="none" aria-hidden="true">
-      <path d="M2 20 C 35 44, 85 -4, 118 20" fill="none" stroke={on ? "#D7263D" : "#6B6760"} strokeWidth={on ? 3.5 : 1.5} strokeDasharray={on ? undefined : "2 5"} vectorEffect="non-scaling-stroke" />
-      {on && <circle cx="4" cy="20" r="4" fill="#F0707F" />}
-      {on && <circle cx="116" cy="20" r="4" fill="#F0707F" />}
-    </svg>
-  );
-}
 
 const inputOf = (job: LabJobId, text: string, cents: number) =>
   job === "category" ? { label: text, cents } : job === "commit" || job === "review" ? { diff: text } : job === "alert" ? { type: "manuel", title: text } : job === "ask" ? { prompt: text } : { text };

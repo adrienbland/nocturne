@@ -107,6 +107,9 @@ const W = {
   "md.r.mix": ["Sens et mots ensemble", "Meaning and words together"],
 
   /* Small models */
+  "md.s.onWatch": ["surveille", "on watch"],
+  "md.s.onJob": ["au travail", "at work"],
+  "md.s.notch": ["Le cran vert marque la méthode simple. Plus la lentille est claire, plus son modèle tombe juste.", "The green notch marks the simple method. The brighter the lens, the more often its model is right."],
   "md.s.title": ["Ceux qui apprennent en quelques secondes", "Those that learn in seconds"],
   "md.s.lead": ["Ils tournent sur le processeur, sans carte graphique ni Ollama. Chacun passe un examen sur ce qu'il n'a jamais lu, à côté d'une méthode simple.", "They run on the processor, without graphics card or Ollama. Each sits an exam on what it never read, next to a simple method."],
   "md.s.none": ["Aucun petit modèle pour l'instant", "No small model yet"],
@@ -361,9 +364,16 @@ const W = {
   /* At work */
   "md.j.small": ["Petits modèles", "Small models"],
   "md.j.big": ["Modèles entraînés sur la carte", "Models trained on the card"],
+  "md.j.hold": ["Prends un cordon, branche-le", "Take a cord, plug it in"],
+  "md.j.where": ["Choisis sa place", "Choose its place"],
+  "md.j.fresh": ["branché, rien encore demandé", "plugged in, nothing asked yet"],
+  "md.j.any": ["sur la carte, partout", "on the card, anywhere"],
+  "md.j.lost": ["absent d'Ollama", "missing from Ollama"],
+  "md.j.who": ["Qui y travaille", "Who works there"],
+  "md.j.all": ["Voir les {n} dernières", "See the last {n}"],
+  "md.j.out": ["« {job} » n'a plus de modèle.", "“{job}” has no model any more."],
+  "md.j.back": ["Rebrancher", "Plug it back"],
   "md.j.instant": ["immédiat", "instant"],
-  "md.j.more": ["Les autres postes", "The other jobs"],
-  "md.j.moreLead": ["Personne n'y travaille encore.", "Nobody works there yet."],
   "md.j.api": ["Depuis tes autres projets", "From your other projects"],
   "md.j.apiLead": ["Avec une clé de l'API Nocturne qui a le droit « models », n'importe quel programme peut demander une proposition :", "With a Nocturne API key that has the “models” right, any program can ask for a suggestion:"],
   "md.u.title": ["Ce que ça a apporté", "What it brought"],

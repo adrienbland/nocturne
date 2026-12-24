@@ -2,7 +2,8 @@ import type { LabClassReport, LabForecastReport, LabGuessReport, LabOddReport, L
 import { useState, type ReactNode } from "react";
 import { useT, type MessageKey } from "../../../i18n";
 import { fmtDateTime, fmtDayMonth, relativeDays } from "../../../lib/date";
-import { SectionTitle, Segmented } from "../../ui";
+import { Segmented } from "../../ui";
+import { Seen } from "../Seen";
 import { fr, percent } from "./api";
 import { Bars, Chart, Dots, INK, Lines, Matrix } from "./charts";
 import { Weights } from "./Small";
@@ -16,13 +17,14 @@ export function Report({ r }: { r: LabReport }) {
   return <Guess r={r} />;
 }
 
-export function Part({ title, lead, children }: { title: string; lead?: string; children: ReactNode }) {
+/** One plate of dark glass for each thing measured. */
+export function Part({ title, lead, wide = false, children }: { title: string; lead?: string; wide?: boolean; children: ReactNode }) {
   return (
-    <section className="min-w-0">
-      <SectionTitle>{title}</SectionTitle>
-      {lead && <p className="-mt-1 mb-5 max-w-[66ch] text-[14.5px] leading-relaxed text-ivory-400">{lead}</p>}
+    <Seen className={`lab-plate lit night ${wide ? "lg:col-span-2" : ""}`}>
+      <h3 className="title text-[1.15rem] leading-snug text-ivory-50">{title}</h3>
+      {lead ? <p className="mb-5 mt-1 max-w-[66ch] text-[14px] leading-relaxed text-ivory-300">{lead}</p> : <span className="block h-4" />}
       {children}
-    </section>
+    </Seen>
   );
 }
 const who = (s: { who: string }) => `md.r.${s.who}` as MessageKey;
@@ -49,8 +51,8 @@ function Forecast({ r }: { r: LabForecastReport }) {
   const flat = Math.abs(r.slope) < Math.max(0.005, Math.abs(last[1]) * 0.002);
   const amount = `${fr(Math.abs(r.slope), Math.abs(r.slope) < 1 ? 2 : 1)} ${r.unit}`;
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-14">
-      <Part title={t("md.fc.title")} lead={t("md.fc.lead")}>
+    <>
+      <Part title={t("md.fc.title")} lead={t("md.fc.lead")} wide>
         <Chart
           head={[t("md.ch.when"), t("md.fc.ahead"), t("md.s.between", { a: "", b: "" }).trim()]}
           rows={() => r.ahead.map((a) => [text(a[0]), `${fr(a[1], 1)} ${r.unit}`, `${fr(a[2], 1)} – ${fr(a[3], 1)}`])}
@@ -79,7 +81,7 @@ function Forecast({ r }: { r: LabForecastReport }) {
         </Part>
       )}
       <Errors scores={r.scores} unit={r.unit} chosen={r.chosen} />
-    </div>
+    </>
   );
 }
 /** Twenty-four bars around noon, the busiest hour said aloud. */
@@ -115,7 +117,7 @@ function Sorting({ r }: { r: LabClassReport }) {
   const words = r.words.find((w) => w.label === label) ?? r.words[0];
   const [a, b] = [r.curve.at(-2), r.curve.at(-1)];
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-14">
+    <>
       <Part title={t("md.s.exam")} lead={t("md.s.points", { n: r.total })}>
         <Bars max={1} text={percent} wide="12rem" rows={[...r.scores].sort((x, y) => y.value - x.value).map((s) => ({ key: s.who, label: t(who(s)), value: s.value, color: s.who === "model" ? INK.main : INK.plain }))} />
       </Part>
@@ -124,7 +126,7 @@ function Sorting({ r }: { r: LabClassReport }) {
           <Matrix labels={r.labels} matrix={r.matrix} right={t("md.c.right")} said={t("md.c.said")} say={(x, y, n) => t(x === y ? "md.c.cellOk" : "md.c.cell", { a: x, b: y, n })} />
         </Chart>
       </Part>
-      <div className="grid gap-x-12 gap-y-14 xl:grid-cols-2">
+      <>
         <Part title={t("md.c.calib")} lead={t("md.c.calibLead")}>
           <Dots height={280} label={t("md.c.calib")} diagonal axes={{ x: `${t("md.c.calibX")} (%)`, y: `${t("md.c.calibY")} (%)`, max: 100 }} dots={r.bins.map((x) => ({ x: x.sure * 100, y: x.right * 100, color: INK.main, r: 5 + Math.min(10, Math.sqrt(x.n) / 1.6), title: `${t("md.c.calibX")} ${percent(x.sure)}, ${t("md.c.calibY")} ${percent(x.right)} (${x.n})` }))} />
         </Part>
@@ -133,7 +135,7 @@ function Sorting({ r }: { r: LabClassReport }) {
             <Lines height={280} label={t("md.c.curve")} unit="%" digits={0} min={0} max={100} xText={(x) => t("md.s.points", { n: Math.round(x) })} xTicks={[r.curve[0]!.rows, b!.rows]} series={[{ key: "s", label: "", color: INK.main, points: r.curve.map((c) => [c.rows, c.score * 100]) }]} />
           </Part>
         )}
-      </div>
+      </>
       {words && (
         <Part title={t("md.c.words")}>
           <select className="field mb-5 w-full max-w-xs" aria-label={t("md.c.right")} value={words.label} onChange={(e) => setLabel(e.target.value)}>
@@ -159,7 +161,7 @@ function Sorting({ r }: { r: LabClassReport }) {
           </ul>
         </Part>
       )}
-    </div>
+    </>
   );
 }
 
@@ -182,19 +184,19 @@ function Odd({ r }: { r: LabOddReport }) {
   const x0 = r.points[0]?.[0] ?? 0;
   const span = (r.points.at(-1)?.[0] ?? 0) - x0;
   const legend = [
-    { label: t("md.o.usual"), color: "#858078" },
-    { label: t("md.o.odd"), color: INK.main },
+    { label: t("md.o.usual"), color: "#7f93bd" },
+    { label: t("md.o.odd"), color: "#f3788a" },
   ];
-  const dot = (p: [number, number, 0 | 1], title: string) => ({ x: p[0], y: p[1], color: p[2] ? INK.main : "#858078", r: p[2] ? 5 : 3, title });
+  const dot = (p: [number, number, 0 | 1], title: string) => ({ x: p[0], y: p[1], color: p[2] ? "#f3788a" : "#7f93bd", r: p[2] ? 6.5 : 3, star: !!p[2], title });
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-14">
-      <Part title={t("md.o.time")} lead={t("md.o.timeLead")}>
+    <>
+      <Part title={t("md.o.time")} lead={t("md.o.timeLead")} wide>
         <Chart head={[t("md.ch.when"), t("md.o.odd")]} rows={() => r.points.filter((p) => p[2]).map((p) => [moment(p[0]), percent(p[1])])}>
           <Timeline points={r.points} line={r.line} lineText={t("md.o.line")} label={t("md.o.time")} text={span > 4 * 86_400 ? day : moment} />
         </Chart>
         <p className="num mt-1 text-[13.5px] text-ivory-400">{t("md.o.total", { n: r.total.toLocaleString("fr-FR"), g: r.groups })}</p>
       </Part>
-      <Part title={t("md.o.list")}>
+      <Part title={t("md.o.list")} wide>
         {r.odd.length ? (
           <ul>
             {together(r.odd).map((g, i) => {
@@ -216,7 +218,7 @@ function Odd({ r }: { r: LabOddReport }) {
           <p className="text-[15px] text-ivory-300">{t("md.o.none")}</p>
         )}
       </Part>
-      <div className="grid gap-x-12 gap-y-14 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+      <>
         <Part title={t("md.o.map")} lead={t(r.unit ? "md.o.mapGroups" : "md.o.mapLead")}>
           <Dots height={320} label={t("md.o.map")} legend={legend} dots={[...r.map].sort((a, b) => a[2] - b[2]).map((p) => dot(p, t(p[2] ? "md.o.odd" : "md.o.usual")))} />
         </Part>
@@ -228,8 +230,8 @@ function Odd({ r }: { r: LabOddReport }) {
             </div>
           ))}
         </Part>
-      </div>
-    </div>
+      </>
+    </>
   );
 }
 /** One stem per moment: the tall ones are what matters. */
@@ -271,8 +273,8 @@ function Search({ r }: { r: LabSearchReport }) {
   const t = useT();
   const [k, setK] = useState<"five" | "first">("five");
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-14">
-      <Part title={t("md.q.map")} lead={t("md.q.mapLead", { n: r.notes, w: r.words.toLocaleString("fr-FR") })}>
+    <>
+      <Part title={t("md.q.map")} lead={t("md.q.mapLead", { n: r.notes, w: r.words.toLocaleString("fr-FR") })} wide>
         <Dots
           height={460}
           label={t("md.q.map")}
@@ -280,7 +282,7 @@ function Search({ r }: { r: LabSearchReport }) {
           dots={r.map.map((m) => ({ x: m.x, y: m.y, title: m.title, color: GROUP[m.group] ?? "#6B6760", r: 4.5 }))}
         />
       </Part>
-      <Part title={t("md.s.exam")} lead={t("md.q.exam")}>
+      <Part title={t("md.s.exam")} lead={t("md.q.exam")} wide>
         <Segmented
           className="mb-5"
           label={t("md.s.exam")}
@@ -293,7 +295,7 @@ function Search({ r }: { r: LabSearchReport }) {
         />
         <Bars max={1} text={percent} wide="12rem" rows={[...r.exam].sort((a, b) => b[k] - a[k]).map((e) => ({ key: e.who, label: t(e.who === "model" ? "md.r.sense" : who(e)), value: e[k], color: e.who === "mix" ? INK.main : INK.plain }))} />
       </Part>
-    </div>
+    </>
   );
 }
 
@@ -301,7 +303,7 @@ function Guess({ r }: { r: LabGuessReport }) {
   const t = useT();
   const max = Math.max(...r.points.flat(), 1);
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-14">
+    <>
       <Errors scores={r.scores} unit={r.unit} />
       <Part title={t("md.g.points")} lead={t("md.g.pointsLead")}>
         <Dots height={340} label={t("md.g.points")} diagonal axes={{ x: `${t("md.g.real")} (${r.unit})`, y: `${t("md.g.guessed")} (${r.unit})`, max }} dots={r.points.map(([x, y]) => ({ x, y, color: INK.main, r: 4.5, title: `${fr(x, 0)} → ${fr(y, 0)} ${r.unit}` }))} />
@@ -309,6 +311,6 @@ function Guess({ r }: { r: LabGuessReport }) {
       <Part title={t("md.g.words")}>
         <Weights list={r.words} title="" />
       </Part>
-    </div>
+    </>
   );
 }

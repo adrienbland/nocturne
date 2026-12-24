@@ -6,13 +6,16 @@ import { fmtDayMonth } from "../../../lib/date";
 import { toast } from "../../../lib/menu";
 import { MenuButton } from "../../ContextMenu";
 import { AdminBar, useAdmin } from "../../server/admin";
-import { Empty, LoadError, SectionTitle, Skeleton, SwitchRow } from "../../ui";
+import { FlipList, LoadError, SectionTitle, Skeleton, SwitchRow } from "../../ui";
 import { Person } from "../people";
 import { useClock } from "./Atelier";
 import { fr, percent, useAct, useOllama, useSmall, useSmalls } from "./api";
 import { Bars, INK, Lines } from "./charts";
+import { Glass } from "./Glass";
 import { useIdea } from "./Ideas";
-import { Report } from "./Reports";
+import "../lab.css";
+import "./models.css";
+import { Part, Report } from "./Reports";
 
 /** Jobs a label can hold. */
 export const SMALL_JOB: Record<string, LabJobId> = { "spending-sort": "category", "mail-sort": "mail", "alert-sort": "alert", "file-sort": "file", "folder-sort": "file" };
@@ -21,66 +24,79 @@ export const SMALL_JOB: Record<string, LabJobId> = { "spending-sort": "category"
 export function SmallModels({ asked, onAsk, onIdeas }: { asked: string; onAsk: (id: string) => void; onIdeas: () => void }) {
   const t = useT();
   const list = useSmalls();
-  const idea = useIdea();
   const admin = useAdmin();
   const s = list.data?.find((x) => x.id === asked) ?? list.data?.[0];
   const full = useSmall(s?.id, admin.open);
   if (!list.data) return list.isError ? <LoadError onRetry={() => void list.refetch()} /> : <Skeleton className="h-96" />;
   if (!s)
     return (
-      <Empty
-        title={t("md.s.none")}
-        action={
+      <div className="lab-plate lit night flex flex-wrap items-center gap-x-10 gap-y-6">
+        <span className="flex gap-4 opacity-60" aria-hidden="true">
+          {[0, 0, 0].map((_, i) => (
+            <span key={i} className={`mdl-stand ${i ? "max-sm:hidden" : ""}`}>
+              <span className="mdl-hole" />
+            </span>
+          ))}
+        </span>
+        <div className="min-w-0 flex-1 basis-72">
+          <h2 className="title text-[1.5rem] text-ivory-50">{t("md.s.none")}</h2>
+          <p className="voice mb-5 mt-2 max-w-[44ch] text-[1.05rem] text-ivory-300">{t("md.s.noneLead")}</p>
           <button className="pill-red" onClick={onIdeas}>
             {t("md.s.pick")}
           </button>
-        }
-      >
-        {t("md.s.noneLead")}
-      </Empty>
+        </div>
+      </div>
     );
   const closed = full.error instanceof ApiError && full.error.status === 403;
+  // The best lens first: the bench is a ranking.
+  const bench = [...list.data].sort((a, b) => b.score - a.score);
   return (
     <>
       <SectionTitle>{t("md.s.title")}</SectionTitle>
-      <p className="-mt-1 mb-8 max-w-[68ch] text-[14.5px] leading-relaxed text-ivory-400">{t("md.s.lead")}</p>
-      <div className="grid gap-x-12 gap-y-10 lg:grid-cols-[17rem_minmax(0,1fr)]">
-        <nav aria-label={t("md.tab.small")} className="min-w-0">
-          <ul className="max-lg:flex max-lg:snap-x max-lg:gap-2 max-lg:overflow-x-auto max-lg:pb-2">
-            {list.data.map((x) => (
-              <li key={x.id} className="lg:row max-lg:w-60 max-lg:shrink-0 max-lg:snap-start">
-                <button className="flex w-full items-center gap-3 py-2.5 text-left" aria-current={x.id === s.id || undefined} onClick={() => onAsk(x.id)}>
-                  <span className={`h-11 w-[3px] shrink-0 rounded-full ${x.id === s.id ? "bg-crimson-500" : "bg-transparent"}`} aria-hidden="true" />
-                  <Person size={46} still={!x.watch && !x.job} pose={x.watch || x.job ? idea(x.recipe).pose : "sit"} hold={idea(x.recipe).hold} cloak={x.watch || x.job ? "crimson" : "ivory"} seed={x.id.charCodeAt(0)} wise={x.score} />
-                  <span className="min-w-0 flex-1">
-                    <span className="line-clamp-2 block text-[14.5px] font-semibold leading-snug text-ivory-50">{x.name}</span>
-                    <span className="num mt-0.5 block text-[13px] text-ivory-400">
-                      {percent(x.score)} {t("md.s.score")}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          <button className="pill-line mt-5" onClick={onIdeas}>
-            {t("md.s.pick")}
-          </button>
-        </nav>
-        <div className="min-w-0">
-          {full.data && full.data.id === s.id ? (
-            <One key={s.id} s={full.data} open={admin.open} onGone={() => onAsk("")} />
-          ) : closed ? (
-            <>
-              <h2 className="title mb-4 text-[1.6rem] text-ivory-50">{s.name}</h2>
-              <p className="mb-3 text-[15px] text-ivory-300">{t("md.i.closed")}</p>
-              <AdminBar />
-            </>
-          ) : full.isError ? (
-            <LoadError onRetry={() => void full.refetch()} />
-          ) : (
-            <Skeleton className="h-[34rem]" />
-          )}
-        </div>
+      <p className="voice -mt-2 mb-6 max-w-[62ch] text-[clamp(1rem,1.4vw,1.15rem)] text-ivory-300">{t("md.s.lead")}</p>
+      <nav aria-label={t("md.tab.small")}>
+        <FlipList as="ul" className="mdl-bench night">
+          {bench.map((x) => (
+            <li key={x.id}>
+              <button className="mdl-stand" aria-current={x.id === s.id || undefined} onClick={() => onAsk(x.id)}>
+                <Glass score={x.score} rival={x.rival?.score} busy={x.watch || !!x.job} />
+                <span className="mdl-stand-name">{x.name}</span>
+                {(x.watch || x.job) && <span className="mdl-stand-note">{t(x.watch ? "md.s.onWatch" : "md.s.onJob")}</span>}
+              </button>
+            </li>
+          ))}
+          <li key="+">
+            <button className="mdl-stand" onClick={onIdeas}>
+              <span className="mdl-hole" aria-hidden="true">
+                <svg viewBox="0 0 20 20">
+                  <path d="M10 4v12M4 10h12" />
+                </svg>
+              </span>
+              <span className="mdl-stand-name">{t("md.s.pick")}</span>
+            </button>
+          </li>
+        </FlipList>
+        <p className="mt-3 flex items-center gap-2 text-[13px] text-ivory-400">
+          <svg viewBox="0 0 10 10" className="size-2.5" aria-hidden="true">
+            <path d="M5 1 .5 9h9Z" fill="#8fd0b6" />
+          </svg>
+          {t("md.s.notch")}
+        </p>
+      </nav>
+      <div className="mt-8 min-w-0">
+        {full.data && full.data.id === s.id ? (
+          <One key={s.id} s={full.data} open={admin.open} onGone={() => onAsk("")} />
+        ) : closed ? (
+          <div className="lab-plate night">
+            <h2 className="title mb-4 text-[1.6rem] text-ivory-50">{s.name}</h2>
+            <p className="mb-3 text-[15px] text-ivory-300">{t("md.i.closed")}</p>
+            <AdminBar />
+          </div>
+        ) : full.isError ? (
+          <LoadError onRetry={() => void full.refetch()} />
+        ) : (
+          <Skeleton className="h-[34rem]" />
+        )}
       </div>
     </>
   );
@@ -100,60 +116,51 @@ function One({ s, open, onGone }: { s: LabSmallFull; open: boolean; onGone: () =
   const job = SMALL_JOB[s.recipe];
   const lost = s.rival && s.rival.score >= s.score;
   return (
-    <article>
-      <div className="flex items-start gap-4">
-        <Person size={92} pose={again.isPending ? "run" : s.watch || s.job ? idea.pose : "idle"} hold={again.isPending ? "book" : idea.hold} cloak="crimson" wise={s.score} seed={s.id.charCodeAt(0)} className="max-sm:hidden" />
-        <div className="min-w-0 flex-1 pt-1">
-          <h2 className="title break-words text-[1.7rem] leading-tight text-ivory-50">{s.name}</h2>
+    <article className="arrive">
+      <div className="lab-plate lit night mdl-one">
+        <Glass score={s.score} rival={s.rival?.score} busy={s.watch || !!s.job} className="mdl-glass-big" />
+        <div className="min-w-0">
+          <div className="flex items-start gap-3">
+            <h2 className="title min-w-0 flex-1 break-words text-[clamp(1.5rem,2.4vw,2rem)] leading-tight text-ivory-50">{s.name}</h2>
+            <MenuButton
+              label={t("lab.actions", { name: s.name })}
+              build={() => [
+                { label: t("md.s.again"), disabled: again.isPending, run: () => again.mutate() },
+                { label: t("common.delete"), danger: true, run: () => confirm(t("md.s.deleteSure", { name: s.name })) && remove.mutate() },
+              ]}
+            />
+          </div>
           <p className="num mt-1.5 text-sm leading-relaxed text-ivory-300">
             {t("md.s.learned", { d: fmtDayMonth(new Date(s.at)), t: s.ms < 1000 ? `${Math.round(s.ms)} ms` : clock(s.ms / 1000), n: s.rows.toLocaleString("fr-FR") })} {s.fresh > 0 && t("md.s.fresh", { n: s.fresh })}
           </p>
-        </div>
-        <button className={`${s.fresh ? "pill-red" : "pill-line"} max-sm:hidden`} disabled={again.isPending} onClick={() => again.mutate()}>
-          {t(again.isPending ? "md.s.learning" : "md.s.again")}
-        </button>
-        <MenuButton
-          label={t("lab.actions", { name: s.name })}
-          build={() => [
-            { label: t("md.s.again"), disabled: again.isPending, run: () => again.mutate() },
-            { label: t("common.delete"), danger: true, run: () => confirm(t("md.s.deleteSure", { name: s.name })) && remove.mutate() },
-          ]}
-        />
-      </div>
-
-      <div className="mt-8 grid items-center gap-x-10 gap-y-6 border-y border-ivory-100/[.09] py-7 sm:grid-cols-[auto_minmax(0,1fr)]">
-        <p>
-          <span className="figure num block text-[4rem] leading-none text-ivory-50">{Math.round(s.score * 100)}</span>
-          <span className="mt-1 block text-[13px] text-ivory-400">{t("md.s.score")}</span>
-        </p>
-        <div className="min-w-0">
           {s.rival && (
-            <>
+            <div className="mt-5">
               <Bars
                 max={1}
                 text={percent}
                 rows={[
                   { key: "me", label: t("md.r.model"), value: s.score, color: INK.main },
-                  { key: "rival", label: t(rivalName(s.rival.who)), value: s.rival.score },
+                  { key: "rival", label: t(rivalName(s.rival.who)), value: s.rival.score, color: INK.test },
                 ]}
               />
-              <p className="mt-4 max-w-[60ch] text-[15px] leading-relaxed text-ivory-200">{t(Math.abs(s.score - s.rival.score) < 0.02 ? "md.s.tie" : lost ? "md.s.lose" : "md.s.win", { a: percent(s.score), b: percent(s.rival.score) })}</p>
-            </>
+              <p className="mt-3 max-w-[60ch] text-[15px] leading-relaxed text-ivory-200">{t(Math.abs(s.score - s.rival.score) < 0.02 ? "md.s.tie" : lost ? "md.s.lose" : "md.s.win", { a: percent(s.score), b: percent(s.rival.score) })}</p>
+            </div>
           )}
         </div>
-      </div>
-
-      {(watches || job) && (
-        <div className="mt-6 max-w-xl">
+        <div className="mdl-one-side">
+          <Person size={104} pose={again.isPending ? "run" : s.watch || s.job ? idea.pose : "idle"} hold={again.isPending ? "book" : idea.hold} cloak="crimson" wise={s.score} seed={s.id.charCodeAt(0)} className="max-lg:hidden" />
+          <button className={s.fresh ? "pill-red" : "pill-line"} disabled={again.isPending} onClick={() => again.mutate()}>
+            {t(again.isPending ? "md.s.learning" : "md.s.again")}
+          </button>
           {watches && <SwitchRow label={t("md.s.watch")} hint={t("md.s.watchHint")} checked={s.watch} disabled={change.isPending} onChange={(watch) => change.mutate({ watch })} />}
           {job && <SwitchRow label={t("md.s.plug")} hint={t("md.s.plugHint", { job: t(`lab.j.${job}` as MessageKey) })} checked={!!s.job} disabled={change.isPending} onChange={(on) => change.mutate({ job: on })} />}
         </div>
-      )}
-      {(s.kind === "class" || s.kind === "guess" || s.kind === "search") && <Try s={s} admin={open} />}
-      <div className="mt-12">
-        <Report r={s.report} />
       </div>
-      {s.history.length > 1 && <History s={s} />}
+      <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2">
+        {(s.kind === "class" || s.kind === "guess" || s.kind === "search") && <Try s={s} admin={open} />}
+        <Report r={s.report} />
+        {s.history.length > 1 && <History s={s} />}
+      </div>
     </article>
   );
 }
@@ -162,9 +169,7 @@ function History({ s }: { s: LabSmall }) {
   const t = useT();
   const at = (i: number) => s.history[Math.round(i)] ?? s.history.at(-1)!;
   return (
-    <section className="mt-12">
-      <SectionTitle>{t("md.s.history")}</SectionTitle>
-      <p className="-mt-1 mb-4 text-[14.5px] text-ivory-400">{t("md.s.historyLead")}</p>
+    <Part title={t("md.s.history")} lead={t("md.s.historyLead")} wide>
       <Lines
         label={t("md.s.history")}
         unit="%"
@@ -179,7 +184,7 @@ function History({ s }: { s: LabSmall }) {
           { key: "rival", label: t("md.t.vSimple"), color: INK.plain, dash: "5 4", points: s.history.flatMap((h, i) => (h.rival === null ? [] : [[i, h.rival * 100] as [number, number]])) },
         ]}
       />
-    </section>
+    </Part>
   );
 }
 
@@ -192,8 +197,7 @@ function Try({ s, admin }: { s: LabSmallFull; admin: boolean }) {
   const hint = t(`md.s.try.${s.kind}` as MessageKey);
   const best = got?.labels?.[0];
   return (
-    <section className="mt-10">
-      <SectionTitle>{t("md.s.try")}</SectionTitle>
+    <Part title={t("md.s.try")} wide>
       <form className="flex flex-wrap gap-2.5" onSubmit={(e) => (e.preventDefault(), text.trim() && go.mutate())}>
         <input className="field min-w-0 flex-1 basis-60" value={text} maxLength={2000} placeholder={hint} aria-label={hint} onChange={(e) => setText(e.target.value)} />
         <button className="pill-ivory" disabled={!text.trim() || go.isPending}>
@@ -220,7 +224,7 @@ function Try({ s, admin }: { s: LabSmallFull; admin: boolean }) {
           {got.found && <Found s={s} q={text.trim()} found={got.found} admin={admin} />}
         </div>
       )}
-    </section>
+    </Part>
   );
 }
 
