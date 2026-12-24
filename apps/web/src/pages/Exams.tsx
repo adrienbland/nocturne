@@ -209,7 +209,7 @@ function ExamDesk({ exam: e, others, onPick, onEdit }: { exam: ExamItem; others:
             </div>
           </div>
           {covers.length > 0 && (
-            <ul className={`exam-covers mt-8 ${units.length ? "" : "max-sm:hidden"}`} aria-label={t("exams.covers")}>
+            <ul className="exam-covers mt-8" data-guessed={!units.length || undefined} aria-label={t("exams.covers")}>
               {covers.map((u) => {
                 const r = readiness(masteries.data?.units[u.id]);
                 return (

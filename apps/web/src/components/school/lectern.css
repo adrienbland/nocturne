@@ -207,6 +207,12 @@
   padding-top: 1rem;
   border-top: 1px solid rgb(30 25 20 / 0.25);
 }
+/* deduced from the block, the list below says it already: not twice on a phone */
+@media (max-width: 639px) {
+  .exam-covers[data-guessed] {
+    display: none;
+  }
+}
 .exam-covers a {
   display: flex;
   min-height: 2.75rem;
