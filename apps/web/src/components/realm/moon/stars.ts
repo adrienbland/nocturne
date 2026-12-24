@@ -1,6 +1,7 @@
 /**
  * The sky itself: stars down to magnitude 4.8, brightest first, and the figures drawn between them.
- * From d3-celestial (Olaf Frohn, BSD 3-Clause, https://github.com/ofrohn/d3-celestial).
+ * From d3-celestial (Olaf Frohn, BSD 3-Clause, https://github.com/ofrohn/d3-celestial),
+ * notice in public/licenses/d3-celestial.txt.
  * Each point is six digits in base 36: right ascension then declination + 90, in tenths of a degree;
  * a star has two more: (magnitude + 1.5) × 5, and its tint from 0 (blue) to 9 (red).
  */

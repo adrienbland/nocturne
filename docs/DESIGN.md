@@ -42,7 +42,7 @@ Nocturne is a night instrument: something between an etching and an astrolabe. O
 1. **One light.** A moon sits above the page (`lib/sky.ts`). Tonight's phase sets its strength, the hour its tint (ember at dawn, ivory by day, crimson at dusk and at night), and each space its place in the sky: going from Today to Character, the light crosses the window. Surfaces take it on their upper edge. No card glows by itself.
 2. **Etched or solid.** Hatching means *not yet*: hit points, money, days, ticks of a dial. Solid means *here*. Never hatch for decoration.
 3. **One voice, stretched.** Archivo alone, from 62 % to 125 % wide. Heavy and expanded for names, light and expanded for sentences (`voice`), heavy and condensed for figures (`figure`). JetBrains Mono for code.
-4. **One moment per page**, the rest is quiet: the date and the moon at home, the row of seals in Contracts, the horizon in Deadlines, the chain in Habits, the sigil in the Grimoire, the wounded name in Bosses, the giant countdown in Exams, the moon that fills as you learn in Revision, the word over the moon at sign-in.
+4. **One moment per page**, the rest is quiet: the moon and the dial of the day at home, the table of sheets in Contracts, the road in Deadlines, the candles in Habits, the wheel of the year in Timeline, the sigil in the Grimoire, the wounded name in Bosses, the giant countdown in Exams, the moon that fills as you learn in Revision, the word over the moon at sign-in.
 
 ## Colour
 

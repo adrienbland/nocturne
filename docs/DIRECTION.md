@@ -35,6 +35,7 @@ A room that only lives in its banner is a banner. What is under it counts first.
 
 - **Air** (`components/realm/air/`): each space has its light (`--air`, used by everything that is lit there) and its seal, engraved very large behind the page, turning with the scroll. Under the pointer: a lamp on the wall, the edge of the plates, the blade of the rows; small plates lean. Blocks come into place when first seen, figures run up once, charts are drawn from the left. Windows grow out of what was pressed and go back. A page has nothing to do for this but use the common classes (`panel`, `paper`, `row`, `title`, `figure`, `chart`); `arrive` asks for it elsewhere.
 - **A centrepiece in each page**, drawn and handled, that holds its content. The layout may be redone around it.
+- **Today's pieces** (`components/home/`): `Astrolabe`, `Desk`, `Rack`, `Road`, `Mantel`, `YearWheel`. The moon itself is in `components/realm/moon/` (WebGL when there is some, the same engraving in SVG otherwise). `useAwake` and `useHere` (`home/awake.ts`) tell a piece when somebody is there; `useGlide` gives weight to what is pushed. Star chart: d3-celestial, `public/licenses/`.
 - **Alive while you are there**: a scene may move by itself as long as the hand moved in the last ten seconds or so, then it comes to rest. Rule 6 holds from then on.
 
 ## Games and secrets (after the pages)
