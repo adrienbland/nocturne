@@ -294,7 +294,7 @@ export function Tower() {
   const list = useMemo(() => groups(all ?? [], { alone: t("room.tower.alone"), games: t("room.tower.games") }), [all, t]);
   const cpu = pulse?.cpu.use ?? 0;
   const heat = pulse?.cpu.temp ?? null;
-  const beat = useBeat(Math.round(5200 - 4200 * Math.min(1, cpu * 1.4)), !!pulse);
+  const beat = useBeat(Math.round(8000 - 6000 * Math.min(1, cpu * 1.2)), !!pulse);
 
   const { on, off, shape } = useMemo(() => {
     const teeth = (g: Group) => Math.round(12 + 6.5 * Math.sqrt(g.list.length));
@@ -390,7 +390,7 @@ function Smoke({ beat }: { beat: number }) {
   return (
     <svg viewBox="0 0 60 90" className="room-smoke" aria-hidden="true">
       {[0, 1, 2].map((i) => (
-        <path key={i} d="M30 88C20 74 40 66 30 52 20 40 38 34 30 18" fill="none" stroke="#cfc9be" strokeWidth="2" strokeLinecap="round" style={{ opacity: 0.25 + ((beat + i) % 3) * 0.22, transform: `translate(${(i - 1) * 11}px, ${-((beat + i) % 3) * 7}px)`, transition: "all 1.2s ease-out" }} />
+        <path key={i} d="M30 88C20 74 40 66 30 52 20 40 38 34 30 18" fill="none" stroke="#cfc9be" strokeWidth="2" strokeLinecap="round" style={{ opacity: 0.25 + ((beat + i) % 3) * 0.22, transform: `translate(${(i - 1) * 11}px, ${-((beat + i) % 3) * 7}px)`, }} />
       ))}
     </svg>
   );

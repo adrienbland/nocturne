@@ -56,10 +56,10 @@ export function PulseView() {
           {p.host}, {t("server.m.up", { t: ago(new Date(Date.now() - p.uptime * 1000).toISOString()) })}.
         </span>
       </p>
-      <div className="grid gap-x-12 gap-y-12 lg:grid-cols-12">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-12 lg:grid-cols-12">
         <section className="panel self-start px-5 pb-5 pt-7 max-sm:-mx-2 sm:px-8 lg:col-span-8" aria-label={t("tower.recorder")}>
           <div className="mb-8 flex items-center gap-x-4 sm:gap-x-14">
-            <Gauge value={p.cpu.use} label={t("srv.cpu")} warn={(p.cpu.temp ?? 0) >= 90 ? 0 : 0.9} className="size-[8.8rem] shrink-0 [&_.figure]:text-[2rem] sm:size-52 sm:[&_.figure]:text-[2.9rem]" text={p.cpu.use === null ? "–" : pct(p.cpu.use)} />
+            <Gauge value={p.cpu.use} label={t("srv.cpu")} warn={(p.cpu.temp ?? 0) >= 90 ? 0 : 0.9} className="size-[7.6rem] shrink-0 min-[380px]:size-[8.8rem] [&_.figure]:text-[2rem] sm:size-52 sm:[&_.figure]:text-[2.9rem]" text={p.cpu.use === null ? "–" : pct(p.cpu.use)} />
             <div className="min-w-0 space-y-3">
             <Needle label={t("srv.ram")} value={used / p.mem.total} sub={`${bytes(used)} / ${bytes(p.mem.total)}`} />
             <Needle label={t("server.m.gpu")} value={p.gpu?.use ?? null} hot={(p.gpu?.temp ?? 0) >= 80} sub={p.gpu ? `${bytes(p.gpu.memUsed)} / ${bytes(p.gpu.memTotal)}, ${p.gpu.temp} °C` : t("srv.noGpu")} />
@@ -137,7 +137,7 @@ function Needle({ label, value, sub, hot }: { label: string; value: number | nul
 function Busy() {
   const t = useT();
   const [by, setBy] = useState<"cpu" | "mem">("cpu");
-  const stats = useQuery({ queryKey: ["container-stats"], queryFn: () => api<ContainerStats>("/api/server/containers/stats"), refetchInterval: 10_000, retry: false }).data;
+  const stats = useQuery({ queryKey: ["container-stats"], queryFn: () => api<ContainerStats>("/api/server/containers/stats"), refetchInterval: 20_000, retry: false }).data;
   const list = Object.entries(stats ?? {})
     .map(([name, s]) => ({ name, v: s[by] }))
     .sort((a, b) => b.v - a.v)
@@ -171,7 +171,7 @@ function Busy() {
                   <span className="truncate text-[14.5px] text-ivory-200 group-hover:text-ivory-50">{x.name}</span>
                   <span className="num shrink-0 text-[13px] text-ivory-100">{by === "mem" ? bytes(x.v) : `${(x.v * 100).toLocaleString(undefined, { maximumFractionDigits: 1 })} %`}</span>
                 </span>
-                <span className="mt-1 block h-[3px] origin-left bg-ivory-300 transition-transform duration-300" style={{ transform: `scaleX(${Math.max(0.008, x.v / top)})` }} aria-hidden="true" />
+                <span className="mt-1 block h-[3px] origin-left bg-ivory-300" style={{ transform: `scaleX(${Math.max(0.008, x.v / top)})` }} aria-hidden="true" />
               </span>
             </Link>
           </li>

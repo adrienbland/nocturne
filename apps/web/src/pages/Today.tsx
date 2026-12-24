@@ -77,7 +77,7 @@ export function ContractsPage() {
   return (
     <>
       <PageHeader title={t("contracts.title")} lead={t("contracts.lead")} />
-      <div className="grid gap-x-12 gap-y-14 lg:grid-cols-12">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-14 lg:grid-cols-12">
         <section className="paper -mx-2 px-5 pb-9 pt-7 sm:mx-0 sm:px-9 lg:col-span-7" aria-label={t("today.roll")}>
           <div className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
             <h2 className="title text-[clamp(1.4rem,2.4vw,1.9rem)] leading-tight">
@@ -244,7 +244,7 @@ export function DeadlinesPage() {
       ) : (
         <>
           {open.length > 0 && <Runway items={open} span={30} tall />}
-          <div className="mt-10 grid gap-x-14 gap-y-12 lg:grid-cols-12">
+          <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-x-14 gap-y-12 lg:grid-cols-12">
             <div className="space-y-10 lg:col-span-7">
               {open.length === 0 && (
                 <Empty
@@ -331,7 +331,7 @@ export function HabitsPage() {
   return (
     <>
       <PageHeader title={t("habits.title")} lead={t("habits.lead")} />
-      <div className="grid items-start gap-x-14 gap-y-12 lg:grid-cols-12">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-14 gap-y-12 lg:grid-cols-12">
         <div className="space-y-8 lg:sticky lg:top-24 lg:col-span-4">
           {list.length > 0 && (
             <section className="paper px-6 pb-7 pt-7" aria-label={t("today.tonight")}>

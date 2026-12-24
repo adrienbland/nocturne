@@ -3,7 +3,7 @@ import { useId } from "react";
 /** A lantern standing on its foot, 40 × 62. Lit it holds what is still to do; out, what is done. */
 export function Lantern({ lit, tone = "#EE8A3A", beat = 0 }: { lit: boolean; tone?: string; beat?: number }) {
   const id = useId();
-  const lean = lit ? [0, 5, -4, 2, -6][beat % 5]! : 0;
+  const lean = lit ? [0, 5, -4, 2, -6][Math.floor(beat / 3) % 5]! : 0;
   return (
     <svg viewBox="-20 -62 40 62" className="size-full overflow-visible" aria-hidden="true">
       {lit && (
@@ -21,7 +21,7 @@ export function Lantern({ lit, tone = "#EE8A3A", beat = 0 }: { lit: boolean; ton
       <path d="M-9 -44.500 0 -51" stroke="#d9d2c3" strokeWidth="1.2" fill="none" />
       <rect x="-10" y="-41" width="20" height="33" fill={lit ? "#3a1f12" : "#121215"} />
       {lit ? (
-        <g style={{ transform: `rotate(${lean}deg) scaleY(${1 + lean / 60})`, transformOrigin: "0 -11px", transition: "transform .5s ease-in-out" }}>
+        <g style={{ transform: `rotate(${lean}deg) scaleY(${1 + lean / 60})`, transformOrigin: "0 -11px" }}>
           <path d="M0 -10C-7 -13 -6 -21 0 -34 6 -21 7 -13 0 -10Z" fill={tone} />
           <path d="M0 -10.500C-4 -13 -3 -18 0 -26 3 -18 4 -13 0 -10.500Z" fill="#ffd9a3" />
           <ellipse cy="-13" rx="1.700" ry="3" fill="#fffaf0" />

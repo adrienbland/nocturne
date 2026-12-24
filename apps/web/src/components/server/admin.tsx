@@ -48,8 +48,8 @@ export function AdminBar({ tucked = false }: { tucked?: boolean }) {
     return (
       <div className={`mb-6 flex items-center gap-x-3 text-[13px] text-ivory-400 ${tucked ? "max-md:-mt-3 md:relative md:z-[1] md:-mt-[5rem] md:mb-10 md:ml-auto md:h-10 md:w-fit" : "md:-mt-3"}`} role="status">
         <span className="size-2 rounded-full bg-crimson-500" aria-hidden="true" />
-        <span>
-          {t("admin.open")} <span className="num text-ivory-100">{timeLeft(a.left)}</span>
+        <span className="whitespace-nowrap">
+          <span className="max-[379px]:hidden">{t("admin.open")}</span> <span className="num text-ivory-100">{timeLeft(a.left)}</span>
         </span>
         <span className="ml-auto flex items-center gap-1">
           <select className="field h-9 !w-[4.9rem] border-0 bg-transparent py-0 text-[13px]" aria-label={t("admin.hours")} title={t("admin.hours")} value={hours.isPending ? hours.variables : a.data.hours} onChange={(e) => hours.mutate(Number(e.target.value))}>

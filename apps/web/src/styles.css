@@ -737,7 +737,7 @@ select optgroup {
 /* ── The spaces: windows in the wall of the bar ── */
 @layer components {
   .lancet {
-    fill: #0b0b0d;
+    fill: rgb(var(--ink-950));
     stroke: rgb(var(--ivory-100) / 0.26);
     stroke-width: 1;
   }

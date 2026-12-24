@@ -164,7 +164,7 @@ export function Balcony() {
   const day = useToday().data;
   const deadlines = useDeadlines().data ?? day?.deadlines;
   const habits = useHabits().data ?? day?.habits;
-  const beat = useBeat(2600);
+  const beat = useBeat(4200);
   const hour = hourName();
   const contracts = day?.contracts ?? [];
   const due = dueToday(contracts, day?.deadlines ?? []);
@@ -211,7 +211,7 @@ export function Balcony() {
         className: "room-lanterns",
         children: row.map((d, i) => (
           <span key={i} className="w-[34px]">
-            <Lantern lit={!!d && !d.done} tone={d?.late ? "#ef4640" : undefined} beat={beat + i * 2} />
+            <Lantern lit={!!d && !d.done} tone={d?.late ? "#ef4640" : undefined} beat={beat + i * 4} />
           </span>
         )),
       });
@@ -229,7 +229,7 @@ export function Balcony() {
         label: more ? t("room.balcony.more", { n: due.length - seats + 1 }) : d.label,
         value: more ? undefined : t(d.done ? "room.balcony.out" : d.late ? "room.balcony.late" : "room.balcony.lit"),
         to: d.to,
-        children: <Lantern lit={!d.done} tone={d.late ? "#ef4640" : undefined} beat={beat + i * 2} />,
+        children: <Lantern lit={!d.done} tone={d.late ? "#ef4640" : undefined} beat={beat + i * 4} />,
       });
     });
     if (!due.length) objects.push({ id: "none", x: 26, y: RAIL + 2, w: 42, h: 65, label: t("room.balcony.due"), value: word, to: "/contracts", children: <Lantern lit={false} /> });

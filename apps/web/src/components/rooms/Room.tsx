@@ -152,6 +152,16 @@ export function Room({ id, world, layers, objects = [], fold, children }: { id: 
   const view = vw / scale;
   const left = margin / scale;
 
+  /* The far things drift while one scrolls; at the top, and once the room is out of sight, that clock is taken away:
+     a scroll timeline at rest still costs every drawing of the page. */
+  useEffect(() => {
+    const el = box.current!;
+    const look = () => el.classList.toggle("room-away", scrollY > 0 && scrollY < TALL + 80);
+    look();
+    addEventListener("scroll", look, { passive: true });
+    return () => removeEventListener("scroll", look);
+  }, []);
+
   /* The near things follow the pointer a little, the far ones less. */
   useEffect(() => {
     const el = box.current?.parentElement;

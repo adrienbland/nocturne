@@ -275,7 +275,7 @@ export function roost(canvas: HTMLCanvasElement) {
     if (!moving || now - drawn > 28) ((drawn = now), draw());
     if (moving) raf = calm ? -1 : requestAnimationFrame(frame);
     else plan();
-    if (raf < 0) wait = window.setTimeout(() => (raf = requestAnimationFrame(frame)), 32);
+    if (raf < 0) wait = window.setTimeout(() => (raf = requestAnimationFrame(frame)), 50);
   };
   const halt = () => {
     cancelAnimationFrame(raf);

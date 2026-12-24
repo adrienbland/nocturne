@@ -28,7 +28,7 @@
 /* Scrolling, the far things stay a little behind: done by the browser itself, no script. */
 @supports (animation-timeline: scroll()) {
   @media (prefers-reduced-motion: no-preference) {
-    .room-drift {
+    .room-away .room-drift {
       animation: room-drift linear both;
       animation-timeline: scroll(root);
       animation-range: 0 364px;
@@ -188,8 +188,8 @@
   position: absolute;
   inset: 0;
   transform: rotate(calc(var(--a) + var(--n) * var(--step)));
-  /* the tooth goes a little too far, and settles */
-  transition: transform 0.34s cubic-bezier(0.3, 1.7, 0.5, 1);
+  /* one tooth at once, as a clock does: a glide would cost a drawing every frame */
+  will-change: transform;
 }
 .room-wheel:hover svg {
   filter: brightness(1.35);
