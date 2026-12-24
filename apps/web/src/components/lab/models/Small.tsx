@@ -137,7 +137,7 @@ function One({ s, open, onGone }: { s: LabSmallFull; open: boolean; onGone: () =
                   { key: "rival", label: t(rivalName(s.rival.who)), value: s.rival.score },
                 ]}
               />
-              <p className="mt-4 max-w-[60ch] text-[15px] leading-relaxed text-ivory-200">{t(lost ? "md.s.lose" : "md.s.win", { a: percent(s.score), b: percent(s.rival.score) })}</p>
+              <p className="mt-4 max-w-[60ch] text-[15px] leading-relaxed text-ivory-200">{t(Math.abs(s.score - s.rival.score) < 0.02 ? "md.s.tie" : lost ? "md.s.lose" : "md.s.win", { a: percent(s.score), b: percent(s.rival.score) })}</p>
             </>
           )}
         </div>

@@ -69,7 +69,6 @@ const W = {
   "md.i.state.empty": ["rien encore", "nothing yet"],
   "md.i.state.working": ["au travail", "at work"],
   "md.i.state.trained": ["entraînée", "trained"],
-  "md.i.truth": ["À savoir", "Worth knowing"],
   "md.i.on": ["Sur quoi", "On what"],
   "md.i.goLora": ["Tout préparer", "Prepare everything"],
   "md.i.goSmall": ["Apprendre maintenant", "Learn now"],
@@ -85,7 +84,6 @@ const W = {
   "md.i.preparedOld": ["Exemples déjà prêts. Il ne reste qu'à lancer.", "Examples already ready. All that is left is to start."],
   "md.i.running": ["Un entraînement est en cours : {name}", "A training is running: {name}"],
   "md.i.runningSee": ["Voir l'atelier", "See the workshop"],
-  "md.i.others": ["Et encore", "And more"],
   "md.i.closed": ["Lire tes notes, ton code ou tes journaux demande le mode administrateur.", "Reading your notes, your code or your logs needs the administrator mode."],
 
   /* Rivals of a small model */
@@ -99,6 +97,7 @@ const W = {
   "md.r.median": ["La durée du milieu", "The middle duration"],
   "md.r.words": ["Les mots en commun", "Words in common"],
   "md.r.bm25": ["La recherche par mots", "Word search"],
+  "md.r.sense": ["Le sens seul", "Meaning alone"],
   "md.r.mix": ["Sens et mots ensemble", "Meaning and words together"],
 
   /* Small models */
@@ -107,7 +106,7 @@ const W = {
   "md.s.none": ["Aucun petit modèle pour l'instant", "No small model yet"],
   "md.s.noneLead": ["Choisis une idée qui apprend en secondes : la recherche dans tes notes ou la surveillance du serveur sont de bons débuts.", "Pick an idea that learns in seconds: searching your notes or watching the server are good starts."],
   "md.s.pick": ["Voir les idées", "See the ideas"],
-  "md.s.learned": ["Appris {d} en {t}, sur {n} exemples.", "Learned {d} in {t}, on {n} examples."],
+  "md.s.learned": ["Appris le {d} en {t}, sur {n} exemples.", "Learned {d} in {t}, on {n} examples."],
   "md.s.fresh": ["{n} exemples ont changé depuis.", "{n} examples have changed since."],
   "md.s.again": ["Réapprendre", "Learn again"],
   "md.s.learning": ["Apprend", "Learning"],
@@ -118,6 +117,7 @@ const W = {
   "md.s.deleteSure": ["Supprimer « {name} » ? Les exemples restent.", "Delete “{name}”? The examples stay."],
   "md.s.score": ["à l'examen", "at the exam"],
   "md.s.win": ["Il fait mieux que la méthode simple : {a} contre {b}.", "It beats the simple method: {a} against {b}."],
+  "md.s.tie": ["À égalité avec la méthode simple, ou presque : {a} contre {b}. Un écart si petit ne prouve rien, d'autres exemples trancheront.", "Level with the simple method, or nearly: {a} against {b}. So small a gap proves nothing, more examples will settle it."],
   "md.s.lose": ["Une méthode simple fait aussi bien : {b}, contre {a} pour lui. Inutile de l'entraîner davantage tant que les données ne changent pas.", "A simple method does as well: {b}, against {a} for it. No use training it more while the data stays the same."],
   "md.s.history": ["Ses examens", "Its exams"],
   "md.s.historyLead": ["Une ligne par apprentissage : ce qu'il gagne quand les exemples arrivent.", "One point per training: what it gains as examples arrive."],
@@ -150,7 +150,6 @@ const W = {
   "md.fc.hours": ["Une journée ordinaire", "An ordinary day"],
   "md.fc.hoursLead": ["La valeur habituelle, heure par heure.", "The usual value, hour by hour."],
   "md.fc.exam": ["Erreur moyenne sur ce qu'il n'avait pas vu, la plus petite gagne.", "Average error on what it had not seen, the smallest wins."],
-  "md.fc.chosen": ["C'est la méthode retenue pour la prévision.", "This is the method kept for the forecast."],
 
   /* Sorting */
   "md.c.matrix": ["Où il se trompe", "Where it goes wrong"],
@@ -185,6 +184,7 @@ const W = {
   "md.o.found": ["pannes trouvées", "breakdowns found"],
   "md.o.alarms": ["fausses alertes", "false alarms"],
   "md.o.list": ["Les plus étranges", "The strangest"],
+  "md.o.together": ["{n} au même moment : la cause est sans doute commune", "{n} at the same moment: the cause is probably shared"],
   "md.o.none": ["Rien d'étrange dans ce qu'il a lu.", "Nothing strange in what it read."],
   "md.o.total": ["{n} moments lus, {g} habitudes apprises.", "{n} moments read, {g} habits learned."],
   "md.w.cpu": ["Processeur à {a}, {b} d'habitude", "Processor at {a}, usually {b}"],
@@ -274,7 +274,6 @@ const W = {
   "md.n.empty": ["Rien n'attend.", "Nothing is waiting."],
   "md.n.next": ["dès que possible", "as soon as possible"],
   "md.n.night": ["cette nuit", "tonight"],
-  "md.n.startNow": ["Lancer maintenant", "Start now"],
   "md.n.queueNext": ["Mettre dans la file", "Add to the queue"],
   "md.n.queueNight": ["Lancer cette nuit", "Start tonight"],
   "md.n.queued": ["Dans la file. Il partira tout seul.", "In the queue. It will start by itself."],
@@ -359,7 +358,6 @@ const W = {
   "md.j.instant": ["immédiat", "instant"],
   "md.j.more": ["Les autres postes", "The other jobs"],
   "md.j.moreLead": ["Personne n'y travaille encore.", "Nobody works there yet."],
-  "md.j.idea": ["Voir l'idée", "See the idea"],
   "md.j.api": ["Depuis tes autres projets", "From your other projects"],
   "md.j.apiLead": ["Avec une clé de l'API Nocturne qui a le droit « models », n'importe quel programme peut demander une proposition :", "With a Nocturne API key that has the “models” right, any program can ask for a suggestion:"],
   "md.u.title": ["Ce que ça a apporté", "What it brought"],
@@ -397,7 +395,6 @@ const W = {
   "md.l.lossLead": ["À chaque morceau, le modèle parie sur la suite. L'erreur mesure sa surprise devant le bon mot : presque nulle s'il y croyait, énorme s'il n'y croyait pas. Apprendre, c'est être de moins en moins surpris.", "At each piece the model bets on what follows. The error measures its surprise at the right word: almost none if it believed in it, huge if it did not. To learn is to be less and less surprised."],
   "md.l.lossText": ["Pour redémarrer le conteneur, tape docker", "To restart the container, type docker"],
   "md.l.lossRight": ["le bon mot : restart", "the right word: restart"],
-  "md.l.lossP": ["Confiance dans le bon mot", "Confidence in the right word"],
   "md.l.lossNow": ["erreur {n}", "error {n}"],
   "md.l.lossStep": ["Un pas d'apprentissage", "One learning step"],
   "md.l.lossReset": ["Recommencer", "Start again"],
