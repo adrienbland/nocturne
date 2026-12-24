@@ -88,9 +88,9 @@ export function Why({ source }: { source: WorkerSource | null }) {
   }, [source]);
   const most = Math.max(0.05, top[0]?.v ?? 0);
   return (
-    <div className="mt-6">
-      <h3 className="text-[15px] font-semibold text-ivory-100">{t("lab.why")}</h3>
-      <p className="mb-3 mt-1 text-[13px] leading-relaxed text-ivory-400">{t("lab.whyLead")}</p>
+    <div>
+      <h2 className="title text-[1.25rem] text-ivory-50">{t("lab.why")}</h2>
+      <p className="mb-4 mt-1.5 text-[13.5px] leading-relaxed text-ivory-400">{t("lab.whyLead")}</p>
       <ul className="grid gap-y-2.5">
         {top.map((x) => (
           <li key={x.id} className="grid grid-cols-[8.5rem_minmax(0,1fr)] items-center gap-3">

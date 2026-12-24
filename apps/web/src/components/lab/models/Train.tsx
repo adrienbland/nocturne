@@ -107,10 +107,10 @@ export function TrainForm({ host, admin, order, onStarted, onQueued, onData }: {
   const about = past ? (past.pace!.seconds / past.step) * n : null;
   if (sets.data && !usable.length)
     return (
-      <section>
-        <SectionTitle>{t("lab.m.new")}</SectionTitle>
-        <p className="mb-5 max-w-[60ch] text-[15px] leading-relaxed text-ivory-300">{t("lab.m.noData")}</p>
-        <button className="pill-red" onClick={onData}>
+      <section className="lab-plate lit night">
+        <h2 className="title text-[1.25rem] text-ivory-50">{t("lab.m.new")}</h2>
+        <p className="voice mb-5 mt-2 max-w-[60ch] text-[1.05rem] text-ivory-300">{t("lab.m.noData")}</p>
+        <button className="pill-ivory" onClick={onData}>
           {t("lab.m.makeData")}
         </button>
       </section>

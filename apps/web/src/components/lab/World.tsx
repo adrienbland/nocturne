@@ -688,6 +688,7 @@ function Stage({ world, name, wanted, code, onward, daily }: { world: WorldId; n
     </>
   );
 
+  const hasNet = world !== "labyrinthe" && world !== "ecosysteme" && world !== "village";
   return (
     <>
       <Station box={stage} full={full} cinema={cinema} aspect={ASPECT[world]} side={settings} open={open} win={win} onWin={() => setWin(null)} view={view} desk={desk} />
@@ -696,7 +697,7 @@ function Stage({ world, name, wanted, code, onward, daily }: { world: WorldId; n
         <Seen className="lab-plate lit night">
           <Learning world={world} source={source} story={config?.replay ? (config.brain?.story ?? null) : undefined} />
         </Seen>
-        <Seen className="lab-plate lit night">
+        <Seen className={`lab-plate lit night ${hasNet ? "lg:row-span-2 lg:self-stretch" : ""}`}>
           {world === "labyrinthe" ? (
             <Compass source={source} />
           ) : world === "ecosysteme" ? (
@@ -710,10 +711,14 @@ function Stage({ world, name, wanted, code, onward, daily }: { world: WorldId; n
                 {t("lab.brainLead")} {world !== "equilibre" && t("lab.pick")}
               </p>
               <NetView source={source} label={t("lab.brainLead")} />
-              <Why source={source} />
             </section>
           )}
         </Seen>
+        {hasNet && (
+          <Seen className="lab-plate lit night">
+            <Why source={source} />
+          </Seen>
+        )}
         {(learning || world === "ecosysteme") && (
           <>
             <Seen className="min-w-0 py-4 lg:col-span-2">

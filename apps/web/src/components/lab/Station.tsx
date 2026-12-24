@@ -1,5 +1,6 @@
 import type { ReactNode, RefObject } from "react";
 import { useT } from "../../i18n";
+import { calm } from "./api";
 import { BrassKey, Lever } from "./Desk";
 import { Laurel, type Win } from "./Laurel";
 import "./lab.css";
@@ -57,13 +58,19 @@ export function Drive({ playing, onPlay, onStep, onAgain, again, speed, speeds, 
     </div>
   );
 }
+/** Under 1180 px the settings unfold below the desk, often out of sight: the page goes to them. */
+function bring(from: HTMLElement) {
+  const side = from.closest(".sim:not([data-full])")?.querySelector(".sim-side");
+  if (side && matchMedia("(max-width: 1179px)").matches) setTimeout(() => side.scrollIntoView({ block: "start", behavior: calm() ? "auto" : "smooth" }), 120);
+}
+
 /** The settings and the whole screen: always at the right end of the desk. */
 export function Reach({ open, onOpen, full, onFull }: { open: boolean; onOpen: () => void; full: boolean; onFull: () => void }) {
   const t = useT();
   const { w } = useW();
   return (
     <>
-      <button type="button" className={open ? "pill-ivory" : "pill-line"} aria-expanded={open} onClick={onOpen}>
+      <button type="button" className={open ? "pill-ivory" : "pill-line"} aria-expanded={open} onClick={(e) => (onOpen(), open || bring(e.currentTarget))}>
         {w("desk.settings")}
       </button>
       <BrassKey icon={full ? "small" : "full"} label={t(full ? "lab.fullExit" : "lab.full")} onClick={onFull} />
