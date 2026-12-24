@@ -264,7 +264,7 @@ export function Balcony() {
       value: `${fmtShortDate(d.dueAt)}, ${n < 0 ? t("room.balcony.late") : t("room.balcony.days", { n })}`,
       to: "/deadlines",
       main: spot.x === S.stones && i < 3,
-      children: <span className={`figure absolute inset-x-0 top-[30%] text-center text-[24px] ${n < 0 ? "text-loss-500" : n > 14 ? "text-ivory-300" : "text-ivory-50"}`}>{Math.abs(n)}</span>,
+      children: spot.x === S.stones && <span className={`figure absolute inset-x-0 top-[30%] text-center text-[24px] ${n < 0 ? "text-loss-500" : n > 14 ? "text-ivory-300" : "text-ivory-50"}`}>{Math.abs(n)}</span>,
     });
   });
   /* The bells */

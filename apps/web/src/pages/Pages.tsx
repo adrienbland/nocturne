@@ -1,251 +1,27 @@
-import type { BossFight, DeadlineItem, RpgEvent, RpgStat } from "@nocturne/shared";
+import type { BossFight, RpgEvent, RpgStat } from "@nocturne/shared";
 import { lazy, Suspense, useState, type CSSProperties } from "react";
 import { Link } from "wouter";
 import { BossCard } from "../components/Bosses";
-import { AddContract, ContractRow } from "../components/Contracts";
-import { DeadlineRow, Runway } from "../components/Deadlines";
-import { HabitRow, WeekHeader } from "../components/Habits";
 import { Icon } from "../components/Icon";
 import { Sheet } from "../components/Overlay";
 import { Radar } from "../components/Radar";
 import { StatGlyph } from "../components/StatGlyph";
-import { Empty, Field, FlipList, LoadError, Meter, PageHeader, PhaseDisc, PlusIcon, SectionTitle, Skeleton, StatPicker, STATS } from "../components/ui";
-import { SealMark } from "../components/WaxSeal";
+import { Empty, Field, LoadError, Meter, PageHeader, PhaseDisc, PlusIcon, SectionTitle, Skeleton, StatPicker, STATS } from "../components/ui";
 import { Bestiary } from "../components/realm/creatures/Bestiary";
 import { useT } from "../i18n";
 import { fmtShortDate, todayLocal } from "../lib/date";
 import { SPACES } from "../components/nav";
 import { Dot } from "../components/Dot";
 import { useBadges } from "../lib/badges";
-import { actions, useAction, useBosses, useContracts, useDeadlines, useEvents, useHabits, useHistory, useRpg } from "../lib/queries";
+import { actions, useAction, useBosses, useEvents, useRpg } from "../lib/queries";
 
-/** Opening the keyboard by itself is a help on a computer, a nuisance on a phone. */
-const wideEnough = () => matchMedia("(pointer: fine)").matches;
-
-function ListSkeleton() {
+export function ListSkeleton() {
   return (
     <div className="space-y-3">
       {[0, 1, 2].map((i) => (
         <Skeleton key={i} className="h-12" />
       ))}
     </div>
-  );
-}
-
-/* ------------------------------------------------------------------ Contracts */
-/** The day's seals: one ring per contract, stamped as they are kept. */
-function Seals({ done, total }: { done: number; total: number }) {
-  const t = useT();
-  if (!total) return null;
-  return (
-    <div className="mb-10 flex flex-wrap items-center gap-x-6 gap-y-4">
-      <div className="flex flex-wrap gap-1.5" aria-hidden="true">
-        {Array.from({ length: Math.min(total, 24) }, (_, i) =>
-          i < done ? (
-            <span key={i} className="size-11 sm:size-14" style={{ transform: `rotate(${((i * 47) % 34) - 17}deg)` }}>
-              <SealMark className="size-full" />
-            </span>
-          ) : (
-            <span key={i} className="relative size-11 overflow-hidden rounded-full shadow-[inset_0_0_0_1px_#3F3F46] sm:size-14">
-              <span className="hatch absolute inset-0 text-ink-700" />
-            </span>
-          )
-        )}
-      </div>
-      <p className="voice text-lg text-ivory-300">{done === total ? t("contracts.sealAll") : t("contracts.seals", { n: done, m: total })}</p>
-    </div>
-  );
-}
-
-export function ContractsPage() {
-  const t = useT();
-  const q = useContracts();
-  const history = useHistory();
-  const open = q.data?.filter((c) => !c.completed) ?? [];
-  const doneToday = q.data?.filter((c) => c.completed) ?? [];
-  const past = new Map<string, NonNullable<typeof history.data>>();
-  for (const c of history.data ?? []) {
-    const day = c.completedAt ? todayLocal(new Date(c.completedAt)) : "";
-    past.set(day, [...(past.get(day) ?? []), c]);
-  }
-  return (
-    <>
-      <PageHeader title={t("contracts.title")} lead={t("contracts.lead")} />
-      <Seals done={doneToday.length} total={open.length + doneToday.length} />
-      <div className="grid gap-14 lg:grid-cols-12">
-        <section className="lg:col-span-7">
-          <AddContract autoFocus={wideEnough()} />
-          {q.isError ? (
-            <div className="mt-4">
-              <LoadError onRetry={() => void q.refetch()} />
-            </div>
-          ) : q.isLoading ? (
-            <div className="mt-4">
-              <ListSkeleton />
-            </div>
-          ) : open.length === 0 ? (
-            <Empty title={doneToday.length ? t("contracts.sealAll") : undefined}>{doneToday.length ? null : t("contracts.empty")}</Empty>
-          ) : (
-            <FlipList className="mt-3">
-              {open.map((c) => (
-                <ContractRow key={c.id} c={c} />
-              ))}
-            </FlipList>
-          )}
-          {doneToday.length > 0 && (
-            <div className="mt-12">
-              <SectionTitle>{t("contracts.doneToday")}</SectionTitle>
-              <FlipList>
-                {doneToday.map((c) => (
-                  <ContractRow key={c.id} c={c} />
-                ))}
-              </FlipList>
-            </div>
-          )}
-        </section>
-        <section className="lg:col-span-5">
-          <SectionTitle>{t("contracts.history")}</SectionTitle>
-          {past.size > 0 ? (
-            <div className="space-y-6">
-              {[...past].map(([day, list]) => (
-                <section key={day}>
-                  <h3 className="mb-1 text-[13px] text-ivory-400">{day && dayHeading(day, t)}</h3>
-                  <ol>
-                    {list.map((c) => (
-                      <li key={c.id} className="row flex items-baseline gap-3 py-2 text-[15px]">
-                        <StatGlyph stat={c.stat} className="size-3.5 shrink-0 translate-y-0.5 text-ivory-500" />
-                        <span className="min-w-0 flex-1 text-ivory-200 [overflow-wrap:anywhere]">{c.title}</span>
-                        <span className="num shrink-0 text-[13px] text-ivory-500">{c.completedAt ? new Date(c.completedAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : ""}</span>
-                      </li>
-                    ))}
-                  </ol>
-                </section>
-              ))}
-            </div>
-          ) : (
-            <p className="text-sm text-ivory-400">{t("contracts.historyEmpty")}</p>
-          )}
-        </section>
-      </div>
-    </>
-  );
-}
-
-/* ------------------------------------------------------------------ Deadlines */
-function NewDeadline({ onClose }: { onClose: () => void }) {
-  const t = useT();
-  const [title, setTitle] = useState("");
-  const [category, setCategory] = useState<DeadlineItem["category"]>("academic");
-  const [due, setDue] = useState("");
-  const [url, setUrl] = useState("");
-  const create = useAction(actions.createDeadline);
-  return (
-    <Sheet title={t("deadlines.add")} onClose={onClose}>
-      <form
-        className="space-y-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          create.mutate(
-            { title: title.trim(), category, dueAt: new Date(due).toISOString(), ...(url.trim() ? { url: url.trim() } : {}) },
-            { onSuccess: onClose },
-          );
-        }}
-      >
-        <Field label={t("common.title")}>
-          <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={200} autoFocus />
-        </Field>
-        <Field label={t("deadlines.category")}>
-          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-            {(["academic", "project", "renewal", "personal"] as const).map((c) => (
-              <button
-                key={c}
-                type="button"
-                aria-pressed={category === c}
-                onClick={() => setCategory(c)}
-                className={`h-10 rounded-full text-sm transition-colors ${category === c ? "bg-ivory-100 font-semibold text-ink-950" : "text-ivory-300 shadow-[inset_0_0_0_1px_#3F3F46] hover:text-ivory-50"}`}
-              >
-                {t(`deadlines.cat.${c}`)}
-              </button>
-            ))}
-          </div>
-        </Field>
-        <Field label={t("deadlines.due")}>
-          <input type="datetime-local" className="field num" value={due} onChange={(e) => setDue(e.target.value)} required />
-        </Field>
-        <Field label={t("deadlines.link")}>
-          <input type="url" className="field" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://" />
-        </Field>
-        {create.isError && <p className="text-sm text-crimson-400">{create.error.message}</p>}
-        <button className="pill-red w-full" disabled={!title.trim() || !due || create.isPending}>
-          {t("deadlines.add")}
-        </button>
-      </form>
-    </Sheet>
-  );
-}
-
-export function DeadlinesPage() {
-  const t = useT();
-  const q = useDeadlines();
-  const [adding, setAdding] = useState(false);
-  const open = q.data?.filter((d) => !d.completed) ?? [];
-  const done = q.data?.filter((d) => d.completed) ?? [];
-  return (
-    <>
-      <PageHeader
-        title={t("deadlines.title")}
-        lead={t("deadlines.lead")}
-        action={
-          <button className="pill-red" onClick={() => setAdding(true)}>
-            <PlusIcon />
-            {t("deadlines.add")}
-          </button>
-        }
-      />
-      {q.isError ? (
-        <LoadError onRetry={() => void q.refetch()} />
-      ) : q.isLoading ? (
-        <ListSkeleton />
-      ) : open.length === 0 && done.length === 0 ? (
-        <Empty
-          action={
-            <button className="pill-line" onClick={() => setAdding(true)}>
-              {t("deadlines.add")}
-            </button>
-          }
-        >
-          {t("deadlines.empty")}
-        </Empty>
-      ) : (
-        <>
-          {open.length > 0 && <Runway items={open} span={30} tall />}
-          <div className="mt-10 grid gap-14 lg:grid-cols-12">
-            <div className={done.length ? "lg:col-span-7" : "lg:col-span-9"}>
-              {open.length === 0 ? (
-                <Empty>{t("deadlines.allDone")}</Empty>
-              ) : (
-                <FlipList>
-                  {open.map((d) => (
-                    <DeadlineRow key={d.id} d={d} />
-                  ))}
-                </FlipList>
-              )}
-            </div>
-            {done.length > 0 && (
-              <div className="lg:col-span-5">
-                <SectionTitle>{t("deadlines.done")}</SectionTitle>
-                <FlipList>
-                  {done.map((d) => (
-                    <DeadlineRow key={d.id} d={d} />
-                  ))}
-                </FlipList>
-              </div>
-            )}
-          </div>
-        </>
-      )}
-      {adding && <NewDeadline onClose={() => setAdding(false)} />}
-    </>
   );
 }
 
@@ -353,72 +129,6 @@ export function BossesPage() {
   );
 }
 
-/* ------------------------------------------------------------------ Habits */
-export function HabitsPage() {
-  const t = useT();
-  const q = useHabits();
-  const [name, setName] = useState("");
-  const [stat, setStat] = useState<RpgStat>("vitality");
-  const create = useAction(actions.createHabit);
-  return (
-    <>
-      <PageHeader title={t("habits.title")} lead={t("habits.lead")} />
-      <div>
-        <form
-          className="panel-quiet mb-10 flex flex-wrap items-center gap-2 p-2 transition-shadow focus-within:shadow-[inset_0_0_0_1.5px_#858078]"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (name.trim()) create.mutate({ name: name.trim(), stat }, { onSuccess: () => setName("") });
-          }}
-        >
-          <input
-            className="h-11 min-w-[12rem] flex-1 basis-full bg-transparent px-2.5 text-[16px] placeholder:text-ivory-600 focus:outline-none sm:basis-0"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={t("habits.placeholder")}
-            aria-label={t("habits.add")}
-            maxLength={200}
-          />
-          <div className="flex gap-0.5" role="group" aria-label={t("focus.chooseStat")}>
-            {STATS.map((s) => (
-              <button
-                key={s}
-                type="button"
-                aria-pressed={stat === s}
-                onClick={() => setStat(s)}
-                aria-label={t(`stat.${s}`)}
-                title={t(`stat.${s}`)}
-                className={`grid size-10 place-items-center rounded-full transition-colors ${stat === s ? "bg-ivory-100 text-ink-950" : "text-ivory-400 hover:text-ivory-50"}`}
-              >
-                <StatGlyph stat={s} className="size-4" />
-              </button>
-            ))}
-          </div>
-          <button className="pill-red ml-auto h-10" disabled={!name.trim() || create.isPending}>
-            {t("common.add")}
-          </button>
-        </form>
-        {q.isError ? (
-          <LoadError onRetry={() => void q.refetch()} />
-        ) : q.isLoading ? (
-          <ListSkeleton />
-        ) : !q.data?.length ? (
-          <Empty>{t("habits.empty")}</Empty>
-        ) : (
-          <>
-            <WeekHeader editable />
-            <ul>
-              {q.data.map((h) => (
-                <HabitRow key={h.id} h={h} editable />
-              ))}
-            </ul>
-          </>
-        )}
-      </div>
-    </>
-  );
-}
-
 /* ------------------------------------------------------------------ Grimoire */
 interface EventGroup {
   key: string;
@@ -443,7 +153,7 @@ function groupEvents(events: RpgEvent[], t: ReturnType<typeof useT>): Array<[str
   return [...days.entries()].map(([d, m]) => [d, [...m.values()]]);
 }
 
-function dayHeading(day: string, t: ReturnType<typeof useT>): string {
+export function dayHeading(day: string, t: ReturnType<typeof useT>): string {
   const today = todayLocal();
   const y = new Date();
   y.setDate(y.getDate() - 1);

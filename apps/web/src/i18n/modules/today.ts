@@ -43,8 +43,8 @@ export const fr = {
   "today.half": "Six mois",
   "today.rate": "{n} % depuis le début",
   "today.best": "{n} jours d'affilée au mieux",
-  "today.habitDay": "{n} tenues sur {m}",
-  "today.week": "La semaine",
+  "today.held": "tenue",
+  "today.missed": "pas tenue",
   "today.level": "{r}, niveau {n}",
 };
 export const en: Record<keyof typeof fr, string> = {
@@ -91,7 +91,7 @@ export const en: Record<keyof typeof fr, string> = {
   "today.half": "Six months",
   "today.rate": "{n} % since the start",
   "today.best": "{n} days in a row at best",
-  "today.habitDay": "{n} of {m} kept",
-  "today.week": "The week",
+  "today.held": "kept",
+  "today.missed": "not kept",
   "today.level": "{r}, level {n}",
 };

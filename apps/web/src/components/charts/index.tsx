@@ -385,6 +385,7 @@ export function Heat({ days, label, say, max, onPick, locale = "fr-FR", classNam
   });
   const p = at === null ? undefined : days[at];
   let month = "";
+  let written = -9;
   return (
     <div {...props} ref={box} className={`${props.className} ${className}`} style={{ height: H }}>
       {w > 0 && (
@@ -401,8 +402,12 @@ export function Heat({ days, label, say, max, onPick, locale = "fr-FR", classNam
             const [c, r] = cell(i);
             if (c < 0) return null;
             const m = d.day.slice(0, 7);
-            const head = m !== month && r === 0;
-            if (head) month = m;
+            const first = m !== month && r === 0;
+            if (first) month = m;
+            // A month cut short at the edge leaves its place to the next.
+            const next = first && days[i + Math.ceil(40 / s) * 7]?.day.slice(0, 7);
+            const head = first && next === m && (c - written) * s > 34;
+            if (head) written = c;
             const f = d.v === null ? 0 : Math.min(1, d.v / top);
             const [cx, cy] = [names + c * s, 18 + r * s];
             return (
@@ -412,6 +417,7 @@ export function Heat({ days, label, say, max, onPick, locale = "fr-FR", classNam
                     {new Date(`${d.day}T12:00`).toLocaleDateString(locale, { month: "short" })}
                   </text>
                 )}
+                {d.v === null && <circle cx={cx + s / 2} cy={cy + s / 2} r="1" fill="rgb(var(--ink-600))" />}
                 {d.v !== null && <rect x={cx + 1} y={cy + 1} width={s - 2} height={s - 2} rx="1.500" fill={f ? "rgb(var(--ivory-200))" : `url(#${id})`} opacity={f ? 0.26 + 0.74 * f : 1} />}
                 {i === days.length - 1 && <rect x={cx + 0.5} y={cy + 0.5} width={s - 1} height={s - 1} rx="2" className="chart-today" />}
                 {at === i && <rect x={cx} y={cy} width={s} height={s} rx="2" className="chart-square" />}

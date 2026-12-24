@@ -17,7 +17,8 @@ import { api, ApiError, UNAUTHORIZED_EVENT } from "./lib/api";
 import { queryClient } from "./lib/queries";
 import { Home } from "./pages/Home";
 import { Login } from "./pages/Login";
-import { BossesPage, ContractsPage, DeadlinesPage, GrimoirePage, HabitsPage, MorePage } from "./pages/Pages";
+import { BossesPage, GrimoirePage, MorePage } from "./pages/Pages";
+import { ContractsPage, DeadlinesPage, HabitsPage } from "./pages/Today";
 import { SettingsPage } from "./pages/Settings";
 
 // Heavy pages (PDF, maths, editors, charts) are loaded on demand.

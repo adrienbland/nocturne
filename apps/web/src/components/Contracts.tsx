@@ -4,6 +4,7 @@ import { useT } from "../i18n";
 import { actions, useAction } from "../lib/queries";
 import { setUi } from "../lib/ui";
 import { Hourglass } from "./Focus";
+import { readLine } from "./home/decree";
 import { Icon } from "./Icon";
 import { StatGlyph } from "./StatGlyph";
 import { STATS } from "./ui";
@@ -53,7 +54,7 @@ export function ContractRow({ c }: { c: DailyContract }) {
           {t("contracts.late", { n: c.ageDays })}
         </span>
       )}
-      <span className="flex shrink-0 gap-0.5 opacity-100 transition-opacity md:absolute md:top-1/2 md:-translate-y-1/2 md:rounded-full md:bg-ink-800 md:shadow-[0_0_0_1px_#2C2C31] md:right-6 md:opacity-0 md:focus-within:opacity-100 md:group-hover:opacity-100">
+      <span className="flex shrink-0 gap-0.5 opacity-100 transition-opacity md:absolute md:top-1/2 md:-translate-y-1/2 md:rounded-key md:bg-ink-800 md:shadow-[0_0_0_1px_rgb(var(--ink-700))] md:right-6 md:opacity-0 md:focus-within:opacity-100 md:group-hover:opacity-100">
         {!c.completed && (
           <button className="pill-ghost hidden size-9 px-0 text-ivory-400 sm:inline-flex" onClick={() => setUi({ focus: true, focusContractId: c.id })} aria-label={t("contracts.focus")} title={t("contracts.focus")}>
             <Hourglass progress={0} className="h-4 w-3.5" />
@@ -77,10 +78,21 @@ export function AddContract({ autoFocus }: { autoFocus?: boolean }) {
   const [title, setTitle] = useState("");
   const [priority, setPriority] = useState(3);
   const [stat, setStat] = useState<RpgStat>("arcana");
-  const create = useAction(actions.createContract);
+  // Several lines pasted at once are as many contracts.
+  const create = useAction(async (list: { title: string; priority: number }[]) => {
+    for (const [i, c] of list.entries()) {
+      await actions.createContract({ ...c, stat });
+      // What is written leaves the field: a cut in the middle writes nothing twice.
+      setTitle(list.slice(i + 1).map((l) => `${l.title} !${l.priority}`).join("\n"));
+    }
+    return null;
+  });
+  const list = title
+    .split("\n")
+    .map((l) => readLine(l, priority))
+    .filter((c) => c !== null);
   const submit = () => {
-    if (!title.trim()) return;
-    create.mutate({ title: title.trim(), priority, stat }, { onSuccess: () => setTitle("") });
+    if (list.length && !create.isPending) create.mutate(list);
   };
   return (
     <form
@@ -90,15 +102,21 @@ export function AddContract({ autoFocus }: { autoFocus?: boolean }) {
       }}
       className="panel-quiet p-2 transition-shadow focus-within:shadow-[inset_0_0_0_1.5px_#858078]"
     >
-      <input
+      <textarea
         value={title}
+        rows={Math.min(8, title.split("\n").length)}
         onChange={(e) => setTitle(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) (e.preventDefault(), submit());
+        }}
         placeholder={t("contracts.placeholder")}
         aria-label={t("contracts.add")}
+        title={t("today.linesHint")}
         autoFocus={autoFocus}
-        maxLength={200}
-        className="h-11 w-full bg-transparent px-2.5 text-[16px] placeholder:text-ivory-600 focus:outline-none"
+        maxLength={4000}
+        className="block w-full resize-none bg-transparent px-2.5 py-2.5 text-[16px] leading-6 placeholder:text-ivory-600 focus:outline-none"
       />
+      {list.length > 1 && <p className="px-2.5 pb-1.5 text-[13px] text-ivory-400">{t("today.lines", { n: list.length })}</p>}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">
         <span className="flex" role="group" aria-label={t("contracts.priority")}>
           {[1, 2, 3, 4, 5].map((p) => (
@@ -107,7 +125,7 @@ export function AddContract({ autoFocus }: { autoFocus?: boolean }) {
               type="button"
               aria-pressed={priority === p}
               onClick={() => setPriority(p)}
-              className={`num h-10 w-10 rounded-full text-[13px] transition-colors md:h-9 md:w-9 ${priority === p ? "bg-ivory-100 font-semibold text-ink-950" : "text-ivory-400 hover:text-ivory-50"}`}
+              className={`num h-10 w-10 rounded-key text-[13px] transition-colors md:h-9 md:w-9 ${priority === p ? "bg-ivory-100 font-semibold text-ink-950" : "text-ivory-400 hover:text-ivory-50"}`}
             >
               P{p}
             </button>
@@ -129,7 +147,7 @@ export function AddContract({ autoFocus }: { autoFocus?: boolean }) {
             </button>
           ))}
         </span>
-        <button type="submit" className="pill-red ml-auto h-9 px-4" disabled={!title.trim() || create.isPending}>
+        <button type="submit" className="pill-red ml-auto h-9 px-4" disabled={!list.length || create.isPending}>
           {t("common.add")}
         </button>
       </div>

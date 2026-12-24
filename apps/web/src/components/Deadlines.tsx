@@ -55,7 +55,7 @@ export function DeadlineRow({ d }: { d: DeadlineItem }) {
             <Icon name="link" className="size-[18px]" />
           </a>
         )}
-        <span className="flex transition-opacity md:absolute md:top-1/2 md:-translate-y-1/2 md:rounded-full md:bg-ink-800 md:shadow-[0_0_0_1px_#2C2C31] md:right-10 md:opacity-0 md:focus-within:opacity-100 md:group-hover:opacity-100">
+        <span className="flex transition-opacity md:absolute md:top-1/2 md:-translate-y-1/2 md:rounded-key md:bg-ink-800 md:shadow-[0_0_0_1px_#2C2C31] md:right-10 md:opacity-0 md:focus-within:opacity-100 md:group-hover:opacity-100">
         <button
           className="pill-ghost hidden size-9 px-0 text-ivory-400 md:inline-flex"
           onClick={() => del.mutate(d.id)}
