@@ -28,6 +28,10 @@ export interface PersonLook {
   alpha?: number;
   /** Stronger outline, for the one that is selected. */
   lit?: boolean;
+  /** Eyes shut at this moment; by itself when left out. */
+  blink?: boolean;
+  /** Only the figure: neither the breath of a sleeper nor drops of sweat. */
+  bare?: boolean;
 }
 
 const INK = "#0E0E10";
@@ -59,7 +63,7 @@ function pose(p: PersonLook): Body {
   const t = p.t + (p.seed ?? 0) * 1.37;
   const wise = p.wise ?? 0.6;
   const breath = sin(t * 1.9);
-  const blink = p.t > 0 && (t * 0.31 + (p.seed ?? 0) * 0.17) % 1 > 0.965;
+  const blink = p.blink ?? (p.t > 0 && (t * 0.31 + (p.seed ?? 0) * 0.17) % 1 > 0.965);
   const b: Body = { jump: 0, hip: 27, lean: (1 - wise) * 0.1, head: (1 - wise) * 0.14, headY: breath * 0.5, feet: [-7, 0, 7, 0], hands: [-13, -38 + breath * 0.6, 14, -38 + breath * 0.6], eyes: blink ? "shut" : wise < 0.25 ? "wide" : "open", sway: breath * 0.6, sat: false };
   const step = (rate: number, reach: number, lift: number) => {
     const a = t * rate;
@@ -306,7 +310,13 @@ export function drawPerson(g: CanvasRenderingContext2D, x: number, y: number, si
   const Y = arm(b.hands[2], b.hands[3], false);
   if (overhead) item(g, p.hold!, 1, Y - 2, p);
   g.restore();
+  if (!p.bare) breath(g, x, y, size, p);
+}
 
+/** What floats around the head: the letters of a sleeper, the sweat of whoever is too hot. */
+export function breath(g: CanvasRenderingContext2D, x: number, y: number, size: number, p: PersonLook) {
+  const fine = size >= 26;
+  const d = p.dir ?? 1;
   if (p.pose === "sleep" && p.t > 0 && fine) {
     // Its breath, three letters going up.
     g.save();

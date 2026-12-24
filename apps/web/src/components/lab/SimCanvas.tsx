@@ -61,9 +61,28 @@ export function SimCanvas({
     let drawn: unknown = null; // the settings of the last picture
     let until = 0;
     let dirty = true;
+    // A machine that cannot follow draws fewer points rather than fewer pictures.
+    let quality = 1;
+    let late = 0;
+    let count = 0;
+    let calm = 6000;
+    let changed = 0;
+    const judge = (now: number, gap: number) => {
+      if (mini || gap > 200) return;
+      count++;
+      if (gap > 21) late++;
+      if (count < 40) return;
+      const share = late / count;
+      count = late = 0;
+      if (share > 0.4 && quality > 0.6) ((quality = Math.max(0.6, quality - 0.14)), (calm = now - changed < 4000 ? calm * 2 : calm));
+      else if (share < 0.05 && quality < 1 && now - changed > calm) quality = Math.min(1, quality + 0.14);
+      else return;
+      changed = now;
+      dpr = size();
+    };
     const size = () => {
       const r = canvas.getBoundingClientRect();
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const dpr = Math.min(2, window.devicePixelRatio || 1) * quality;
       const w = Math.max(1, Math.round(r.width * dpr));
       const h = Math.max(1, Math.round(r.height * dpr));
       if (canvas.width !== w || canvas.height !== h) ((canvas.width = w), (canvas.height = h));
@@ -82,6 +101,7 @@ export function SimCanvas({
       if (o.still && now > until) return;
       drawn = o;
       if (source.sceneRev !== rev) ((rev = source.sceneRev), d.scene(source.scene));
+      if (last) judge(now, now - last);
       const dt = last ? Math.min(0.1, (now - last) / 1000) : 0.016;
       last = now;
       g.setTransform(dpr, 0, 0, dpr, 0, 0);

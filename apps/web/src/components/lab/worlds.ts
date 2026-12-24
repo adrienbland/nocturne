@@ -4,7 +4,9 @@ import type { WorldId } from "./sim/core";
 /** What the page needs to know about each world: its figures, its shape, what a hand can do in it. */
 
 export type Hud = Record<string, number>;
-export const num = (v: number, d = 0) => (+v.toFixed(d) || 0).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
+/** One formatter per number of decimals: making a new one at each figure costs more than drawing. */
+const FORMATS = Array.from({ length: 5 }, (_, d) => new Intl.NumberFormat("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d }));
+export const num = (v: number, d = 0) => FORMATS[d]!.format(+v.toFixed(d) || 0);
 export const SPEEDS = [1, 4, 20, 100, -1] as const;
 const clock = (h: number) => `${Math.floor(h)} h ${String(Math.floor((h % 1) * 6) * 10).padStart(2, "0")}`;
 

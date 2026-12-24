@@ -6,6 +6,7 @@ import { Lineages } from "./Lineages";
 import type { Story, WorldId } from "./sim/core";
 import { GENES, type LifeFrame } from "./sim/life";
 import type { Curves, WorkerSource } from "./source";
+import { num } from "./worlds";
 
 /** Validated on ink (contrast, colour-blind separation): crimson, sage, ochre, blue. */
 const COLOR = { crimson: "#D7263D", sage: "#4FA884", ochre: "#C98B2E", ivory: "#CFC9BE", blue: "#6C8FD6" };
@@ -139,7 +140,7 @@ export function Compass({ source }: { source: WorkerSource | null }) {
               <text x={160 + dx * 118} y={115 + dy * 96 + (dy ? 4 : -4)} textAnchor="middle" fontSize="13" fill={on ? "#F7F3EC" : "#9A958D"} fontWeight={on ? 700 : 400}>
                 {t(`lab.dir.${d}` as MessageKey)}
                 <tspan x={160 + dx * 118} dy={dy < 0 ? -15 : 15} fill={on ? "#F7F3EC" : "#B5B0A8"}>
-                  {(+v[i]!.toFixed(2) || 0).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  {num(v[i]!, 2)}
                 </tspan>
               </text>
             </g>

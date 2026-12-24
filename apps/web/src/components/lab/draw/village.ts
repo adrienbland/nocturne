@@ -1,31 +1,12 @@
-import { drawPerson, zed, type Held, type PersonLook, type Pose } from "../people/draw";
+import { zed, type Held, type PersonLook, type Pose } from "../people/draw";
+import { stampPerson } from "../people/stamp";
 import { LAND, NOTE, OPEN, POSE, TILE, V_H, V_W, VILLAGE_H, VILLAGE_W, type VillageFrame, type VillageScene } from "../sim/village";
-import { C, Layer, lerp, View, type Drawer, type DrawOptions } from "./base";
+import { C, halo, Layer, lerp, sharp, Stamps, View, type Drawer, type DrawOptions } from "./base";
+import { rain } from "./sky";
 
 const LOOK: Pose[] = ["idle", "walk", "teach", "seek", "sit", "think", "sleep", "slump"];
 /** Cloaks of the two trades: earth for the pickers, water for the fishers. */
 const CLOAK: PersonLook["cloak"][] = ["ember", { fill: "#7F98C4", shade: "#36476B", line: "#C4D3F2" }];
-
-/** Small pictures painted once per size, then stamped: trees and houses cost nothing. */
-class Stamps {
-  private made = new Map<string, HTMLCanvasElement>();
-  private s = 0;
-  at(g: CanvasRenderingContext2D, key: string, x: number, y: number, w: number, h: number, scale: number, paint: (g: CanvasRenderingContext2D) => void) {
-    const s = Math.min(4, Math.ceil(scale * 4) / 4);
-    if (s !== this.s) ((this.s = s), this.made.clear());
-    let c = this.made.get(key);
-    if (!c) {
-      c = document.createElement("canvas");
-      c.width = Math.ceil(w * s);
-      c.height = Math.ceil(h * s);
-      const q = c.getContext("2d")!;
-      q.scale(s, s);
-      paint(q);
-      this.made.set(key, c);
-    }
-    g.drawImage(c, x, y, w, h);
-  }
-}
 
 /** A village seen from the hill: the light turns, windows light up, and everybody goes about their day. */
 export class VillageDrawer implements Drawer {
@@ -78,7 +59,7 @@ export class VillageDrawer implements Drawer {
 
     // From the back to the front: trees, bushes, houses, people.
     const things: [number, () => void][] = [];
-    const s = v.s * Math.min(2, window.devicePixelRatio || 1);
+    const s = sharp(v.s);
     for (let i = 0; i < f.cells.length; i++) {
       const c = f.cells[i];
       if (c !== LAND.rock && c !== LAND.bush) continue;
@@ -105,10 +86,20 @@ export class VillageDrawer implements Drawer {
             g.fillRect(x - 25 + e * 37, y - 12, 12, 13);
           }
           if (home && !o.mini) this.snore(g, x + 22, y - 66, t + q);
+          // Someone cooks: smoke in the morning and in the evening.
+          if (!o.mini && !o.still && ((hour > 6 && hour < 9) || (hour > 17 && hour < 21))) for (let e = 0; e < 3; e++) {
+            const p = (t * 0.16 + e / 3 + q * 0.21) % 1;
+            halo(g, x + 19 + p * 16, y - 70 - p * 34, 6 + p * 11, "170,166,160", 0.32 * (1 - p));
+          }
         },
       ]);
     });
-    things.push([my + 14, () => this.market(g, mx, my, f, dark)]);
+    things.push([my + 14, () => {
+      // The stall is painted again when its shelves change.
+      const open = f.hour >= OPEN[0] && f.hour < OPEN[1];
+      const full = [Math.min(10, Math.ceil(f.store[0] / 2)), Math.min(10, Math.ceil(f.store[1] / 2))] as const;
+      this.stamps.at(g, `stall${open ? 1 : 0}|${full}|${dark > 0.05 ? 1 : 0}`, mx - 66, my - 72, 132, 104, s, (q) => (q.translate(66 - mx, 72 - my), this.market(q, mx, my, f, dark)));
+    }]);
     const size = 48 * Math.min(1.75, Math.max(1, 0.62 / v.s));
     for (let i = 0; i < n; i++) {
       const p = f.pose[i]!;
@@ -127,7 +118,8 @@ export class VillageDrawer implements Drawer {
             g.ellipse(x, y + 9, 18, 7, 0, 0, 7);
             g.stroke();
           }
-          drawPerson(g, x, y + 11, size, { pose: LOOK[p]!, t: t + i * 0.61, dir: f.dir[i]!, cloak: CLOAK[f.trade[i]!], hold: held, seed: i, wise: 0.65 - f.need[i]! * 0.6, lit: i === f.sel && !o.mini });
+          stampPerson(g, x, y + 11, size, { pose: LOOK[p]!, t: t + i * 0.61, dir: f.dir[i]!, cloak: CLOAK[f.trade[i]!], hold: held, seed: i, wise: 0.65 - f.need[i]! * 0.6, lit: i === f.sel && !o.mini }, s);
+          if (!o.mini && f.need[i]! > 0.72 && p !== POSE.faint) this.need(g, x + 13, y - size * 0.92, f.need[i]!, t + i);
           if (p === POSE.fish) this.rod(g, x, y, f.dir[i]!, size, t + i);
         },
       ]);
@@ -141,11 +133,7 @@ export class VillageDrawer implements Drawer {
       meadow();
       g.globalCompositeOperation = "lighter";
       const lamp = (x: number, y: number, r: number, p: number) => {
-        const q = g.createRadialGradient(x, y, 0, x, y, r);
-        q.addColorStop(0, `rgba(238,150,70,${p * dark})`);
-        q.addColorStop(1, "rgba(238,138,58,0)");
-        g.fillStyle = q;
-        g.fillRect(x - r, y - r, r * 2, r * 2);
+        halo(g, x, y, r, "238,150,70", p * dark);
       };
       lamp(mx, my - 20, 150, 0.4);
       sc.houses.forEach((i, q) => {
@@ -157,6 +145,23 @@ export class VillageDrawer implements Drawer {
     }
     if (!o.mini) this.notes(g, f, size);
     g.restore();
+    // One day in five or so it rains for a few hours; the bushes do not mind.
+    const wet = Math.sin(f.day * 12.9898) * 43758.5;
+    const from = 8 + (Math.abs(wet) % 7);
+    if (!o.mini && !o.still && Math.abs(wet) % 1 < 0.22 && hour > from && hour < from + 5) rain(g, w, h, t, 0.7 * Math.min(1, hour - from, from + 5 - hour));
+  }
+  /** Somebody who can hardly go on: a small cloud over the head, darker as it gets worse. */
+  private need(g: CanvasRenderingContext2D, x: number, y: number, need: number, t: number) {
+    const b = Math.sin(t * 2.4) * 1.2;
+    g.fillStyle = need > 0.9 ? C.crimsonLight : C.ivoryDim;
+    g.globalAlpha = 0.85;
+    g.beginPath();
+    g.arc(x, y + b, 4, 0, 7);
+    g.arc(x + 5, y - 1 + b, 5, 0, 7);
+    g.arc(x + 10, y + b, 3.6, 0, 7);
+    g.rect(x, y + b, 10, 4);
+    g.fill();
+    g.globalAlpha = 1;
   }
 
   private ground(g: CanvasRenderingContext2D, sc: VillageScene, f: VillageFrame) {

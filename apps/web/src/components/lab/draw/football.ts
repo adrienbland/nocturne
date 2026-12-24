@@ -1,6 +1,7 @@
-import { drawPerson, type Cloak, type Pose } from "../people/draw";
+import type { Cloak, Pose } from "../people/draw";
+import { stampPerson } from "../people/stamp";
 import { BALL_R, PITCH, type FootFrame, type Post } from "../sim/football";
-import { C, font, lerp, View, type Drawer, type DrawOptions } from "./base";
+import { C, font, halo, Layer, lerp, sharp, Sheet, Stamps, View, type Drawer, type DrawOptions } from "./base";
 
 const LEFT = 58;
 const TOP = 92;
@@ -16,8 +17,15 @@ export class FootballDrawer implements Drawer {
   private epoch = -1;
   private roll = 0;
   private turn = [1, 1, -1, -1];
+  private grass = new Layer();
+  private nets = new Layer();
+  private stamps = new Stamps(40);
+  /** The grass wears out where they run. */
+  private worn: Sheet | null = null;
+  private wornAt = 0;
   scene(s: unknown) {
     this.posts = (s as { posts: Post[] }).posts;
+    this.worn?.clear();
   }
   world(x: number, y: number) {
     return this.view.world(x, y);
@@ -40,8 +48,19 @@ export class FootballDrawer implements Drawer {
     g.save();
     v.apply(g);
     const t = o.still ? 0 : o.now / 1000;
-    this.stand(g, f, t, o);
-    this.pitch(g);
+    const scale = sharp(v.s);
+    this.grass.draw(g, "pitch", -LEFT, -TOP, WW, WH, v.s, (q) => ((q.fillStyle = "#17171A"), q.fillRect(-LEFT, -TOP, WW, TOP - 16), this.pitch(q)));
+    if (!o.mini) {
+      this.worn ??= new Sheet(PITCH.w, PITCH.h, 0.7);
+      if (o.now - this.wornAt > 170 && !o.still) {
+        this.wornAt = o.now;
+        this.worn.fade(0.006);
+        for (let i = 0; i < 4; i++) if (Math.hypot(f.vx[i]!, f.vy[i]!) > 60) halo(this.worn.g, f.x[i]!, f.y[i]! + 10, 9, "92,78,50", 0.13);
+      }
+      this.worn.draw(g);
+      for (const x of [170, PITCH.w - 170]) halo(g, x, 60, 330, "230,226,205", 0.09);
+    }
+    this.stand(g, f, t, o, scale);
 
     // The ball's wake.
     this.trail.push([bx, by]);
@@ -50,22 +69,21 @@ export class FootballDrawer implements Drawer {
     if (!o.still && fast > 120) {
       g.lineCap = "round";
       g.strokeStyle = C.ivory;
-      for (let i = 1; i < this.trail.length; i++) {
-        g.globalAlpha = (i / this.trail.length) * 0.28;
-        g.lineWidth = (i / this.trail.length) * BALL_R * 1.6;
+      const n = this.trail.length;
+      for (let q = 0; q < 3; q++) {
+        g.globalAlpha = 0.07 + q * 0.07;
+        g.lineWidth = ((q + 1) / 3) * BALL_R * 1.6;
         g.beginPath();
-        g.moveTo(...this.trail[i - 1]!);
-        g.lineTo(...this.trail[i]!);
+        for (let i = Math.floor((q * n) / 3); i < Math.min(n, Math.floor(((q + 1) * n) / 3) + 1); i++) g.lineTo(...this.trail[i]!);
         g.stroke();
       }
       g.globalAlpha = 1;
     }
-    this.goal(g, 0);
-    this.goal(g, 1);
+    this.nets.draw(g, "nets", -LEFT, -TOP, WW, WH, v.s, (q) => (this.goal(q, 0), this.goal(q, 1)));
 
     // Everything that stands, from the back to the front.
     const size = 66 * Math.min(1.5, Math.max(1, 0.5 / v.s));
-    const things: [number, () => void][] = this.posts.map((p) => [p.y + p.r * 0.5, () => this.post(g, p)]);
+    const things: [number, () => void][] = this.posts.map((p) => [p.y + p.r * 0.5, () => this.stamps.at(g, `post${p.r}`, p.x - 45, p.y - 60, 90, 90, scale, (q) => (q.translate(45 - p.x, 60 - p.y), this.post(q, p)))]);
     for (let i = 0; i < 4; i++) {
       const x = lerp(a.x[i]!, f.x[i]!, k);
       const y = lerp(a.y[i]!, f.y[i]!, k);
@@ -84,7 +102,7 @@ export class FootballDrawer implements Drawer {
             g.ellipse(x, y + 14, 25, 10, 0, 0, 7);
             g.stroke();
           }
-          drawPerson(g, x, y + 16, size, { pose, t: pose === "kick" ? 0.12 + f.kicked[i]! : t + i * 0.37, dir: this.turn[i], cloak: SIDES[side], seed: pose === "kick" ? 0 : i, wise: 0.7, lit: i === f.sel && !o.mini });
+          stampPerson(g, x, y + 16, size, { pose, t: pose === "kick" ? 0.12 + f.kicked[i]! : t + i * 0.37, dir: this.turn[i], cloak: SIDES[side], seed: pose === "kick" ? 0 : i, wise: 0.7, lit: i === f.sel && !o.mini }, scale);
         },
       ]);
     }
@@ -136,8 +154,21 @@ export class FootballDrawer implements Drawer {
       g.strokeText(o.words.goal ?? "", PITCH.w / 2, y);
       g.fillText(o.words.goal ?? "", PITCH.w / 2, y);
       g.globalAlpha = 1;
+      if (!o.still) this.confetti(g, f);
     }
     g.restore();
+  }
+  /** Paper thrown from the stand when the ball goes in. */
+  private confetti(g: CanvasRenderingContext2D, f: FootFrame) {
+    const s = f.since;
+    const x0 = f.cheer ? PITCH.w * 0.75 : PITCH.w * 0.25;
+    for (let i = 0; i < 48; i++) {
+      const a = i * 2.4;
+      const x = x0 + Math.cos(a) * (60 + (i % 7) * 34) * Math.min(1, s * 2.2) + Math.sin(s * 6 + i) * 5;
+      const y = -40 - Math.sin(Math.min(1, s * 1.6) * Math.PI * 0.6) * (30 + (i % 5) * 16) + s * s * 190 * (0.6 + (i % 4) * 0.2);
+      g.fillStyle = [C.crimson, C.ivory, C.gold, C.ember][i % 4]!;
+      g.fillRect(x, y, 5, 2 + Math.abs(Math.sin(s * 9 + i)) * 4);
+    }
   }
 
   private pitch(g: CanvasRenderingContext2D) {
@@ -209,14 +240,12 @@ export class FootballDrawer implements Drawer {
     g.fillStyle = C.crimson;
     g.fillRect(p.x - p.r, p.y - 16, p.r * 2, 6);
   }
-  private stand(g: CanvasRenderingContext2D, f: FootFrame, t: number, o: DrawOptions) {
-    g.fillStyle = "#17171A";
-    g.fillRect(-LEFT, -TOP, WW, TOP - 16);
+  private stand(g: CanvasRenderingContext2D, f: FootFrame, t: number, o: DrawOptions, scale: number) {
     if (o.mini) return;
     for (let i = 0; i < 12; i++) {
       const x = i < 6 ? 40 + i * 62 : PITCH.w - 40 - (i - 6) * 62;
       const fan = i < 6 ? 0 : 1;
-      drawPerson(g, x, -14, 46, { pose: f.cheer === fan ? "cheer" : f.cheer >= 0 ? "hot" : i % 4 === 1 ? "sit" : "idle", t: t + i * 0.41, dir: i < 6 ? 1 : -1, cloak: SIDES[fan], seed: i * 3, alpha: 0.62 });
+      stampPerson(g, x, -14, 46, { pose: f.cheer === fan ? "cheer" : f.cheer >= 0 ? "hot" : i % 4 === 1 ? "sit" : "idle", t: t + i * 0.41, dir: i < 6 ? 1 : -1, cloak: SIDES[fan], seed: i * 3, alpha: 0.62 }, scale);
     }
   }
 }

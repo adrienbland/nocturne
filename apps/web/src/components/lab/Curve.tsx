@@ -19,7 +19,8 @@ export function ticks(max: number, min = 0, n = 4): number[] {
   for (let v = Math.ceil(min / step - 1e-9) * step; v <= max + step * 1e-6; v += step) out.push(Math.round(v * 1e6) / 1e6);
   return out;
 }
-const fr = (v: number, d: number) => (+v.toFixed(d) || 0).toLocaleString("fr-FR", { maximumFractionDigits: d });
+const FORMATS = Array.from({ length: 5 }, (_, d) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: d }));
+const fr = (v: number, d: number) => FORMATS[d]!.format(+v.toFixed(d) || 0);
 
 /** A line chart that lives: axis in round numbers, crosshair with the values, names at the end of the lines. */
 export function Curve({

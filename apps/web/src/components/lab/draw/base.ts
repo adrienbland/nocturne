@@ -105,14 +105,96 @@ export class View {
   }
 }
 
+const canvas = (w: number, h: number) => {
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.ceil(w));
+  c.height = Math.max(1, Math.ceil(h));
+  return c;
+};
+/** Screen points per unit of the world. */
+export const sharp = (scale: number) => scale * Math.min(2, window.devicePixelRatio || 1);
+/** A few fixed sizes, so that a slow zoom does not repaint everything at each picture. */
+const level = (s: number) => 1.3 ** Math.ceil(Math.log(s) / Math.log(1.3) - 0.05);
+
+/** Small pictures painted once per size, then stamped: a crowd costs no more than its number. */
+export class Stamps {
+  private made = new Map<string, HTMLCanvasElement>();
+  constructor(private max = 400) {}
+  /** The picture `key`, a box of `w` by `h` in the units of `paint`, ready for `scale` screen points per unit. */
+  get(key: string, w: number, h: number, scale: number, paint: (g: CanvasRenderingContext2D) => void): HTMLCanvasElement {
+    const s = Math.min(8, level(scale));
+    const k = `${key}|${s.toFixed(2)}`;
+    let c = this.made.get(k);
+    if (!c) {
+      if (this.made.size >= this.max) for (const old of [...this.made.keys()].slice(0, this.max >> 2)) this.made.delete(old);
+      c = canvas(w * s, h * s);
+      const q = c.getContext("2d")!;
+      q.scale(s, s);
+      paint(q);
+      this.made.set(k, c);
+    }
+    return c;
+  }
+  at(g: CanvasRenderingContext2D, key: string, x: number, y: number, w: number, h: number, scale: number, paint: (g: CanvasRenderingContext2D) => void) {
+    g.drawImage(this.get(key, w, h, scale, paint), x, y, w, h);
+  }
+}
+
+const HALOS = new Map<string, HTMLCanvasElement>();
+/** A soft light, stamped instead of computed: `rgb` as "238,138,58". */
+export function halo(g: CanvasRenderingContext2D, x: number, y: number, r: number, rgb: string, power: number) {
+  let c = HALOS.get(rgb);
+  if (!c) {
+    c = canvas(128, 128);
+    const q = c.getContext("2d")!;
+    const f = q.createRadialGradient(64, 64, 0, 64, 64, 64);
+    for (let i = 0; i <= 8; i++) f.addColorStop(i / 8, `rgba(${rgb},${(1 - i / 8) ** 1.7})`);
+    q.fillStyle = f;
+    q.fillRect(0, 0, 128, 128);
+    HALOS.set(rgb, c);
+  }
+  const was = g.globalAlpha;
+  g.globalAlpha = was * Math.min(1, power);
+  g.drawImage(c, x - r, y - r, r * 2, r * 2);
+  g.globalAlpha = was;
+}
+
+/** A sheet that keeps what is drawn on it: tyre marks, trodden grass. In the units of the world. */
+export class Sheet {
+  readonly c: HTMLCanvasElement;
+  readonly g: CanvasRenderingContext2D;
+  constructor(
+    readonly w: number,
+    readonly h: number,
+    scale = 1,
+  ) {
+    this.c = canvas(w * scale, h * scale);
+    this.g = this.c.getContext("2d")!;
+    this.g.scale(scale, scale);
+  }
+  /** Everything on it pales a little. */
+  fade(k: number) {
+    this.g.save();
+    this.g.globalCompositeOperation = "destination-out";
+    this.g.fillStyle = `rgba(0,0,0,${k})`;
+    this.g.fillRect(0, 0, this.w, this.h);
+    this.g.restore();
+  }
+  clear() {
+    this.g.clearRect(0, 0, this.w, this.h);
+  }
+  draw(g: CanvasRenderingContext2D) {
+    g.drawImage(this.c, 0, 0, this.w, this.h);
+  }
+}
+
 /** What does not move, painted once in the units of the world and then stamped: a phone draws the rest at ease. */
 export class Layer {
   private c: HTMLCanvasElement | null = null;
   private key = "";
   draw(g: CanvasRenderingContext2D, key: string, x: number, y: number, w: number, h: number, scale: number, paint: (g: CanvasRenderingContext2D) => void) {
-    // A few fixed sizes, so that a slow zoom does not repaint at every picture; never more than nine million points.
-    const wanted = 1.3 ** Math.ceil(Math.log(scale * Math.min(2, window.devicePixelRatio || 1)) / Math.log(1.3) - 0.05);
-    const s = Math.min(wanted, Math.sqrt(9e6 / (w * h)));
+    // Never more than nine million points.
+    const s = Math.min(level(sharp(scale)), Math.sqrt(9e6 / (w * h)));
     const k = `${key}|${s.toFixed(3)}|${x}|${y}|${w}|${h}`;
     if (k !== this.key || !this.c) {
       this.key = k;
@@ -131,4 +213,5 @@ export class Layer {
 export const DISPLAY = "850 100px Archivo, 'Arial Black', sans-serif";
 export const font = (px: number, weight = 800) => `${weight} ${px}px Archivo, "Arial Black", sans-serif`;
 export const mono = (px: number) => `500 ${px}px "JetBrains Mono Variable", ui-monospace, monospace`;
-export const num = (v: number, d = 1) => (+v.toFixed(d) || 0).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
+const FORMATS = Array.from({ length: 4 }, (_, d) => new Intl.NumberFormat("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d }));
+export const num = (v: number, d = 1) => FORMATS[d]!.format(+v.toFixed(d) || 0);

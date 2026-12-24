@@ -48,6 +48,8 @@ export interface HuntFrame extends Frame {
   lineage: Uint16Array;
   /** Free distance on each ray, for everybody (RN per agent). */
   sight: Float32Array;
+  /** 1 for a prey that sees a hunter at this moment. */
+  scared: Uint8Array;
   /** Seconds since each hunter last caught something. */
   fed: Float32Array;
   /** Catches of the round: x, y, time. */
@@ -637,6 +639,7 @@ export class Hunt implements Engine {
       alive: arena.alive.slice(),
       lineage: Uint16Array.from([...this.playing[0].map((i) => this.hunters[i]!.lineage), ...this.playing[1].map((i) => this.prey[i]!.lineage)]),
       sight: arena.sight.slice(),
+      scared: Uint8Array.from({ length: arena.n }, (_, i) => (i >= H && arena.see.subarray(i * RN, i * RN + RN).some((v) => v > 0) ? 1 : 0)),
       fed: arena.fed.slice(0, H),
       kills: arena.kills.slice(),
     };

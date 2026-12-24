@@ -1,6 +1,7 @@
 import type { Body } from "../sim/body";
 import { terrain, type Bump, type WalkerFrame } from "../sim/walkers";
-import { C, font, lerp, lineageColor, num, ramp, at, type Drawer, type DrawOptions } from "./base";
+import { stampPerson } from "../people/stamp";
+import { C, font, halo, lerp, lineageColor, num, ramp, at, sharp, type Drawer, type DrawOptions } from "./base";
 
 const FLESH = ramp(["#F0707F", "#D7263D", "#8C1828", "#5A2A22"]);
 
@@ -56,11 +57,8 @@ export class WalkerDrawer implements Drawer {
     const mr = Math.min(w, h) * 0.17;
     const mx = w * 0.78 - ((this.cam * S * 0.012) % (w * 0.3));
     const my = h * 0.27;
-    const halo = g.createRadialGradient(mx, my, mr * 0.6, mx, my, mr * 3.2);
-    halo.addColorStop(0, "rgba(140,24,40,.34)");
-    halo.addColorStop(1, "rgba(140,24,40,0)");
-    g.fillStyle = halo;
-    g.fillRect(0, 0, w, h);
+    if (!o.mini) this.stars(g, w, h, o);
+    halo(g, mx, my, mr * 3.2, "140,24,40", 0.55);
     g.fillStyle = C.crimson;
     g.beginPath();
     g.arc(mx, my, mr, 0, 7);
@@ -72,18 +70,19 @@ export class WalkerDrawer implements Drawer {
     this.hills(g, w, h, 0.05, 0.3, "#141216", 1.7);
     this.hills(g, w, h, 0.14, 0.17, "#18161A", 0);
 
-    // Ground, with the metres engraved in it.
+    // Ground, with the metres engraved in it. Flat ground needs two points, not two hundred.
+    const fine = this.bumps.length ? 3 : f.relief > 0 ? 8 : w;
     g.beginPath();
     g.moveTo(0, h);
-    for (let x = 0; x <= w; x += this.bumps.length ? 3 : 8) g.lineTo(x, Y(this.floor((x - w * 0.42) / S + this.cam, f.relief)));
-    g.lineTo(w, h);
+    for (let x = 0; x <= w; x += fine) g.lineTo(x, Y(this.floor((x - w * 0.42) / S + this.cam, f.relief)));
+    g.lineTo(w + 20, h);
     g.closePath();
     g.fillStyle = "#1D1D21";
     g.fill();
     g.strokeStyle = "#8E8A84";
     g.lineWidth = 1.5;
     g.beginPath();
-    for (let x = 0; x <= w; x += this.bumps.length ? 3 : 8) {
+    for (let x = 0; x <= w; x += fine) {
       const y = Y(this.floor((x - w * 0.42) / S + this.cam, f.relief));
       if (x) g.lineTo(x, y);
       else g.moveTo(x, y);
@@ -132,12 +131,23 @@ export class WalkerDrawer implements Drawer {
       if (f.record > 1) flag(f.record, `${num(f.record)} m`, C.crimson);
     }
 
+    // A few people came to watch, every ten metres.
+    if (!o.mini)
+      for (let m = Math.ceil((from - 4) / 10) * 10; m <= to; m += 10)
+        for (let q = 0; q < 3; q++) {
+          const x = m + 3.1 + q * 0.42;
+          if (x < 0) continue;
+          const near = Math.abs(f.cx[s]! - x) < 1.6 && f.alive[s];
+          stampPerson(g, X(x), Y(this.floor(x, f.relief)) - S * 0.02, S * 0.62, { pose: near ? "cheer" : (m / 10 + q) % 4 === 1 ? "sit" : "idle", t: o.still ? 0 : o.now / 1000 + q * 0.7, dir: f.cx[s]! > x ? 1 : -1, cloak: (["ivory", "sage", "ember", "crimson", "ink"] as const)[Math.abs(m / 10 + q) % 5], seed: q + m, wise: 0.7, alpha: 0.5 }, sharp(1));
+        }
+
     const nx = (c: number, i: number) => X(lerp(a.x[c * N + i]!, f.x[c * N + i]!, k));
     const ny = (c: number, i: number) => Y(lerp(a.y[c * N + i]!, f.y[c * N + i]!, k));
     g.lineCap = "round";
     g.lineJoin = "round";
     // Bests of the past, run again for real: ghosts with their generation above the head.
     const count = f.alive.length - f.ghosts.length;
+    const named: [number, number][] = [];
     f.ghosts.forEach((gen, q) => {
       const c = count + q;
       const x = X(f.cx[c]!);
@@ -158,12 +168,16 @@ export class WalkerDrawer implements Drawer {
       g.fillStyle = C.ink900;
       g.fill();
       g.stroke();
-      if (!o.mini) {
+      const lx = nx(c, body.head);
+      const ly = ny(c, body.head) - S * 0.2;
+      // Two ghosts side by side: one name, not two on top of each other.
+      if (!o.mini && !named.some(([px, py]) => Math.abs(px - lx) < 52 && Math.abs(py - ly) < 15)) {
+        named.push([lx, ly]);
         g.font = font(12, 700);
         g.fillStyle = C.blue;
         g.textAlign = "center";
         g.globalAlpha = f.alive[c] ? 1 : 0.6;
-        g.fillText((o.words.gen ?? "{n}").replace("{n}", String(gen)), nx(c, body.head), ny(c, body.head) - S * 0.2);
+        g.fillText((o.words.gen ?? "{n}").replace("{n}", String(gen)), lx, ly);
       }
     });
     g.globalAlpha = 1;
@@ -273,6 +287,18 @@ export class WalkerDrawer implements Drawer {
     g.fill();
   }
 
+  private stars(g: CanvasRenderingContext2D, w: number, h: number, o: DrawOptions) {
+    g.fillStyle = C.ivory;
+    const t = o.still ? 0 : o.now / 1000;
+    for (let i = 0; i < 46; i++) {
+      const u = (Math.sin(i * 91.7) * 4375.85) % 1;
+      const v = (Math.sin(i * 47.3) * 2951.13) % 1;
+      const x = (((Math.abs(u) * w - this.cam * this.s * 0.006) % w) + w) % w;
+      g.globalAlpha = 0.16 + 0.24 * Math.abs(Math.sin(t * 0.5 + i));
+      g.fillRect(x, Math.abs(v) * h * 0.55, i % 7 ? 1.2 : 2, i % 7 ? 1.2 : 2);
+    }
+    g.globalAlpha = 1;
+  }
   private floor(x: number, relief: number) {
     return terrain(x, relief, this.bumps);
   }
@@ -281,11 +307,11 @@ export class WalkerDrawer implements Drawer {
     g.beginPath();
     g.moveTo(0, h);
     const off = this.cam * this.s * speed;
-    for (let x = 0; x <= w + 10; x += 10) {
+    for (let x = 0; x <= w + 14; x += 14) {
       const u = (x + off) / 210 + phase;
       g.lineTo(x, this.gy - h * height * (0.5 + 0.28 * Math.sin(u) + 0.18 * Math.sin(u * 2.3 + 1) + 0.07 * Math.sin(u * 5.1)));
     }
-    g.lineTo(w + 10, h);
+    g.lineTo(w + 14, h);
     g.fill();
   }
 }

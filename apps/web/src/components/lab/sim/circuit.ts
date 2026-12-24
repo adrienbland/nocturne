@@ -31,6 +31,8 @@ export interface CircuitFrame extends Frame {
   /** 1 when the tyres are at their limit. */
   slide: Uint8Array;
   lineage: Uint16Array;
+  /** Under 1 the road is wet. */
+  grip: number;
   /** What each ray of the watched car measures. */
   rays: Float32Array;
 }
@@ -359,6 +361,7 @@ export class Circuit implements Engine {
       slide: this.slide.slice(),
       lineage: Uint16Array.from(this.pop, (g) => g.lineage),
       rays: this.rays.slice(),
+      grip: this.p.grip!,
     };
   }
 

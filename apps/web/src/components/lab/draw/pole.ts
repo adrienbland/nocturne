@@ -1,5 +1,6 @@
 import { RAIL, type PoleFrame } from "../sim/pole";
-import { at, C, font, lerp, num, ramp, type Drawer, type DrawOptions } from "./base";
+import { stampPerson } from "../people/stamp";
+import { at, C, font, halo, lerp, num, ramp, sharp, type Drawer, type DrawOptions } from "./base";
 
 const TRUST = ramp(["#D7263D", "#EE8A3A", "#E8C47A", "#7CCBA8"]);
 
@@ -43,13 +44,13 @@ export class PoleDrawer implements Drawer {
     const y0 = this.gy;
     g.strokeStyle = C.ink600;
     g.lineWidth = 1;
+    g.beginPath();
     for (let x = -24; x <= 24; x++) {
       const px = this.ox + (x / 10) * S;
-      g.beginPath();
       g.moveTo(px, y0 + 16);
       g.lineTo(px, y0 + (x % 5 ? 21 : 28));
-      g.stroke();
     }
+    g.stroke();
     g.strokeStyle = C.ivoryLow;
     g.lineWidth = 3;
     g.lineCap = "round";
@@ -132,6 +133,17 @@ export class PoleDrawer implements Drawer {
       g.fill();
     }
 
+    // Two judges at the ends of the rail: they hold their breath, then they cheer.
+    if (!o.mini) {
+      const up = f.hud.up ?? 0;
+      const lean = Math.abs(f.s[2]!);
+      for (const side of [-1, 1]) {
+        const x = this.ox + side * (RAIL * S + 14 + Math.min(34, w * 0.03));
+        if (x < 12 || x > w - 12) continue;
+        stampPerson(g, x, y0 + 16, Math.max(34, S * 0.42), { pose: up > 10 ? "cheer" : lean > 0.35 ? "hot" : up > 4 ? "teach" : "think", t: o.still ? 0 : o.now / 1000 + side, dir: -side, cloak: side < 0 ? "ink" : "sage", seed: side + 2, wise: 0.8 }, sharp(1));
+      }
+    }
+
     // Cart.
     const cw = Math.max(34, S * 0.36);
     const ch = Math.max(15, S * 0.15);
@@ -168,13 +180,7 @@ export class PoleDrawer implements Drawer {
     g.fill();
     // The weight glows with what the critic expects.
     const r = Math.max(9, S * 0.085);
-    const glow = g.createRadialGradient(tipX, tipY, r * 0.5, tipX, tipY, r * 4);
-    glow.addColorStop(0, mood.replace("rgb(", "rgba(").replace(")", ",.42)"));
-    glow.addColorStop(1, mood.replace("rgb(", "rgba(").replace(")", ",0)"));
-    g.fillStyle = glow;
-    g.beginPath();
-    g.arc(tipX, tipY, r * 4, 0, 7);
-    g.fill();
+    halo(g, tipX, tipY, r * 4, mood.slice(4, -1), 0.55);
     g.fillStyle = mood;
     g.beginPath();
     g.arc(tipX, tipY, r, 0, 7);
