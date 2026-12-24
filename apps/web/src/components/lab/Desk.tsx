@@ -46,8 +46,10 @@ export function useIdle(box: RefObject<HTMLElement | null>, on: boolean, after =
       delete el.dataset.idle;
       clearTimeout(t);
       t = window.setTimeout(() => {
-        // Never under somebody's finger: a setting being read, a key being pressed.
-        if (el.querySelector(".sim-desk:hover, .sim-side[data-open]:hover, .sim-side[data-open] :focus-visible")) return wake();
+        // Never while it is used: under the mouse, or a setting being read. A finger leaves its last
+        // place "hovered" for ever: there only the open settings hold the desk.
+        const mouse = matchMedia("(hover: hover)").matches;
+        if (el.querySelector(mouse ? ".sim-desk:hover, .sim-side[data-open]:hover, .sim-side[data-open] :focus-visible" : ".sim-side[data-open]")) return wake();
         el.dataset.idle = "";
       }, after);
     };
