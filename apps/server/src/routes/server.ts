@@ -1,5 +1,5 @@
 import type { FastifyReply } from "fastify";
-import type { Container, Honeypot, Job, KeyboardLights, ListeningPort, Power, ServerSummary, StacksState, Traffic } from "@nocturne/shared";
+import type { Container, Honeypot, Job, ListeningPort, Power, ServerSummary, StacksState, Traffic } from "@nocturne/shared";
 import { createReadStream } from "node:fs";
 import type { Readable } from "node:stream";
 import { INNER, innerToken } from "../lib/inner.js";
@@ -20,6 +20,7 @@ import { search } from "../services/search.js";
 import { SHARE_MAX, Shares } from "../services/shares.js";
 import type { Hub } from "./module.js";
 import { registerDiscordRoutes } from "./discord.js";
+import { registerLightRoutes } from "./lights.js";
 import { registerV1 } from "./v1.js";
 import { registerWatchRoutes } from "./watch.js";
 
@@ -441,26 +442,9 @@ export function registerServerRoutes(hub: Hub) {
     return reply.send(createReadStream(shares.path(s.id)));
   });
 
-  /* ── The laptop's keyboard lights ── */
+  /* ── Keyboard lights: the laptop's and the PC's ── */
 
-  const HEX = { type: "string", pattern: "^#[0-9a-fA-F]{6}$" } as const;
-  const none: KeyboardLights = { available: false, perKey: false, zones: 0, kind: null, chosen: false, reason: "no-agent" };
-  app.get("/api/keyboard", async () => (agent ? agent.get<KeyboardLights>("/keyboard").catch(() => none) : none));
-  app.put<{ Body: { keys: Record<string, string>; base: string } }>(
-    "/api/keyboard/lights",
-    {
-      schema: {
-        body: { type: "object", required: ["keys", "base"], additionalProperties: false, properties: { base: HEX, keys: { type: "object", maxProperties: 120, additionalProperties: HEX } } },
-      },
-    },
-    (req, reply) => via(reply, (a) => a.post("/keyboard/lights", req.body)),
-  );
-  app.delete("/api/keyboard/lights", (_req, reply) => via(reply, (a) => a.post("/keyboard/restore", {})));
-  const KIND = {
-    schema: { body: { type: "object", required: ["kind"], additionalProperties: false, properties: { kind: { type: "string", enum: ["keys", "zones", "zones-basic"] } } } },
-  } as const;
-  app.post<{ Body: { kind: string } }>("/api/keyboard/test", KIND, (req, reply) => via(reply, (a) => a.post("/keyboard/test", req.body)));
-  app.post<{ Body: { kind: string } }>("/api/keyboard/kind", KIND, (req, reply) => via(reply, (a) => a.post("/keyboard/kind", req.body)));
+  const line = registerLightRoutes(hub);
 
   /* ── Watching ── */
 
@@ -564,6 +548,7 @@ export function registerServerRoutes(hub: Hub) {
     act: async (name, action) => (agent ? act(name, action) : Promise.reject(new Error("Agent injoignable."))),
     containers: async () => (agent ? containers() : []),
     find: (q) => search(db, agent, q),
+    line,
     innerPost: async (url, body) => {
       const r = await app.inject({ method: "POST", url, body, headers: { [INNER]: innerToken } });
       return { status: r.statusCode, json: r.json() };

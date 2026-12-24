@@ -40,6 +40,7 @@ export function openapi(server: string) {
         }),
       },
       "/api/v1/search": { get: op("search", "Search the whole hub", { parameters: [query("q", "Words")] }) },
+      "/api/v1/lights": { get: op("lights", "What a keyboard shows, as server-sent events that never end: a picture (keys, base), a flash, a wave, or off") },
       "/api/v1/share": {
         post: op("share", "Share a text or a file (50 MB) by secret link", {
           parameters: [query("name", "Name of the file"), query("hours", "Life of the link, 24 by default, 720 at most"), query("max", "Number of openings")],

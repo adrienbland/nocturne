@@ -11,6 +11,7 @@ import type { Shares } from "../services/shares.js";
 import { seal } from "../services/seal.js";
 import { studyStats } from "../services/study.js";
 import { sha256 } from "./auth.js";
+import type { LightLine } from "./lights.js";
 import type { Hub } from "./module.js";
 import { openapi } from "./v1-doc.js";
 
@@ -25,10 +26,11 @@ import { openapi } from "./v1-doc.js";
  *   budget    GET  /api/v1/budget, POST /api/v1/expenses { amount, label, account?, income? }
  *   search    GET  /api/v1/search?q=
  *   share     POST /api/v1/share             { text } or a file as the body; gives back a secret link
+ *   lights    GET  /api/v1/lights            what the keyboard shows, as server-sent events (the relay of a PC)
  * The same list, readable by programs: GET /api/v1/openapi.json.
  */
 
-export const SCOPES = ["read", "actions", "capture", "events", "server", "budget", "search", "share"] as const;
+export const SCOPES = ["read", "actions", "capture", "events", "server", "budget", "search", "share", "lights"] as const;
 export type Scope = (typeof SCOPES)[number];
 /** First words of the events Nocturne publishes about itself. "build" and "release" stay open: other machines build too. */
 const OWN_AREAS = new Set("app backup budget chaos container docker eco game git honeypot journal lab network note preview rule schedule service stack manual".split(" "));
@@ -54,9 +56,10 @@ interface Tools {
   containers(): Promise<{ name: string; state: string; health: string | null; image: string }[]>;
   act(name: string, action: string): Promise<{ name: string; state: string }>;
   find(q: string): Promise<SearchHit[]>;
+  line: LightLine;
 }
 
-export function registerV1(hub: Hub, { rules, doCapture, inner, innerPost, shares, containers, act, find }: Tools) {
+export function registerV1(hub: Hub, { rules, doCapture, inner, innerPost, shares, containers, act, find, line }: Tools) {
   const { app, db, bus, needAdmin, audit } = hub;
 
   /* ── The keys ── */
@@ -93,7 +96,9 @@ export function registerV1(hub: Hub, { rules, doCapture, inner, innerPost, share
     if (needAdmin(req, reply)) return reply;
     const k = db.prepare("SELECT name FROM api_keys WHERE id = ?").get(req.params.id) as { name: string } | undefined;
     audit(req.ip, "key.remove", k?.name);
-    return { deleted: db.prepare("DELETE FROM api_keys WHERE id = ?").run(req.params.id).changes > 0 };
+    const deleted = db.prepare("DELETE FROM api_keys WHERE id = ?").run(req.params.id).changes > 0;
+    line.lights.drop(req.params.id);
+    return { deleted };
   });
 
   /* ── The door ── */
@@ -349,6 +354,13 @@ export function registerV1(hub: Hub, { rules, doCapture, inner, innerPost, share
         return reply.code(201).send({ ok: true, link, message: link, expiresAt: made.expiresAt });
       },
     );
+  });
+
+  /* ── Keyboard lights ── */
+
+  app.get("/api/v1/lights", (req, reply) => {
+    const k = enter(req, reply, "lights");
+    if (k) line.listen(req, reply, k.id, () => !!db.prepare("SELECT 1 FROM api_keys WHERE id = ?").get(k.id));
   });
 
   app.get("/api/v1/openapi.json", async (req) => openapi(`${req.protocol}://${req.host}`));
