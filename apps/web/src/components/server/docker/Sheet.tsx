@@ -7,39 +7,28 @@ import { api } from "../../../lib/api";
 import { toast } from "../../../lib/menu";
 import { Empty, Field, LoadError, Segmented, Skeleton, Stat, Tabs } from "../../ui";
 import { bytes, useAdmin } from "../admin";
-import { Confirm, StateDot, useAgo, useSend } from "../kit";
-import { Impact, Line, OWNER, Panel, tone, useLinks, VITAL } from "./common";
+import { Logo } from "../../Logo";
+import { heatOf, oilOf } from "../engine/Hall";
+import { Lantern } from "../engine/pieces";
+import { StateDot, useAgo, useSend } from "../kit";
+import { actionsOf, useActs } from "./acts";
+import { Line, OWNER, Panel, tone, useLinks } from "./common";
 import { Logs } from "./Logs";
 import { UpdateLine } from "./Updates";
 import { Usage } from "./Usage";
 
 const Session = lazy(() => import("../Terminal").then((m) => ({ default: m.Session })));
 
-type Action = "start" | "stop" | "restart" | "pause" | "unpause" | "crash";
-type Tab = "about" | "logs" | "term" | "limits";
+export type Tab = "about" | "logs" | "term" | "limits";
 
 /** One container: what it is, what it uses, its logs, a shell inside, its limits. */
-export function ContainerSheet({ c, s, onClose }: { c: Container; s?: ContainerStats[string]; onClose: () => void }) {
+export function ContainerSheet({ c, s, first = "about", onOpen, onClose }: { c: Container; s?: ContainerStats[string]; first?: Tab; onOpen: (name: string) => void; onClose: () => void }) {
   const t = useT();
   const admin = useAdmin();
   const ago = useAgo();
-  const [tab, setTab] = useState<Tab>("about");
-  const [ask, setAsk] = useState<Action | "remove" | null>(null);
+  const [tab, setTab] = useState<Tab>(first);
   const q = useQuery({ queryKey: ["container", c.name, admin.open], queryFn: () => api<ContainerDetails>(`/api/server/docker/containers/${c.name}`), refetchInterval: 15_000, retry: false });
-  const act = useSend(
-    (a: Action) => (a === "crash" ? api<{ recovered: boolean; ms: number | null }>(`/api/server/containers/${c.name}/crash`, { method: "POST" }) : api(`/api/server/containers/${c.name}`, { body: { action: a } })),
-    ["containers", "container", "pulse", "hub-events"],
-    (r, a) => {
-      if (a !== "crash") return void toast(t(`server.done.${a}`, { name: c.name }));
-      const x = r as { recovered: boolean; ms: number | null };
-      toast(x.recovered ? t("server.done.crash", { s: ((x.ms ?? 0) / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 }) }) : t("server.done.dead"), { tone: x.recovered ? "ok" : "err", ms: 9000 });
-    },
-  );
-  const remove = useSend(() => api(`/api/server/docker/containers/${c.name}`, { method: "DELETE" }), ["containers", "docker-storage"], () => (toast(t("dk.removed", { name: c.name })), onClose()));
-  const press = (a: Action) => (a === "stop" || a === "crash" || (a === "restart" && (c.self || VITAL.test(c.name))) ? setAsk(a) : act.mutate(a));
-  const running = c.state === "running" || c.state === "restarting";
-  const list: Action[] = running ? (c.self ? ["restart"] : ["restart", "stop", "pause", ...(c.chaos ? (["crash"] as const) : [])]) : c.state === "paused" ? ["unpause", "stop"] : ["start"];
-  const busy = act.isPending || remove.isPending;
+  const acts = useActs(onClose);
   return (
     <Panel
       title={c.name}
@@ -66,13 +55,13 @@ export function ContainerSheet({ c, s, onClose }: { c: Container; s?: ContainerS
       }
       footer={
         <>
-          {list.map((a) => (
-            <button key={a} className={a === "start" || a === "unpause" ? "pill-red" : a === "crash" ? "pill-ghost text-crimson-400" : "pill-line"} disabled={!admin.open || busy} onClick={() => press(a)}>
-              {act.isPending && act.variables === a ? t("dk.doing") : t(`server.do.${a}`)}
+          {actionsOf(c).map((a) => (
+            <button key={a} className={a === "start" || a === "unpause" ? "pill-red" : a === "crash" ? "pill-ghost text-crimson-400" : "pill-line"} disabled={!admin.open || acts.busy} onClick={() => acts.press(c, a)}>
+              {acts.doing?.a === a ? t("dk.doing") : t(`server.do.${a as Exclude<typeof a, "remove">}`)}
             </button>
           ))}
           {q.data?.can.remove && (
-            <button className="pill-ghost ml-auto text-crimson-400" disabled={!admin.open || busy} onClick={() => setAsk("remove")}>
+            <button className="pill-ghost ml-auto text-crimson-400" disabled={!admin.open || acts.busy} onClick={() => acts.press(c, "remove")}>
               {t("dk.remove")}
             </button>
           )}
@@ -102,23 +91,9 @@ export function ContainerSheet({ c, s, onClose }: { c: Container; s?: ContainerS
       ) : tab === "limits" ? (
         <Limits key={q.data.id} d={q.data} />
       ) : (
-        <About d={q.data} s={s} open={admin.open} />
+        <About c={c} d={q.data} s={s} open={admin.open} onOpen={onOpen} />
       )}
-      {ask && (
-        <Confirm
-          title={t(ask === "remove" ? "dk.remove.title" : ask === "crash" ? "server.crash.title" : ask === "stop" ? "server.stop.title" : "server.restart.title", { name: c.name })}
-          action={ask === "remove" ? t("dk.remove") : t(`server.do.${ask}`)}
-          typed={ask === "stop" && VITAL.test(c.name) ? c.name : undefined}
-          onYes={() => (ask === "remove" ? remove.mutate() : act.mutate(ask))}
-          onClose={() => setAsk(null)}
-        >
-          <p>
-            {t(ask === "remove" ? "dk.remove.lead" : ask === "crash" ? "server.crash.lead" : c.self ? "server.self.lead" : VITAL.test(c.name) ? "server.vital.lead" : ask === "restart" ? "dk.restart.lead" : c.owner === "portainer" ? "dk.stop.portainer" : "server.stop.lead")}
-          </p>
-          {ask === "remove" && c.owner === "compose" && <p>{t("dk.remove.compose")}</p>}
-          {(ask === "stop" || ask === "restart") && <Impact names={[c.name]} restart={ask === "restart"} />}
-        </Confirm>
-      )}
+      {acts.dialog}
     </Panel>
   );
 }
@@ -138,7 +113,7 @@ function Gate({ children }: { children: ReactNode }) {
 
 const MOUNT: Record<string, MessageKey> = { volume: "dk.mount.volume", bind: "dk.mount.bind", tmpfs: "dk.mount.tmpfs" };
 
-function About({ d, s, open }: { d: ContainerDetails; s?: ContainerStats[string]; open: boolean }) {
+function About({ c, d, s, open, onOpen }: { c: Container; d: ContainerDetails; s?: ContainerStats[string]; open: boolean; onOpen: (name: string) => void }) {
   const t = useT();
   const links = useLinks();
   const needs = links?.[d.name] ?? [];
@@ -148,13 +123,28 @@ function About({ d, s, open }: { d: ContainerDetails; s?: ContainerStats[string]
   const date = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
   return (
     <>
-      {s && (
-        <div className="mb-8 flex flex-wrap gap-x-10 gap-y-4">
-          <Stat size="sm" value={(s.cpu * 100).toLocaleString(undefined, { maximumFractionDigits: s.cpu < 0.1 ? 1 : 0 })} unit="%" label={t("server.c.oneCore")} />
-          <Stat size="sm" value={bytes(s.mem)} label={d.memLimit ? t("server.c.memOf", { n: bytes(d.memLimit) }) : t("server.c.memory")} />
-          <Stat size="sm" value={bytes(s.rx + s.tx)} label={t("server.c.net")} />
+      <div className="e-sheet-top">
+        <span className="e-sheet-lamp">
+          <Lantern glow={c.state === "paused" ? "paused" : tone(c)} fill={oilOf(c, s, d.machine.memory / 8)} heat={heatOf(s)} />
+        </span>
+        <div className="min-w-0">
+          {s ? (
+            <div className="flex flex-wrap gap-x-10 gap-y-4">
+              <Stat size="sm" value={(s.cpu * 100).toLocaleString(undefined, { maximumFractionDigits: s.cpu < 0.1 ? 1 : 0 })} unit="%" label={t("server.c.oneCore")} />
+              <Stat size="sm" value={bytes(s.mem)} label={d.memLimit ? t("server.c.memOf", { n: bytes(d.memLimit) }) : t("server.c.memory")} />
+              <Stat size="sm" value={bytes(s.rx + s.tx)} label={t("server.c.net")} />
+            </div>
+          ) : (
+            <p className="voice text-lg text-ivory-300">{t("eng.sheet.out")}</p>
+          )}
+          {(needs.length > 0 || wanted.length > 0) && (
+            <div className="mt-5 space-y-2.5" aria-label={t("dk.links")} role="group">
+              <Kin label={t("dk.needs")} names={needs.map((n) => n.name)} onOpen={onOpen} />
+              <Kin label={t("dk.wanted")} names={wanted} onOpen={onOpen} />
+            </div>
+          )}
         </div>
-      )}
+      </div>
       <Usage name={d.name} limit={d.memLimit} />
       {d.health === "unhealthy" && d.healthLog && (
         <section className="mt-9">
@@ -207,15 +197,6 @@ function About({ d, s, open }: { d: ContainerDetails; s?: ContainerStats[string]
             ) : null}
           </p>
         </section>
-        {(needs.length > 0 || wanted.length > 0) && (
-          <section className="min-w-0">
-            <h3 className="title mb-1 text-[17px] text-ivory-50">{t("dk.links")}</h3>
-            <dl>
-              {needs.length > 0 && <Line k={t("dk.needs")}>{needs.map((n) => n.name).join(", ")}</Line>}
-              {wanted.length > 0 && <Line k={t("dk.wanted")}>{wanted.join(", ")}</Line>}
-            </dl>
-          </section>
-        )}
         <section className="min-w-0">
           <h3 className="title mb-1 text-[17px] text-ivory-50">{t("dk.net")}</h3>
           <dl>
@@ -284,6 +265,22 @@ function About({ d, s, open }: { d: ContainerDetails; s?: ContainerStats[string]
         </section>
       </div>
     </>
+  );
+}
+
+/** Its kin: one step from one container to the next. */
+function Kin({ label, names, onOpen }: { label: string; names: string[]; onOpen: (name: string) => void }) {
+  if (!names.length) return null;
+  return (
+    <p className="flex flex-wrap items-center gap-2 text-[13.5px] text-ivory-400">
+      <span className="mr-1">{label}</span>
+      {names.map((n) => (
+        <button key={n} type="button" className="chip gap-2 text-ivory-100 hover:text-ivory-50" onClick={() => onOpen(n)}>
+          <Logo kind="app" name={n} hint={n} size={16} />
+          {n}
+        </button>
+      ))}
+    </p>
   );
 }
 
