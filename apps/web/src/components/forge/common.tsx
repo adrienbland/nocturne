@@ -1,11 +1,11 @@
-import type { ForgeCi, ForgeProject } from "@nocturne/shared";
+import type { FocusSession, ForgeCi, ForgeProject } from "@nocturne/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, type CSSProperties } from "react";
 import { useLocation, useSearch } from "wouter";
 import { useT, type MessageKey } from "../../i18n";
 import { api, ApiError } from "../../lib/api";
-import { fmtShortDate, todayLocal } from "../../lib/date";
 import { toast } from "../../lib/menu";
+import { qk, useActiveFocus } from "../../lib/queries";
 import { Icon } from "../Icon";
 import { Dialog } from "../ui";
 
@@ -46,37 +46,6 @@ export function warmth(iso: string | null | undefined): CSSProperties {
     letterSpacing: `${(-0.035 + 0.035 * cold).toFixed(3)}em`,
     lineHeight: 1,
   };
-}
-
-const DAYS = 56;
-/** Eight weeks of commits, one stroke a day; a day without any leaves only its mark. Today is crimson. */
-export function Strand({ activity, className = "h-12 w-full" }: { activity: Record<string, number>; className?: string }) {
-  const t = useT();
-  const now = new Date();
-  const days = Array.from({ length: DAYS }, (_, i) => {
-    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (DAYS - 1 - i), 12);
-    const key = todayLocal(d);
-    return { key, n: activity[key] ?? 0, monday: d.getDay() === 1 };
-  });
-  const total = days.reduce((n, d) => n + d.n, 0);
-  return (
-    <svg viewBox={`0 0 ${DAYS * 5} 48`} preserveAspectRatio="none" className={`block ${className}`} role="img" aria-label={t("forge.strand", { n: total })}>
-      {days.map((d, i) => {
-        // The square root keeps a day of 3 commits visible next to a day of 60.
-        const h = d.n ? Math.min(45, 7 + Math.sqrt(d.n) * 5.2) : 0;
-        const x = i * 5 + 1;
-        return (
-          <g key={d.key}>
-            <rect x={x} y={47} width={3} height={1} fill={d.monday ? "#858078" : "#3F3F46"} />
-            {d.n > 0 && <rect x={x} y={46 - h} width={3} height={h} fill={i === DAYS - 1 ? "#D7263D" : "#E6DFD1"} fillOpacity={i === DAYS - 1 ? 1 : 0.42 + (0.58 * i) / DAYS} />}
-            <rect x={i * 5} y={0} width={5} height={48} fill="transparent">
-              <title>{t("forge.strandDay", { date: fmtShortDate(`${d.key}T12:00:00`), n: d.n })}</title>
-            </rect>
-          </g>
-        );
-      })}
-    </svg>
-  );
 }
 
 export type CiTone = "ok" | "failed" | "running" | "other";
@@ -187,4 +156,20 @@ export function PhoneDialog({ url, note, onClose }: { url: string; note?: string
       </div>
     </Dialog>
   );
+}
+
+/** So many minutes on a project; one already running counts for it instead. */
+export function useStint(name: string, done?: () => void) {
+  const t = useT();
+  const qc = useQueryClient();
+  const active = useActiveFocus();
+  return useForge(async (minutes: number) => {
+    const s = await api<FocusSession>("/api/focus/start", { body: { minutes, stat: "forge" } }).catch((e: unknown) => {
+      if (e instanceof ApiError && e.status === 409 && active.data) return active.data;
+      throw e;
+    });
+    await api(`/api/forge/projects/${name}/focus`, { body: { session: s.id } });
+    void qc.invalidateQueries({ queryKey: qk.focus });
+    toast(t("forge.time.started"));
+  }, done);
 }

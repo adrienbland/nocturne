@@ -58,14 +58,18 @@ export function Where({ detail: d }: { detail: ForgeProjectDetail }) {
         d.canSummarize && <p className="mb-7 max-w-[56ch] text-sm text-ivory-400">{t("forge.summaryNone")}</p>
       )}
       {!groups.length && <Empty compact>{t("forge.noCommit")}</Empty>}
-      <ol>
+      <ol className="smith-seals">
         {groups.slice(0, days).map(([key, list]) => {
           const day = dayName(key);
           return (
-            <li key={key} className="row grid gap-x-6 gap-y-2 py-5 sm:grid-cols-[7.5rem_minmax(0,1fr)]">
-              <h3 className="flex items-baseline gap-2 sm:block">
-                <span className="title block text-[15px] text-ivory-50 first-letter:uppercase">{day.main}</span>
-                <span className="block text-[13px] text-ivory-500">{day.sub}</span>
+            <li key={key} className="arrive relative pb-9 pl-16 sm:pl-24">
+              <span className="smith-seal smith-day" data-first={key === todayLocal() || undefined} aria-hidden="true">
+                {Number(key.slice(8))}
+              </span>
+              <h3 className="mb-3 flex min-h-12 flex-wrap items-center gap-x-3 sm:min-h-[4.4rem] sm:content-center">
+                <span className="title text-[17px] text-ivory-50 first-letter:uppercase">{day.main}</span>
+                <span className="text-[13px] text-ivory-500">{day.sub}</span>
+                <span className="text-[13px] text-ivory-500">{t(list.length === 1 ? "smith.commit" : "smith.commits", { n: list.length })}</span>
               </h3>
               <Commits list={list} />
             </li>

@@ -43,6 +43,9 @@ export const fr = {
   "smith.task": "Ajouter une tâche",
   "smith.task.for": "Une tâche pour {name}",
   "smith.task.added": "Tâche ajoutée à {name}",
+  "smith.task.stint": "25 minutes dessus",
+  "smith.task.today": "En faire un contrat du jour",
+  "smith.task.todayDone": "Ajoutée aux contrats du jour",
   "smith.next": "À faire ensuite",
   "smith.more": "Ouvrir le projet",
 
@@ -125,6 +128,9 @@ export const en: Record<keyof typeof fr, string> = {
   "smith.task": "Add a task",
   "smith.task.for": "A task for {name}",
   "smith.task.added": "Task added to {name}",
+  "smith.task.stint": "25 minutes on it",
+  "smith.task.today": "Make it a contract of the day",
+  "smith.task.todayDone": "Added to the contracts of the day",
   "smith.next": "To do next",
   "smith.more": "Open the project",
 

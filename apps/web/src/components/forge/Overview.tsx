@@ -1,16 +1,15 @@
-import type { FocusSession, ForgeCi, ForgeHealth, ForgeProjectDetail } from "@nocturne/shared";
-import { useQueryClient } from "@tanstack/react-query";
+import type { ForgeCi, ForgeHealth, ForgeProjectDetail } from "@nocturne/shared";
 import { useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { useT, type MessageKey } from "../../i18n";
-import { api, ApiError } from "../../lib/api";
+import { api } from "../../lib/api";
 import { fmtAgo } from "../../lib/date";
 import { toast } from "../../lib/menu";
-import { qk, useActiveFocus } from "../../lib/queries";
+import { useActiveFocus } from "../../lib/queries";
 import { Icon } from "../Icon";
-import { SectionTitle, Segmented, Stat } from "../ui";
+import { FlipList, SectionTitle, Segmented, Stat } from "../ui";
 import { Due, Tick, useMoveTask } from "./Board";
-import { ciTone, fk, sayError, spent, useForge } from "./common";
+import { ciTone, fk, sayError, spent, useForge, useStint } from "./common";
 import { hubLink } from "./github/shared";
 import { address, usePreviews } from "./Previews";
 import { Where } from "./Where";
@@ -25,7 +24,7 @@ export function Overview({ detail: d, ci, onTab }: { detail: ForgeProjectDetail;
         <div className="min-w-0 max-lg:order-2">
           <Where detail={d} />
         </div>
-        <div className="min-w-0 space-y-12 max-lg:order-1">
+        <div className="min-w-0 space-y-8 max-lg:order-1">
           <Next detail={d} onAll={() => onTab("tasks")} />
           {d.agent && <Health detail={d} ci={ci} onTab={onTab} />}
           <Time detail={d} />
@@ -51,7 +50,7 @@ function Resume({ detail: d, onTab }: { detail: ForgeProjectDetail; onTab: (t: "
   const recent = d.insight?.recent.slice(0, 5) ?? [];
   const working = recent.some((f) => !f.committed);
   return (
-    <section aria-labelledby="forge-resume" className="panel mb-14 p-5 sm:p-7">
+    <section aria-labelledby="forge-resume" className="paper mb-12 p-5 sm:p-7">
       <div className="grid gap-x-12 gap-y-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="min-w-0">
           <h2 id="forge-resume" className="title text-[19px] text-ivory-50">
@@ -134,7 +133,7 @@ function Next({ detail: d, onAll }: { detail: ForgeProjectDetail; onAll: () => v
   const open = d.tasks.filter((x) => !x.done);
   const coming = d.milestones.find((m) => !m.doneAt);
   return (
-    <section aria-labelledby="forge-next">
+    <section className="panel p-5" aria-labelledby="forge-next">
       <SectionTitle
         action={
           <button className="link" onClick={onAll}>
@@ -161,7 +160,7 @@ function Next({ detail: d, onAll }: { detail: ForgeProjectDetail; onAll: () => v
           {t("common.add")}
         </button>
       </form>
-      <ul>
+      <FlipList>
         {open.slice(0, 6).map((x) => (
           <li key={x.id} className="row flex min-h-11 items-start gap-1 py-0.5">
             <Tick task={x} disabled={move.isPending} onClick={() => move.mutate({ id: x.id, state: "done" })} />
@@ -176,7 +175,7 @@ function Next({ detail: d, onAll }: { detail: ForgeProjectDetail; onAll: () => v
             </span>
           </li>
         ))}
-      </ul>
+      </FlipList>
       {!open.length && <p className="py-3 text-sm text-ivory-400">{t("forge.taskEmpty")}</p>}
       {open.length > 6 && (
         <button className="link min-h-10" onClick={onAll}>
@@ -195,15 +194,14 @@ const ciLink = (url: string) => {
 
 /* ── Health: only what deserves a look, each with where to deal with it ── */
 
-const TONE = { bad: "bg-crimson-500", warn: "bg-ember-400", note: "bg-ivory-500" };
+const TONE = { bad: "failed", warn: "running", note: "note" };
 
 function Health({ detail: d, ci, onTab }: { detail: ForgeProjectDetail; ci?: ForgeCi | null; onTab: (t: "tasks" | "repo" | "workshop") => void }) {
   const t = useT();
   const name = d.project.name;
   const failing = ci && ciTone(ci) === "failed";
   const line = (key: string, tone: keyof typeof TONE, text: string, names: string, action: ReactNode) => (
-    <li key={key} className="row flex items-center gap-3 py-2">
-      <span className={`h-6 w-1 shrink-0 rounded-[1px] ${TONE[tone]}`} aria-hidden="true" />
+    <li key={key} className="smith-line flex items-center gap-3 py-2 pl-5 pr-3.5" data-tone={TONE[tone]}>
       <span className="min-w-0 flex-1 text-[15px] leading-snug text-ivory-100">
         {text}
         {names && <span className="block break-words text-[13px] text-ivory-500">{names}</span>}
@@ -234,7 +232,7 @@ function Health({ detail: d, ci, onTab }: { detail: ForgeProjectDetail; ci?: For
         <span id="forge-health">{t("forge.health")}</span>
       </SectionTitle>
       {!d.health.length && !failing && <p className="text-sm text-ivory-400">{t("forge.health.ok")}</p>}
-      <ul>
+      <ul className="space-y-2">
         {failing &&
           line(
             "ci",
@@ -255,22 +253,12 @@ function Health({ detail: d, ci, onTab }: { detail: ForgeProjectDetail; ci?: For
 
 function Time({ detail: d }: { detail: ForgeProjectDetail }) {
   const t = useT();
-  const qc = useQueryClient();
   const active = useActiveFocus();
   const [minutes, setMinutes] = useState<25 | 50>(25);
-  const start = useForge(async () => {
-    const s = await api<FocusSession>("/api/focus/start", { body: { minutes, stat: "forge" } }).catch((e: unknown) => {
-      // One is already running: it can count for this project.
-      if (e instanceof ApiError && e.status === 409 && active.data) return active.data;
-      throw e;
-    });
-    await api(`/api/forge/projects/${d.project.name}/focus`, { body: { session: s.id } });
-    void qc.invalidateQueries({ queryKey: qk.focus });
-    toast(t("forge.time.started"));
-  });
+  const start = useStint(d.project.name);
   const { week, month, total } = d.time;
   return (
-    <section aria-labelledby="forge-time">
+    <section className="panel p-5" aria-labelledby="forge-time">
       <SectionTitle>
         <span id="forge-time">{t("forge.time")}</span>
       </SectionTitle>
@@ -282,7 +270,7 @@ function Time({ detail: d }: { detail: ForgeProjectDetail }) {
       {month.commits > 0 && <p className="mt-3 max-w-[48ch] text-[13px] leading-relaxed text-ivory-400">{t("forge.time.commits", { week: spent(week.commits), month: spent(month.commits) })}</p>}
       <div className="mt-4 flex flex-wrap items-center gap-2">
         {!active.data && <Segmented label={t("forge.time.length")} value={minutes} onChange={setMinutes} options={[[25, "25 min"], [50, "50 min"]] as const} />}
-        <button className="pill-line" disabled={start.isPending} onClick={() => start.mutate()}>
+        <button className="pill-line" disabled={start.isPending} onClick={() => start.mutate(minutes)}>
           {t(active.data ? "forge.time.tie" : "forge.time.start")}
         </button>
       </div>

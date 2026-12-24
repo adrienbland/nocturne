@@ -4,16 +4,20 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from
 import { useT } from "../../i18n";
 import { api } from "../../lib/api";
 import { fmtShortDate, relativeDays, todayLocal } from "../../lib/date";
-import { type MenuEntry } from "../../lib/menu";
-import { qk } from "../../lib/queries";
+import { toast, type MenuEntry } from "../../lib/menu";
+import { actions, qk, useAction } from "../../lib/queries";
 import { emitXp } from "../../lib/xp";
 import { MenuButton } from "../ContextMenu";
 import { Icon } from "../Icon";
-import { Dialog, Field, Meter, SectionTitle, Segmented } from "../ui";
-import { fk, sayError, useForge } from "./common";
+import { sparks } from "../realm/air/touch";
+import { life } from "../realm/alive";
+import { Dialog, Field, FlipList, SectionTitle, Segmented } from "../ui";
+import { fk, sayError, useForge, useStint } from "./common";
 
 /** The tasks of a project: three columns, by drag or with the arrow keys, dates and milestones. */
 
+const HOT = ["#fff3d6", "#ffc078", "#ef6a2e"];
+const STEAM = ["#f2ede3", "#c4d3d8", "#8fa6ae"];
 const COLUMNS = ["todo", "doing", "done"] as const;
 type Layout = Record<ForgeTaskState, string[]>;
 /** Finished tasks shown before "Tout voir". */
@@ -49,7 +53,7 @@ export function useMoveTask(name: string) {
 export function Tick({ task, onClick, disabled }: { task: ForgeTask; onClick: () => void; disabled?: boolean }) {
   const t = useT();
   return (
-    <button className="group/tick grid size-10 shrink-0 place-items-center" aria-label={t(task.done ? "forge.taskUndo" : "forge.taskDone", { name: task.title })} disabled={disabled} onClick={onClick}>
+    <button className="group/tick grid size-10 shrink-0 place-items-center" aria-label={t(task.done ? "forge.taskUndo" : "forge.taskDone", { name: task.title })} disabled={disabled} onClick={(e) => (!task.done && e.detail && life() === 2 && sparks(e.clientX, e.clientY, HOT, 18), onClick())}>
       {task.done ? (
         <span className="size-5 rounded-full bg-crimson-500 shadow-[inset_0_0_0_5px_#D7263D,inset_0_0_0_9px_#fff]" />
       ) : (
@@ -90,6 +94,15 @@ export function Board({ detail: d }: { detail: ForgeProjectDetail }) {
   const add = useForge((text: string) => api(`/api/forge/projects/${name}/tasks`, { body: { title: text, ...(milestone ? { milestone } : {}) } }));
   const edit = useForge(({ id, ...body }: { id: string; priority?: ForgePriority; due?: string | null }) => api(`/api/forge/tasks/${id}`, { method: "PATCH", body }));
   const remove = useForge((id: string) => api(`/api/forge/tasks/${id}`, { method: "DELETE" }));
+
+  // Twenty-five minutes on one task: it goes to the fire by itself.
+  const [worked, setWorked] = useState<string | null>(null);
+  const stint = useStint(name, () => worked && by.get(worked)?.state === "todo" && put(worked, "doing", 0));
+  const contract = useAction(async (x: ForgeTask) => {
+    await actions.createContract({ title: x.title, stat: "forge", priority: x.priority === 1 ? 1 : 3 });
+    toast(t("smith.task.todayDone"));
+    return null;
+  });
 
   // The field is free at once: the next task can be typed while this one is saved.
   const submit = () => {
@@ -142,8 +155,13 @@ export function Board({ detail: d }: { detail: ForgeProjectDetail }) {
     const i = at < 0 ? cards.length : at;
     if (layout[to][i] !== held) setOver(placed(held, to, i));
   };
-  const drop = () => {
-    if (held && over) send(held, over);
+  const drop = (e: PointerEvent) => {
+    if (held && over) {
+      const to = COLUMNS.find((c) => over[c].includes(held));
+      // Into the fire it sparks, into the water it hisses.
+      if (life() === 2 && to !== by.get(held)?.state && to !== "todo") sparks(e.clientX, e.clientY, to === "doing" ? HOT : STEAM, 30);
+      send(held, over);
+    }
     setHeld(null);
   };
   // On the window: a card that changes place in the page loses its pointer capture.
@@ -152,7 +170,7 @@ export function Board({ detail: d }: { detail: ForgeProjectDetail }) {
   useEffect(() => {
     if (!held) return;
     const onMove = (e: PointerEvent) => live.current.drag(e);
-    const up = () => live.current.drop();
+    const up = (e: PointerEvent) => live.current.drop(e);
     const cancel = () => (setHeld(null), setOver(null));
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", up);
@@ -164,8 +182,10 @@ export function Board({ detail: d }: { detail: ForgeProjectDetail }) {
     };
   }, [held]);
 
-  const menu = (x: ForgeTask): MenuEntry[] => [
+  const menu = (x: ForgeTask): (MenuEntry | false)[] => [
     { label: t("common.edit"), icon: "note", run: () => setOpen(x.id) },
+    !x.done && { label: t("smith.task.stint"), icon: "bolt", run: () => (setWorked(x.id), stint.mutate(25)) },
+    !x.done && { label: t("smith.task.today"), icon: "check", run: () => contract.mutate(x) },
     "sep",
     ...COLUMNS.map((c) => ({ label: t(`forge.board.${c}`), checked: x.state === c, run: () => x.state !== c && put(x.id, c, 0) })),
     "sep",
@@ -194,22 +214,22 @@ export function Board({ detail: d }: { detail: ForgeProjectDetail }) {
             {t("common.add")}
           </button>
         </form>
-        <div ref={box} className="grid gap-x-8 gap-y-8 lg:grid-cols-3">
+        <div ref={box} className="grid gap-5 lg:grid-cols-3">
           {COLUMNS.map((c) => {
             const ids = c === "done" && !all ? layout.done.slice(0, DONE_SHOWN) : layout[c];
             return (
-              <div key={c} data-column={c} className="min-w-0">
-                <h3 className={`mb-1 flex items-baseline gap-2 border-b pb-2 ${c === "doing" ? "border-ivory-300" : "border-ink-700"}`}>
+              <div key={c} data-column={c} className="smith-well night" data-held={held ? "" : undefined}>
+                <h3 className="relative flex min-h-12 items-center gap-2 px-4">
                   <span className="title text-[15px] text-ivory-50">{t(`forge.board.${c}`)}</span>
-                  <span className="num text-[13px] text-ivory-500">{layout[c].length}</span>
+                  <span className="num text-[13px] text-ivory-300">{layout[c].length}</span>
                 </h3>
-                <ul className="min-h-16">
+                <FlipList className="relative min-h-24 space-y-2 px-3 pb-3">
                   {ids.map((id) => {
                     const x = by.get(id);
                     if (!x) return null;
                     const of = !milestone && d.milestones.find((m) => m.id === x.milestone);
                     return (
-                      <li key={id} data-card={id} className={`row flex items-start gap-0.5 py-1 ${held === id ? "rounded-lg bg-ivory-100/[.07]" : ""}`}>
+                      <li key={id} data-card={id} className="smith-piece" data-held={held === id || undefined}>
                         <button
                           data-grip={id}
                           className={`grid h-10 w-7 shrink-0 cursor-grab touch-none place-items-center rounded ${held === id ? "cursor-grabbing" : ""}`}
@@ -223,7 +243,7 @@ export function Board({ detail: d }: { detail: ForgeProjectDetail }) {
                         </button>
                         <Tick task={x} disabled={move.isPending} onClick={() => put(id, x.done ? "todo" : "done", 0)} />
                         <button className="min-h-10 min-w-0 flex-1 py-2 text-left" onClick={() => setOpen(id)}>
-                          <span className={`block break-words text-[15px] leading-snug ${x.done ? "text-ivory-500 line-through decoration-ivory-600" : "text-ivory-100"}`}>
+                          <span className={`block break-words text-[15px] leading-snug ${x.done ? "text-ivory-300 line-through decoration-ivory-500" : "text-ivory-50"}`}>
                             {x.title}
                             {x.priority === 1 && <span className="sr-only">, {t("forge.priority.1")}</span>}
                           </span>
@@ -239,10 +259,10 @@ export function Board({ detail: d }: { detail: ForgeProjectDetail }) {
                       </li>
                     );
                   })}
-                  {!layout[c].length && <li className="py-3 text-sm text-ivory-500">{t(`forge.board.${c}None`)}</li>}
-                </ul>
+                  {!layout[c].length && <li className="px-1 py-3 text-sm text-ivory-300">{t(`forge.board.${c}None`)}</li>}
+                </FlipList>
                 {c === "done" && layout.done.length > ids.length && (
-                  <button className="link min-h-10" onClick={() => setAll(true)}>
+                  <button className="link relative mx-4 mb-2 min-h-10" onClick={() => setAll(true)}>
                     {t("forge.board.allDone", { n: layout.done.length })}
                   </button>
                 )}
@@ -327,9 +347,9 @@ function Milestones({ name, list, chosen, onChoose }: { name: string; list: Forg
         <span id="forge-milestones">{t("forge.milestone.title")}</span>
       </SectionTitle>
       {!list.length && <p className="max-w-[56ch] text-sm text-ivory-400">{t("forge.milestone.lead")}</p>}
-      <ul>
+      <ul className="space-y-2">
         {list.map((m) => (
-          <li key={m.id} className="row grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 py-3 sm:grid-cols-[minmax(0,1fr)_12rem_auto]">
+          <li key={m.id} className="smith-line arrive grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 py-3 pl-5 pr-3 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,1.1fr)_auto]" data-tone={m.doneAt ? "ok" : chosen === m.id ? "running" : undefined}>
             <button className="min-h-10 min-w-0 text-left" aria-pressed={chosen === m.id} onClick={() => onChoose(chosen === m.id ? null : m.id)}>
               <span className={`block break-words text-[15px] font-medium ${m.doneAt ? "text-ivory-500" : chosen === m.id ? "text-crimson-400" : "text-ivory-50"}`}>{m.title}</span>
               <span className="mt-0.5 block text-[13px] text-ivory-400">
@@ -338,7 +358,9 @@ function Milestones({ name, list, chosen, onChoose }: { name: string; list: Forg
               </span>
             </button>
             <div className="max-sm:order-3 max-sm:col-span-2">
-              <Meter value={m.tasks ? m.tasksDone / m.tasks : m.doneAt ? 1 : 0} tone="ivory" label={t("forge.milestone.progress", { done: m.tasksDone, n: m.tasks })} />
+              <span className="smith-forging" role="img" aria-label={t("forge.milestone.progress", { done: m.tasksDone, n: m.tasks })} data-done={m.doneAt ? "" : undefined}>
+                <span style={{ width: `${(m.tasks ? m.tasksDone / m.tasks : m.doneAt ? 1 : 0) * 100}%` }} />
+              </span>
               <p className="num mt-1 text-[13px] text-ivory-500">{t("forge.milestone.progress", { done: m.tasksDone, n: m.tasks })}</p>
             </div>
             <MenuButton
