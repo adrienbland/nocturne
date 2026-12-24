@@ -29,8 +29,8 @@ import "./rooms.css";
  * `main` ones are kept on a phone (three at most). `children` draws what moves or changes often.
  *
  * LIFE. `useBeat(ms, on)` counts slowly while the room is really looked at (tab shown, room in
- * sight, "Ambiance" full): give it to a CSS variable and let a short transition move things. Never
- * a loop. At life 0 the beat never comes and the room is still, whole and just as true.
+ * sight, "Ambiance" full): give it to a CSS variable, and let things move at once, in one drawing. No
+ * transition on a beat (it costs a drawing every frame) and never a loop. At life 0 the beat never comes and the room is still, whole and just as true.
  */
 export const TALL = 364;
 /** `full`: the first page of a space. `low`: the others. `band`: deep pages, a strip and a small title. */

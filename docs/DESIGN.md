@@ -12,14 +12,26 @@
 | `Meter` | `<Meter value={0.4} label="Mémoire" />`: what is done is solid, what is left is hatched; `tone="crimson" \| "ivory" \| "ember" \| "sage"`, `marks={7}` to cut it in parts. |
 | `Gauge` | `<Gauge value={0.4} label="CPU" text="40 %" />`: a dial of 40 engraved ticks; crimson from `warn` (0.85) on. |
 | `FlipList` | `<FlipList as="ul">{rows}</FlipList>`: rows slide to their new place when the order changes (give each a `key`). |
-| `Empty` | `<Empty title="…" action={…}>…</Empty>`: the moon over still water. `compact` for a small area. |
-| `Tabs` | `<Tabs label="Partie" value={v} options={[["a", "Tout"], ["b", <b>B</b>]]} onChange={setV} />`: views of one page; scrolls on a phone, the current one in sight. |
+| `Empty` | `<Empty title="…" action={…}>…</Empty>`: an empty niche with its lantern out. `compact` for a small area. |
+| `Tabs` | `<Tabs label="Partie" value={v} options={[["a", "Tout"], ["b", <b>B</b>]]} onChange={setV} />`: views of one page; the current one hangs as a pennon from the ledge of the room; scrolls on a phone. |
 | `Group` | `<Group title="Moodle" lead="…">controls</Group>`: a block of a long form, its name on the left, the controls on the right. |
 | `Etching` | `<Etching className="…" />`: the engraved moon by itself (`phase`, `lines`). |
 
 Classes: `panel` (a surface that takes the light), `panel-quiet` (a hollow), `row` (a line of a list), `hatch` (diagonal engraving, current colour), `etched` (figures cut in lines), `voice` (light expanded sentence), `figure` (heavy condensed number), `link` (quiet text link, 40 px under a finger), `tap` (the same reach for any text you press), `chip`, `pill-*`, `field`, `kbd`, `num` (aligned figures; `font-mono` is for code only), `wounded` (a name solid up to `--hp`, etched after), `over-moon` (a word cut out over the moon: sign-in and new level only).
 
 Helpers: `nb(text)` keeps `:` `?` `!` from opening a line, `splitTitle` separates a name from where it belongs (`lib/titles.ts`), `daysUntil` counts days on the calendar (`lib/date.ts`), `useOverlay(box, close)` gives any full-screen panel the focus trap, Escape and the way back (`Overlay.tsx`).
+
+---
+
+## Rooms, matters, charts
+
+**Rooms** (`components/rooms/`, the whole API is at the top of `Room.tsx`). Every space opens on one engraved place, and each of its pages is a spot in it. A space exports `<Room layers objects fold world />` and is named in `rooms/index.tsx` with a spot per page; `PageHeader` writes its title there by itself, `InRoom` puts anything else. Layers are drawn once on a canvas. Objects are real links or buttons with a true value. `useBeat` is the only clock: things move at once, never with a transition, or the page draws sixty times a second at rest.
+
+**Three matters.** Stone is the page: lines and hollows (`row`, `panel-quiet`, `field`). Plate is cut metal for instruments (`panel`). Paper is the thing to act on now (`paper`), one per page at most.
+
+**Charts** (`components/charts/`): `Curve`, `Bars`, `Areas`, `Ring`, `Heat`, `Dial`, `Strips` (several needles, one time axis). Solid ivory happened, hatched is expected or empty, crimson is now or wrong. All take `label` and `say(v)`; the point under the pointer says its value and date, arrow keys walk the points, a screen reader hears them.
+
+**Passages.** A name marked `title` (or `data-carry`) inside a pressed link travels to the heading of the next page that has the same words.
 
 ---
 
@@ -55,7 +67,7 @@ Spacing goes by 4: 12 inside a row, 20 to 28 inside a panel, 48 to 72 between se
 - Pages and the "you are here" marks move through the View Transitions API (`lib/transition.ts`); without it, the change is instant.
 - Press: the thing goes down (1 px, its edge disappears). Tick: the seal is stamped. Lists: rows slide to their place.
 - On a computer, G then a letter opens a page (the palette shows which). Actions of a row appear on hover on a small plate over the line, so they never take room from its name.
-- 120 to 240 ms, `cubic-bezier(.2,.8,.2,1)`. Only `transform` and `opacity`. Nothing moves by itself once the page is there.
+- 120 to 240 ms, `cubic-bezier(.2,.8,.2,1)`. Only `transform` and `opacity`. Only the slow beat of a room moves by itself; at rest the page stays around 2 % of a core.
 - `prefers-reduced-motion` stops all of it; "Ambiance" off removes the light.
 
 ## Never

@@ -89,7 +89,7 @@
 }
 .chart-hand {
   transform-origin: 50px 50px;
-  transition: transform 0.4s cubic-bezier(0.3, 1.4, 0.5, 1);
+  transition: transform 0.2s steps(4, jump-end);
 }
 .chart-said {
   position: absolute;

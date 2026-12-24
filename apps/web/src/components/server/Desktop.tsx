@@ -3,6 +3,7 @@ import * as G from "guacamole-common-js";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useT } from "../../i18n";
 import { api } from "../../lib/api";
+import { Empty, Skeleton } from "../ui";
 import { AdminGate, useAdmin } from "./admin";
 
 /** The server's desktop, drawn in the page: Guacamole's client, through Nocturne's relay. */
@@ -33,10 +34,23 @@ function Desktop() {
   const [run, setRun] = useState(0);
   const id = pick ?? q.data?.connections[0]?.id ?? null;
 
-  if (q.isLoading) return <div className="h-64 animate-pulse rounded-2xl bg-ink-900" />;
-  if (!q.data?.available) return <p className="text-sm text-ivory-400">{t("desk.notSetUp")}</p>;
-  if (q.data.error) return <p className="text-sm text-ember-400">{q.data.error}</p>;
-  if (!id) return <p className="text-sm text-ivory-400">{t("desk.none")}</p>;
+  if (q.isLoading) return <Skeleton className="h-64" />;
+  if (!q.data || q.data.error)
+    return (
+      <Empty
+        title={t("tower.desk.silent")}
+        action={
+          <button className="pill-ivory" disabled={q.isFetching} onClick={() => void q.refetch()}>
+            {t("common.retry")}
+          </button>
+        }
+      >
+        {t("tower.desk.why")}
+        {q.data?.error && <span className="mt-2 block font-mono text-[12.5px] text-ivory-500">{q.data.error}</span>}
+      </Empty>
+    );
+  if (!q.data.available) return <Empty title={t("desk.notSetUp")} />;
+  if (!id) return <Empty title={t("desk.none")} />;
   return (
     <div className="space-y-3">
       {q.data.connections.length > 1 && (
