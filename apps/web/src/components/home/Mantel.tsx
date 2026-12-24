@@ -53,7 +53,7 @@ export function Mantel({ list, big = false, picked, onPick }: { list: HabitItem[
   }, []);
 
   return (
-    <div ref={box} className={`mantel ${big ? "is-big" : ""}`} style={{ "--warm": list.length ? lit / list.length : 0 } as CSSProperties}>
+    <div ref={box} className={`mantel night ${big ? "is-big" : ""}`} style={{ "--warm": list.length ? lit / list.length : 0 } as CSSProperties}>
       <ul>
         {list.map((h, i) => (
           <Candle key={h.id} h={h} big={big} i={i} on={picked === h.id} onPick={() => onPick(h)} />

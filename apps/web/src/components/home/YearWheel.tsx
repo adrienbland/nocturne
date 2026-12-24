@@ -88,7 +88,7 @@ export function YearWheel() {
   return (
     <div className="year">
       <div
-        className="year-box"
+        className="year-box night"
         role="slider"
         tabIndex={0}
         aria-label={t("sky.year")}

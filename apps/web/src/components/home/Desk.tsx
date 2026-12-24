@@ -264,7 +264,7 @@ export function Desk({ list, max = Infinity, autoFocus, children }: { list: Dail
   const done = list.filter((c) => c.completed).sort((a, b) => String(b.completedAt).localeCompare(String(a.completedAt)));
   const shown = open.slice(0, max);
   return (
-    <div className="desk">
+    <div className="desk night">
       <div className="desk-sheets">
         <AddContract autoFocus={autoFocus} />
         {children}

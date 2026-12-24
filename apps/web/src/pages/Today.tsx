@@ -404,7 +404,7 @@ export function HabitsPage() {
 function Unlit() {
   const t = useT();
   return (
-    <div className="mantel is-big is-empty">
+    <div className="mantel night is-big is-empty">
       <svg viewBox="0 0 600 190" className="mx-auto block w-full max-w-2xl" aria-hidden="true">
         {[150, 300, 450].map((x, i) => {
           const h = [70, 112, 54][i]!;

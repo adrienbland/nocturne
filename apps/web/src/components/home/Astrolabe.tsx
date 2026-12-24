@@ -153,7 +153,7 @@ export function Astrolabe({ d, blocks, next }: { d: TodaySummary; blocks: DayBlo
           {t("common.edit")}
         </button>
       </div>
-      <div className="astro-plate">
+      <div className="astro-plate night">
         <svg
           ref={svg}
           viewBox="-270 -270 540 540"

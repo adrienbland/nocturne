@@ -1228,7 +1228,7 @@
   .year-side {
     z-index: 1;
     padding: 1.25rem 1rem 0;
-    background: linear-gradient(transparent, #17141a 1.2rem, #17141a 9rem, transparent 13rem);
+    background: linear-gradient(transparent, rgb(var(--ink-950)) 1.2rem, rgb(var(--ink-950)) 9rem, transparent 13rem);
   }
 }
 
@@ -1352,4 +1352,12 @@
     width: 2.9rem;
     height: 2.9rem;
   }
+}
+
+/* Night pieces laid on an ivory page keep their own ink. */
+:is(.desk, .mantel, .road, .rack, .year-box, .astro-plate).night {
+  color: rgb(var(--ivory-100));
+}
+:root[data-theme="ivory"] .astro .hour {
+  fill: #453d34;
 }

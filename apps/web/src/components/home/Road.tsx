@@ -157,7 +157,7 @@ export function Road({ items, compact = false, empty }: { items: DeadlineItem[];
   const soon = stones.filter((s) => s.days >= 0 && s.days <= 7).length;
 
   return (
-    <div ref={box} className={`road ${compact ? "is-compact" : ""}`}>
+    <div ref={box} className={`road night ${compact ? "is-compact" : ""}`}>
       <div ref={scene} className="road-scene" {...glide.bind}>
         <canvas ref={canvas} aria-hidden="true" />
         <p className="road-day">

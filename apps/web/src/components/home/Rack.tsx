@@ -27,7 +27,7 @@ export function Rack({ log, day, onPick }: { log: DaysLog | undefined; day: stri
   return (
     <div
       ref={box}
-      className="rack"
+      className="rack night"
       onKeyDown={(e) => {
         const by = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 7, ArrowUp: -7 }[e.key];
         const all = [...box.current!.querySelectorAll<HTMLButtonElement>("button")];
