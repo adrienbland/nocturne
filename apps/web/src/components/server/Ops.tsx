@@ -7,7 +7,8 @@ import { Icon } from "../Icon";
 import { Logo } from "../Logo";
 import { Dialog, Empty, Field, LoadError, SectionTitle, Skeleton } from "../ui";
 import { useAdmin } from "./admin";
-import { dayClock, useSend } from "./kit";
+import { Day, Scroll, Stamp } from "./engine/Scroll";
+import { clock, useSend } from "./kit";
 
 /* ── App portals ────────────────────────────────────────── */
 
@@ -194,27 +195,53 @@ export function AppsView() {
 
 export function AuditView() {
   const t = useT();
+  const [no, setNo] = useState(false);
   const [words, setWords] = useState("");
   const q = useQuery({ queryKey: ["audit"], queryFn: () => api<{ at: string; ip: string | null; action: string; detail: string | null }[]>("/api/audit") });
   if (q.isError) return <LoadError onRetry={() => void q.refetch()} />;
   if (!q.data) return <Skeleton className="h-72" />;
   if (!q.data.length) return <Empty title={t("audit.none")}>{t("audit.lead")}</Empty>;
+  const bad = (action: string) => /denied|fail/.test(action);
+  const refused = q.data.filter((r) => bad(r.action)).length;
+  const list = q.data.filter((r) => (!no || bad(r.action)) && `${r.action} ${r.detail ?? ""} ${r.ip ?? ""}`.toLowerCase().includes(words.trim().toLowerCase()));
+  const days = new Map<string, typeof list>();
+  for (const r of list) {
+    const d = new Date(r.at).toLocaleDateString("sv");
+    days.set(d, [...(days.get(d) ?? []), r]);
+  }
   return (
     <>
-      <p className="mb-5 text-ivory-400">{t("audit.lead")}</p>
-      <input className="field mb-4 max-w-sm" type="search" value={words} onChange={(e) => setWords(e.target.value)} placeholder={t("tower.audit.find")} aria-label={t("tower.audit.find")} />
-      <ul>
-        {q.data.filter((r) => `${r.action} ${r.detail ?? ""} ${r.ip ?? ""}`.toLowerCase().includes(words.trim().toLowerCase())).map((r, i) => (
-          <li key={i} className="row flex flex-wrap items-baseline gap-x-5 gap-y-0.5 py-2.5">
-            <span className="num w-40 shrink-0 text-sm text-ivory-500">{dayClock(r.at)}</span>
-            <span className={`shrink-0 font-mono text-[13px] ${/denied|fail/.test(r.action) ? "text-crimson-400" : "text-ivory-100"}`}>{r.action}</span>
-            <span className="min-w-0 flex-1 basis-40 truncate text-sm text-ivory-400" title={r.detail ?? undefined}>
-              {r.detail}
-            </span>
-            <span className="shrink-0 font-mono text-xs text-ivory-600">{r.ip}</span>
-          </li>
-        ))}
-      </ul>
+      <p className="mb-5 max-w-prose text-ivory-300">{t("audit.lead")}</p>
+      <div className="mb-8 flex flex-wrap items-center gap-3">
+        <input className="field min-w-0 flex-1 basis-60 md:max-w-sm" type="search" value={words} onChange={(e) => setWords(e.target.value)} placeholder={t("tower.audit.find")} aria-label={t("tower.audit.find")} />
+        {refused > 0 && (
+          <button className={no ? "pill-ivory" : "pill-line"} aria-pressed={no} onClick={() => setNo(!no)}>
+            {t("eng.audit.refused", { n: refused })}
+          </button>
+        )}
+      </div>
+      {!list.length && <p className="voice py-6 text-lg text-ivory-300">{t("tower.log.none")}</p>}
+      {list.length > 0 && (
+        <Scroll>
+          {[...days].map(([day, rows]) => (
+            <Day key={day} at={rows[0]!.at}>
+              {rows.map((r, i) => (
+                <li key={i} className="e-line" data-bad={bad(r.action) || undefined}>
+                  <span className="num text-sm text-ivory-400">{clock(r.at)}</span>
+                  <Stamp type={r.action} tone={bad(r.action) ? "error" : "info"} />
+                  <span className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+                    <span className={`font-mono text-[13px] ${bad(r.action) ? "font-semibold text-crimson-400" : "text-ivory-50"}`}>{r.action}</span>
+                    <span className="min-w-0 max-w-full truncate text-sm text-ivory-200" title={r.detail ?? undefined}>
+                      {r.detail}
+                    </span>
+                    <span className="ml-auto font-mono text-xs text-ivory-400">{r.ip}</span>
+                  </span>
+                </li>
+              ))}
+            </Day>
+          ))}
+        </Scroll>
+      )}
     </>
   );
 }

@@ -1,10 +1,16 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useDeferredValue, useState } from "react";
+import { Fragment, useDeferredValue, useState, type ReactNode } from "react";
 import { useT, type MessageKey } from "../../i18n";
 import { api } from "../../lib/api";
 import { Bars } from "../charts";
 import { Empty, LoadError, Skeleton } from "../ui";
-import { clock } from "./kit";
+import { copyText, type MenuEntry } from "../../lib/menu";
+import { sound } from "../../lib/sound";
+import { useMenu } from "../ContextMenu";
+import { useLocation } from "wouter";
+import { useMarks } from "./engine/marks";
+import { Day, Ribbon, Scroll, Stamp } from "./engine/Scroll";
+import { clock, dayClock } from "./kit";
 
 export interface HubEvent {
   id: number;
@@ -26,10 +32,14 @@ const FAMILIES: [string, MessageKey][] = [
   ["rule.", "server.e.rules"],
   ["game.", "server.e.games"],
 ];
-const TONE = { info: "text-ivory-200", success: "text-sage-400", warn: "text-ember-400", error: "text-crimson-400" };
+/** What stops, and what answers it: the second says how long it lasted. */
+const DOWN = /^(container\.(stopped|unhealthy|looping)|app\.down|game\.crashed)$/;
+const UP = /^(container\.(started|healthy)|app\.up|game\.started)$/;
+const nameOf = (e: HubEvent) => (typeof e.data?.name === "string" ? e.data.name : null);
 
 export function EventsView() {
   const t = useT();
+  const { marks, set } = useMarks();
   const [type, setType] = useState("");
   const [words, setWords] = useState("");
   const find = useDeferredValue(words.trim());
@@ -47,9 +57,26 @@ export function EventsView() {
   const list = q.data?.pages.flat() ?? [];
   const days = new Map<string, HubEvent[]>();
   for (const e of list) {
-    const d = new Date(e.at).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+    const d = new Date(e.at).toLocaleDateString("sv");
     days.set(d, [...(days.get(d) ?? []), e]);
   }
+  /** How long it was down, for what is back. The list goes back in time. */
+  const lasted = new Map<number, number>();
+  const back = new Map<string, HubEvent>();
+  for (const e of list) {
+    const n = nameOf(e);
+    if (!n) continue;
+    if (UP.test(e.type)) back.set(n, e);
+    else if (DOWN.test(e.type) && back.has(n)) {
+      lasted.set(back.get(n)!.id, Math.round((Date.parse(back.get(n)!.at) - Date.parse(e.at)) / 60_000));
+      back.delete(n);
+    }
+  }
+  const readTo = marks?.readTo ?? null;
+  const plain = !find && !only && !type;
+  const fresh = readTo === null ? 0 : list.filter((e) => e.id > readTo).length;
+  const kept = list.find((e) => readTo !== null && e.id <= readTo);
+  const keep = (id: number) => (set({ readTo: id }), sound.play("page"));
   const dayWord = (d: string) => new Date(`${d}T12:00`).toLocaleDateString(undefined, { day: "numeric", month: "long" });
   return (
     <>
@@ -75,25 +102,47 @@ export function EventsView() {
       </div>
       <div className="scrollbar-none mb-8 flex gap-2 overflow-x-auto max-md:pr-6" role="group" aria-label={t("server.e.filter")}>
         {FAMILIES.map(([id, label]) => (
-          <button key={id} aria-pressed={type === id} className={type === id ? "pill-ivory" : "pill-line"} onClick={() => setType(id)}>
+          <button key={id} aria-pressed={type === id} className={`shrink-0 ${type === id ? "pill-ivory" : "pill-line"}`} onClick={() => setType(id)}>
             {t(label)}
           </button>
         ))}
+        {type && !FAMILIES.some(([id]) => id === type) && (
+          <button aria-pressed="true" className="pill-ivory shrink-0 font-mono text-[13px]" onClick={() => setType("")}>
+            {type}
+            <span aria-hidden="true">×</span>
+          </button>
+        )}
       </div>
       {!q.data && <Skeleton className="h-72" />}
       {q.data && !list.length && (find || only || type ? <p className="voice py-6 text-lg text-ivory-300">{t("tower.log.none")}</p> : <Empty title={t("server.e.none")}>{t("server.e.noneLead")}</Empty>)}
-      {[...days].map(([day, events]) => (
-        <section key={day} className="mb-8 grid gap-x-8 md:grid-cols-[11rem_1fr]">
-          <h3 className="title mb-1 pt-2 text-ivory-50 first-letter:uppercase">{day}</h3>
-          <ul>
-            {runs(events).map((run) => (
-              <Run key={run[0]!.id} run={run} />
-            ))}
-          </ul>
-        </section>
-      ))}
+      {list.length > 0 && (
+        <Scroll>
+          {plain && marks && (
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+              <p className="title text-[19px] text-ivory-50">
+                {readTo === null ? t("eng.log.noMark") : fresh ? t(fresh === 1 ? "eng.log.new1" : "eng.log.new", { n: kept ? fresh : `${fresh}+` }) : t("eng.log.allRead")}
+              </p>
+              {(readTo === null || fresh > 0) && (
+                <button className="pill-ivory" onClick={() => keep(list[0]!.id)}>
+                  {t(readTo === null ? "eng.log.lay" : "eng.log.read")}
+                </button>
+              )}
+            </div>
+          )}
+          {[...days].map(([day, events]) => (
+            <Day key={day} at={events[0]!.at}>
+              {runs(events, plain ? readTo : null).map((run) => (
+                <Fragment key={run[0]!.id}>
+                  {plain && kept && kept.id === run[0]!.id && fresh > 0 && <Ribbon>{t("eng.log.mark", { d: dayClock(kept.at) })}</Ribbon>}
+                  <Run run={run} lasted={lasted} onKeep={keep} onOnly={(ty) => setType(ty)} />
+                </Fragment>
+              ))}
+            </Day>
+          ))}
+        </Scroll>
+      )}
       {q.hasNextPage && (
-        <button className="pill-line" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
+        <button className="pill-line mt-6" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
           {t("server.e.more")}
         </button>
       )}
@@ -101,35 +150,70 @@ export function EventsView() {
   );
 }
 
-/** The same thing said many times in a few minutes is one line, that opens. */
-function runs(list: HubEvent[]): HubEvent[][] {
+/** The same thing said many times in a few minutes is one line, that opens. The bookmark parts a run. */
+function runs(list: HubEvent[], mark: number | null): HubEvent[][] {
   const all: HubEvent[][] = [];
   for (const e of list) {
     const last = all.at(-1);
-    if (last && last[0]!.type === e.type && last[0]!.level === e.level && Date.parse(last[0]!.at) - Date.parse(e.at) < 5 * 60_000) last.push(e);
+    const parted = mark !== null && last && last.at(-1)!.id > mark && e.id <= mark;
+    if (last && !parted && last[0]!.type === e.type && last[0]!.level === e.level && Date.parse(last[0]!.at) - Date.parse(e.at) < 5 * 60_000) last.push(e);
     else all.push([e]);
   }
   return all.flatMap((r) => (r.length > 3 ? [r] : r.map((e) => [e])));
 }
-function Run({ run }: { run: HubEvent[] }) {
+
+interface Acts {
+  lasted: Map<number, number>;
+  onKeep: (id: number) => void;
+  onOnly: (type: string) => void;
+}
+function Run({ run, ...acts }: { run: HubEvent[] } & Acts) {
   const t = useT();
   const [open, setOpen] = useState(false);
   return (
     <>
       {(open ? run : run.slice(0, 1)).map((e, i) => (
-        <li key={e.id} className="row flex items-baseline gap-4 py-2.5">
-          <span className="num w-12 shrink-0 text-sm text-ivory-500">{clock(e.at)}</span>
-          <span className={`min-w-0 flex-1 text-[15px] ${TONE[e.level]}`}>
-            {e.title}{" "}
-            {run.length > 1 && i === 0 && (
-              <button className="link text-[13px]" aria-expanded={open} onClick={() => setOpen(!open)}>
-                {t(open ? "tower.log.less" : "tower.log.same", { n: run.length - 1 })}
-              </button>
-            )}
-          </span>
-          <span className="hidden shrink-0 font-mono text-xs text-ivory-600 sm:block">{e.type}</span>
-        </li>
+        <Line key={e.id} e={e} {...acts}>
+          {run.length > 1 && i === 0 && (
+            <button className="link text-[13px]" aria-expanded={open} onClick={() => setOpen(!open)}>
+              {t(open ? "tower.log.less" : "tower.log.same", { n: run.length - 1 })}
+            </button>
+          )}
+        </Line>
       ))}
     </>
+  );
+}
+function Line({ e, lasted, onKeep, onOnly, children }: { e: HubEvent; children: ReactNode } & Acts) {
+  const t = useT();
+  const [, go] = useLocation();
+  const box = e.type.startsWith("container.") && e.type !== "container.removed" ? nameOf(e) : null;
+  const mins = lasted.get(e.id);
+  const menu = useMenu(
+    (): MenuEntry[] => [
+      ...(box ? [{ label: t("eng.log.sheet", { name: box }), icon: "box" as const, run: () => go(`/server/containers?c=${encodeURIComponent(box)}`) }] : []),
+      { label: t("eng.log.lay"), icon: "relic", run: () => onKeep(e.id) },
+      { label: t("eng.log.kind"), icon: "search", run: () => onOnly(e.type) },
+      { label: t("eng.log.copy"), icon: "note", run: () => void copyText(`${dayClock(e.at)} ${e.title}`, t("eng.log.copied")) },
+    ],
+    e.title,
+  );
+  const words = <span className={e.level === "error" ? "font-semibold text-crimson-400" : e.level === "warn" ? "font-medium text-ember-400" : "text-ivory-100"}>{e.title}</span>;
+  return (
+    <li className="e-line" data-bad={e.level === "error" || undefined} {...menu}>
+      <span className="num text-sm text-ivory-400">{clock(e.at)}</span>
+      <Stamp type={e.type} tone={e.level} />
+      <span className="flex min-w-0 flex-wrap items-baseline gap-x-3 text-[15px]">
+        {box ? (
+          <button className="tap text-left underline-offset-4 hover:underline" onClick={() => go(`/server/containers?c=${encodeURIComponent(box)}`)}>
+            {words}
+          </button>
+        ) : (
+          words
+        )}
+        {mins !== undefined && !/\d+ min/.test(e.title) && <span className="text-[13px] text-ivory-400">{t("eng.log.lasted", { t: mins < 90 ? `${Math.max(1, mins)} min` : `${Math.round(mins / 60)} h` })}</span>}
+        {children}
+      </span>
+    </li>
   );
 }
