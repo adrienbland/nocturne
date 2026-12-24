@@ -9,6 +9,7 @@ import { Icon } from "../../Icon";
 import { LoadError, Meter, Skeleton } from "../../ui";
 import { useAdmin } from "../admin";
 import { Confirm, Jobs, useAgo, useSend } from "../kit";
+import { Crate } from "../engine/Crates";
 import { OWNER } from "./common";
 
 /** Which containers have a newer image. Registries are asked on demand, once an hour at most. */
@@ -79,7 +80,7 @@ export function UpdatesView() {
       {fresh.length > 0 && (
         <Part title={t("dk.up.fresh")} lead={t("dk.up.freshLead")}>
           {fresh.map((u) => (
-            <Row key={u.container} u={u}>
+            <Boxed key={u.container} u={u} care={CARE.test(u.container) || CARE.test(u.image)}>
               {u.can ? (
                 <button className="pill-line" disabled={!admin.open || apply.isPending} onClick={() => setAsk([u])}>
                   {t("server.do.update")}
@@ -87,14 +88,14 @@ export function UpdatesView() {
               ) : (
                 <span className="text-[13px] text-ivory-500">{t("dk.up.in", { where: t(OWNER[u.owner]) })}</span>
               )}
-            </Row>
+            </Boxed>
           ))}
         </Part>
       )}
       {higher.length > 0 && (
         <Part title={t("dk.up.higher")} lead={t("dk.up.higherLead")}>
           {higher.map((u) => (
-            <Row key={u.container} u={u} note={t(major(u.image, u.newer!) ? "dk.up.major" : "dk.up.version", { v: u.newer! })}>
+            <Boxed key={u.container} u={u} strapped note={t(major(u.image, u.newer!) ? "dk.up.major" : "dk.up.version", { v: u.newer! })}>
               {u.stack ? (
                 <Link className="pill-line" href={`/server/services?t=stacks&s=${u.stack}&from=${encodeURIComponent(u.image)}&to=${encodeURIComponent(u.newer!)}`}>
                   {t("dk.up.to", { v: u.newer! })}
@@ -102,7 +103,7 @@ export function UpdatesView() {
               ) : (
                 <span className="text-[13px] text-ivory-500">{t("dk.up.in", { where: t(OWNER[u.owner]) })}</span>
               )}
-            </Row>
+            </Boxed>
           ))}
         </Part>
       )}
@@ -141,11 +142,25 @@ export function UpdatesView() {
 
 function Part({ title, lead, children }: { title: string; lead: string; children: ReactNode }) {
   return (
-    <section className="mb-9">
+    <section className="mb-14">
       <h2 className="title text-[19px] text-ivory-50">{title}</h2>
-      <p className="mb-2 mt-1 max-w-[64ch] text-[13.5px] leading-relaxed text-ivory-400">{lead}</p>
-      <ul>{children}</ul>
+      <p className="mb-6 mt-1 max-w-[64ch] text-[13.5px] leading-relaxed text-ivory-300">{lead}</p>
+      <ul className="grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-8 lg:grid-cols-2">{children}</ul>
     </section>
+  );
+}
+/** A newer image, in its crate. What the house stands on is marked: opened alone, with a copy first. */
+function Boxed({ u, note, care, strapped, children }: { u: ImageUpdate; note?: string; care?: boolean; strapped?: boolean; children: ReactNode }) {
+  const t = useT();
+  return (
+    <Crate name={u.container} image={u.image} strapped={strapped} fragile={care ? t("eng.up.care") : undefined}>
+      <Link href={`/server/containers?c=${u.container}`} className="title block break-words text-[17px] leading-tight text-ivory-50 underline-offset-4 hover:underline">
+        {u.container}
+      </Link>
+      <span className="mt-1 block break-all text-[13px] text-ivory-300">{u.image}</span>
+      {note && <span className="mt-0.5 block text-[14px] text-ember-400">{note}</span>}
+      <div className="mt-3">{children}</div>
+    </Crate>
   );
 }
 function Row({ u, note, children }: { u: ImageUpdate; note?: string; children?: ReactNode }) {

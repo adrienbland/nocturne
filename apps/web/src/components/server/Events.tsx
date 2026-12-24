@@ -7,7 +7,7 @@ import { Empty, LoadError, Skeleton } from "../ui";
 import { copyText, type MenuEntry } from "../../lib/menu";
 import { sound } from "../../lib/sound";
 import { useMenu } from "../ContextMenu";
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
 import { useMarks } from "./engine/marks";
 import { Day, Ribbon, Scroll, Stamp } from "./engine/Scroll";
 import { clock, dayClock } from "./kit";
@@ -43,7 +43,8 @@ export function EventsView() {
   const [type, setType] = useState("");
   const [words, setWords] = useState("");
   const find = useDeferredValue(words.trim());
-  const [only, setOnly] = useState<string | null>(null);
+  const day = new URLSearchParams(useSearch()).get("day");
+  const [only, setOnly] = useState<string | null>(day && /^\d{4}-\d\d-\d\d$/.test(day) ? day : null);
   const asked = `type=${encodeURIComponent(type)}&q=${encodeURIComponent(find)}`;
   const days30 = useQuery({ queryKey: ["hub-events", "days", asked], queryFn: () => api<{ day: string; n: number; bad: number }[]>(`/api/server/events/days?${asked}`), placeholderData: (x) => x, refetchInterval: 60_000 }).data;
   const q = useInfiniteQuery({

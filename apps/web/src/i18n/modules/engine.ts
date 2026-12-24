@@ -124,6 +124,15 @@ export const fr = {
   "eng.s3.copy": "Copier",
   "eng.s3.copied": "Exemple copié.",
   "eng.app.down1": "Une app ne répond pas",
+  "eng.night.now": "maintenant",
+  "eng.night.none": "Aucun conteneur choisi : le mode calme n'a rien à mettre en pause.",
+  "eng.hist.peaks": "Les pointes",
+  "eng.hist.log": "Voir le registre de ce jour",
+  "eng.hist.cpuTemp": "Chaleur du processeur",
+  "eng.hist.gpuTemp": "Chaleur de la carte",
+  "eng.up.care": "à part",
+  "eng.hold.image": "Chaque caisse a la taille de son image. Les pointillées ne servent plus : touche-les pour les choisir.",
+  "eng.hold.volume": "Chaque tonneau a la taille de ses données. Les pointillés ne servent à personne.",
 };
 
 export const en: Record<keyof typeof fr, string> = {
@@ -251,4 +260,13 @@ export const en: Record<keyof typeof fr, string> = {
   "eng.s3.copy": "Copy",
   "eng.s3.copied": "Example copied.",
   "eng.app.down1": "One app does not answer",
+  "eng.night.now": "now",
+  "eng.night.none": "No container chosen: quiet mode has nothing to pause.",
+  "eng.hist.peaks": "The peaks",
+  "eng.hist.log": "See the register of that day",
+  "eng.hist.cpuTemp": "Processor heat",
+  "eng.hist.gpuTemp": "Graphics card heat",
+  "eng.up.care": "on its own",
+  "eng.hold.image": "Each crate is as big as its image. Dashed ones are no longer used: touch them to choose them.",
+  "eng.hold.volume": "Each barrel is as big as its data. Dashed ones are used by nobody.",
 };

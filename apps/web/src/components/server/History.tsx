@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useT, type MessageKey } from "../../i18n";
 import { api } from "../../lib/api";
 import { Curve, Strips, type Point } from "../charts";
+import { Link } from "wouter";
+import { Tank } from "./engine/pieces";
 import { Empty, LoadError, SectionTitle, Segmented, Skeleton, Stat } from "../ui";
 
 /** The machine over time: load, heat, disks filling up, battery wearing out. */
@@ -12,10 +14,10 @@ type Range = "3h" | "24h" | "7d" | "90d";
 type Measure = "cpu" | "mem" | "gpu" | "cpuTemp" | "gpuTemp";
 const MEASURES: [Measure, MessageKey][] = [
   ["cpu", "watch.cpu"],
-  ["cpuTemp", "watch.cpuTemp"],
+  ["cpuTemp", "eng.hist.cpuTemp"],
   ["mem", "watch.mem"],
   ["gpu", "watch.gpu"],
-  ["gpuTemp", "watch.gpuTemp"],
+  ["gpuTemp", "eng.hist.gpuTemp"],
 ];
 
 export function HistoryView() {
@@ -30,14 +32,23 @@ export function HistoryView() {
       ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" })
       : new Date(iso).toLocaleString(undefined, { ...(range === "7d" ? { weekday: "short" } : {}), hour: "2-digit", minute: "2-digit" });
   const last = h.battery.at(-1);
+  // The highest moments, each a way into the register of that day.
+  const peaks = MEASURES.filter(([m]) => m === "cpu" || m === "mem" || m === "cpuTemp").flatMap(([m, label]) => {
+    let top: { at: string; v: number } | null = null;
+    for (const p of h.points) if (p[m] !== null && p[m]! > (top?.v ?? 0)) top = { at: p.at, v: p[m]! };
+    const heat = m === "cpuTemp";
+    return top ? [{ m, label, at: top.at, hot: top.v >= (heat ? 88 : 0.9), said: heat ? `${Math.round(top.v)} °C` : `${Math.round(top.v * 100)} %` }] : [];
+  });
   return (
     <>
       <Segmented className="mb-8" label={t("watch.range")} value={range} options={(["3h", "24h", "7d", "90d"] as const).map((r) => [r, t(`watch.${r}`)] as const)} onChange={setRange} />
       {h.points.length < 2 ? (
         <Empty title={t("watch.noHistory")}>{t("watch.noHistoryLead")}</Empty>
       ) : (
-        <section className="panel mb-14 px-5 pb-4 pt-6 max-sm:-mx-2 sm:px-8" aria-label={t("tower.history")}>
-          <Strips
+        <section className="mb-14" aria-label={t("tower.history")}>
+          <div className="e-tape">
+            <div className="paper">
+              <Strips
             label={t("tower.history")}
             at={h.points.map((p) => when(p.at))}
             row={92}
@@ -50,6 +61,21 @@ export function HistoryView() {
               return { name: t(label), v, max: heat ? 100 : 1, hot: heat ? 88 : 0.9, say: (x) => `${n(x)} ${heat ? "°C" : "%"}`, note: heat ? t("watch.max", { m: n(max) }) : t("watch.avg", { a: n(avg), m: n(max) }) };
             })}
           />
+            </div>
+          </div>
+          {peaks.length > 0 && (
+            <div className="mt-6 flex flex-wrap items-baseline gap-x-10 gap-y-3">
+              <h2 className="title text-[17px] text-ivory-50">{t("eng.hist.peaks")}</h2>
+              {peaks.map((x) => (
+                <p key={x.m} className="text-[15px] text-ivory-200">
+                  {t(x.label)} <b className={`num ${x.hot ? "text-crimson-400" : "text-ivory-50"}`}>{x.said}</b>,{" "}
+                  <Link className="link" href={`/server/log?day=${new Date(x.at).toLocaleDateString("sv")}`} title={t("eng.hist.log")}>
+                    {new Date(x.at).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" })}
+                  </Link>
+                </p>
+              ))}
+            </div>
+          )}
         </section>
       )}
       {h.disks.length > 0 && (
@@ -57,12 +83,15 @@ export function HistoryView() {
           <SectionTitle>{t("tower.disks")}</SectionTitle>
           <ul className="mt-4">
             {h.disks.map((d) => (
-              <li key={d.label} className="row grid items-center gap-x-10 gap-y-2 py-5 md:grid-cols-[13rem_minmax(0,1fr)]">
-                <span>
+              <li key={d.label} className="row grid items-center gap-x-10 gap-y-2 py-5 md:grid-cols-[17rem_minmax(0,1fr)]">
+                <span className="flex items-center gap-5">
+                  <span className="block w-[88px] shrink-0"><Tank value={d.days.at(-1)!.use} soon={d.fullIn === null ? null : ahead(d).at(-1)!.v} hot={d.days.at(-1)!.use > 0.9} /></span>
+                  <span className="min-w-0">
                   <span className="title block truncate text-[17px] text-ivory-100">{d.label}</span>
                   <span className="figure mt-1.5 block text-[2.1rem] text-ivory-50">{Math.round(d.days.at(-1)!.use * 100)} %</span>
                   <span className={`mt-1 block text-[13px] ${d.fullIn !== null && d.fullIn < 60 ? "text-ember-400" : "text-ivory-400"}`}>
                     {d.fullIn === null ? t("watch.steady") : d.fullIn === 0 ? t("watch.fullToday") : t("watch.fullIn", { n: d.fullIn })}
+                  </span>
                   </span>
                 </span>
                 {d.days.length > 1 && <Curve height={110} max={1} now={false} label={`${t("watch.disks")}, ${d.label}`} say={(v) => `${Math.round(v * 100)} %`} points={ahead(d)} />}

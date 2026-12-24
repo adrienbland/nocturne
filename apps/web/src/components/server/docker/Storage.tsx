@@ -7,6 +7,8 @@ import { toast } from "../../../lib/menu";
 import { LoadError, SectionTitle, Segmented, Skeleton } from "../../ui";
 import { bytes, useAdmin } from "../admin";
 import { Confirm, Jobs, useAgo, useSend } from "../kit";
+import { calmMotion } from "../../../lib/transition";
+import { Hold } from "../engine/Crates";
 import { Tick } from "./common";
 
 /** Images, volumes, networks: what they weigh, who uses them, and what can go. */
@@ -53,7 +55,6 @@ export function DockerStorageView() {
   return (
     <>
       <Jobs onDone={() => void q.refetch()} />
-      <DockerDisk />
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <Segmented
           label={t("dk.st.what")}
@@ -79,6 +80,23 @@ export function DockerStorageView() {
         {t(what === "image" ? "dk.st.imageLead" : what === "volume" ? "dk.st.volumeLead" : "dk.st.networkLead")}{" "}
         {what !== "network" && (d.measuring ? t("dk.st.measuring") : d.sizesAt ? t("dk.st.measured", { t: ago(d.sizesAt) }) : "")}
       </p>
+      {what !== "network" && (
+        <>
+          <Hold
+            kind={what}
+            label={t(what === "image" ? "server.disk.images" : "server.disk.volumes")}
+            picked={picked}
+            list={what === "image" ? images.map((i) => ({ id: i.id, name: imageName(i), size: i.size, free: !i.usedBy.length })) : volumes.map((v) => ({ id: v.name, name: v.anonymous ? short(v.name) : v.name, size: v.size ?? 0, free: !v.usedBy.length }))}
+            onPress={(c) => {
+              if (c.free && what === "image" && admin.open) return pick(c.id, !picked.has(c.id));
+              const el = document.getElementById(`cargo-${c.id}`);
+              el?.scrollIntoView({ block: "center", behavior: calmMotion() ? "auto" : "smooth" });
+              el?.animate([{ backgroundColor: "rgb(228 207 159 / 0.35)" }, { backgroundColor: "rgb(228 207 159 / 0)" }], { duration: 1600, easing: "ease-out" });
+            }}
+          />
+          <p className="mb-6 mt-2.5 text-[13px] text-ivory-300">{t(what === "image" ? "eng.hold.image" : "eng.hold.volume")}</p>
+        </>
+      )}
       {what !== "volume" && free.length > 0 && (
         <div className="sticky top-0 z-10 -mx-2 mb-1 flex min-h-14 flex-wrap items-center gap-x-4 gap-y-1 bg-ink-950/95 px-2 py-1.5">
           <Tick checked={chosen.length === free.length} disabled={!admin.open} onChange={(on) => setPicked(new Set(on ? free : []))} label={t("dk.st.allUnused")} />
@@ -94,6 +112,7 @@ export function DockerStorageView() {
           ? images.map((i) => (
               <Item
                 key={i.id}
+                id={i.id}
                 name={imageName(i)}
                 more={i.tags.slice(1).join(", ") || undefined}
                 size={i.size}
@@ -106,6 +125,7 @@ export function DockerStorageView() {
             ? volumes.map((v) => (
                 <Item
                   key={v.name}
+                  id={v.name}
                   name={v.anonymous ? t("dk.st.anonymous", { id: short(v.name) }) : v.name}
                   size={v.size}
                   note={[v.created && t("dk.st.made", { t: ago(v.created) }), v.project && t("dk.st.of", { name: v.project })]}
@@ -130,6 +150,7 @@ export function DockerStorageView() {
               ))}
       </ul>
       {!(what === "image" ? images : what === "volume" ? volumes : networks).length && <p className="py-6 text-ivory-400">{t("dk.st.none")}</p>}
+      <DockerDisk />
       {ask && (
         <Confirm
           title={vol ? t("dk.st.volumeTitle", { name: short(vol.name) }) : t(ask.what === "image" ? "dk.st.imageTitle" : "dk.st.networkTitle", { n: ask.ids.length })}
@@ -171,10 +192,10 @@ export function DockerStorageView() {
   );
 }
 
-function Item({ name, more, size, note, usedBy, tick, end }: { name: string; more?: string; size?: number | null; note: (string | null | false | undefined)[]; usedBy: string[]; tick?: ReactNode; end?: ReactNode }) {
+function Item({ id, name, more, size, note, usedBy, tick, end }: { id?: string; name: string; more?: string; size?: number | null; note: (string | null | false | undefined)[]; usedBy: string[]; tick?: ReactNode; end?: ReactNode }) {
   const t = useT();
   return (
-    <li className="row flex min-h-14 items-center gap-3 py-2">
+    <li id={id && `cargo-${id}`} className="row flex min-h-14 items-center gap-3 py-2">
       {tick !== undefined && <span className="w-10 shrink-0">{tick}</span>}
       <span className="min-w-0 flex-1">
         <span className="block break-all text-[15px] leading-snug text-ivory-100">{name}</span>
@@ -209,18 +230,18 @@ function DockerDisk() {
   const label: Record<string, MessageKey> = { Images: "server.disk.images", Containers: "server.disk.containers", "Local Volumes": "server.disk.volumes", "Build Cache": "server.disk.cache" };
   const max = Math.max(...q.data.map((d) => d.size), 1);
   return (
-    <section className="mb-10">
+    <section className="mt-14">
       <SectionTitle>{t("server.disk.title")}</SectionTitle>
       <ul className="max-w-3xl">
         {q.data.map((d) => (
           <li key={d.type} className="row flex flex-wrap items-center gap-x-5 gap-y-1 py-3">
-            <span className="w-40 shrink-0 text-[15px] text-ivory-100">{t(label[d.type] ?? "server.disk.images")}</span>
-            <span className="relative h-2.5 min-w-32 flex-1" aria-hidden="true">
+            <span className="w-40 shrink-0 text-[15px] text-ivory-100 max-sm:flex-1">{t(label[d.type] ?? "server.disk.images")}</span>
+            <span className="relative h-2.5 min-w-32 flex-1 max-sm:order-1 max-sm:w-full max-sm:flex-none" aria-hidden="true">
               <span className="absolute inset-y-0 left-0 bg-ivory-200" style={{ width: `${((d.size - d.reclaimable) / max) * 100}%` }} />
               <span className="hatch absolute inset-y-0 text-ivory-400" style={{ left: `${((d.size - d.reclaimable) / max) * 100}%`, width: `${(d.reclaimable / max) * 100}%` }} />
             </span>
             <span className="num w-20 shrink-0 text-right text-ivory-100">{bytes(d.size)}</span>
-            <span className={`text-[13px] text-ivory-500 sm:w-44 ${d.type === "Build Cache" ? "w-full" : "max-sm:hidden"}`}>
+            <span className={`text-[13px] text-ivory-500 sm:w-44 ${d.type === "Build Cache" ? "w-full max-sm:order-2" : "max-sm:hidden"}`}>
               {d.type === "Build Cache" ? (
                 <button className="link text-[13px]" disabled={!admin.open || clean.isPending} onClick={() => clean.mutate("cache")}>
                   {t("server.disk.cleanCache")}
