@@ -256,7 +256,8 @@ scope.onmessage = (e: MessageEvent<ToWorker>) => {
         until = m.until ?? 0;
         over = false;
         sceneRev = curveRev = journalRev = journalCut = -1;
-        journalAt = leadAt = 0;
+        journalAt = 0;
+        leadAt = -Infinity; // read at the first picture: the clock of a new worker starts at zero
         owed = 0;
         picture(engine);
         curves(true);
