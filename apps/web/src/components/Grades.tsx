@@ -4,6 +4,7 @@ import { useT } from "../i18n";
 import { api } from "../lib/api";
 import { fmtAgo } from "../lib/date";
 import { toast } from "../lib/menu";
+import "./school/ledger.css";
 import { useGrades, type GradeItem, type GradeUnit } from "../lib/school";
 
 /** A–D as the school writes them; C, D and "Cna" are not passed yet. */
@@ -38,7 +39,7 @@ export function GradesSection() {
   return (
     <section className="mt-14" aria-labelledby="h-grades">
       <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h2 id="h-grades" className="title text-[19px] text-ivory-50">
+        <h2 id="h-grades" className="title text-[22px] text-ivory-50">
           {t("grades.title")}
         </h2>
         <span className="text-[13px] text-ivory-400">
@@ -77,29 +78,35 @@ export function GradesSection() {
               <span className="title text-[15px] text-ivory-100">{t("grades.semester", { n: s })}</span>, {t("grades.progress", { graded, total: items.length })}
               {ects > 0 && `, ${t("grades.ects", { n: ects })}`}
             </p>
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid gap-x-14 gap-y-9 lg:grid-cols-2">
               {units.map((u) => (
-                <article key={u.code} className="panel p-4 sm:p-5">
-                  <header className="mb-2 flex items-start gap-3">
-                    <h3 className="min-w-0 flex-1 title text-[15px] leading-snug text-ivory-50">
-                      <span className="num mr-1.5 font-normal text-ivory-400">UE {u.code}</span>
+                <article key={u.code} className="min-w-0">
+                  <header className="mb-3 flex items-end gap-3">
+                    <h3 className="title min-w-0 flex-1 text-[16.5px] leading-snug text-ivory-50">
+                      <span className="num mr-1.5 text-[13.5px] font-normal text-ivory-400">UE {u.code}</span>
                       {u.title}
                     </h3>
-                    {u.ects !== null && <span className="num shrink-0 pt-0.5 text-xs text-ivory-500">{t("grades.ects", { n: u.ects })}</span>}
+                    {u.ects !== null && <span className="num shrink-0 pb-0.5 text-[13px] text-ivory-400">{t("grades.ects", { n: u.ects })}</span>}
                     <GradeBadge grade={u.grade} />
                   </header>
-                  <ul>
+                  {/* Each paper as wide as it weighs: cast once it has its mark, etched before. */}
+                  <ol className="ledger">
+                    {u.items.map((it, i) => {
+                      const has = !!it.grade || it.note !== null;
+                      return (
+                        <li key={i} data-has={has || undefined} data-failed={(!!it.grade && /^(C|D|Cna)$/i.test(it.grade)) || undefined} style={{ flexGrow: it.coeff ?? 1 }} title={shortTitle(it, u)}>
+                          <span className="ledger-mark figure">{it.grade ?? (it.note !== null ? it.note : i + 1)}</span>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                  <ul className="mt-2">
                     {u.items.map((it, i) => (
-                      <li key={i} className="row flex items-center gap-3 py-2 text-sm">
-                        <span className="min-w-0 flex-1">
-                          <span className={it.grade || it.note !== null ? "text-ivory-200" : "text-ivory-400"}>{shortTitle(it, u)}</span>
-                          {(it.kind || it.coeff !== null) && (
-                            <span className="block text-xs text-ivory-500">
-                              {[it.kind, it.coeff !== null ? t("grades.coeff", { n: it.coeff }) : null].filter(Boolean).join(", ")}
-                            </span>
-                          )}
+                      <li key={i} className="flex items-baseline gap-3 py-1 text-[14.5px]">
+                        <span className={`min-w-0 flex-1 ${it.grade || it.note !== null ? "text-ivory-100" : "text-ivory-400"}`}>{shortTitle(it, u)}</span>
+                        <span className="num max-w-[45%] shrink-0 text-right text-[13px] text-ivory-400">
+                          {[it.kind, it.coeff !== null && t("grades.coeff", { n: it.coeff }), it.grade && it.note !== null && String(it.note)].filter(Boolean).join(", ")}
                         </span>
-                        <GradeBadge grade={it.grade} note={it.note} />
                       </li>
                     ))}
                   </ul>

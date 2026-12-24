@@ -1,24 +1,28 @@
-import type { ConvocationParse, ExamItem, ExamKind, LibraryUnitSummary, MailItem } from "@nocturne/shared";
+import type { ConvocationParse, ExamItem, ExamKind, LibraryOverview, LibraryUnitSummary, MailItem } from "@nocturne/shared";
 import { MailPanel } from "../components/MailBox";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CardDeck, MasteryChip, QuizMaker, useMasteries, type CustomQuiz, type Mastery } from "../components/Revision";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from "react";
 import { Link, useLocation } from "wouter";
 import { Icon } from "../components/Icon";
 import { Sheet } from "../components/Overlay";
 import { FileView, ViewerActions, type ViewerTarget } from "../components/Viewer";
 import { WaxSeal } from "../components/WaxSeal";
-import { Empty, Field, LoadError, Meter, PageHeader, PlusIcon, Skeleton, Tabs } from "../components/ui";
+import { Etching, Field, LoadError, Meter, PageHeader, PlusIcon, Skeleton, Tabs } from "../components/ui";
 import { GradeBadge, GradesSection } from "../components/Grades";
 import { cctlGrades, useGrades } from "../lib/school";
 import { useT, type MessageKey } from "../i18n";
 import { api } from "../lib/api";
 import { getPrefs } from "../lib/prefs";
 import { daysUntil, fmtDateTime } from "../lib/date";
-import { actions, useAction, useBosses, useExams, useLibrary } from "../lib/queries";
+import { actions, useAction, useBosses, useContracts, useExams, useLibrary } from "../lib/queries";
 import { MenuButton, useMenu } from "../components/ContextMenu";
 import { useRun } from "../components/ItemMenus";
-import { copyText, type MenuEntry } from "../lib/menu";
+import { copyText, toast, type MenuEntry } from "../lib/menu";
+import { readiness } from "../components/Study";
+import { unitsOf } from "../components/school/library";
+import { planOf, type PlanDay } from "../components/school/plan";
+import "../components/school/lectern.css";
 import { downloadIcs } from "../lib/ics";
 
 const KINDS: ExamKind[] = ["exam", "cctl", "oral", "project", "other"];
@@ -27,20 +31,29 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const localDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const localTime = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
+const hashId = () => location.hash.replace(/^#(exam-)?/, "");
+
 export function ExamsPage() {
   const t = useT();
   const exams = useExams();
   const grades = useGrades();
   const [editing, setEditing] = useState<ExamItem | "new" | MailItem | null>(null);
+  const [pick, setPick] = useState(hashId);
 
-  // Deep link from the timeline: /exams#<id>
+  // Deep link from the timeline and the notices: /exams#exam-<id>
   useEffect(() => {
-    const id = location.hash.slice(1);
-    if (id && exams.data) document.getElementById(`exam-${id}`)?.scrollIntoView({ block: "center" });
-  }, [exams.data]);
+    const read = () => setPick(hashId());
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []);
 
-  const upcoming = (exams.data ?? []).filter((e) => daysUntil(e.startsAt) >= 0);
+  const upcoming = (exams.data ?? []).filter((e) => daysUntil(e.startsAt) >= 0).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
   const past = (exams.data ?? []).filter((e) => daysUntil(e.startsAt) < 0).reverse();
+  const gone = past.some((e) => e.id === pick);
+  useEffect(() => {
+    if (gone) document.getElementById(`exam-${pick}`)?.scrollIntoView({ block: "center" });
+  }, [gone, pick]);
+  const front = upcoming.find((e) => e.id === pick) ?? upcoming[0];
 
   return (
     <>
@@ -58,55 +71,55 @@ export function ExamsPage() {
       {exams.isError ? (
         <LoadError onRetry={() => void exams.refetch()} />
       ) : !exams.data ? (
-        <Skeleton className="h-64" />
-      ) : !exams.data.length ? (
-        <Empty
-          action={
-            <button className="pill-red" onClick={() => setEditing("new")}>
+        <Skeleton className="h-[32rem]" />
+      ) : !front ? (
+        <div className="lectern night">
+          <div className="lectern-bare">
+            <h2 className="title text-2xl text-ivory-50">{t(past.length ? "desk.free" : "desk.empty")}</h2>
+            <p className="mt-2 max-w-[44ch] text-[15px] leading-relaxed text-ivory-300">{t("exams.empty")}</p>
+            <button className="pill-red mt-5" onClick={() => setEditing("new")}>
               {t("exams.add")}
             </button>
-          }
-        >
-          {t("exams.empty")}
-        </Empty>
+          </div>
+          <span className="lectern-lip" aria-hidden="true" />
+        </div>
       ) : (
-        <>
-          <ol className="space-y-5">
-            {upcoming.map((e, i) => (
-              <ExamCard key={e.id} exam={e} lead={i === 0} onEdit={() => setEditing(e)} />
-            ))}
-          </ol>
-          {past.length > 0 && (
-            <section className="mt-14">
-              <h2 className="title mb-3 text-[19px] text-ivory-50">{t("exams.past")}</h2>
-              <ul>
-                {past.map((e) => (
-                  <li key={e.id} id={`exam-${e.id}`} className="row flex items-center gap-x-4 gap-y-1 py-2.5 text-[15px] max-sm:flex-wrap">
-                    <span className="num w-24 shrink-0 text-sm text-ivory-400">
-                      {new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short", year: "2-digit" }).format(new Date(e.startsAt))}
+        <ExamDesk
+          key="desk"
+          exam={front}
+          others={upcoming.filter((e) => e !== front)}
+          onPick={(id) => {
+            history.replaceState(history.state, "", `#exam-${id}`);
+            setPick(id);
+          }}
+          onEdit={() => setEditing(front)}
+        />
+      )}
+      {past.length > 0 && (
+        <section className="mt-16">
+          <h2 className="title mb-3 text-[22px] text-ivory-50">{t("exams.past")}</h2>
+          <ul>
+            {past.map((e) => (
+              <li key={e.id} id={`exam-${e.id}`} className={`row flex items-center gap-x-5 gap-y-1 py-3 text-[15px] max-sm:flex-wrap ${e.id === pick ? "bg-ivory-100/[.06]" : ""}`}>
+                <span className="num w-24 shrink-0 text-sm text-ivory-400">
+                  {new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short", year: "2-digit" }).format(new Date(e.startsAt))}
+                </span>
+                <span className="title min-w-0 flex-1 break-words text-[16px] text-ivory-50 max-sm:order-first max-sm:basis-full">{e.title}</span>
+                {cctlGrades(grades.data?.units, e.group)
+                  .filter((g) => g.grade || g.note !== null)
+                  .map((g, k) => (
+                    <span key={k} title={g.title}>
+                      <GradeBadge grade={g.grade} note={g.note} />
                     </span>
-                    <span className="min-w-0 flex-1 break-words text-ivory-200 max-sm:order-first max-sm:basis-full">{e.title}</span>
-                    {cctlGrades(grades.data?.units, e.group)
-                      .filter((g) => g.grade || g.note !== null)
-                      .map((g, k) => (
-                        <span key={k} title={g.title}>
-                          <GradeBadge grade={g.grade} note={g.note} />
-                        </span>
-                      ))}
-                    {e.boss && (
-                      <span className="num text-xs text-ivory-500">
-                        {e.boss.defeated ? t("exams.bossDown") : `${e.boss.maxHp - e.boss.currentHp}/${e.boss.maxHp}`}
-                      </span>
-                    )}
-                    <button className="pill-ghost" onClick={() => setEditing(e)}>
-                      {t("common.edit")}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-        </>
+                  ))}
+                {e.boss && <span className="num text-[13px] text-ivory-400">{e.boss.defeated ? t("exams.bossDown") : `${e.boss.maxHp - e.boss.currentHp}/${e.boss.maxHp}`}</span>}
+                <button className="pill-ghost" onClick={() => setEditing(e)}>
+                  {t("common.edit")}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       <GradesSection />
       {editing && (
@@ -124,7 +137,8 @@ function kindLabel(t: ReturnType<typeof useT>, k: ExamKind) {
   return t(`exams.kind.${k}` as MessageKey);
 }
 
-function ExamCard({ exam: e, lead, onEdit }: { exam: ExamItem; lead: boolean; onEdit: () => void }) {
+/** The desk: the exam in hand on its sheet, the next ones beside it, brought to the front by a press. */
+function ExamDesk({ exam: e, others, onPick, onEdit }: { exam: ExamItem; others: ExamItem[]; onPick: (id: string) => void; onEdit: () => void }) {
   const t = useT();
   const lib = useLibrary();
   const bosses = useBosses();
@@ -150,7 +164,7 @@ function ExamCard({ exam: e, lead, onEdit }: { exam: ExamItem; lead: boolean; on
     units.length > 0 && {
       label: t("menu.openUnit"),
       icon: "courses",
-      children: units.map((u) => ({ label: `${u.label}${u.title ? ` — ${u.title}` : ""}`, run: () => go(`/courses/${u.id}`) })),
+      children: units.map((u) => ({ label: `${u.label}${u.title ? `, ${u.title}` : ""}`, run: () => go(`/courses/${u.id}`) })),
     },
     { label: t("menu.onTimeline"), icon: "timeline", run: () => go("/timeline") },
     { label: t("menu.copyDetails"), run: () => void copyText(summary(), t("ops.copied")) },
@@ -165,52 +179,35 @@ function ExamCard({ exam: e, lead, onEdit }: { exam: ExamItem; lead: boolean; on
   const menu = useMenu(build, e.title);
 
   const facts = [
-    new Intl.DateTimeFormat(locale(), { weekday: "long", day: "numeric", month: "long" }).format(start),
     `${localTime(start)}${e.durationMin ? `–${localTime(new Date(start.getTime() + e.durationMin * 60_000))}` : ""}`,
     e.durationMin ? (e.durationMin < 60 ? `${e.durationMin} min` : `${Math.floor(e.durationMin / 60)} h${e.durationMin % 60 ? ` ${pad(e.durationMin % 60)}` : ""}`) : "",
     e.room ? `${t("exams.room").toLowerCase()} ${e.room}` : "",
   ].filter(Boolean);
-  const steps = boss?.subtasks.length ?? 0;
-  const work = (
-    <>
-      {boss && (
-        <div className="px-5 pb-6 sm:px-7">
-          <div className="mb-3 flex items-baseline justify-between gap-4">
-            <h3 className="title text-[15px] text-ivory-50">{boss.defeated ? t("exams.bossDown") : t("exams.revision")}</h3>
-            <span className="num text-sm text-ivory-400">{hp} %</span>
-          </div>
-          <Meter value={(hp ?? 0) / 100} label={t("exams.revision")} marks={steps || undefined} className="h-2.5" />
-          <ul className="mt-3 grid gap-x-8 sm:grid-cols-2">
-            {boss.subtasks.map((s) => (
-              <li key={s.id} className="flex min-h-11 items-center gap-3">
-                <WaxSeal size="sm" checked={s.done} label={s.title} disabled={toggle.isPending} onToggle={() => toggle.mutate({ id: boss.id, sub: s.id })} />
-                <span className={`min-w-0 break-words text-[15px] ${s.done ? "text-ivory-500 line-through decoration-crimson-700" : "text-ivory-100"}`}>{s.title}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      <ExamParts exam={e} />
-    </>
-  );
-
   return (
-    <li {...menu} id={`exam-${e.id}`} className="panel overflow-hidden">
-      <div className={`grid gap-x-8 gap-y-4 p-5 sm:p-7 ${lead ? "md:grid-cols-[auto_minmax(0,1fr)]" : "sm:grid-cols-[6.5rem_minmax(0,1fr)]"}`}>
-        <div className="flex items-end gap-2.5 sm:block">
-          <span className={`figure block ${lead ? "text-[clamp(7.500rem,17vw,12.500rem)]" : "text-[4.25rem]"} ${n <= 3 ? "text-crimson-400" : n <= 14 ? "text-ivory-50" : "etched"}`}>{n}</span>
-          <span className={`text-ivory-400 sm:mt-2 sm:block ${lead ? "text-base" : "text-sm"}`}>{n === 0 ? t("timeline.d0") : n === 1 ? t("exams.day1") : t("timeline.daysLeft")}</span>
-        </div>
-
-        <div className="min-w-0 self-center">
-          <div className="flex items-start justify-between gap-3">
-            <h2 className={`min-w-0 break-words text-ivory-50 ${lead ? "display text-[clamp(1.8rem,4vw,3.1rem)] !leading-[1.02]" : "title text-2xl leading-tight"}`}>{e.title}</h2>
-            <MenuButton build={build} label={t("menu.more")} className="-mr-2 -mt-1" />
+    <>
+      <div className="lectern night">
+        <article {...menu} key={e.id} id={`exam-${e.id}`} className="paper lectern-sheet">
+          <div className="lectern-pin" aria-hidden="true" />
+          <div className="grid items-end gap-x-8 gap-y-3 sm:grid-cols-[auto_minmax(0,1fr)]">
+            <div>
+              <span className={`figure block text-[clamp(6.5rem,15vw,11.5rem)] !leading-[0.8] ${n <= 3 ? "text-crimson-500" : "text-ivory-50"}`}>{n}</span>
+              <span className="mt-3 block text-[15px] text-ivory-300">{n === 0 ? t("timeline.d0") : n === 1 ? t("exams.day1") : t("timeline.daysLeft")}</span>
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-start justify-between gap-3">
+                <h2 className="display min-w-0 break-words text-[clamp(1.6rem,3.2vw,2.7rem)] !leading-[1.03] text-ivory-50">{e.title}</h2>
+                <MenuButton build={build} label={t("menu.more")} className="-mr-3 -mt-2" />
+              </div>
+              <p className="voice mt-3 text-[19px] text-ivory-100">
+                <span className="capitalize-first inline-block">{new Intl.DateTimeFormat(locale(), { weekday: "long", day: "numeric", month: "long" }).format(start)}</span>
+              </p>
+              <p className="num mt-0.5 text-[15.5px] text-ivory-300">
+                {[...facts, !e.title.toLowerCase().includes(kindLabel(t, e.kind).toLowerCase()) && kindLabel(t, e.kind).toLowerCase()].filter(Boolean).join(", ")}
+              </p>
+            </div>
           </div>
-          <p className={`voice mt-3 capitalize-first text-ivory-200 ${lead ? "text-xl" : "text-[17px]"}`}>{facts.join(", ")}</p>
-          {!e.title.toLowerCase().includes(kindLabel(t, e.kind).toLowerCase()) && <p className="mt-1 text-sm text-ivory-400">{kindLabel(t, e.kind)}</p>}
           {units.length > 0 && (
-            <div className="mt-5 flex flex-wrap gap-2" aria-label={t("exams.covers")}>
+            <div className="mt-6 flex flex-wrap gap-2" aria-label={t("exams.covers")}>
               {units.map((u) => (
                 <Link key={u.id} href={`/courses/${u.id}`} className="pill-line max-w-full font-medium" title={u.title}>
                   <span className="truncate">{u.label !== u.id ? u.label : `${lib.data?.unitWord ?? "Prosit"} ${/u(\d+)$/.exec(u.id)?.[1] ?? u.id}`}</span>
@@ -218,27 +215,160 @@ function ExamCard({ exam: e, lead, onEdit }: { exam: ExamItem; lead: boolean; on
               ))}
             </div>
           )}
-          {e.notes && <p className="mt-5 max-w-[60ch] whitespace-pre-line text-sm leading-relaxed text-ivory-400">{e.notes}</p>}
+          {e.notes && <p className="mt-5 max-w-[60ch] whitespace-pre-line text-[15px] leading-relaxed text-ivory-300">{e.notes}</p>}
+          {boss && (
+            <div className="mt-7 border-t border-ivory-100/20 pt-5">
+              <div className="mb-3 flex items-baseline justify-between gap-4">
+                <h3 className="title text-[16px] text-ivory-50">{boss.defeated ? t("exams.bossDown") : t("exams.revision")}</h3>
+                <span className="num text-sm text-ivory-300">{hp} %</span>
+              </div>
+              <Meter value={(hp ?? 0) / 100} label={t("exams.revision")} marks={boss.subtasks.length || undefined} className="h-2.5" />
+              <ul className="mt-3 grid gap-x-8 sm:grid-cols-2">
+                {boss.subtasks.map((s) => (
+                  <li key={s.id} className="flex min-h-11 items-center gap-3">
+                    <WaxSeal size="sm" checked={s.done} label={s.title} disabled={toggle.isPending} onToggle={() => toggle.mutate({ id: boss.id, sub: s.id })} />
+                    <span className={`min-w-0 break-words text-[15px] ${s.done ? "text-ivory-400 line-through decoration-crimson-700" : "text-ivory-100"}`}>{s.title}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </article>
+        <div className="lectern-side">
+        {others.length > 0 && (
+          <ul className="lectern-wait" aria-label={t("desk.others")}>
+            {others.map((x, i) => {
+              const left = daysUntil(x.startsAt);
+              return (
+                <li key={x.id} style={{ "--tilt": `${[-2.2, 1.4, -0.9, 2][i % 4]}deg` } as CSSProperties}>
+                  <button type="button" className="wait-sheet" onClick={() => onPick(x.id)}>
+                    <span className={`figure text-[2.9rem] !leading-[0.85] ${left <= 14 ? "is-near" : ""}`}>{left}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="title block break-words text-[15.5px] leading-snug">{x.title}</span>
+                      <span className="num mt-0.5 block text-[13px]">{new Intl.DateTimeFormat(locale(), { weekday: "short", day: "numeric", month: "short" }).format(new Date(x.startsAt))}</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <DeskMoon exam={e} />
         </div>
+        <span className="lectern-lip" aria-hidden="true" />
       </div>
-      {/* The next exam shows its work; the others keep it folded. */}
-      {lead ? (
-        work
-      ) : (
-        <details open={location.hash === `#${e.id}`} className="group/work border-t border-ivory-100/[.07]">
-          <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-5 text-sm text-ivory-300 hover:text-ivory-50 sm:px-7 [&::-webkit-details-marker]:hidden">
-            <Icon name="next" className="size-3.5 transition-transform group-open/work:rotate-90" />
-            <span className="font-semibold">{t("exams.revision")}</span>
-            {boss && (
-              <span className="num text-ivory-400">
-                {boss.subtasks.filter((s) => s.done).length}/{steps}
-              </span>
-            )}
-          </summary>
-          <div className="pt-3">{work}</div>
-        </details>
-      )}
-    </li>
+      <div key={e.id} className="mt-12 space-y-12">
+        <ExamPlan exam={e} />
+        <ExamParts exam={e} />
+      </div>
+    </>
+  );
+}
+
+const unitsFor = (exam: ExamItem, lib?: LibraryOverview) =>
+  unitsOf(lib).filter((u) => (exam.unitIds.length ? exam.unitIds.includes(u.id) : exam.group !== null && u.group === exam.group));
+
+/** How much of it is known, as a moon on the desk; it opens the revision. */
+function DeskMoon({ exam }: { exam: ExamItem }) {
+  const t = useT();
+  const lib = useLibrary();
+  const masteries = useMasteries();
+  const units = unitsFor(exam, lib.data);
+  if (exam.group === null || !units.length) return null;
+  const ready = units.reduce((n, u) => n + (readiness(masteries.data?.units[u.id]) ?? 0), 0) / units.length;
+  return (
+    <Link href={`/revision?exam=${exam.id}`} className="desk-moon">
+      <Etching phase={ready * 0.5} lines={44} className="size-36" />
+      <span className="mt-3 block text-[15px] text-ivory-200">{t("revp.readyShort", { p: Math.round(ready * 100) })}</span>
+      <span className="pill-ivory mt-3">{t("exams.revise")}</span>
+    </Link>
+  );
+}
+
+/** Day after day until the exam: what counts most and is least known comes first, the past papers last. */
+function ExamPlan({ exam }: { exam: ExamItem }) {
+  const t = useT();
+  const lib = useLibrary();
+  const masteries = useMasteries();
+  const contracts = useContracts();
+  const scope = useQuery({ queryKey: ["exam-scope", exam.id], queryFn: () => api<ScopeData>(`/api/exams/${exam.id}/scope`), staleTime: 60_000, enabled: exam.group !== null });
+  const add = useAction(actions.createContract);
+  const left = daysUntil(exam.startsAt);
+  const units = unitsFor(exam, lib.data);
+  if (!lib.data || !masteries.data || (exam.group !== null && !scope.data) || !units.length || left < 1) return null;
+  const plan = planOf(
+    units.map((u) => {
+      const rows = scope.data?.scope.filter((x) => x.unitId === u.id) ?? [];
+      return { id: u.id, weight: rows.length ? Math.max(...rows.map((x) => x.weight)) : null, ready: readiness(masteries.data?.units[u.id]) };
+    }),
+    left,
+  );
+  const wait = left - plan.length;
+  const day = (i: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() + wait + i);
+    return d;
+  };
+  const unit = (id: string) => units.find((u) => u.id === id)!;
+  const said = (d: PlanDay) =>
+    d.kind === "unit" ? t(`plan.do${d.step}` as MessageKey, { unit: [unit(d.id).label, unit(d.id).title].filter(Boolean).join(", ") }) : t(`plan.${d.kind}Do` as MessageKey, { exam: exam.title });
+  const today = wait === 0 ? plan[0]! : null;
+  const there = !!today && !!contracts.data?.some((c) => c.title === said(today));
+  return (
+    <section aria-labelledby="h-plan">
+      <div className="mb-4 flex flex-wrap items-end gap-x-6 gap-y-3">
+        <div className="min-w-0 flex-1 basis-72">
+          <h2 id="h-plan" className="title text-[22px] text-ivory-50">
+            {t("plan.title")}
+          </h2>
+          <p className="mt-1 text-[15px] text-ivory-300">
+            {today ? `${t("plan.today")} ${said(today)}` : t("plan.later", { d: new Intl.DateTimeFormat(locale(), { weekday: "long", day: "numeric", month: "long" }).format(day(0)) })}
+          </p>
+        </div>
+        {today && today.kind !== "rest" && (
+          <button className="pill-ivory" disabled={there || add.isPending} onClick={() => add.mutate({ title: said(today).slice(0, 200), stat: "arcana" }, { onSuccess: () => toast(t("plan.added")) })}>
+            {there ? <Icon name="check" className="size-4" /> : <PlusIcon />}
+            {t(there ? "plan.there" : "plan.add")}
+          </button>
+        )}
+      </div>
+      <ol className="plan scrollbar-thin" tabIndex={0}>
+        {plan.map((d, i) => {
+          const at = day(i);
+          const words = (
+            <>
+              <span className="plan-day num">{i === 0 && wait === 0 ? t("timeline.d0") : at.toLocaleDateString(locale(), { weekday: "short", day: "numeric" })}</span>
+              {d.kind === "unit" ? (
+                <>
+                  <span className="figure plan-n">{unit(d.id).number}</span>
+                  <span className="plan-what">{t(`plan.step${d.step}` as MessageKey)}</span>
+                </>
+              ) : (
+                <>
+                  <span className="plan-n" aria-hidden="true">
+                    {d.kind !== "rest" && <Icon name={d.kind === "papers" ? "exam" : "stars"} className="size-8" />}
+                  </span>
+                  <span className="plan-what">{t(`plan.${d.kind}` as MessageKey)}</span>
+                </>
+              )}
+            </>
+          );
+          return (
+            <li key={i} data-kind={d.kind} data-now={(i === 0 && wait === 0) || undefined} title={said(d)}>
+              {d.kind === "unit" ? <Link href={`/courses/${d.id}`}>{words}</Link> : d.kind === "rest" ? <span>{words}</span> : <Link href={`/revision?exam=${exam.id}`}>{words}</Link>}
+            </li>
+          );
+        })}
+        <li data-kind="exam">
+          <span>
+            <span className="plan-day num">{new Date(exam.startsAt).toLocaleDateString(locale(), { weekday: "short", day: "numeric" })}</span>
+            <span className="figure plan-n">{localTime(new Date(exam.startsAt)).replace(":", "h")}</span>
+            <span className="plan-what">{t("road.exam")}</span>
+          </span>
+        </li>
+      </ol>
+      <p className="mt-2 text-[13px] text-ivory-400">{t("plan.hint")}</p>
+    </section>
   );
 }
 
@@ -350,7 +480,7 @@ function ExamPractice({ exam, partId, partTitle }: { exam: ExamItem; partId?: st
           </span>
         )}
       </p>
-      <Link href={`/revision?exam=${exam.id}`} className="pill-red">
+      <Link href={`/revision?exam=${exam.id}`} className="pill-line">
         <Icon name="note" className="size-4" />
         {t("exams.revise")}
       </Link>
@@ -428,13 +558,13 @@ function ExamParts({ exam }: { exam: ExamItem }) {
   );
   if (!parts.length && !otherPapers.length)
     return exam.group !== null ? (
-      <div className="px-5 pb-6 sm:px-7">
+      <div>
         <ExamScope exam={exam} partId="" />
         <ExamPractice exam={exam} />
       </div>
     ) : null;
   return (
-    <div className="px-5 pb-6 sm:px-7">
+    <div>
       {parts.length > 0 && (
         <>
           <Tabs
