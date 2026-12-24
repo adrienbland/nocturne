@@ -115,7 +115,9 @@ function Wall({ repos, activity }: { repos: Repo[]; activity?: Record<string, Re
     const good = await all(linked, (r) => api(`/api/git/${r.name}`, { body: { action: "fetch" } }));
     if (good.length) toast(t("smith.git.fetched", { n: good.length }));
   };
+  const [sending, setSending] = useState(false);
   const pushAll = async () => {
+    setSending(false);
     const good = await all(ready, (r) => api<{ rpg?: Parameters<typeof emitXp>[0] }>(gitUrl(r.name), { body: { action: "push" } }).then((x) => x.rpg && emitXp(x.rpg)));
     if (!good.length) return;
     tell({ kind: "machine", what: "push", good: true });
@@ -138,11 +140,26 @@ function Wall({ repos, activity }: { repos: Repo[]; activity?: Record<string, Re
             <Icon name="refresh" className="size-4" /> {t("smith.git.fetchAll")}
           </button>
           {ready.length > 0 && (
-            <button className="pill-red" disabled={!admin.open || running} onClick={() => void pushAll()}>
+            <button className="pill-red" disabled={!admin.open || running} onClick={() => setSending(true)}>
               {t("smith.git.pushAll", { n: ready.reduce((a, r) => a + r.ahead, 0) })}
             </button>
           )}
         </div>
+        {sending && (
+          <Confirm title={t("smith.git.pushTitle")} action={t("smith.git.pushAll", { n: ready.reduce((a, r) => a + r.ahead, 0) })} onYes={() => void pushAll()} onClose={() => setSending(false)}>
+            <p>{t("smith.git.pushLead")}</p>
+            <ul className="mt-3 space-y-1.5">
+              {ready.map((r) => (
+                <li key={r.name} className="flex items-baseline justify-between gap-4">
+                  <span className="min-w-0 truncate text-ivory-50">
+                    {r.name} <span className="text-ivory-400">{r.branch}</span>
+                  </span>
+                  <span className="shrink-0 text-ivory-300">{t("forge.git.ahead", { n: r.ahead })}</span>
+                </li>
+              ))}
+            </ul>
+          </Confirm>
+        )}
         <ul className="grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-[repeat(auto-fill,minmax(11.5rem,1fr))] sm:gap-x-6">
           {list.map((r) => (
             <li key={r.name} className="smith-hung arrive pt-14 text-center">
