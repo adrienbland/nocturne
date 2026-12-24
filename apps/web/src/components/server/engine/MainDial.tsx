@@ -153,7 +153,7 @@ export function MainDial({ p, day, events, small }: { p: Pulse; day?: HostHistor
         {!small && <div className="mt-4 flex justify-center gap-5">{three}</div>}
       </div>
     </div>
-    {small && <div className="night relative -mt-3 flex justify-center gap-4">{three}</div>}
+    {small && <div className="relative -mt-3 flex justify-center gap-4">{three}</div>}
     </>
   );
 }
@@ -164,12 +164,12 @@ function Small({ label, value, text, hot, title }: { label: string; value: numbe
   const [a, b] = [-2.36, 2.36];
   return (
     <span className="relative block w-[5.6rem] text-center sm:w-[4.900rem]" title={title}>
-      <svg viewBox="-50 -50 100 88" className="block w-full" aria-hidden="true">
+      <svg viewBox="-50 -50 100 88" className="night block w-full" aria-hidden="true">
         <circle r="46" fill="#131215" stroke="#0c0b0d" strokeWidth="3" />
         <path d={arc(39, a, b)} fill="none" stroke="#37353b" strokeWidth="6" />
         {v > 0.01 && <path d={arc(39, a, a + (b - a) * v)} fill="none" stroke={hot ? "#ee4741" : "#e9e1d1"} strokeWidth="6" />}
       </svg>
-      <span className={`figure absolute inset-x-0 top-[36%] text-[1.450rem] sm:text-[1.350rem] ${hot ? "text-crimson-400" : "text-ivory-50"}`}>{text}</span>
+      <span className={`night figure absolute inset-x-0 top-[36%] text-[1.450rem] sm:text-[1.350rem] ${hot ? "text-crimson-400" : "text-ivory-50"}`}>{text}</span>
       <span className="block truncate text-[13px] leading-tight text-ivory-400 sm:text-[12.500px]">{label}</span>
     </span>
   );

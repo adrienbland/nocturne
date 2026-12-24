@@ -5,6 +5,7 @@ import { api } from "../../../lib/api";
 import { toast } from "../../../lib/menu";
 import { Confirm, useSend } from "../kit";
 import { Impact, VITAL } from "./common";
+import { lng } from "../engine/lng";
 
 /** What can be done to one container, the same from its lantern, its line and its sheet: the serious ones ask first. */
 export type Action = "start" | "stop" | "restart" | "pause" | "unpause" | "crash" | "remove";
@@ -27,7 +28,7 @@ export function useActs(onRemoved?: () => void) {
       if (a === "remove") return toast(t("dk.removed", { name: c.name })), onRemoved?.();
       if (a !== "crash") return void toast(t(`server.done.${a}`, { name: c.name }));
       const x = r as { recovered: boolean; ms: number | null };
-      toast(x.recovered ? t("server.done.crash", { s: ((x.ms ?? 0) / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 }) }) : t("server.done.dead"), { tone: x.recovered ? "ok" : "err", ms: 9000 });
+      toast(x.recovered ? t("server.done.crash", { s: ((x.ms ?? 0) / 1000).toLocaleString(lng(), { maximumFractionDigits: 1 }) }) : t("server.done.dead"), { tone: x.recovered ? "ok" : "err", ms: 9000 });
     },
   );
   const press = (c: Container, a: Action) => (a === "stop" || a === "crash" || a === "remove" || (a === "restart" && (c.self || VITAL.test(c.name))) ? setAsk({ c, a }) : act.mutate({ c, a }));

@@ -6,6 +6,7 @@ import { api } from "../../../lib/api";
 import { Curve, type Point } from "../../charts";
 import { Segmented, Skeleton } from "../../ui";
 import { bytes } from "../admin";
+import { lng } from "../engine/lng";
 
 /** Processor and memory over time: two charts, one scale each, the same hours under each other. */
 
@@ -17,7 +18,7 @@ export function Usage({ name, limit }: { name: string; limit: number | null }) {
   const q = useQuery({ queryKey: ["container-usage", name, hours], queryFn: () => api<ContainerUsage>(`/api/server/docker/containers/${name}/usage?hours=${hours}`), refetchInterval: 60_000, placeholderData: (d) => d });
   if (!q.data) return <Skeleton className="h-64" />;
   const { points, step, from, to } = q.data;
-  const pct = (v: number) => `${(v * 100).toLocaleString(undefined, { maximumFractionDigits: v < 0.1 ? 1 : 0 })} %`;
+  const pct = (v: number) => `${(v * 100).toLocaleString(lng(), { maximumFractionDigits: v < 0.1 ? 1 : 0 })} %`;
   return (
     <section>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -62,7 +63,7 @@ function Chart({ title, hint, points, from, to, step, hours, show, top, limit }:
   const t = useT();
   const real = points.filter((p): p is { at: number; v: number } => p.v !== null);
   if (!real.length) return null;
-  const when = (ms: number) => new Date(ms).toLocaleString(undefined, hours === 1 ? { hour: "2-digit", minute: "2-digit" } : { weekday: "short", hour: "2-digit", minute: "2-digit" });
+  const when = (ms: number) => new Date(ms).toLocaleString(lng(), hours === 1 ? { hour: "2-digit", minute: "2-digit" } : { weekday: "short", hour: "2-digit", minute: "2-digit" });
   // One slot a step, so that an hour without a measure is seen as such.
   const slots: Point[] = Array.from({ length: Math.max(2, Math.floor((to - from) / (step * 1000)) + 1) }, (_, i) => ({ at: when(from + i * step * 1000), v: null }));
   for (const p of real) {

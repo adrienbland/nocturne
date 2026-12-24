@@ -93,7 +93,7 @@ export function NightBand({ from, to, on, disabled, onChange }: { from: string; 
     },
   });
   return (
-    <div className="e-night night" data-off={!on || undefined}>
+    <div className="e-night" data-off={!on || undefined}>
       <div ref={box} className="e-night-sky">
         <svg viewBox="0 0 1000 110" preserveAspectRatio="none" aria-hidden="true">
           <path d="M250 22h.1M312 60h.1M360 30h.1M410 74h.1M455 24h.1M540 52h.1M590 20h.1M640 70h.1M690 34h.1M735 58h.1M480 88h.1M330 92h.1" stroke="#fff" strokeOpacity=".7" strokeWidth="3" strokeLinecap="round" vectorEffect="non-scaling-stroke" />

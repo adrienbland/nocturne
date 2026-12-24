@@ -66,6 +66,7 @@ export function Gates({ ports }: { ports: ListeningPort[] }) {
           </button>
         </section>
       )}
+      {!ports.length && <p className="voice text-lg text-ivory-300">{t("eng.gate.empty")}</p>}
       <div className="e-castle">
         {REACH.map((r, deep) => {
           const list = ports.filter((p) => p.reach === r);

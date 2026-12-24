@@ -61,12 +61,18 @@ export function useHeeds(): { list: Heed[]; ready: boolean } {
   const t = useT();
   const sick = useSick();
   const boxes = useContainers();
-  const history = useQuery({ queryKey: ["host-history", "3h"], queryFn: () => api<HostHistory>("/api/server/history?range=3h"), staleTime: 600_000, retry: false }).data;
-  const backups = useQuery({ queryKey: ["backups"], queryFn: () => api<BackupsState>("/api/server/backups"), ...SLOW }).data;
-  const apps = useQuery({ queryKey: ["portals"], queryFn: () => api<Portal[]>("/api/portals"), ...SLOW, staleTime: 60_000, refetchInterval: 120_000 }).data;
-  const updates = useQuery({ queryKey: ["docker-updates"], queryFn: () => api<ImageUpdates>("/api/server/docker/updates"), ...SLOW }).data;
-  const net = useQuery({ queryKey: ["net-traffic"], queryFn: () => api<{ traffic: Traffic | null }>("/api/server/network/traffic"), ...SLOW, staleTime: 60_000 }).data?.traffic;
-  const eco = useQuery({ queryKey: ["eco"], queryFn: () => api<{ power: Power | null; state: { why: string | null; paused: string[] } }>("/api/server/eco"), ...SLOW, staleTime: 60_000, refetchInterval: 120_000 }).data;
+  const historyQ = useQuery({ queryKey: ["host-history", "3h"], queryFn: () => api<HostHistory>("/api/server/history?range=3h"), staleTime: 600_000, retry: false });
+  const history = historyQ.data;
+  const backupsQ = useQuery({ queryKey: ["backups"], queryFn: () => api<BackupsState>("/api/server/backups"), ...SLOW });
+  const backups = backupsQ.data;
+  const appsQ = useQuery({ queryKey: ["portals"], queryFn: () => api<Portal[]>("/api/portals"), ...SLOW, staleTime: 60_000, refetchInterval: 120_000 });
+  const apps = appsQ.data;
+  const updatesQ = useQuery({ queryKey: ["docker-updates"], queryFn: () => api<ImageUpdates>("/api/server/docker/updates"), ...SLOW });
+  const updates = updatesQ.data;
+  const netQ = useQuery({ queryKey: ["net-traffic"], queryFn: () => api<{ traffic: Traffic | null }>("/api/server/network/traffic"), ...SLOW, staleTime: 60_000 });
+  const net = netQ.data?.traffic;
+  const ecoQ = useQuery({ queryKey: ["eco"], queryFn: () => api<{ power: Power | null; state: { why: string | null; paused: string[] } }>("/api/server/eco"), ...SLOW, staleTime: 60_000, refetchInterval: 120_000 });
+  const eco = ecoQ.data;
 
   const list: Heed[] = sick(boxes.data ?? []);
   for (const d of history?.disks ?? []) {
@@ -88,6 +94,9 @@ export function useHeeds(): { list: Heed[]; ready: boolean } {
   if (eco?.state.why) list.push({ id: "p:calm", level: "note", text: t("eng.heed.calm", { n: eco.state.paused.length }), to: "/server?t=energy", go: t("eng.heed.see") });
   const fresh = (updates?.items ?? []).filter((i) => i.state === "new").length;
   if (fresh) list.push({ id: `u:${fresh}`, level: "note", text: t(fresh > 1 ? "eng.heed.updates" : "eng.heed.update", { n: fresh }), to: "/server/containers?t=updates", go: t("eng.heed.see") });
+  // What could not be read is said: silence would pass for good news.
+  const blind = ([[boxes, "blind.boxes"], [historyQ, "blind.disks"], [backupsQ, "blind.backups"], [appsQ, "blind.apps"], [netQ, "blind.net"], [ecoQ, "blind.power"]] as const).filter(([q]) => q.isError).map(([, k]) => t(`eng.${k}`));
+  if (blind.length) list.push({ id: `x:${blind.length}`, level: "soon", text: t("eng.blind", { what: blind.join(", ") }), to: "/server/access", go: t("eng.blind.go") });
   const rank = { bad: 0, soon: 1, note: 2 };
   return { list: list.sort((a, b) => rank[a.level] - rank[b.level]), ready: !!boxes.data || boxes.isError };
 }

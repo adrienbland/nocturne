@@ -16,6 +16,7 @@ import { Line, OWNER, Panel, tone, useLinks } from "./common";
 import { Logs } from "./Logs";
 import { UpdateLine } from "./Updates";
 import { Usage } from "./Usage";
+import { lng } from "../engine/lng";
 
 const Session = lazy(() => import("../Terminal").then((m) => ({ default: m.Session })));
 
@@ -120,7 +121,7 @@ function About({ c, d, s, open, onOpen }: { c: Container; d: ContainerDetails; s
   const wanted = Object.entries(links ?? {})
     .filter(([, l]) => l.some((x) => x.name === d.name))
     .map(([n]) => n);
-  const date = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+  const date = (iso: string) => new Date(iso).toLocaleDateString(lng(), { day: "numeric", month: "long", year: "numeric" });
   return (
     <>
       <div className="e-sheet-top">
@@ -130,7 +131,7 @@ function About({ c, d, s, open, onOpen }: { c: Container; d: ContainerDetails; s
         <div className="min-w-0">
           {s ? (
             <div className="flex flex-wrap gap-x-10 gap-y-4">
-              <Stat size="sm" value={(s.cpu * 100).toLocaleString(undefined, { maximumFractionDigits: s.cpu < 0.1 ? 1 : 0 })} unit="%" label={t("server.c.oneCore")} />
+              <Stat size="sm" value={(s.cpu * 100).toLocaleString(lng(), { maximumFractionDigits: s.cpu < 0.1 ? 1 : 0 })} unit="%" label={t("server.c.oneCore")} />
               <Stat size="sm" value={bytes(s.mem)} label={d.memLimit ? t("server.c.memOf", { n: bytes(d.memLimit) }) : t("server.c.memory")} />
               <Stat size="sm" value={bytes(s.rx + s.tx)} label={t("server.c.net")} />
             </div>

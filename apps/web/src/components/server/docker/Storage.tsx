@@ -80,7 +80,7 @@ export function DockerStorageView() {
         {t(what === "image" ? "dk.st.imageLead" : what === "volume" ? "dk.st.volumeLead" : "dk.st.networkLead")}{" "}
         {what !== "network" && (d.measuring ? t("dk.st.measuring") : d.sizesAt ? t("dk.st.measured", { t: ago(d.sizesAt) }) : "")}
       </p>
-      {what !== "network" && (
+      {what !== "network" && (what === "image" ? images : volumes).length > 0 && (
         <>
           <Hold
             kind={what}

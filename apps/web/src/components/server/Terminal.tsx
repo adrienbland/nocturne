@@ -79,6 +79,8 @@ export function Session({ hidden, path = "/api/term", macros = MACROS, tall = "h
   const [help, setHelp] = useState<{ text: string; command?: string } | null>(null);
   const [asking, setAsking] = useState(false);
   const [gen, setGen] = useState(0);
+  const say = useRef(t);
+  say.current = t;
 
   useEffect(() => {
     const x = new XTerm({
@@ -115,7 +117,7 @@ export function Session({ hidden, path = "/api/term", macros = MACROS, tall = "h
     ws.current = sock;
     setClosed(false);
     sock.onmessage = (e) => x.write(typeof e.data === "string" ? e.data : "");
-    sock.onclose = () => (setClosed(true), x.write("\r\n\x1b[90m— session fermée —\x1b[0m\r\n"));
+    sock.onclose = () => (setClosed(true), x.write(`\r\n\x1b[90m— ${say.current("eng.term.closed")} —\x1b[0m\r\n`));
     const sub = x.onData((d) => sock.readyState === 1 && sock.send(d));
     const ro = new ResizeObserver(() => {
       if (!host.current?.offsetParent) return;

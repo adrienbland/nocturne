@@ -21,6 +21,8 @@ const N = 14;
 
 export function nights(snaps: Snapshot[] | undefined, s: BackupSettings, items: BackupItem[], now = new Date()): Night[] {
   const chosen = new Set(s.items.map((i) => items.find((x) => x.id === i.id)?.path).filter(Boolean));
+  // Before the very first copy, an empty safe is not a missed night.
+  const first = (snaps ?? []).reduce((m, x) => (x.at < m ? x.at : m), "9");
   return Array.from({ length: N }, (_, i) => {
     const date = new Date(now);
     date.setHours(12, 0, 0, 0);
@@ -31,7 +33,7 @@ export function nights(snaps: Snapshot[] | undefined, s: BackupSettings, items: 
     const all = [...chosen].every((p) => have.has(p!));
     const ago = N - 1 - i;
     // Past the days one keeps, only one copy a week stays: an empty safe is then nothing to worry about.
-    return { day, date, list, state: !snaps ? "unknown" : list.length ? (all || ago >= s.keep.daily ? "full" : "part") : ago === 0 ? "tonight" : ago >= s.keep.daily ? "old" : "none" };
+    return { day, date, list, state: !snaps ? "unknown" : list.length ? (all || ago >= s.keep.daily ? "full" : "part") : ago === 0 ? "tonight" : ago >= s.keep.daily || date.toISOString() < first ? "old" : "none" };
   });
 }
 

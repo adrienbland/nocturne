@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { Curve as Engraved, type Point } from "../../charts";
+import { lng } from "../engine/lng";
 
 export interface Spot {
   at: number;
@@ -9,7 +10,7 @@ export interface Spot {
 export function Curve({ spots, from, to, label, fmt, top, height = 150, step }: { spots: Spot[]; from: number; to: number; label: string; fmt: (v: number) => string; top?: number; height?: number; step: number }) {
   const points = useMemo(() => {
     const far = to - from > 86_400_000 * 1.5;
-    const when = (at: number) => new Date(at).toLocaleString(undefined, far ? { weekday: "short", hour: "2-digit", minute: "2-digit" } : { hour: "2-digit", minute: "2-digit", ...(to - from < 600_000 ? { second: "2-digit" } : {}) });
+    const when = (at: number) => new Date(at).toLocaleString(lng(), far ? { weekday: "short", hour: "2-digit", minute: "2-digit" } : { hour: "2-digit", minute: "2-digit", ...(to - from < 600_000 ? { second: "2-digit" } : {}) });
     const n = Math.min(400, Math.max(2, Math.floor((to - from) / step) + 1));
     const list: Point[] = Array.from({ length: n }, (_, i) => ({ at: when(from + ((to - from) * i) / (n - 1)), v: null }));
     for (const s of spots) if (s.v !== null) list[Math.min(n - 1, Math.max(0, Math.round(((s.at - from) / Math.max(1, to - from)) * (n - 1))))]!.v = s.v;

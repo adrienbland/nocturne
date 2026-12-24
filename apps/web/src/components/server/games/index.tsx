@@ -63,6 +63,7 @@ function Gates({ g }: { g: GamesState }) {
           ))}
         </ul>
       )}
+      {!g.servers.length && <Empty title={t("eng.games.none")}>{t("eng.games.noneLead")}</Empty>}
       <Room g={g} probe={probe} />
       {down.length > 0 && (
         <section>

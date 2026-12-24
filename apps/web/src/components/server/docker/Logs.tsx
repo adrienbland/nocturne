@@ -4,6 +4,7 @@ import { useT } from "../../../i18n";
 import { api, ApiError } from "../../../lib/api";
 import { Icon } from "../../Icon";
 import { Segmented } from "../../ui";
+import { lng } from "../engine/lng";
 
 /** The logs as they come: only what is new is asked for. Search, level, and the whole text to download. */
 
@@ -12,8 +13,8 @@ type Item = { id: number; at: string; text: string; level: Level };
 const KEEP = 5000;
 export const levelOf = (s: string): Level =>
   /\b(err|error|fatal|panic|critical|crit|exception|traceback|emerg)\b/i.test(s) && !/\b(0|no) errors?\b|error[=:]\s*(null|nil|false|0|""|none)\b/i.test(s) ? "error" : /\b(warn|warning)\b/i.test(s) ? "warn" : "info";
-const time = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+const time = (iso: string) => new Date(iso).toLocaleTimeString(lng(), { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const day = (iso: string) => new Date(iso).toLocaleDateString(lng(), { weekday: "long", day: "numeric", month: "long" });
 
 export function Logs({ name }: { name: string }) {
   const t = useT();
