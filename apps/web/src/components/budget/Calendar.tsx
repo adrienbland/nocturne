@@ -1,17 +1,19 @@
-import type { BudgetCalendarItem } from "@nocturne/shared";
+import type { BudgetCalendarItem, BudgetRecurring } from "@nocturne/shared";
 import { useState } from "react";
 import { useT } from "../../i18n";
 import { todayLocal } from "../../lib/date";
 import { Icon } from "../Icon";
 import { Skeleton } from "../ui";
+import { Shop } from "./parts";
 import { addMonth, euro, fmtDay, fmtDayFull, fmtMonth, monthEnd, thisMonth, useCalendar } from "./data";
 
 /** The month's payments, each on its day: solid once paid, hatched while it is still to come. */
-export function PaymentCalendar({ onOpen }: { onOpen: (id: string) => void }) {
+export function PaymentCalendar({ shops, onOpen }: { shops: BudgetRecurring[]; onOpen: (id: string) => void }) {
   const t = useT();
   const [month, setMonth] = useState(thisMonth());
   const q = useCalendar(month);
   const today = todayLocal();
+  const brands = new Map(shops.map((r) => [r.id, r.brand]));
   const [chosen, setChosen] = useState<string | null>(null);
   const days = Array.from({ length: Number(monthEnd(month).slice(8)) }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`);
   const lead = (new Date(`${month}-01T00:00:00Z`).getUTCDay() + 6) % 7;
@@ -38,7 +40,7 @@ export function PaymentCalendar({ onOpen }: { onOpen: (id: string) => void }) {
         {!q.data ? (
           <Skeleton className="h-72" />
         ) : (
-          <div className={`grid grid-cols-7 ${q.isPlaceholderData ? "opacity-60" : ""}`}>
+          <div className={`grid grid-cols-7 gap-1 ${q.isPlaceholderData ? "opacity-60" : ""}`}>
             {Array.from({ length: 7 }, (_, i) => (
               <span key={i} className="pb-1.5 text-center text-xs text-ivory-500" aria-hidden="true">
                 {fmtDay(`2024-01-0${i + 1}`, { weekday: "short" }).replace(".", "")}
@@ -53,15 +55,19 @@ export function PaymentCalendar({ onOpen }: { onOpen: (id: string) => void }) {
                   <span className={`num text-[13px] ${d === today ? "font-semibold text-crimson-300" : items.length ? "text-ivory-200" : "text-ivory-500"}`}>{i + 1}</span>
                   {items.length > 0 && (
                     <>
-                      <span className={`block h-1.5 w-full rounded-[1px] ${paid ? "bg-ivory-200" : "hatch text-ivory-400"}`} />
+                      <span className={`flex flex-1 items-center -space-x-2 ${paid ? "opacity-45 grayscale" : ""}`}>
+                        {items.slice(0, 3).map((x, k) => (
+                          <Shop key={k} brand={brands.get(x.id) ?? null} label={x.label} size={24} />
+                        ))}
+                      </span>
                       <span className={`num block truncate text-[11px] leading-4 sm:text-xs ${cents > 0 ? "text-sage-400" : "text-ivory-200"}`}>{euro(Math.abs(cents), { round: true }).replace(/\s?€|€/, "")}</span>
                     </>
                   )}
                 </>
               );
-              const cls = "flex h-[3.6rem] flex-col gap-1 border-t border-ivory-100/[.075] px-1 pt-1 text-left sm:h-16 sm:px-1.5";
+              const cls = `relative flex h-[4.9rem] flex-col gap-0.5 rounded-[3px] px-1 pb-1 pt-1 text-left sm:h-[5.4rem] sm:px-2 ${items.length ? (paid ? "bg-ivory-100/[.045]" : "panel-quiet ring-1 ring-inset ring-ivory-100/[.12]") : "bg-black/15"} ${d === today ? "ring-1 ring-inset ring-crimson-500" : ""}`;
               return items.length ? (
-                <button key={d} type="button" style={i ? undefined : { gridColumnStart: lead + 1 }} className={`${cls} transition-colors ${day === d ? "bg-ivory-100/[.12]" : "hover:bg-ivory-100/[.05]"}`} aria-pressed={day === d} aria-label={`${fmtDayFull(d)} : ${items.map((x) => `${x.label} ${euro(Math.abs(x.cents))}`).join(", ")}`} onClick={() => setChosen(day === d ? null : d)}>
+                <button key={d} type="button" style={i ? undefined : { gridColumnStart: lead + 1 }} className={`${cls} transition-[transform,background-color] duration-150 ${day === d ? "bg-ivory-100/[.12]" : "hover:-translate-y-0.5 hover:bg-ivory-100/[.09]"}`} aria-pressed={day === d} aria-label={`${fmtDayFull(d)} : ${items.map((x) => `${x.label} ${euro(Math.abs(x.cents))}`).join(", ")}`} onClick={() => setChosen(day === d ? null : d)}>
                   {body}
                 </button>
               ) : (
@@ -82,6 +88,7 @@ export function PaymentCalendar({ onOpen }: { onOpen: (id: string) => void }) {
             <li key={`${x.id}${x.date}${i}`} className="row">
               <button className="group flex min-h-11 w-full items-center gap-3 py-1.5 text-left text-[15px]" onClick={() => onOpen(x.id)}>
                 <span className="num w-6 shrink-0 text-right text-[13px] text-ivory-500">{Number(x.date.slice(8))}</span>
+                <Shop brand={brands.get(x.id) ?? null} label={x.label} size={24} className={x.paid ? "opacity-60" : ""} />
                 <span className={`min-w-0 flex-1 truncate ${x.paid ? "text-ivory-400" : "text-ivory-100"} group-hover:text-ivory-50`}>{x.label}</span>
                 <span className="text-[13px] text-ivory-500">{x.paid ? t(x.cents > 0 ? "budget.received" : "budget.paid") : ""}</span>
                 <span className={`num ${x.cents > 0 ? "text-sage-400" : x.paid ? "text-ivory-400" : "text-ivory-50"}`}>{euro(Math.abs(x.cents))}</span>

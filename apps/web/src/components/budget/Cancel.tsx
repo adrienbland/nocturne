@@ -69,7 +69,7 @@ Je vous prie d'agréer, Madame, Monsieur, mes salutations distinguées.
 }
 
 /** How to leave: what it saves, where to click, what the law gives, and a letter when a page is not enough. */
-export function CancelDialog({ r, onClose }: { r: BudgetRecurring; onClose: () => void }) {
+export function CancelDialog({ r, onClose, onEnded }: { r: BudgetRecurring; onClose: () => void; onEnded: (r: BudgetRecurring) => void }) {
   const t = useT();
   const [unwarned, setUnwarned] = useState(false);
   const [open, setOpen] = useState(false);
@@ -78,7 +78,7 @@ export function CancelDialog({ r, onClose }: { r: BudgetRecurring; onClose: () =
   const page = r.brand ? PAGES[r.brand] : undefined;
   const end = useBudgetAction(
     () => send("PATCH", `/recurring/${r.id}`, { endedOn: todayLocal() }),
-    () => (toast(t("budget.endedDone", { name: r.label })), onClose()),
+    () => (toast(t("budget.endedDone", { name: r.label })), onClose(), onEnded(r)),
   );
   const bound = r.commitUntil && r.commitUntil > todayLocal() ? r.commitUntil : null;
   const out = (href: string, label: string, main = false) => (

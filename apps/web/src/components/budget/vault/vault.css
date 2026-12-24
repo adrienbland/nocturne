@@ -272,3 +272,201 @@
   transform-origin: 50% -30px;
   transition: transform 0.18s ease-out;
 }
+
+/* ── The wall of chains ── */
+.v-rail {
+  position: absolute;
+  inset: 32px 0 auto;
+  height: 11px;
+  border-radius: 2px;
+  background:
+    repeating-linear-gradient(118deg, transparent 0 4px, rgb(0 0 0 / 0.35) 4px 5px),
+    linear-gradient(#a5a4ab 0 1px, #5a5961 1px 4px, #34333a);
+  box-shadow: 0 5px 7px rgb(0 0 0 / 0.55);
+}
+.v-hung {
+  position: absolute;
+  width: 0;
+}
+.v-hook {
+  position: absolute;
+  left: -7px;
+  top: -9px;
+  width: 14px;
+  height: 14px;
+  border: 3px solid #8d8b90;
+  border-bottom-color: #26262b;
+  border-radius: 50%;
+}
+.v-chain {
+  position: absolute;
+  left: 0;
+  top: 2px;
+  width: 10px;
+  transform: translateX(-50%);
+  transform-origin: 50% 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='18'%3E%3Cg fill='none'%3E%3Cellipse cx='5' cy='5' rx='3' ry='5' stroke='%23111' stroke-width='3.400'/%3E%3Cellipse cx='5' cy='5' rx='3' ry='5' stroke='%23a5a4ab' stroke-width='1.600'/%3E%3Cpath d='M5 9v8' stroke='%23111' stroke-width='4.400'/%3E%3Cpath d='M5 9v8' stroke='%238d8b90' stroke-width='2'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 10px 18px repeat-y;
+}
+.v-pendulum {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+.v-weight {
+  position: absolute;
+  left: 0;
+  transform: translate(-50%, 0);
+  cursor: grab;
+  touch-action: pan-x pinch-zoom;
+  user-select: none;
+  transition: transform 0.28s cubic-bezier(0.25, 1.5, 0.45, 1);
+}
+.v-weight:active {
+  cursor: grabbing;
+}
+.v-weight:focus-visible {
+  outline: 2px solid rgb(var(--crimson-400));
+  outline-offset: 4px;
+}
+.v-weight > span {
+  transition: filter 0.2s;
+}
+.v-weight:hover > span,
+.is-open > .v-pendulum > .v-weight > span {
+  filter: brightness(1.28);
+}
+.is-off > .v-pendulum > .v-weight {
+  transform: translate(-50%, var(--fall)) rotate(4deg);
+  transition: transform 0.32s cubic-bezier(0.55, 0, 0.9, 0.5);
+  opacity: 0.72;
+  cursor: pointer;
+}
+@keyframes v-pendulum {
+  0% {
+    transform: none;
+  }
+  18% {
+    transform: rotate(5deg);
+  }
+  42% {
+    transform: rotate(-3.6deg);
+  }
+  66% {
+    transform: rotate(2deg);
+  }
+  85% {
+    transform: rotate(-0.8deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .v-hung:not(.is-off):hover > .v-pendulum {
+    animation: v-pendulum 1.3s ease-in-out;
+  }
+  .v-hung:not(.is-off):hover > .v-chain {
+    animation: v-pendulum-chain 1.3s ease-in-out;
+  }
+}
+@keyframes v-pendulum-chain {
+  0%,
+  100% {
+    transform: translateX(-50%);
+  }
+  18% {
+    transform: translateX(-50%) rotate(5deg);
+  }
+  42% {
+    transform: translateX(-50%) rotate(-3.6deg);
+  }
+  66% {
+    transform: translateX(-50%) rotate(2deg);
+  }
+  85% {
+    transform: translateX(-50%) rotate(-0.8deg);
+  }
+}
+
+/* A subscription really cancelled. */
+.v-breaks {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  overflow: hidden;
+  background: rgb(8 8 10 / 0.86);
+  cursor: pointer;
+  animation: v-breaks 2.6s linear both;
+}
+@keyframes v-breaks {
+  from,
+  to {
+    opacity: 0;
+  }
+  7%,
+  88% {
+    opacity: 1;
+  }
+}
+.v-breaks-chain {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 20px;
+  height: 30vh;
+  margin-left: -10px;
+  transform-origin: 50% 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='18'%3E%3Cg fill='none'%3E%3Cellipse cx='5' cy='5' rx='3' ry='5' stroke='%23111' stroke-width='3.400'/%3E%3Cellipse cx='5' cy='5' rx='3' ry='5' stroke='%23a5a4ab' stroke-width='1.600'/%3E%3Cpath d='M5 9v8' stroke='%23111' stroke-width='4.400'/%3E%3Cpath d='M5 9v8' stroke='%238d8b90' stroke-width='2'/%3E%3C/g%3E%3C/svg%3E") 0 100% / 20px 36px repeat-y;
+  animation: v-breaks-chain 1.2s 0.42s cubic-bezier(0.3, 0.7, 0.3, 1) both;
+}
+@keyframes v-breaks-chain {
+  0% {
+    transform: none;
+  }
+  12% {
+    transform: translateY(-46px) rotate(9deg);
+  }
+  40% {
+    transform: translateY(-20px) rotate(-7deg);
+  }
+  70% {
+    transform: translateY(-20px) rotate(4deg);
+  }
+  100% {
+    transform: translateY(-20px);
+  }
+}
+.v-breaks-weight {
+  position: absolute;
+  left: 50%;
+  top: calc(30vh - 8px);
+  margin-left: -95px;
+  animation: v-breaks-weight 0.75s 0.42s cubic-bezier(0.6, 0, 1, 0.6) both;
+}
+@keyframes v-breaks-weight {
+  to {
+    transform: translateY(80vh) rotate(24deg);
+  }
+}
+.v-breaks-say {
+  position: absolute;
+  inset: 38vh 0 auto;
+  text-align: center;
+  animation: v-breaks-say 0.5s 0.9s var(--ease) both;
+}
+@keyframes v-breaks-say {
+  from {
+    opacity: 0;
+    transform: translateY(26px);
+  }
+}
+/* a length of chain lying along a line of the register */
+.v-links {
+  height: 10px;
+  transform: translateY(-50%);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='10'%3E%3Cg fill='none'%3E%3Cellipse cx='5' cy='5' rx='5' ry='3' stroke='%23111' stroke-width='3.400'/%3E%3Cellipse cx='5' cy='5' rx='5' ry='3' stroke='%23d9d2c3' stroke-width='1.600'/%3E%3Cpath d='M9 5h8' stroke='%23111' stroke-width='4.400'/%3E%3Cpath d='M9 5h8' stroke='%23b8b1a3' stroke-width='2'/%3E%3C/g%3E%3C/svg%3E") 100% 50% / 18px 10px repeat-x;
+}
+.v-reg:hover .v-links {
+  filter: brightness(1.25);
+}
