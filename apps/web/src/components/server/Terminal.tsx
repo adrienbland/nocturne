@@ -5,7 +5,10 @@ import "@xterm/xterm/css/xterm.css";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../i18n";
 import { api, ApiError } from "../../lib/api";
+import { askText } from "../../lib/menu";
+import { useMenu } from "../ContextMenu";
 import { AdminGate } from "./admin";
+import { Cabinet } from "./engine/Cabinet";
 
 /** A real terminal on the server (through the agent), in tabs, with macros and the AI co-pilot. */
 
@@ -24,17 +27,16 @@ export function TerminalView() {
   const next = useRef(2);
   return (
     <AdminGate>
-      <div className="mb-2 flex flex-wrap items-center gap-1">
+      <div className="e-cab-tabs" role="group" aria-label={t("srv.tab.term")}>
         {tabs.map((id, i) => (
-          <span
-            key={id}
-            className={`flex items-center gap-1 rounded-t-md px-3 py-1.5 text-sm ${active === id ? "bg-[#09080c] text-ivory-50" : "text-ivory-400 hover:text-ivory-200"}`}
-          >
-            <button onClick={() => setActive(id)}>{t("term.tab", { n: i + 1 })}</button>
+          <span key={id} className="e-cab-tab" data-on={active === id || undefined}>
+            <button className="min-h-10 px-3" aria-pressed={active === id} onClick={() => setActive(id)}>
+              {t("term.tab", { n: i + 1 })}
+            </button>
             {tabs.length > 1 && (
               <button
-                aria-label={t("common.close")}
-                className="text-ivory-500 hover:text-ivory-100"
+                aria-label={`${t("common.close")} ${t("term.tab", { n: i + 1 })}`}
+                className="grid size-9 place-items-center"
                 onClick={() => {
                   const rest = tabs.filter((x) => x !== id);
                   setTabs(rest);
@@ -47,8 +49,9 @@ export function TerminalView() {
           </span>
         ))}
         <button
-          className="px-2 text-ivory-400 hover:text-ivory-100"
+          className="grid size-10 place-items-center text-xl text-ivory-200 hover:text-ivory-50"
           aria-label={t("term.new")}
+          title={t("term.new")}
           onClick={() => {
             const id = next.current++;
             setTabs((x) => [...x, id]);
@@ -59,14 +62,14 @@ export function TerminalView() {
         </button>
       </div>
       {tabs.map((id) => (
-        <Session key={id} hidden={id !== active} />
+        <Session key={id} hidden={id !== active} own />
       ))}
     </AdminGate>
   );
 }
 
 /** `path`: the machine's shell by default, or a container's. */
-export function Session({ hidden, path = "/api/term", macros = MACROS, tall = "h-[62vh] min-h-[320px]" }: { hidden: boolean; path?: string; macros?: [string, string][]; tall?: string }) {
+export function Session({ hidden, path = "/api/term", macros = MACROS, tall = "h-[58vh] min-h-[320px]", own }: { hidden: boolean; path?: string; macros?: [string, string][]; tall?: string; own?: boolean }) {
   const t = useT();
   const host = useRef<HTMLDivElement>(null);
   const ws = useRef<WebSocket | null>(null);
@@ -131,7 +134,9 @@ export function Session({ hidden, path = "/api/term", macros = MACROS, tall = "h
   }, [gen, path]);
 
   useEffect(() => {
-    if (!hidden) setTimeout(() => (fit.current?.fit(), term.current?.focus()), 0);
+    if (hidden) return;
+    const id = setTimeout(() => (fit.current?.fit(), term.current?.focus()), 0);
+    return () => clearTimeout(id);
   }, [hidden]);
 
   const send = (cmd: string) => {
@@ -159,30 +164,42 @@ export function Session({ hidden, path = "/api/term", macros = MACROS, tall = "h
 
   return (
     <div className={hidden ? "hidden" : ""}>
-      <div className="mb-2 flex flex-wrap items-center gap-1.5">
-        {macros.map(([label, cmd]) => (
-          <button key={label} className="pill-ghost num h-8 px-2.5 text-xs" onClick={() => send(cmd)} disabled={closed}>
-            {label}
-          </button>
-        ))}
-        <button className="pill-line ml-auto h-8 px-3 text-xs" onClick={() => void explain()} disabled={asking}>
-          {asking ? t("term.thinking") : t("term.explain")}
-        </button>
-        {closed && (
-          <button className="pill-red h-8 px-3 text-xs" onClick={() => setGen((g) => g + 1)}>
-            {t("term.reconnect")}
-          </button>
-        )}
-      </div>
-      <div ref={host} className={`${tall} overflow-hidden rounded-xl border border-ink-700 bg-[#09080c] p-2`} />
+      <Cabinet
+        keys
+        state={closed ? "bad" : "on"}
+        title={
+          <span className="flex min-w-0 flex-wrap items-center gap-2">
+            {macros.map(([label, cmd]) => (
+              <button key={label} className="e-key-cap" onClick={() => send(cmd)} disabled={closed} title={cmd}>
+                {label}
+              </button>
+            ))}
+            {own && <OwnKeys closed={closed} onSend={send} />}
+          </span>
+        }
+        end={
+          <>
+            <button className="pill-line" onClick={() => void explain()} disabled={asking}>
+              {asking ? t("term.thinking") : t("term.explain")}
+            </button>
+            {closed && (
+              <button className="pill-red" onClick={() => setGen((g) => g + 1)}>
+                {t("term.reconnect")}
+              </button>
+            )}
+          </>
+        }
+      >
+        <div ref={host} className={`${tall} overflow-hidden bg-[#09080c] p-2`} />
+      </Cabinet>
       {help && (
-        <div className="mt-3 rounded-xl border border-ink-700 bg-ink-900/60 p-4 text-sm">
+        <div className="panel mt-4 p-5 text-[15px] leading-relaxed">
           <p className="whitespace-pre-wrap text-ivory-200">{help.text}</p>
           {help.command && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <code className="num rounded bg-ink-950 px-2 py-1 text-ivory-100">{help.command}</code>
               <button
-                className="pill-line h-8 px-3 text-xs"
+                className="pill-line"
                 onClick={() => {
                   // Typed in, not run: Enter stays yours.
                   if (ws.current?.readyState === 1) ws.current.send(help.command!);
@@ -196,5 +213,57 @@ export function Session({ hidden, path = "/api/term", macros = MACROS, tall = "h
         </div>
       )}
     </div>
+  );
+}
+
+const KEPT = "nocturne.term-keys";
+const readKeys = (): [string, string][] => {
+  try {
+    return (JSON.parse(localStorage.getItem(KEPT) ?? "[]") as [string, string][]).filter((x) => Array.isArray(x) && x.length === 2);
+  } catch {
+    return [];
+  }
+};
+/** One's own commands, a press away. They stay on this device; a long press or a right click takes one out. */
+function OwnKeys({ closed, onSend }: { closed: boolean; onSend: (cmd: string) => void }) {
+  const t = useT();
+  const [keys, setKeys] = useState(readKeys);
+  const keep = (k: [string, string][]) => {
+    localStorage.setItem(KEPT, JSON.stringify(k));
+    setKeys(k);
+  };
+  return (
+    <>
+      {keys.map(([label, cmd], i) => (
+        <OwnKey key={`${label}${i}`} label={label} cmd={cmd} closed={closed} onSend={onSend} onDrop={() => keep(keys.filter((_, j) => j !== i))} />
+      ))}
+      <button
+        className="e-key-cap"
+        data-add
+        onClick={async () => {
+          const cmd = (await askText({ title: t("eng.term.cmd"), value: "" }))?.trim();
+          if (!cmd) return;
+          const label = (await askText({ title: t("eng.term.name"), value: cmd.slice(0, 18) }))?.trim();
+          if (label) keep([...readKeys(), [label.slice(0, 24), cmd]]);
+        }}
+      >
+        {t("eng.term.add")}
+      </button>
+    </>
+  );
+}
+function OwnKey({ label, cmd, closed, onSend, onDrop }: { label: string; cmd: string; closed: boolean; onSend: (cmd: string) => void; onDrop: () => void }) {
+  const t = useT();
+  const menu = useMenu(
+    () => [
+      { label: t("eng.term.run"), icon: "play", run: () => onSend(cmd) },
+      { label: t("server.remove"), icon: "trash", danger: true, run: onDrop },
+    ],
+    cmd,
+  );
+  return (
+    <button className="e-key-cap" title={cmd} disabled={closed} onClick={() => onSend(cmd)} {...menu}>
+      {label}
+    </button>
   );
 }

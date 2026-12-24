@@ -5,6 +5,7 @@ import { useT } from "../../i18n";
 import { api } from "../../lib/api";
 import { Empty, Skeleton } from "../ui";
 import { AdminGate, useAdmin } from "./admin";
+import { Cabinet } from "./engine/Cabinet";
 
 /** The server's desktop, drawn in the page: Guacamole's client, through Nocturne's relay. */
 
@@ -63,15 +64,17 @@ function Desktop() {
         </select>
       )}
       {run === 0 ? (
-        <div className="grid min-h-[320px] place-items-center rounded-xl border border-ink-700 bg-ink-950 p-8 text-center">
-          <div>
-            <p className="title text-lg text-ivory-100">{q.data.connections.find((c) => c.id === id)?.name}</p>
-            <p className="mt-1 max-w-[52ch] text-sm text-ivory-400">{t("desk.lead")}</p>
-            <button className="pill-ivory mt-4" onClick={() => setRun(1)}>
+        <Cabinet state="off" title={<span className="text-sm text-ivory-200">{t("desk.phase.idle")}</span>}>
+          <div className="e-asleep grid min-h-[min(56vh,460px)] place-items-center p-8 text-center">
+          <div className="relative">
+            <p className="title text-[clamp(1.5rem,3vw,2.2rem)] text-ivory-50">{q.data.connections.find((c) => c.id === id)?.name}</p>
+            <p className="mx-auto mt-2 max-w-[46ch] text-[15px] leading-relaxed text-ivory-200">{t("desk.lead")}</p>
+            <button className="pill-red mt-6" onClick={() => setRun(1)}>
               {t("desk.connect")}
             </button>
           </div>
-        </div>
+          </div>
+        </Cabinet>
       ) : (
         <Screen key={`${id}:${run}`} id={id} again={() => setRun((r) => r + 1)} stop={() => setRun(0)} />
       )}
@@ -207,36 +210,35 @@ function Screen({ id, again, stop }: { id: string; again: () => void; stop: () =
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <span
-          className={`size-2 rounded-full ${phase === "on" ? "bg-emerald-500" : phase === "off" ? "bg-ember-400" : "animate-pulse bg-ivory-500"}`}
-          aria-hidden="true"
-        />
-        <span className="text-sm text-ivory-300">{t(`desk.phase.${phase}`)}</span>
-        <span className="ml-auto flex flex-wrap gap-1.5">
-          <button className="pill-ghost h-8 px-3 text-xs" disabled={phase !== "on"} onClick={() => combo(0xffe3, 0xffe9, 0xffff)}>
-            Ctrl+Alt+Suppr
-          </button>
-          <button
-            className="pill-ghost h-8 px-3 text-xs"
-            disabled={phase !== "on"}
-            onClick={() => void navigator.clipboard?.readText().then(paste, () => paste(prompt(t("desk.pastePrompt")) ?? ""))}
-          >
-            {t("desk.paste")}
-          </button>
-          <button className="pill-ghost h-8 px-3 text-xs" onClick={() => void box.current?.requestFullscreen?.()}>
-            {t("desk.fullscreen")}
-          </button>
-          <button className="pill-ghost h-8 px-3 text-xs" onClick={stop}>
-            {t("desk.disconnect")}
-          </button>
-        </span>
-      </div>
+      <Cabinet
+        state={phase === "on" ? "on" : phase === "off" ? "bad" : "wait"}
+        title={
+          <span className="text-sm text-ivory-200" role="status">
+            {t(`desk.phase.${phase}`)}
+          </span>
+        }
+        end={
+          <>
+            <button className="e-key-cap" disabled={phase !== "on"} onClick={() => combo(0xffe3, 0xffe9, 0xffff)}>
+              Ctrl+Alt+Suppr
+            </button>
+            <button className="e-key-cap" disabled={phase !== "on"} onClick={() => void navigator.clipboard?.readText().then(paste, () => paste(prompt(t("desk.pastePrompt")) ?? ""))}>
+              {t("desk.paste")}
+            </button>
+            <button className="e-key-cap" onClick={() => void box.current?.requestFullscreen?.()}>
+              {t("desk.fullscreen")}
+            </button>
+            <button className="e-key-cap" onClick={stop}>
+              {t("desk.disconnect")}
+            </button>
+          </>
+        }
+      >
       <div
         ref={box}
         tabIndex={0}
         aria-label={t("desk.screen")}
-        className="relative grid h-[min(72vh,900px)] place-items-center overflow-hidden rounded-xl border border-ink-700 bg-black outline-none focus:border-ink-500 [&:fullscreen]:h-screen [&:fullscreen]:rounded-none"
+        className="relative grid h-[min(72vh,900px)] place-items-center overflow-hidden bg-black outline-none [&:fullscreen]:h-screen"
       >
         <div ref={host} className="[&_canvas]:!cursor-default" />
         {phase === "login" && (
@@ -269,6 +271,7 @@ function Screen({ id, again, stop }: { id: string; again: () => void; stop: () =
           </div>
         )}
       </div>
+      </Cabinet>
       {clip && (
         <p className="truncate text-xs text-ivory-500">
           {t("desk.clipboard")} {clip.slice(0, 120)}

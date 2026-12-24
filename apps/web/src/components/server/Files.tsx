@@ -2,7 +2,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useT } from "../../i18n";
 import { api, ApiError } from "../../lib/api";
-import { askText, toast } from "../../lib/menu";
+import { askText, copyText, toast, type MenuEntry } from "../../lib/menu";
+import { useMenu } from "../ContextMenu";
+import { Segmented } from "../ui";
+import { Tube } from "./engine/Cabinet";
 import { Icon } from "../Icon";
 import { AdminGate, bytes } from "./admin";
 
@@ -39,6 +42,11 @@ function Panes() {
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ path: string; text: string; dirty: boolean } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [back, setBack] = useState(false);
+  const [words, setWords] = useState("");
+  const [sort, setSort] = useState<"name" | "size" | "mtime">("name");
+  const [over, setOver] = useState(false);
+  useEffect(() => setWords(""), [root, path]);
   useEffect(() => {
     if (!root && roots.data?.[0]) setRoot(roots.data[0].label);
   }, [roots.data, root]);
@@ -77,6 +85,7 @@ function Panes() {
 
   const upload = async (file: File) => {
     if (!root) return;
+    setBack(false);
     setBusy(t("files.sending", { name: file.name }));
     try {
       let res = await fetch(`/api/files/upload?root=${encodeURIComponent(root)}&path=${encodeURIComponent(join(file.name))}`, {
@@ -109,6 +118,7 @@ function Panes() {
       a.click();
       return;
     }
+    setBack(true);
     setBusy(t("files.receiving", { name }));
     try {
       const res = await fetch(url, { credentials: "same-origin" });
@@ -136,13 +146,13 @@ function Panes() {
 
   if (editing)
     return (
-      <div className="flex h-[70vh] flex-col overflow-hidden rounded-xl border border-ink-700 bg-ink-950/60">
-        <div className="flex items-center gap-2 border-b border-ink-800 px-3 py-2 text-sm">
-          <span className="truncate text-ivory-200">
+      <div className="e-chest h-[72vh]">
+        <header className="text-sm">
+          <span className="min-w-0 truncate font-mono text-[13px] text-ivory-100">
             {root}/{editing.path}
           </span>
           <button
-            className="pill-red ml-auto h-8 px-3 text-xs"
+            className="pill-red ml-auto"
             disabled={!editing.dirty || saving}
             onClick={async () => {
               setSaving(true);
@@ -157,10 +167,10 @@ function Panes() {
           >
             {t("files.save")}
           </button>
-          <button className="pill-ghost h-8 px-3 text-xs" onClick={() => (!editing.dirty || confirm(t("files.leave"))) && setEditing(null)}>
+          <button className="pill-ghost" onClick={() => (!editing.dirty || confirm(t("files.leave"))) && setEditing(null)}>
             {t("common.close")}
           </button>
-        </div>
+        </header>
         <div className="min-h-0 flex-1">
           <Suspense fallback={null}>
             <CodeEditor
@@ -175,35 +185,47 @@ function Panes() {
     );
 
   const crumbs = path ? path.split("/") : [];
+  const seek = words.trim().toLowerCase();
+  const items = (list.data?.items ?? [])
+    .filter((it) => it.name.toLowerCase().includes(seek))
+    .sort((a, b) => Number(b.dir) - Number(a.dir) || (sort === "size" ? b.size - a.size : sort === "mtime" ? b.mtime.localeCompare(a.mtime) : 0) || a.name.localeCompare(b.name));
+  const enter = (it: Item) => (it.dir ? (setPath(join(it.name)), setSelected(null)) : setSelected(selected === it.name ? null : it.name));
+  const rename = async (it: Item) => {
+    const n = await askText({ title: t("files.rename"), value: it.name, selectStem: !it.dir });
+    if (n?.trim() && n !== it.name) void op({ op: "rename", path: join(it.name), to: join(n.trim()) });
+  };
+  const remove = (it: Item) => confirm(t("files.deleteConfirm", { name: it.name })) && void op({ op: "delete", path: join(it.name) });
+  const acts = (it: Item): MenuEntry[] => [
+    ...(it.dir ? [{ label: t("eng.file.enter"), icon: "folder" as const, run: () => enter(it) }] : []),
+    ...(!it.dir && TEXT.test(it.name) ? [{ label: t("files.edit"), icon: "note" as const, run: () => void openText(it.name) }] : []),
+    ...(!it.dir ? [{ label: t("files.toPc"), icon: "download" as const, run: () => void download(it.name) }] : []),
+    { label: t("eng.file.path"), icon: "link", run: () => void copyText(`${root}/${join(it.name)}`, t("eng.file.copied")) },
+    { label: t("files.renameShort"), icon: "settings", run: () => void rename(it) },
+    { label: t("common.delete"), icon: "trash", danger: true, run: () => void remove(it) },
+  ];
   return (
     <>
-      {busy && <p className="mb-2 text-sm text-ivory-400">{busy}</p>}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="e-chests">
         {/* Server */}
-        <section className="flex min-h-[460px] flex-col overflow-hidden rounded-xl border border-ink-700 bg-ink-900/40" aria-label={t("files.server")}>
-          <header className="flex flex-wrap items-center gap-2 border-b border-ink-800 px-3 py-2">
-            <select
-              className="field h-8 w-auto py-0 text-sm"
-              value={root ?? ""}
-              onChange={(e) => (setRoot(e.target.value), setPath(""))}
-              aria-label={t("files.root")}
-            >
+        <section className="e-chest" aria-label={t("files.server")}>
+          <header>
+            <select className="field h-10 w-auto py-0 text-sm" value={root ?? ""} onChange={(e) => (setRoot(e.target.value), setPath(""))} aria-label={t("files.root")}>
               {(roots.data ?? []).map((r) => (
                 <option key={r.label}>{r.label}</option>
               ))}
             </select>
-            <nav className="flex min-w-0 flex-1 flex-wrap items-center text-sm text-ivory-400">
-              <button className="hover:text-ivory-100" onClick={() => setPath("")}>
+            <nav className="flex min-w-0 flex-1 flex-wrap items-center text-sm text-ivory-200" aria-label={t("files.server")}>
+              <button className="min-h-10 min-w-6 hover:text-ivory-50" onClick={() => setPath("")}>
                 /
               </button>
               {crumbs.map((c, i) => (
-                <button key={i} className="truncate hover:text-ivory-100" onClick={() => setPath(crumbs.slice(0, i + 1).join("/"))}>
+                <button key={i} className="min-h-10 max-w-full truncate hover:text-ivory-50" onClick={() => setPath(crumbs.slice(0, i + 1).join("/"))}>
                   {c}/
                 </button>
               ))}
             </nav>
             <button
-              className="pill-ghost h-8 px-2 text-xs"
+              className="pill-line"
               onClick={async () => {
                 const n = await askText({ title: t("files.newFolder"), value: "" });
                 if (n?.trim()) void op({ op: "mkdir", path: join(n.trim()) });
@@ -212,82 +234,80 @@ function Panes() {
               + {t("files.folder")}
             </button>
           </header>
-          <ul className="min-h-0 flex-1 overflow-y-auto py-1 text-sm">
+          <div className="flex flex-wrap items-center gap-2 px-3 pt-3">
+            <input className="field h-10 min-w-0 flex-1 basis-40" type="search" value={words} onChange={(e) => setWords(e.target.value)} placeholder={t("eng.file.find")} aria-label={t("eng.file.find")} />
+            <Segmented
+              label={t("eng.file.sort")}
+              value={sort}
+              options={[
+                ["name", t("eng.file.byName")],
+                ["mtime", t("eng.file.byDate")],
+                ["size", t("eng.file.bySize")],
+              ]}
+              onChange={setSort}
+            />
+          </div>
+          <ul className="scrollbar-thin max-h-[60vh] min-h-0 flex-1 overflow-y-auto py-2 text-[15px]">
             {path && (
-              <li>
-                <button className="w-full px-3 py-1.5 text-left text-ivory-400 hover:bg-ink-800/60" onClick={() => setPath(crumbs.slice(0, -1).join("/"))}>
-                  ..
+              <li className="e-file">
+                <button className="flex min-h-11 w-full items-center gap-3 px-4 text-left text-ivory-300" onClick={() => setPath(crumbs.slice(0, -1).join("/"))}>
+                  <Icon name="back" className="size-4" /> {t("eng.file.up")}
                 </button>
               </li>
             )}
-            {(list.data?.items ?? []).map((it) => (
-              <li
-                key={it.name}
-                className={`group flex flex-wrap items-center gap-x-2 px-3 hover:bg-ink-800/60 ${selected === it.name ? "bg-ink-800" : ""}`}
-                onDoubleClick={() => !it.dir && (TEXT.test(it.name) ? void openText(it.name) : void download(it.name))}
-              >
+            {items.map((it) => (
+              <li key={it.name} className="e-file" data-picked={selected === it.name || undefined} onDoubleClick={() => !it.dir && (TEXT.test(it.name) ? void openText(it.name) : void download(it.name))}>
                 {/* One press goes into a folder, or shows what can be done with a file */}
-                <button
-                  className="flex min-h-10 min-w-0 flex-1 items-center gap-2 text-left"
-                  aria-expanded={it.dir ? undefined : selected === it.name}
-                  onClick={() => (it.dir ? (setPath(join(it.name)), setSelected(null)) : setSelected(it.name))}
-                >
-                  <Icon name={it.dir ? "folder" : "file"} className={`size-4 shrink-0 ${it.dir ? "text-ivory-400" : "text-ivory-600"}`} />
-                  <span className="min-w-0 flex-1 truncate text-ivory-200">{it.name}</span>
-                  <span className="num shrink-0 text-xs text-ivory-600">{it.dir ? "" : bytes(it.size)}</span>
-                </button>
-                <span className={`shrink-0 gap-1 group-focus-within:flex group-hover:flex [@media(hover:none)]:flex ${selected === it.name ? "flex" : "hidden"}`}>
-                  {!it.dir && TEXT.test(it.name) && (
-                    <button className="px-2 py-1 text-xs text-ivory-400 hover:text-ivory-100" onClick={() => void openText(it.name)}>
-                      {t("files.edit")}
+                <FileButton it={it} acts={acts} expanded={it.dir ? undefined : selected === it.name} onPress={() => enter(it)} />
+                {selected === it.name && (
+                  <span className="flex flex-wrap gap-2 px-4 pb-3 pl-12">
+                    {TEXT.test(it.name) && (
+                      <button className="pill-line" onClick={() => void openText(it.name)}>
+                        {t("files.edit")}
+                      </button>
+                    )}
+                    <button className="pill-line" onClick={() => void download(it.name)}>
+                      <Icon name="download" className="size-4" /> {t("files.toPc")}
                     </button>
-                  )}
-                  {!it.dir && (
-                    <button className="px-2 py-1 text-xs text-ivory-400 hover:text-ivory-100" onClick={() => void download(it.name)} title={t("files.toPc")} aria-label={t("files.toPc")}>
-                      →
+                    <button className="pill-ghost" onClick={() => void rename(it)}>
+                      {t("files.renameShort")}
                     </button>
-                  )}
-                  <button
-                    className="px-2 py-1 text-xs text-ivory-400 hover:text-ivory-100"
-                    onClick={async () => {
-                      const n = await askText({ title: t("files.rename"), value: it.name, selectStem: !it.dir });
-                      if (n?.trim() && n !== it.name) void op({ op: "rename", path: join(it.name), to: join(n.trim()) });
-                    }}
-                  >
-                    {t("files.renameShort")}
-                  </button>
-                  <button
-                    className="px-2 py-1 text-xs text-crimson-300 hover:text-crimson-200"
-                    aria-label={t("common.delete")}
-                    onClick={() => confirm(t("files.deleteConfirm", { name: it.name })) && void op({ op: "delete", path: join(it.name) })}
-                  >
-                    ×
-                  </button>
-                </span>
+                    <button className="pill-ghost text-crimson-400" onClick={() => remove(it)}>
+                      {t("common.delete")}
+                    </button>
+                  </span>
+                )}
               </li>
             ))}
-            {list.isError && <li className="px-3 py-2 text-crimson-300">{(list.error as Error).message}</li>}
+            {list.data && !items.length && <li className="px-4 py-3 text-ivory-300">{t(seek ? "tower.log.none" : "eng.file.empty")}</li>}
+            {list.isError && <li className="px-4 py-3 text-crimson-400">{(list.error as Error).message}</li>}
           </ul>
-          <footer className="border-t border-ink-800 px-3 py-2 text-xs text-ivory-500">{t("files.serverHint")}</footer>
+          <footer className="border-t-2 border-[#0c0b0d] px-4 py-2.5 text-[13px] text-ivory-300">{t("files.serverHint")}</footer>
         </section>
+
+        <Tube busy={!!busy} back={back} />
 
         {/* This PC */}
         <section
-          className="flex min-h-[460px] flex-col overflow-hidden rounded-xl border border-ink-700 bg-ink-900/40"
+          className="e-chest"
+          data-of="pc"
+          data-over={over || undefined}
           aria-label={t("files.pc")}
-          onDragOver={(e) => e.preventDefault()}
+          onDragOver={(e) => (e.preventDefault(), setOver(true))}
+          onDragLeave={() => setOver(false)}
           onDrop={(e) => {
             e.preventDefault();
+            setOver(false);
             for (const f of e.dataTransfer.files) void upload(f);
           }}
         >
-          <header className="flex flex-wrap items-center gap-2 border-b border-ink-800 px-3 py-2">
-            <span className="text-sm text-ivory-200">{t("files.pc")}</span>
-            {local && <span className="truncate text-sm text-ivory-400">{[...localStack.map((h) => h.name), local.name].join("/")}</span>}
-            <span className="ml-auto flex gap-1.5">
+          <header>
+            <span className="title text-[17px] text-ivory-50">{t("files.pc")}</span>
+            {local && <span className="min-w-0 truncate text-sm text-ivory-200">{[...localStack.map((h) => h.name), local.name].join("/")}</span>}
+            <span className="ml-auto flex flex-wrap gap-2">
               {canPickFolder && (
                 <button
-                  className="pill-line h-8 px-3 text-xs"
+                  className="pill-line"
                   onClick={async () => {
                     try {
                       const h = (await (window as unknown as { showDirectoryPicker: (o: object) => Promise<DirHandle> }).showDirectoryPicker({
@@ -303,62 +323,68 @@ function Panes() {
                   {t("files.pickFolder")}
                 </button>
               )}
-              <button className="pill-ghost h-8 px-3 text-xs" onClick={() => fileInput.current?.click()}>
+              <button className="pill-line" onClick={() => fileInput.current?.click()}>
                 {t("files.sendFiles")}
               </button>
               <input ref={fileInput} type="file" multiple hidden onChange={(e) => [...(e.target.files ?? [])].forEach((f) => void upload(f))} />
             </span>
           </header>
           {local ? (
-            <ul className="min-h-0 flex-1 overflow-y-auto py-1 text-sm">
+            <ul className="scrollbar-thin max-h-[60vh] min-h-0 flex-1 overflow-y-auto py-2 text-[15px]">
               {localStack.length > 0 && (
-                <li>
+                <li className="e-file">
                   <button
-                    className="w-full px-3 py-1.5 text-left text-ivory-400 hover:bg-ink-800/60"
+                    className="flex min-h-11 w-full items-center gap-3 px-4 text-left text-ivory-300"
                     onClick={() => {
                       const up = localStack[localStack.length - 1]!;
                       setLocalStack(localStack.slice(0, -1));
                       setLocal(up);
                     }}
                   >
-                    ..
+                    <Icon name="back" className="size-4" /> {t("eng.file.up")}
                   </button>
                 </li>
               )}
               {localItems.map((it) => (
-                <li
-                  key={it.name}
-                  className="group flex items-center gap-2 px-3 py-1.5 hover:bg-ink-800/60"
-                >
-                  <Icon name={it.dir ? "folder" : "file"} className={`size-4 shrink-0 ${it.dir ? "text-ivory-400" : "text-ivory-600"}`} />
+                <li key={it.name} className="e-file flex items-center gap-3 px-4">
+                  <Icon name={it.dir ? "folder" : "file"} className={`size-5 shrink-0 ${it.dir ? "text-ember-400" : "text-ivory-300"}`} />
                   {it.dir ? (
-                    <button className="min-h-8 min-w-0 flex-1 truncate text-left text-ivory-200" onClick={() => (setLocalStack([...localStack, local]), setLocal(it.handle as DirHandle))}>
+                    <button className="min-h-11 min-w-0 flex-1 truncate text-left text-ivory-100" onClick={() => (setLocalStack([...localStack, local]), setLocal(it.handle as DirHandle))}>
                       {it.name}
                     </button>
                   ) : (
-                    <span className="min-w-0 flex-1 truncate text-ivory-200">{it.name}</span>
+                    <span className="min-w-0 flex-1 truncate leading-[2.75rem] text-ivory-100">{it.name}</span>
                   )}
                   {!it.dir && (
-                    <button
-                      className="px-2 py-1 text-xs text-ivory-400 hover:text-ivory-100"
-                      aria-label={t("files.toServer")}
-                      title={t("files.toServer")}
-                      onClick={async () => void upload(await (it.handle as FileSystemFileHandle).getFile())}
-                    >
-                      ←
+                    <button className="link min-h-10 text-[13px]" onClick={async () => void upload(await (it.handle as FileSystemFileHandle).getFile())}>
+                      {t("files.toServer")}
                     </button>
                   )}
                 </li>
               ))}
             </ul>
           ) : (
-            <div className="grid flex-1 place-items-center p-6 text-center text-sm text-ivory-500">
-              <p className="max-w-[40ch]">{canPickFolder ? t("files.pcLead") : t("files.pcLeadNoPicker")}</p>
-            </div>
+            <button className="grid flex-1 place-items-center p-6 text-center text-[15px] leading-relaxed text-ivory-200" onClick={() => fileInput.current?.click()}>
+              <span className="max-w-[40ch]">{canPickFolder ? t("files.pcLead") : t("files.pcLeadNoPicker")}</span>
+            </button>
           )}
-          <footer className="border-t border-ink-800 px-3 py-2 text-xs text-ivory-500">{t("files.dropHint")}</footer>
+          <footer className="border-t-2 border-[#0c0b0d] px-4 py-2.5 text-[13px] text-ivory-300" role="status">
+            {busy ? <b className="text-ivory-50">{busy}</b> : t("files.dropHint")}
+          </footer>
         </section>
       </div>
     </>
+  );
+}
+
+function FileButton({ it, acts, expanded, onPress }: { it: Item; acts: (it: Item) => MenuEntry[]; expanded?: boolean; onPress: () => void }) {
+  const day = new Date(it.mtime);
+  return (
+    <button className="flex min-h-11 w-full min-w-0 items-center gap-3 px-4 text-left" aria-expanded={expanded} onClick={onPress} {...useMenu(() => acts(it), it.name)}>
+      <Icon name={it.dir ? "folder" : "file"} className={`size-5 shrink-0 ${it.dir ? "text-ember-400" : "text-ivory-300"}`} />
+      <span className={`min-w-0 flex-1 truncate ${it.dir ? "font-medium text-ivory-50" : "text-ivory-100"}`}>{it.name}</span>
+      {!Number.isNaN(day.getTime()) && <span className="num shrink-0 text-[13px] text-ivory-400 max-sm:hidden">{day.toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>}
+      <span className="num w-16 shrink-0 text-right text-[13px] text-ivory-300">{it.dir ? "" : bytes(it.size)}</span>
+    </button>
   );
 }

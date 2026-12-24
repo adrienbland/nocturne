@@ -6,14 +6,17 @@ import { useLightsSave, useLightsState } from "../components/lights/query";
 import { AdminBar, useAdmin } from "../components/server/admin";
 import { KeyboardSetup } from "../components/server/KeyboardSetup";
 import { Confirm, StateDot, useAgo, useSend } from "../components/server/kit";
-import { Group, LoadError, PageHeader, SectionTitle, Skeleton, Switch, SwitchRow } from "../components/ui";
+import { NightBand } from "../components/server/engine/Cells";
+import { Organ } from "../components/server/engine/Organ";
+import { EngineInk } from "../components/server/engine/pieces";
+import { usePresent } from "../components/server/engine/present";
+import { LoadError, PageHeader, SectionTitle, Skeleton, Switch, SwitchRow } from "../components/ui";
 import { useT, type MessageKey } from "../i18n";
 import { api } from "../lib/api";
 
-const SCENES: LightScene[] = ["typing", "focus", "build", "alert", "deadline", "games", "realm", "mood"];
-
 export function LightsPage() {
   const t = useT();
+  usePresent();
   const q = useLightsState(5000);
   const save = useLightsSave();
   const [pairing, setPairing] = useState(false);
@@ -36,24 +39,27 @@ export function LightsPage() {
   const pcs = q.data?.outputs.filter((o) => o.kind === "pc") ?? [];
   return (
     <>
+      <EngineInk />
       <PageHeader title={t("nav.lights")} lead={t("lights.lead")} />
       <AdminBar />
-      <section className="mb-10">
+      <section className="mb-14">
+        {s && <Organ scenes={s.scenes} now={q.data?.scene ?? null} onSee={(x) => see.mutate(x)} onTurn={(x, v) => save.mutate({ scenes: { [x]: v } })} />}
         <div ref={place} style={{ minHeight: away ? tall.current : undefined }}>
           {/* Lit while it is out of sight: it comes along, small, in a corner. */}
           <div className={away ? "panel animate-sheet-in fixed bottom-24 right-4 z-30 w-[min(26rem,calc(100vw-2rem))] !bg-ink-950 p-3 shadow-2xl lg:bottom-6" : "panel p-3 sm:p-6"}>
             <LitKeyboard label={t("lights.preview")} onLit={setLit} />
           </div>
         </div>
-        <p className="mt-3 text-[13px] text-ivory-400" role="status">
+        <p className="mt-3 text-[14px] text-ivory-200" role="status">
           {q.data?.scene ? t("lights.now", { s: t(`lights.scene.${q.data.scene}`) }) : t(lit ? "lights.trying" : "lights.nowNone")}
         </p>
+        <p className="mt-1 max-w-[64ch] text-[13px] leading-relaxed text-ivory-300">{t("lights.whatLead")}</p>
       </section>
       {!q.data || !s ? (
         <Skeleton className="h-72" />
       ) : (
-        <>
-          <section className="mb-10">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-x-14 gap-y-12 lg:grid-cols-2">
+          <section>
             <SectionTitle
               action={
                 <button className={pcs.length ? "pill-line" : "pill-red"} onClick={() => setPairing(true)}>
@@ -70,31 +76,23 @@ export function LightsPage() {
               ))}
             </ul>
           </section>
-          <Group title={t("lights.what")} lead={t("lights.whatLead")}>
-            {SCENES.map((x) => (
-              <div key={x} className="row flex items-center gap-1">
-                <div className="min-w-0 flex-1">
-                  <SwitchRow label={t(`lights.scene.${x}`)} hint={t(`lights.scene.${x}.hint`)} checked={s.scenes[x]} onChange={(v) => save.mutate({ scenes: { [x]: v } })} />
-                </div>
-                <button className="pill-ghost shrink-0" aria-label={t("lights.seeScene", { s: t(`lights.scene.${x}`) })} onClick={() => see.mutate(x)}>
-                  {t("lights.see")}
-                </button>
-              </div>
-            ))}
-          </Group>
-          <Group title={t("lights.how")}>
+          <section>
+            <SectionTitle>{t("lights.how")}</SectionTitle>
             <Brightness value={s.brightness} onChange={(brightness) => save.mutate({ brightness })} />
             <SwitchRow label={t("lights.quiet")} hint={t("lights.quietHint")} checked={s.quiet.on} onChange={(on) => save.mutate({ quiet: { ...s.quiet, on } })} />
             {s.quiet.on && (
-              <div className="flex flex-wrap items-center gap-3 pb-2 text-sm text-ivory-300">
-                {t("lights.from")}
-                <input type="time" className="field w-auto" aria-label={t("lights.from")} value={s.quiet.from} onChange={(e) => e.target.value && save.mutate({ quiet: { ...s.quiet, from: e.target.value } })} />
-                {t("lights.to")}
-                <input type="time" className="field w-auto" aria-label={t("lights.to")} value={s.quiet.to} onChange={(e) => e.target.value && save.mutate({ quiet: { ...s.quiet, to: e.target.value } })} />
-              </div>
+              <>
+                <NightBand from={s.quiet.from} to={s.quiet.to} on disabled={false} onChange={(from, to) => save.mutate({ quiet: { ...s.quiet, from, to } })} />
+                <div className="mt-4 flex flex-wrap items-center gap-3 text-sm text-ivory-300">
+                  {t("lights.from")}
+                  <input type="time" className="field w-auto" aria-label={t("lights.from")} value={s.quiet.from} onChange={(e) => e.target.value && save.mutate({ quiet: { ...s.quiet, from: e.target.value } })} />
+                  {t("lights.to")}
+                  <input type="time" className="field w-auto" aria-label={t("lights.to")} value={s.quiet.to} onChange={(e) => e.target.value && save.mutate({ quiet: { ...s.quiet, to: e.target.value } })} />
+                </div>
+              </>
             )}
-          </Group>
-        </>
+          </section>
+        </div>
       )}
       {pairing && <Pair onClose={() => setPairing(false)} />}
     </>
