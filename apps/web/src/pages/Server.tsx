@@ -2,6 +2,8 @@ import { lazy, Suspense, useEffect, type ComponentType } from "react";
 import { useLocation, useSearch } from "wouter";
 import { currentItem } from "../components/nav";
 import { AdminBar } from "../components/server/admin";
+import { EngineInk } from "../components/server/engine/pieces";
+import { usePresent } from "../components/server/engine/present";
 import { PageHeader, Skeleton, Tabs } from "../components/ui";
 import { useT, type MessageKey } from "../i18n";
 
@@ -122,6 +124,7 @@ function Loaded({ view: View, tucked }: { view: ComponentType; tucked?: boolean 
 
 export function ServerPage() {
   const t = useT();
+  usePresent();
   const [loc, go] = useLocation();
   const asked = new URLSearchParams(useSearch()).get("t");
   const old = loc === "/server" && asked ? OLD[asked] : undefined;
@@ -133,6 +136,7 @@ export function ServerPage() {
   const tab = page.tabs.find(([id]) => id === asked) ?? page.tabs[0]!;
   return (
     <>
+      <EngineInk />
       <PageHeader title={t(item?.label ?? "nav.pulse")} lead={t(page.lead)} />
       {page.tabs.length > 1 && (
         <Tabs label={t(item?.label ?? "nav.pulse")} value={tab[0]} options={page.tabs.map(([id, label]) => [id, t(label)])} onChange={(id) => go(`${loc}?t=${id}`)} />
