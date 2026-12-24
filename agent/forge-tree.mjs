@@ -9,8 +9,10 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 let ctx;
+let repoNames;
 let ROOT;
-export function init(c) {
+export function init(c, o) {
+  repoNames = o.repoNames;
   ctx = c;
   ROOT = c.env.AGENT_MIRRORS || join(homedir(), ".cache", "nocturne", "gh-mirrors");
   fetched.clear();
@@ -216,6 +218,48 @@ async function diff(b, hash, path) {
   return { text: r.stdout.slice(0, DIFF_MAX), cut: r.stdout.length > DIFF_MAX };
 }
 
+/* ── The year, over every repository ── */
+
+/** The author's own commits, wherever they are named; what is put aside is not one. */
+async function own(repo, since, format) {
+  const emails = [...new Set(lines((await ctx.git(repo, ["config", "--get-all", "user.email"])).stdout))];
+  const r = await ctx.git(repo, ["log", "--exclude=refs/stash", "--all", "-F", ...emails.map((e) => `--author=<${e}>`), `--since=${since}`, "--date=short", `--format=${format}`], { maxBuffer: 60_000_000 });
+  return r.ok ? lines(r.stdout) : [];
+}
+const YEAR = 366 * 86_400_000;
+/** Commits a day, by repository. */
+export async function calendar() {
+  const since = new Date(Date.now() - YEAR).toISOString();
+  const repos = {};
+  await Promise.all(
+    repoNames().map(async (repo) => {
+      const days = {};
+      for (const d of await own(repo, since, "%ad")) days[d] = (days[d] ?? 0) + 1;
+      if (Object.keys(days).length) repos[repo] = days;
+    }),
+  );
+  return { repos };
+}
+const DAY_MAX = 300;
+/** The commits of one day of the calendar, the last first. Counted by the same date as there. */
+async function day(date) {
+  const at = /^\d{4}-\d\d-\d\d$/.test(date ?? "") ? Date.parse(`${date}T00:00:00Z`) : NaN;
+  if (Number.isNaN(at)) throw bad("Date refusée.");
+  // A commit is recorded the day it is written, or later when it was moved: never before.
+  const since = new Date(at - 86_400_000).toISOString();
+  const all = await Promise.all(
+    repoNames().map(async (repo) =>
+      (await own(repo, since, `%ad${US}%h${US}%aI${US}%s`))
+        .filter((l) => l.startsWith(date))
+        .map((l) => {
+          const [, h, at, ...s] = l.split(US);
+          return { repo, h, at, s: s.join(US).slice(0, 300) };
+        }),
+    ),
+  );
+  return all.flat().sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, DAY_MAX);
+}
+
 /* ── Routes ── */
 
 /** Shared with the Forgejo of forge-tools.mjs, which brings `b.env`. */
@@ -226,7 +270,9 @@ export async function answer(what, b) {
   return undefined;
 }
 export async function handle(method, p, q) {
-  if (method !== "GET" || !p.startsWith("history")) return undefined;
+  if (method !== "GET") return undefined;
+  if (p === "day") return day(q.date);
+  if (!p.startsWith("history")) return undefined;
   if (q.kind !== "local" && q.kind !== "github") throw bad("Demande refusée.");
   return answer(p.replace("history", "tree"), q);
 }

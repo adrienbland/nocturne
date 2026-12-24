@@ -1,4 +1,4 @@
-import type { GitTreeAnswer, GitTreeCommitDetail, GitTreeKind } from "@nocturne/shared";
+import type { GitDayCommit, GitTreeAnswer, GitTreeCommitDetail, GitTreeKind } from "@nocturne/shared";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { Forgejo } from "../services/forge-forgejo.js";
 import { filePath, query, type ForgeKit } from "./forge-kit.js";
@@ -36,4 +36,14 @@ export function registerForgeTreeRoutes({ hub, fail, needAgent }: ForgeKit) {
   app.get("/api/forge/tree/diff", { schema: { querystring: query({ ...which, hash, path: filePath }, ["kind", "name", "hash"]) } }, async (req: Req, reply) =>
     hub.needAdmin(req, reply) ? undefined : ask<{ text: string; cut: boolean }>(reply, "-diff", req.query),
   );
+
+  // What was committed on one day of the calendar, in every repository.
+  app.get<{ Querystring: { date: string } }>("/api/forge/day", { schema: { querystring: query({ date: { type: "string", pattern: "^\\d{4}-\\d\\d-\\d\\d$" } }, ["date"]) } }, async (req, reply) => {
+    if (needAgent(reply)) return;
+    try {
+      return await agent!.get<GitDayCommit[]>("/forge/day", { date: req.query.date });
+    } catch (e) {
+      return fail(reply, e);
+    }
+  });
 }

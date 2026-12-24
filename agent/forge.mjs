@@ -52,7 +52,7 @@ export function init(c) {
   gitMore.init(c);
   github.init(c);
   pictures.init(c, { ownRepo, repoNames });
-  trees.init(c);
+  trees.init(c, { repoNames });
   for (const f of readdirSync(join(S.dir, "previews")).filter((x) => x.endsWith(".json"))) {
     try {
       const e = JSON.parse(readFileSync(join(S.dir, "previews", f), "utf8"));

@@ -108,13 +108,17 @@ test("one part of a file at a time, and only the part that was seen", async () =
 });
 
 test("stashes: put aside, looked at, taken back; a list that moved is refused", async () => {
+  write("neuf.txt", "neuf");
   await git("stash", { message: "essai" });
+  assert.ok(!existsSync(join(DEV, "app", "neuf.txt")), "a new file is put aside too");
   const [s] = (await state()).stashes;
   assert.match(s.subject, /essai/);
   assert.match((await get("git-stash", { repo: "app", ref: s.ref })).text, /\+DEUX/);
   await assert.rejects(git("stash-pop", { stash: s.ref, hash: "0".repeat(40) }), /vient de changer/);
   await git("stash-pop", { stash: s.ref, hash: s.hash });
   assert.match(read("a.txt"), /DEUX/);
+  assert.equal(read("neuf.txt"), "neuf");
+  sh("app", "clean", "-fq");
   sh("app", "checkout", "-q", "--", "a.txt");
 });
 

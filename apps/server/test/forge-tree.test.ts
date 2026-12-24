@@ -11,7 +11,7 @@ import type { GitTreePage, GitTreeCommitDetail } from "@nocturne/shared";
 /** agent/forge-tree.mjs on temporary repositories: here, and through a pretend Forgejo. */
 const load = (f: string) => import(new URL(`../../../agent/${f}`, import.meta.url).href);
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const mod: any = await load("forge.mjs");
+const [mod, tree]: any[] = await Promise.all([load("forge.mjs"), load("forge-tree.mjs")]);
 
 class Bad extends Error {
   constructor(
@@ -140,4 +140,18 @@ test("a Forgejo repository is read without being cloned in the dev folder, its t
   assert.equal(grep(join(base, "mirrors")), false);
   assert.match(((await post("tree-diff", { hash: second })) as { text: string }).text, /Deuxième/);
   await assert.rejects(post("tree", { name: "../app" }), /refusé/);
+});
+
+test("the calendar and one of its days: the author's commits, not what is put aside", async () => {
+  const day = (await tree.calendar()) as { repos: Record<string, Record<string, number>> };
+  // Everything above is dated 2023: the year is empty until today's commit.
+  assert.deepEqual(day.repos, {});
+  const now = Math.floor(Date.now() / 1000);
+  execFileSync("git", ["commit", "-qm", "Aujourd'hui", "--allow-empty"], { cwd: join(DEV, "app"), env: { ...env, GIT_AUTHOR_DATE: `${now} +0000`, GIT_COMMITTER_DATE: `${now} +0000` } });
+  execFileSync("git", ["commit", "-qm", "Un autre", "--allow-empty", "--author=Bo <bo@example.com>"], { cwd: join(DEV, "app"), env });
+  const today = new Date(now * 1000).toISOString().slice(0, 10);
+  assert.deepEqual((await tree.calendar()).repos, { app: { [today]: 1 } });
+  assert.deepEqual((await get<{ repo: string; s: string }[]>("day", { date: today })).map((c) => [c.repo, c.s]), [["app", "Aujourd'hui"]]);
+  assert.equal((await get<unknown[]>("day", { date: "2023-11-14" })).length, 4);
+  await assert.rejects(get("day", { date: "hier" }), /Date/);
 });

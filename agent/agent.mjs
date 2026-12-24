@@ -14,7 +14,7 @@ import { WebSocketServer } from "ws";
 import * as containers from "./containers.mjs";
 import * as docker from "./docker.mjs";
 import * as forge from "./forge.mjs";
-import { githubMirror } from "./forge-tree.mjs";
+import { calendar, githubMirror } from "./forge-tree.mjs";
 import * as host from "./host.mjs";
 import * as keyboard from "./keyboard.mjs";
 import * as lab from "./lab.mjs";
@@ -267,21 +267,6 @@ async function gitAction(name, b) {
   }
 }
 
-/** Commits per day over a year, all repositories, by the configured author. */
-async function heatmap() {
-  const since = new Date(Date.now() - 366 * 86400_000).toISOString().slice(0, 10);
-  const list = await repos();
-  const days = {};
-  await Promise.all(
-    list.map(async (r) => {
-      const email = (await git(r.name, ["config", "user.email"])).stdout.trim();
-      const res = await git(r.name, ["log", "--all", `--since=${since}`, "--format=%ad", "--date=short", ...(email ? [`--author=${email}`] : [])]);
-      for (const d of res.stdout.split("\n").filter(Boolean)) days[d] = (days[d] ?? 0) + 1;
-    }),
-  );
-  return days;
-}
-
 /* ── GitHub (gh, logged in as this user) ── */
 
 /* Every branch of a GitHub repository, without cloning it into the dev folder: from its mirror. */
@@ -465,7 +450,7 @@ const server = createServer(async (req, res) => {
     if (req.method === "GET") {
       if (p === "/metrics") return send(200, await metrics());
       if (p === "/git/repos") return send(200, await repos());
-      if (p === "/git/heatmap") return send(200, await heatmap());
+      if (p === "/git/heatmap") return send(200, await calendar());
       let m;
       if ((m = /^\/git\/([\w.-]+)\/status$/.exec(p))) return send(200, await repoStatus(m[1]));
       if ((m = /^\/git\/([\w.-]+)\/log$/.exec(p))) return send(200, await repoLog(m[1], Number(q.n) || 300));

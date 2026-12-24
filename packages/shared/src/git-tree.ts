@@ -67,3 +67,15 @@ export interface GitTreeCommitDetail {
   /** The first tag that holds it. */
   tag: string | null;
 }
+
+/** GET /api/git/heatmap: one's own commits of the year, by repository then by day ("2026-02-28"). */
+export interface GitCalendar {
+  repos: Record<string, Record<string, number>>;
+}
+/** GET /api/forge/day: one commit of a day of the calendar. */
+export interface GitDayCommit {
+  repo: string;
+  h: string;
+  at: string;
+  s: string;
+}

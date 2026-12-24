@@ -313,7 +313,8 @@ async function action(b) {
     case "tag-push":
       return g(["push", remote(), `refs/tags/${ref(b.name)}`], NET);
     case "stash":
-      return g(["stash", "push", "-u", ...(b.message?.trim() ? ["-m", b.message.trim().slice(0, 200)] : [])]);
+      // Git clears the new files with a pattern of its own, that a literal reading leaves in place.
+      return g(["--no-literal-pathspecs", "stash", "push", "-u", ...(b.message?.trim() ? ["-m", b.message.trim().slice(0, 200)] : [])]);
     case "stash-apply":
     case "stash-pop":
     case "stash-drop":
