@@ -7,5 +7,5 @@ const listeners = new Set<() => void>();
 export const show = (o: Overlay) => ((now = o), listeners.forEach((l) => l()));
 export const shown = () => now;
 export const useShown = () => useSyncExternalStore((l) => (listeners.add(l), () => listeners.delete(l)), () => now);
-/** The night's page, from any moon of the app. */
+/** The moon's observatory, from any moon of the app. */
 export const openNight = () => show({ kind: "night" });

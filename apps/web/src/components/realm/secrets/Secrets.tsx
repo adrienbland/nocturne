@@ -16,7 +16,7 @@ import { keepTab } from "./tab";
 import { trail } from "./trail";
 import { hush, whisper } from "./whisper";
 
-const NightPage = lazy(() => import("./NightPage").then((m) => ({ default: m.NightPage })));
+const Observatory = lazy(() => import("../moon/Observatory").then((m) => ({ default: m.Observatory })));
 const Prop = lazy(() => import("./Prop").then((m) => ({ default: m.Prop })));
 
 /** Everything hidden, mounted once by Realm.tsx: it listens, and draws nothing until it is found. */
@@ -45,7 +45,7 @@ export function Secrets() {
       {shown?.kind === "coffin" && <Coffin onOpen={() => show(null)} />}
       <Suspense fallback={null}>
         {shown?.kind === "prop" && <Prop art={shown.art} />}
-        {shown?.kind === "night" && <NightPage onClose={() => show(null)} />}
+        {shown?.kind === "night" && <Observatory onClose={() => show(null)} />}
       </Suspense>
       <Whisper />
     </>

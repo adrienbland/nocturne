@@ -4,7 +4,7 @@ import { moonPhase, moonPhaseName } from "../../../lib/moon";
 import { PhaseDisc } from "../../MoonRing";
 import { openNight } from "./overlays";
 
-/** Tonight's moon in the top bar: it opens the night's page. On a phone it is in the menu of the tools, and on the home page. */
+/** Tonight's moon in the top bar: it opens her observatory. On a phone it is in the menu of the tools, and on the home page. */
 export function MoonButton() {
   const t = useT();
   const [phase, setPhase] = useState(moonPhase);

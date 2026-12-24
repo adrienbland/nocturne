@@ -42,3 +42,671 @@
   pointer-events: none;
   opacity: 0;
 }
+
+/* ── Her observatory ── */
+.obs {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #0b0b0d;
+  color: rgb(var(--ivory-200));
+  outline: none;
+}
+.obs-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+  overflow: hidden;
+  isolation: isolate;
+}
+.obs-sky,
+.obs-ground {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+}
+.obs-ground {
+  overflow: hidden;
+  pointer-events: none;
+}
+.obs-land {
+  position: absolute;
+  top: 0;
+  left: calc(50% - 530px);
+  width: 2800px;
+  will-change: transform;
+}
+@media (min-width: 1000px) {
+  /* The citadel stands under her, a little aside. */
+  .obs-land {
+    left: calc(27% - 480px);
+  }
+}
+.obs-earth {
+  height: 1100px;
+  margin-top: -230px;
+  background: linear-gradient(transparent, #0b0b0d 215px);
+}
+.obs-moon {
+  position: absolute;
+  z-index: -1;
+  width: 0;
+  height: 0;
+}
+.obs-moon > .moon-host {
+  transform: translate(-50%, -50%);
+}
+.obs-names {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.obs-names span {
+  position: absolute;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 1;
+  color: #fffaf0;
+  text-shadow:
+    0 0 3px #0b0b0d,
+    0 0 3px #0b0b0d,
+    0 0 6px #0b0b0d;
+}
+.obs-names .is-sea {
+  font-style: italic;
+  font-size: 13px;
+}
+.obs-names .is-crater::before {
+  content: "";
+  position: absolute;
+  left: -9px;
+  top: calc(50% - 2px);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #ff6b7b;
+}
+.obs-bar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: calc(0.9rem + env(safe-area-inset-top)) 1.1rem 0;
+}
+.obs-bar > :first-child {
+  flex: 1;
+}
+.obs-where {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.obs-where label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 15px;
+}
+.obs-where select {
+  width: 11rem;
+}
+.obs-own {
+  display: flex;
+  gap: 0.4rem;
+}
+.obs-own input {
+  width: 6.5rem;
+}
+.obs-words {
+  position: relative;
+  padding: 0 1.1rem;
+}
+.obs-when {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.obs-when::first-letter {
+  text-transform: uppercase;
+}
+.obs-name {
+  margin-top: 0.3rem;
+  font-size: clamp(2.6rem, 4.9vw, 5.2rem);
+  line-height: 0.94;
+  color: rgb(var(--ivory-50));
+  text-wrap: balance;
+  animation: obs-name 0.42s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes obs-name {
+  from {
+    clip-path: inset(0 -5% 100% -5%);
+    transform: translateY(0.35em);
+  }
+  to {
+    clip-path: inset(-10% -5% -20% -5%);
+  }
+}
+.obs-mood {
+  margin-top: 0.9rem;
+  max-width: 36ch;
+  font-size: clamp(1.1rem, 1.6vw, 1.4rem);
+  line-height: 1.38;
+}
+.obs-facts {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: start;
+  gap: 0.9rem 2.2rem;
+  margin-top: 1.4rem;
+}
+.obs-facts dt {
+  font-size: 14px;
+  color: rgb(var(--ivory-300));
+}
+.obs-facts dd.title {
+  font-size: 1.3rem;
+  color: rgb(var(--ivory-50));
+  font-variant-numeric: tabular-nums;
+}
+.obs-facts .obs-more {
+  font-size: 14px;
+  color: rgb(var(--ivory-300));
+}
+.obs-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1.2rem;
+  margin-top: 1.1rem;
+  min-height: 2.5rem;
+}
+.obs-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 2.5rem;
+  font-size: 15px;
+  color: rgb(var(--ivory-300));
+  transition: color 0.16s;
+}
+.obs-toggle i {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px #8c877e;
+  transition: box-shadow 0.18s;
+}
+.obs-toggle:hover {
+  color: rgb(var(--ivory-50));
+}
+.obs-toggle[aria-checked="true"] {
+  color: rgb(var(--ivory-50));
+}
+.obs-toggle[aria-checked="true"] i {
+  box-shadow: inset 0 0 0 8px #f2ede3;
+}
+.obs-foot {
+  position: relative;
+  margin-top: auto;
+  padding: 1.2rem 0 0.8rem;
+  background: linear-gradient(transparent, rgb(11 11 13 / 0.72) 70%);
+}
+.obs-next {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.4rem;
+  padding: 0 0.6rem;
+}
+.obs-event {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.45rem 0.7rem 0.45rem 0.5rem;
+  border-radius: 4px;
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.25;
+  color: rgb(var(--ivory-300));
+  font-variant-numeric: tabular-nums;
+  transition:
+    background 0.16s,
+    color 0.16s;
+}
+.obs-event b {
+  display: block;
+  font-weight: 600;
+  color: rgb(var(--ivory-100));
+}
+.obs-event:hover {
+  background: rgb(243 237 227 / 0.1);
+  color: rgb(var(--ivory-100));
+}
+.obs-event:active {
+  background: rgb(243 237 227 / 0.17);
+}
+.obs-disc {
+  width: 30px;
+  flex: none;
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.obs-event:hover .obs-disc {
+  transform: scale(1.18) rotate(-8deg);
+}
+.obs-disc circle {
+  fill: #121216;
+  stroke: #6d6d77;
+}
+.obs-disc path {
+  fill: var(--lit, #ece5d8);
+}
+.obs-date {
+  height: 1.3rem;
+  background: none;
+  color: rgb(var(--ivory-300));
+  color-scheme: dark;
+  outline-offset: 4px;
+}
+.obs-hours {
+  position: relative;
+  height: 132px;
+  margin: 0.4rem 1.1rem 0;
+  cursor: ew-resize;
+  touch-action: pan-y;
+  user-select: none;
+}
+.obs-hours path {
+  fill: none;
+}
+.obs-hours .night {
+  stroke: rgb(120 126 150 / 0.26);
+}
+.obs-hours .dusk {
+  stroke: rgb(120 126 150 / 0.2);
+}
+.obs-hours .light {
+  stroke: rgb(242 237 227 / 0.24);
+}
+.obs-hours .moon {
+  stroke: #f2ede3;
+  stroke-width: 1.8;
+}
+.obs-hours .sun {
+  stroke: #e8a868;
+  stroke-width: 1.2;
+  stroke-dasharray: 1 4;
+  stroke-linecap: round;
+}
+.obs-hours .ground {
+  stroke: rgb(242 237 227 / 0.45);
+}
+.obs-hours .now {
+  stroke: #ff6b7b;
+  stroke-dasharray: 2 3;
+}
+.obs-hours text {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.obs-hours .is-moon {
+  stroke: #f2ede3;
+}
+.obs-hours .is-moon text {
+  fill: #f2ede3;
+  stroke: none;
+}
+.obs-hours .is-sun {
+  stroke: #e8a868;
+}
+.obs-hours .is-sun text {
+  fill: #e8b783;
+  stroke: none;
+}
+.obs-hours .hand path {
+  stroke: #d7263d;
+  stroke-width: 2;
+}
+.obs-hours .hand circle {
+  fill: #f2ede3;
+  stroke: #d7263d;
+  stroke-width: 2;
+  transition: r 0.16s;
+}
+.obs-hours:hover .hand circle {
+  r: 8.5px;
+}
+.obs-ribbon {
+  position: relative;
+  height: 128px;
+  margin-top: 0.3rem;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+}
+.obs-ribbon.is-held {
+  cursor: grabbing;
+}
+.obs-ribbon canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.obs-hand {
+  position: absolute;
+  left: calc(50% - 1px);
+  top: 0;
+  width: 2px;
+  height: 16px;
+  background: #d7263d;
+}
+.obs-hours:focus-visible,
+.obs-ribbon:focus-visible {
+  outline: 2px solid #f2ede3;
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+.obs-clock {
+  padding: 0.3rem 1.1rem 0;
+  font-size: 14px;
+  color: rgb(var(--ivory-300));
+}
+.obs-in {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 3.5rem 1.1rem calc(3.5rem + env(safe-area-inset-bottom));
+}
+.obs-nights {
+  display: grid;
+  align-items: center;
+  gap: 1.6rem;
+}
+.obs-wheel {
+  width: min(100%, 36rem);
+  margin: 0 auto;
+  cursor: pointer;
+  border-radius: 50%;
+}
+.obs-wheel g[class^="night-"] {
+  animation: obs-night 0.34s ease-out backwards;
+}
+@keyframes obs-night {
+  from {
+    opacity: 0;
+  }
+}
+.obs-wheel .wedge {
+  fill: rgb(243 237 227 / 0.1);
+}
+.obs-wheel .ring {
+  fill: none;
+  stroke: #45444c;
+  stroke-width: 0.8;
+}
+.obs-wheel .ring.is-far {
+  stroke-dasharray: 0.8 5;
+  stroke: #858079;
+}
+.obs-wheel .disc {
+  fill: #17171b;
+  stroke: #6d6d77;
+}
+.obs-wheel .is-today .disc {
+  stroke: #ff6b7b;
+  stroke-width: 2.2;
+}
+.obs-wheel .lit {
+  fill: #ece5d8;
+}
+.obs-wheel .night-next {
+  opacity: 0.42;
+}
+.obs-wheel path.contracts {
+  stroke: #ee4a60;
+  stroke-width: 1.7;
+}
+.obs-wheel path.focus {
+  stroke: #e8c98d;
+  stroke-width: 1.5;
+}
+.obs-wheel circle.habits {
+  fill: #cfd6ea;
+}
+.obs-wheel path.none {
+  stroke: #6d6d77;
+}
+.obs-wheel text {
+  fill: rgb(var(--ivory-50));
+}
+.obs-wheel .big {
+  font-size: 42px;
+  font-weight: 700;
+}
+.obs-wheel .small {
+  font-size: 14px;
+  fill: rgb(var(--ivory-300));
+}
+.obs-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem 2.2rem;
+  margin-top: 1.2rem;
+}
+.obs-legend dt {
+  font-size: 14px;
+  color: rgb(var(--ivory-300));
+}
+.obs-legend dt::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  height: 10px;
+  margin-right: 0.5rem;
+  background: repeating-linear-gradient(90deg, var(--k) 0 2px, transparent 2px 4px);
+}
+.obs-legend .contracts {
+  --k: #ee4a60;
+}
+.obs-legend .focus {
+  --k: #e8c98d;
+}
+.obs-legend .habits dt::before {
+  background: radial-gradient(circle, #cfd6ea 2px, transparent 2.5px) 0 0 / 7px 10px;
+}
+.obs-legend dd {
+  font-size: 1.5rem;
+  color: rgb(var(--ivory-50));
+}
+@media (max-width: 999px) {
+  /* The ribbon comes under her: her face changes while the nights go by. */
+  .obs-words,
+  .obs-foot {
+    display: contents;
+  }
+  .obs-sky,
+  .obs-ground {
+    height: 600px;
+    mask-image: linear-gradient(#000 70%, transparent);
+  }
+  .obs-when,
+  .obs-name,
+  .obs-mood,
+  .obs-facts,
+  .obs-tools {
+    margin-inline: 1.1rem;
+  }
+  .obs-ribbon {
+    order: 1;
+    margin-top: 0.8rem;
+  }
+  .obs-hours {
+    order: 2;
+  }
+  .obs-mood {
+    order: 3;
+  }
+  .obs-facts {
+    order: 4;
+  }
+  .obs-tools {
+    order: 5;
+  }
+  .obs-next {
+    order: 6;
+    margin-top: 1rem;
+  }
+  .obs-clock {
+    order: 7;
+  }
+  .obs-facts {
+    gap: 0.9rem 1.2rem;
+    justify-content: space-between;
+  }
+  .obs-where-word {
+    display: none;
+  }
+  .obs-where select {
+    width: 8.6rem;
+  }
+  .obs-where {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .obs-bar {
+    align-items: flex-start;
+    gap: 0.6rem;
+  }
+  .obs-bar > :first-child {
+    padding-top: 0.5rem;
+  }
+  .obs-event {
+    flex: 1 1 calc(50% - 0.4rem);
+  }
+}
+@media (min-width: 1000px) {
+  .obs-bar,
+  .obs-clock {
+    padding-inline: 2.5rem;
+  }
+  .obs-words {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    width: 42%;
+    margin: clamp(0.5rem, 3.5vh, 3rem) 4% 0 auto;
+    padding: 0;
+  }
+  /* Her name takes one line or two: what is under it does not move. */
+  .obs-facts {
+    margin-top: auto;
+  }
+  .obs-next {
+    justify-content: center;
+    padding: 0 2rem;
+  }
+  .obs-hours {
+    margin-inline: 2.5rem;
+  }
+  .obs-in {
+    padding-inline: 2.5rem;
+  }
+  .obs-nights {
+    grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+    gap: 4rem;
+  }
+}
+
+/* ── What the night has counted ── */
+.night-dial .ring {
+  fill: none;
+  stroke: #54545d;
+  stroke-width: 0.7;
+}
+.night-tides .disc {
+  fill: #17171b;
+  stroke: #54545d;
+}
+.night-tides .lit {
+  fill: #e6dfd2;
+}
+.night-counted {
+  display: grid;
+  gap: 2.5rem;
+  margin-top: 1.4rem;
+}
+.night-dial {
+  width: min(100%, 24rem);
+  margin: 1rem auto 0;
+}
+.night-dial .ring.is-far {
+  stroke-dasharray: 0.8 5;
+  stroke: #858079;
+}
+.night-dial .hatch {
+  stroke: #6d6d77;
+  stroke-width: 0.7;
+}
+.night-dial .sheaf {
+  fill: none;
+  stroke: #dcd5c7;
+  stroke-width: 1.25;
+}
+.night-dial .sheaf.is-best {
+  stroke: #ee4a60;
+}
+.night-dial .none {
+  fill: #6d6d77;
+}
+.night-dial .hub {
+  fill: #17171b;
+  stroke: #54545d;
+}
+.night-dial .hub-lit {
+  fill: #e6dfd2;
+}
+.night-dial text,
+.night-tides text {
+  fill: rgb(var(--ivory-400));
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.night-tides {
+  width: 100%;
+  margin-top: 1rem;
+}
+.night-tides .water {
+  stroke: #cfc9bf;
+  stroke-width: 1.7;
+}
+.night-tides .is-best .water {
+  stroke: #ee4a60;
+}
+.night-tides .is-best text {
+  fill: rgb(var(--ivory-50));
+  font-weight: 600;
+}
+.night-tides .ground {
+  stroke: #858079;
+  stroke-width: 0.8;
+}
+.night-lines {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem 1.2rem;
+  margin-top: 2.6rem;
+  padding-top: 1.8rem;
+  border-top: 1px solid rgb(243 237 227 / 0.14);
+}
+@media (min-width: 900px) {
+  .night-lines {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.8rem 2rem;
+  }
+  .night-counted {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+    gap: 4rem;
+    align-items: end;
+  }
+}
