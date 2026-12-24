@@ -11,6 +11,7 @@ import { Gates } from "./engine/Gates";
 import { NetMap } from "./engine/NetMap";
 import { Web } from "./engine/Web";
 import { clock, dayClock, useAgo } from "./kit";
+import { lng } from "./engine/lng";
 
 /** A ranked list: the name, its count, a bar for the eye. */
 function Ranked({ title, rows, mono }: { title: string; rows: Count[]; mono?: boolean }) {
@@ -28,7 +29,7 @@ function Ranked({ title, rows, mono }: { title: string; rows: Count[]; mono?: bo
             <span className="flex h-1.5 w-20 justify-end" aria-hidden="true">
               <span className="bg-ivory-300/80" style={{ width: `${(r.count / max) * 100}%` }} />
             </span>
-            <span className="num w-12 text-right text-ivory-400">{r.count.toLocaleString()}</span>
+            <span className="num w-12 text-right text-ivory-400">{r.count.toLocaleString(lng())}</span>
           </li>
         ))}
       </ol>
@@ -55,13 +56,13 @@ export function TrafficView() {
       <div className="mb-8 flex flex-wrap items-end gap-x-12 gap-y-6">
         <Stat size="lg" value={serious} tone={serious ? "late" : undefined} etched={!serious} label={t(serious > 1 ? "server.n.seriousN" : "server.n.serious1")} />
         <Stat value={n.alerts.length - serious} label={t("server.n.minor")} />
-        <Stat value={n.hours.reduce((a, h) => a + h.events, 0).toLocaleString()} label={t("server.n.seen")} />
+        <Stat value={n.hours.reduce((a, h) => a + h.events, 0).toLocaleString(lng())} label={t("server.n.seen")} />
       </div>
       <NetMap n={n} />
       <p className="mt-2 max-w-[64ch] text-[13px] leading-relaxed text-ivory-500">{t("eng.net.how")}</p>
       <div className="mt-14 grid gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
       <figure>
-        <Bars label={t("server.n.hours")} say={(v) => v.toLocaleString()} height={170} points={n.hours.map((h) => ({ at: clock(h.at), v: h.events, bad: h.alerts > 0, note: h.alerts ? t("tower.net.alerts", { n: h.alerts }) : undefined }))} />
+        <Bars label={t("server.n.hours")} say={(v) => v.toLocaleString(lng())} height={170} points={n.hours.map((h) => ({ at: clock(h.at), v: h.events, bad: h.alerts > 0, note: h.alerts ? t("tower.net.alerts", { n: h.alerts }) : undefined }))} />
         <figcaption className="mt-1 text-right text-xs text-ivory-500">{n.last && t("server.n.last", { t: ago(n.last) })}</figcaption>
       </figure>
         <Tongues rows={n.protocols} />
@@ -114,7 +115,7 @@ function Tongues({ rows }: { rows: Count[] }) {
       <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-[14px] text-ivory-300">
         {rows.map((r) => (
           <li key={r.name}>
-            <span className="font-semibold uppercase text-ivory-50">{r.name}</span> <span className="num">{((r.count / all) * 100).toLocaleString(undefined, { maximumFractionDigits: r.count / all < 0.05 ? 1 : 0 })} %</span>
+            <span className="font-semibold uppercase text-ivory-50">{r.name}</span> <span className="num">{((r.count / all) * 100).toLocaleString(lng(), { maximumFractionDigits: r.count / all < 0.05 ? 1 : 0 })} %</span>
           </li>
         ))}
       </ul>
@@ -149,7 +150,7 @@ export function PotView() {
   return (
     <>
       <div className="mb-10 flex flex-wrap items-end gap-x-12 gap-y-6">
-        <Stat size="lg" value={h.total.toLocaleString()} label={t("server.p.visits")} />
+        <Stat size="lg" value={h.total.toLocaleString(lng())} label={t("server.p.visits")} />
         <Stat value={h.ips.length >= 12 ? "12+" : h.ips.length} label={t("server.p.ips")} />
         <Stat value={h.sessions.filter((s) => s.inside).length} label={t("server.p.inside")} />
       </div>

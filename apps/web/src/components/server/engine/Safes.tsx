@@ -9,6 +9,7 @@ import { sparks } from "../../realm/air/touch";
 import { bytes } from "../admin";
 import { clock } from "../kit";
 import { BRASS, IRON, Rivet } from "./pieces";
+import { lng } from "./lng";
 
 /*
  * The wall of the safes: one for each of the last fourteen nights. Shut with its seal, everything chosen
@@ -78,7 +79,7 @@ function Safe({ n, at, open, busy, onPick, label: t }: { n: Night; at: string | 
   const [hold] = useState(() => Math.floor(Math.random() * 60));
   const empty = n.state === "none" || n.state === "tonight" || n.state === "old";
   return (
-    <button type="button" className="e-safe" data-state={n.state} data-night={n.day} data-open={open || undefined} aria-pressed={open} disabled={!n.list.length} onClick={onPick} title={said} aria-label={`${n.date.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}: ${said}`} style={{ "--turn": `${hold}deg` } as CSSProperties}>
+    <button type="button" className="e-safe" data-state={n.state} data-night={n.day} data-open={open || undefined} aria-pressed={open} disabled={!n.list.length} onClick={onPick} title={said} aria-label={`${n.date.toLocaleDateString(lng(), { weekday: "long", day: "numeric", month: "long" })}: ${said}`} style={{ "--turn": `${hold}deg` } as CSSProperties}>
       <svg viewBox="0 0 120 120" aria-hidden="true">
         <rect x="2" y="2" width="116" height="116" rx="4" fill="url(#e-iron)" stroke={IRON.line} strokeWidth="2.500" />
         <path d="M4 5H116" stroke={IRON.lit} strokeWidth="1.500" />
@@ -125,7 +126,7 @@ function Safe({ n, at, open, busy, onPick, label: t }: { n: Night; at: string | 
         )}
       </svg>
       <span className="e-safe-day">
-        <span className="figure">{n.date.getDate()}</span> {n.date.toLocaleDateString(undefined, { weekday: "short" })}
+        <span className="figure">{n.date.getDate()}</span> {n.date.toLocaleDateString(lng(), { weekday: "short" })}
       </span>
       <span className="e-safe-say num">{busy ? t("eng.safe.busy") : n.list.length ? (added ? `+${bytes(added)}` : clock(n.list[0]!.at)) : n.state === "tonight" ? (at ?? "–") : n.state === "none" ? t("tower.nocopy") : "–"}</span>
     </button>

@@ -15,6 +15,7 @@ import { Piston, Tank } from "./engine/pieces";
 import { useGameNames, useHeeds } from "./engine/watch";
 import type { HubEvent } from "./Events";
 import { clock, useAgo } from "./kit";
+import { lng } from "./engine/lng";
 
 /** The server's pulse: the great dial of the day, what needs a hand, who works, the disks, the last two hours. */
 
@@ -179,7 +180,7 @@ function Busy() {
                   <Logo kind="app" name={g?.name ?? x.name} hint={x.name} size={26} />
                 </Piston>
                 <span className="mt-2 block truncate text-[13.5px] text-ivory-300 group-hover:text-ivory-50">{g?.name ?? x.name}</span>
-                <span className="num block text-[15px] font-semibold text-ivory-50">{by === "mem" ? bytes(x.v) : `${(x.v * 100).toLocaleString(undefined, { maximumFractionDigits: 1 })} %`}</span>
+                <span className="num block text-[15px] font-semibold text-ivory-50">{by === "mem" ? bytes(x.v) : `${(x.v * 100).toLocaleString(lng(), { maximumFractionDigits: 1 })} %`}</span>
               </Link>
             </li>
           );

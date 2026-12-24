@@ -12,6 +12,7 @@ import { useDigits, useOpened, WindowArt } from "./engine/Facade";
 import { useAdmin } from "./admin";
 import { Day, Scroll, Stamp } from "./engine/Scroll";
 import { clock, useSend } from "./kit";
+import { lng } from "./engine/lng";
 
 /* ── App portals ────────────────────────────────────────── */
 
@@ -37,13 +38,13 @@ const FIELDS: [keyof Portal, MessageKey, string][] = [
 function UptimeStrip({ u }: { u?: PortalUptime }) {
   const t = useT();
   if (!u || u.share === null) return null;
-  const pc = (v: number) => (v === 1 ? "100" : (Math.floor(v * 1000) / 10).toLocaleString());
+  const pc = (v: number) => (v === 1 ? "100" : (Math.floor(v * 1000) / 10).toLocaleString(lng()));
   return (
     <span className="mx-auto mt-2 flex h-3 w-full max-w-28 items-end gap-px" role="img" aria-label={t("watch.uptime", { n: pc(u.share) })} title={t("watch.uptime", { n: pc(u.share) })}>
       {u.days.map((d) => (
         <span
           key={d.date}
-          title={d.ok === null ? t("watch.uptimeNone") : t("watch.uptimeDay", { d: new Date(`${d.date}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" }), n: pc(d.ok) })}
+          title={d.ok === null ? t("watch.uptimeNone") : t("watch.uptimeDay", { d: new Date(`${d.date}T12:00:00`).toLocaleDateString(lng(), { day: "numeric", month: "short" }), n: pc(d.ok) })}
           className={`h-full flex-1 rounded-[1px] ${d.ok === null ? "bg-ivory-100/[.08]" : d.ok >= 0.995 ? "bg-ivory-300/80" : d.ok >= 0.95 ? "bg-ember-400" : "bg-crimson-500"}`}
         />
       ))}
@@ -126,7 +127,7 @@ export function AppsView() {
       )}
       {q.data.length > 0 && !groups.size && <p className="voice pb-10 text-lg text-ivory-300">{t("tower.log.none")}</p>}
       {groups.size > 0 && (
-        <div className="e-facade">
+        <div className="e-facade night">
           {!seek && usual.length > 0 && (
             <section className="e-storey" style={{ "--n": 9 } as CSSProperties}>
               <div className="e-storey-name">
@@ -266,7 +267,7 @@ export function AuditView() {
           {[...days].map(([day, rows]) => (
             <Day key={day} at={rows[0]!.at}>
               {rows.map((r, i) => (
-                <li key={i} className="e-line" data-bad={bad(r.action) || undefined}>
+                <li key={i} className="e-entry" data-bad={bad(r.action) || undefined}>
                   <span className="num text-sm text-ivory-400">{clock(r.at)}</span>
                   <Stamp type={r.action} tone={bad(r.action) ? "error" : "info"} />
                   <span className="flex min-w-0 flex-wrap items-baseline gap-x-3">

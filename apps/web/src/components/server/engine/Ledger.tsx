@@ -9,6 +9,7 @@ import { FlipList } from "../../ui";
 import { bytes } from "../admin";
 import { Tick, tone } from "../docker/common";
 import { StateDot, useAgo } from "../kit";
+import { lng } from "./lng";
 
 /** The same containers as a book that sorts itself: who takes most, who has just moved, who is oldest. */
 type Key = "name" | "cpu" | "mem" | "net" | "since";
@@ -78,7 +79,7 @@ function Line({ c, s, label, by, wide, max, picked, onPick, onOpen, menu }: { c:
     const v = k === "net" ? s.rx + s.tx : s[k];
     return (
       <>
-        <span className="num">{k === "cpu" ? `${(v * 100).toLocaleString(undefined, { maximumFractionDigits: 1 })} %` : bytes(v)}</span>
+        <span className="num">{k === "cpu" ? `${(v * 100).toLocaleString(lng(), { maximumFractionDigits: 1 })} %` : bytes(v)}</span>
         <span className="e-led-bar" style={{ transform: `scaleX(${Math.max(0.01, v / max[k])})` }} aria-hidden="true" />
       </>
     );

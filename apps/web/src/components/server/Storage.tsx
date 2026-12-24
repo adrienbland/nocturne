@@ -10,6 +10,7 @@ import { Dialog, Empty, Field, FlipList, LoadError, SectionTitle, Skeleton } fro
 import { bytes, useAdmin } from "./admin";
 import { Pail } from "./engine/Facade";
 import { Confirm, useSend } from "./kit";
+import { lng } from "./engine/lng";
 
 /** The home S3: one bucket per use, each opened by its own key. */
 export function StorageView() {
@@ -70,7 +71,7 @@ export function StorageView() {
                   </p>
                   <p className="text-[13px] leading-snug text-ivory-300">
                     {b.backups ? t("watch.s3.backups") : b.maxBytes ? "" : t("eng.s3.noMax")}
-                    {b.objects > 0 && <span className="num block">{t("eng.s3.files", { n: b.objects.toLocaleString() })}</span>}
+                    {b.objects > 0 && <span className="num block">{t("eng.s3.files", { n: b.objects.toLocaleString(lng()) })}</span>}
                     {b.keys.length > 0 && <span className="block truncate">{t("watch.s3.key", { k: b.keys.map((k) => k.name).join(", ") })}</span>}
                   </p>
                 </div>

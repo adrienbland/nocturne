@@ -7,6 +7,7 @@ import { Curve, Strips, type Point } from "../charts";
 import { Link } from "wouter";
 import { Tank } from "./engine/pieces";
 import { Empty, LoadError, SectionTitle, Segmented, Skeleton, Stat } from "../ui";
+import { lng } from "./engine/lng";
 
 /** The machine over time: load, heat, disks filling up, battery wearing out. */
 
@@ -29,8 +30,8 @@ export function HistoryView() {
   const h = q.data;
   const when = (iso: string) =>
     range === "90d"
-      ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" })
-      : new Date(iso).toLocaleString(undefined, { ...(range === "7d" ? { weekday: "short" } : {}), hour: "2-digit", minute: "2-digit" });
+      ? new Date(iso).toLocaleDateString(lng(), { day: "numeric", month: "short" })
+      : new Date(iso).toLocaleString(lng(), { ...(range === "7d" ? { weekday: "short" } : {}), hour: "2-digit", minute: "2-digit" });
   const last = h.battery.at(-1);
   // The highest moments, each a way into the register of that day.
   const peaks = MEASURES.filter(([m]) => m === "cpu" || m === "mem" || m === "cpuTemp").flatMap(([m, label]) => {
@@ -70,7 +71,7 @@ export function HistoryView() {
                 <p key={x.m} className="text-[15px] text-ivory-200">
                   {t(x.label)} <b className={`num ${x.hot ? "text-crimson-400" : "text-ivory-50"}`}>{x.said}</b>,{" "}
                   <Link className="link" href={`/server/log?day=${new Date(x.at).toLocaleDateString("sv")}`} title={t("eng.hist.log")}>
-                    {new Date(x.at).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" })}
+                    {new Date(x.at).toLocaleString(lng(), { weekday: "short", hour: "2-digit", minute: "2-digit" })}
                   </Link>
                 </p>
               ))}
@@ -117,7 +118,7 @@ export function HistoryView() {
   );
 }
 
-const dayName = (d: string) => new Date(`${d}T12:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+const dayName = (d: string) => new Date(`${d}T12:00`).toLocaleDateString(lng(), { day: "numeric", month: "short" });
 /** The days measured, then a month at the same pace, dashed. */
 function ahead(d: HostHistory["disks"][number]): Point[] {
   const past: Point[] = d.days.map((x) => ({ at: dayName(x.date), v: x.use }));
@@ -127,7 +128,7 @@ function ahead(d: HostHistory["disks"][number]): Point[] {
   for (let i = 1; i <= n; i++) {
     const day = new Date(`${from.date}T12:00`);
     day.setDate(day.getDate() + i);
-    past.push({ at: day.toLocaleDateString(undefined, { day: "numeric", month: "short" }), v: Math.min(1, from.use + ((1 - from.use) * i) / Math.max(1, d.fullIn)), expected: true });
+    past.push({ at: day.toLocaleDateString(lng(), { day: "numeric", month: "short" }), v: Math.min(1, from.use + ((1 - from.use) * i) / Math.max(1, d.fullIn)), expected: true });
   }
   return past;
 }

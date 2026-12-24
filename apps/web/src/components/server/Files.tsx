@@ -8,6 +8,7 @@ import { Segmented } from "../ui";
 import { Tube } from "./engine/Cabinet";
 import { Icon } from "../Icon";
 import { AdminGate, bytes } from "./admin";
+import { lng } from "./engine/lng";
 
 const CodeEditor = lazy(() => import("../code/Editor").then((m) => ({ default: m.CodeEditor })));
 
@@ -208,7 +209,7 @@ function Panes() {
       <div className="e-chests">
         {/* Server */}
         <section className="e-chest" aria-label={t("files.server")}>
-          <header>
+          <header className="night">
             <select className="field h-10 w-auto py-0 text-sm" value={root ?? ""} onChange={(e) => (setRoot(e.target.value), setPath(""))} aria-label={t("files.root")}>
               {(roots.data ?? []).map((r) => (
                 <option key={r.label}>{r.label}</option>
@@ -301,7 +302,7 @@ function Panes() {
             for (const f of e.dataTransfer.files) void upload(f);
           }}
         >
-          <header>
+          <header className="night">
             <span className="title text-[17px] text-ivory-50">{t("files.pc")}</span>
             {local && <span className="min-w-0 truncate text-sm text-ivory-200">{[...localStack.map((h) => h.name), local.name].join("/")}</span>}
             <span className="ml-auto flex flex-wrap gap-2">
@@ -383,7 +384,7 @@ function FileButton({ it, acts, expanded, onPress }: { it: Item; acts: (it: Item
     <button className="flex min-h-11 w-full min-w-0 items-center gap-3 px-4 text-left" aria-expanded={expanded} onClick={onPress} {...useMenu(() => acts(it), it.name)}>
       <Icon name={it.dir ? "folder" : "file"} className={`size-5 shrink-0 ${it.dir ? "text-ember-400" : "text-ivory-300"}`} />
       <span className={`min-w-0 flex-1 truncate ${it.dir ? "font-medium text-ivory-50" : "text-ivory-100"}`}>{it.name}</span>
-      {!Number.isNaN(day.getTime()) && <span className="num shrink-0 text-[13px] text-ivory-400 max-sm:hidden">{day.toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>}
+      {!Number.isNaN(day.getTime()) && <span className="num shrink-0 text-[13px] text-ivory-400 max-sm:hidden">{day.toLocaleDateString(lng(), { day: "numeric", month: "short" })}</span>}
       <span className="num w-16 shrink-0 text-right text-[13px] text-ivory-300">{it.dir ? "" : bytes(it.size)}</span>
     </button>
   );

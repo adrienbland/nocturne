@@ -7,7 +7,7 @@ export function Cabinet({ state, title, keys, end, children }: { state: keyof ty
   const t = useT();
   return (
     <div className="e-cab">
-      <div className="e-cab-bar">
+      <div className="e-cab-bar night">
         <span className="e-cab-lamp" data-state={state} role="img" aria-label={t(SAID[state])} title={t(SAID[state])} />
         <div className={`min-w-0 flex-1 ${keys ? "e-cab-keys" : ""}`}>{title}</div>
         {end && <div className="ml-auto flex flex-wrap items-center gap-2">{end}</div>}

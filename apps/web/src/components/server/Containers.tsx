@@ -16,6 +16,7 @@ import { Heeds } from "./engine/Heeds";
 import { Ledger } from "./engine/Ledger";
 import { useGameNames, useSick } from "./engine/watch";
 import { Jobs } from "./kit";
+import { lng } from "./engine/lng";
 
 const LOOK = "nocturne.server.hall";
 const ICON: Partial<Record<Action, "play" | "refresh" | "stop" | "bolt">> = { start: "play", unpause: "play", restart: "refresh", stop: "stop", crash: "bolt" };
@@ -94,7 +95,7 @@ export function ContainersView() {
         <div className="flex flex-wrap items-end gap-x-7 gap-y-5 sm:gap-x-10">
           <Stat size="lg" value={on} unit={`/ ${mine.length}`} label={t("server.c.running")} />
           <Stat value={mem === null ? "–" : bytes(mem)} label={t("server.c.mem")} />
-          <Stat value={cpu === null ? "–" : (cpu * 1).toLocaleString(undefined, { maximumFractionDigits: 1 })} label={t("server.c.cpu")} />
+          <Stat value={cpu === null ? "–" : (cpu * 1).toLocaleString(lng(), { maximumFractionDigits: 1 })} label={t("server.c.cpu")} />
           <p className="w-full max-w-[58ch] text-[13.5px] leading-relaxed text-ivory-400">{t(matchMedia("(hover: hover)").matches ? "eng.hall.how" : "eng.hall.touch")}</p>
         </div>
         {ill.length > 0 && (

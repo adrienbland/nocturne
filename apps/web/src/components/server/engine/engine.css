@@ -610,7 +610,7 @@
   color: #b9b2a6;
 }
 :root[data-theme="ivory"] .e-net > h3 {
-  color: rgb(var(--ivory-300));
+  color: #554c41;
 }
 .e-net-field {
   position: absolute;
@@ -1542,7 +1542,7 @@
   gap: 0.75rem;
   padding-bottom: 0.25rem;
 }
-.e-line {
+.e-entry {
   position: relative;
   display: grid;
   grid-template-columns: 2.9rem 30px minmax(0, 1fr);
@@ -1553,14 +1553,14 @@
   border-radius: 6px;
   transition: background-color 0.15s;
 }
-.e-line + .e-line::before {
+.e-entry + .e-entry::before {
   content: "";
   position: absolute;
   inset: 0 0.5rem auto 3.4rem;
   height: 1px;
   background: rgb(90 66 28 / 0.2);
 }
-.e-line[data-bad] {
+.e-entry[data-bad] {
   background: rgb(168 24 48 / 0.09);
 }
 .e-stamp {
@@ -1606,10 +1606,10 @@
   clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 50%, 100% 100%, 0 100%);
 }
 @media (hover: hover) {
-  .e-line:hover {
+  .e-entry:hover {
     background: rgb(120 92 40 / 0.13);
   }
-  .e-line[data-bad]:hover {
+  .e-entry[data-bad]:hover {
     background: rgb(168 24 48 / 0.16);
   }
 }

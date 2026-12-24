@@ -6,6 +6,7 @@ import { Icon, type IconName } from "../../Icon";
 import { WheelArt } from "../../rooms/wheels";
 import { BRASS } from "./pieces";
 import { Switch } from "../../ui";
+import { lng } from "./lng";
 
 /** The automations as mechanisms: what sets off, a wheel, what is done. And the desk of push-buttons. */
 
@@ -116,15 +117,15 @@ export function Rail({ list, onPick }: { list: Run[]; onPick: (id: string) => vo
   const days = Array.from({ length: 7 }, (_, i) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + i + 1));
   const word = (d: Date) => {
     const n = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86_400_000);
-    return `${n === 0 ? t("eng.rail.today") : n === 1 ? t("eng.rail.tomorrow") : d.toLocaleDateString(undefined, { weekday: "long" })} ${d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`;
+    return `${n === 0 ? t("eng.rail.today") : n === 1 ? t("eng.rail.tomorrow") : d.toLocaleDateString(lng(), { weekday: "long" })} ${d.toLocaleTimeString(lng(), { hour: "2-digit", minute: "2-digit" })}`;
   };
   return (
     <section className="mb-14">
       <h2 className="title mb-5 text-[21px] text-ivory-50">{t("eng.rail")}</h2>
-      <div className="e-rail night" aria-hidden="true">
+      <div className="e-rail" aria-hidden="true">
         {days.map((d) => (
           <span key={d.getTime()} className="e-rail-day" style={{ left: `${x(d)}%` }}>
-            {d.toLocaleDateString(undefined, { weekday: "short" })}
+            {d.toLocaleDateString(lng(), { weekday: "short" })}
           </span>
         ))}
         {list.map((r) => (

@@ -7,6 +7,7 @@ import type { HubEvent } from "../Events";
 import { clock } from "../kit";
 import type { Pulse } from "../Pulse";
 import { BRASS } from "./pieces";
+import { lng } from "./lng";
 
 /*
  * The great dial. A day goes once round it, noon at the top; the crimson hand is now. Each stroke of the
@@ -147,7 +148,7 @@ export function MainDial({ p, day, events, small }: { p: Pulse; day?: HostHistor
         {word ? (
           <p className={`max-w-[15rem] text-[13px] leading-snug max-sm:max-w-[9.500rem] ${word.level === "error" ? "text-crimson-400" : "text-ember-400"}`}>{word.title}</p>
         ) : (
-          <p className="num text-[13px] text-ivory-300 sm:text-[15px]">{seen ? t("srv.cpu") : t("eng.dial.cores", { n: p.cpu.cores, l: p.load[0]?.toLocaleString(undefined, { maximumFractionDigits: 1 }) ?? "?" })}</p>
+          <p className="num text-[13px] text-ivory-300 sm:text-[15px]">{seen ? t("srv.cpu") : t("eng.dial.cores", { n: p.cpu.cores, l: p.load[0]?.toLocaleString(lng(), { maximumFractionDigits: 1 }) ?? "?" })}</p>
         )}
         {!small && <div className="mt-4 flex justify-center gap-5">{three}</div>}
       </div>

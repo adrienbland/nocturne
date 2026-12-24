@@ -4,6 +4,7 @@ import { Link } from "wouter";
 import { useT } from "../../i18n";
 import { api, ApiError } from "../../lib/api";
 import { Empty } from "../ui";
+import { lng } from "./engine/lng";
 
 /** The admin mode: a fresh two-step code opens the sensitive tools for the chosen time, 12 hours by default. */
 
@@ -128,8 +129,8 @@ export function AdminGate({ children }: { children: ReactNode }) {
 /** "12 Go", "1,4 To". */
 export function bytes(n: number | null | undefined) {
   if (n == null || !Number.isFinite(n)) return "—";
-  const u = ["o", "Ko", "Mo", "Go", "To"];
+  const u = lng() === "fr-FR" ? ["o", "Ko", "Mo", "Go", "To"] : ["B", "KB", "MB", "GB", "TB"];
   let i = 0;
   while (n >= 1024 && i < u.length - 1) ((n /= 1024), i++);
-  return `${n.toLocaleString(undefined, { maximumFractionDigits: n < 10 ? 1 : 0 })} ${u[i]}`;
+  return `${n.toLocaleString(lng(), { maximumFractionDigits: n < 10 ? 1 : 0 })} ${u[i]}`;
 }

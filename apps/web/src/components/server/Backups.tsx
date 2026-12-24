@@ -10,6 +10,7 @@ import { Dialog, LoadError, SectionTitle, Skeleton, Switch, SwitchRow } from "..
 import { bytes, useAdmin } from "./admin";
 import { type Night, nights, Safes } from "./engine/Safes";
 import { clock, dayClock, Jobs, StateDot, useAgo, useSend } from "./kit";
+import { lng } from "./engine/lng";
 
 /** Encrypted copies on the S3 storage: what is copied, when, and how to get something back. */
 
@@ -170,7 +171,7 @@ function Held({ night, items, missing, onOpen }: { night: Night; items: BackupIt
   const added = night.list.reduce((a, s) => a + (s.added ?? 0), 0);
   return (
     <section className="paper mt-3 px-5 py-5 sm:px-8" aria-live="polite">
-      <h2 className="title text-[21px] text-ivory-50 first-letter:uppercase">{night.date.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</h2>
+      <h2 className="title text-[21px] text-ivory-50 first-letter:uppercase">{night.date.toLocaleDateString(lng(), { weekday: "long", day: "numeric", month: "long" })}</h2>
       <p className="num mt-1 text-[14px] text-ivory-400">
         {t("eng.safe.holds", { n: night.list.length, s: bytes(total) })}
         {added > 0 && `, ${t("eng.safe.added", { s: bytes(added) })}`}
@@ -186,7 +187,7 @@ function Held({ night, items, missing, onOpen }: { night: Night; items: BackupIt
                   <span className="block truncate text-[15px] text-ivory-100 group-hover:text-ivory-50">{i ? short(i) : s.path.replace("/data/", "")}</span>
                   <span className="num block text-[13px] text-ivory-400">
                     {clock(s.at)}
-                    {s.files !== null && `, ${t("watch.b.files", { n: s.files.toLocaleString(), s: bytes(s.bytes) })}`}
+                    {s.files !== null && `, ${t("watch.b.files", { n: s.files.toLocaleString(lng()), s: bytes(s.bytes) })}`}
                   </span>
                 </span>
                 <span className="link shrink-0 text-[13px]">{t("watch.b.open")}</span>
@@ -269,7 +270,7 @@ function Versions({ items, dir, open, onOpen }: { items: BackupItem[]; dir: stri
                     <li key={s.id} className="flex flex-wrap items-center gap-x-5 gap-y-1 py-1.5 text-sm">
                       <span className="num w-40 text-ivory-200">{dayClock(s.at)}</span>
                       <span className="num flex-1 text-ivory-400">
-                        {s.files !== null && t("watch.b.files", { n: s.files.toLocaleString(), s: bytes(s.bytes) })}
+                        {s.files !== null && t("watch.b.files", { n: s.files.toLocaleString(lng()), s: bytes(s.bytes) })}
                         {s.added !== null && <span className="ml-3 text-ivory-500">{t("watch.b.added", { s: bytes(s.added) })}</span>}
                       </span>
                       <button className="pill-line h-9" onClick={() => onOpen(s)}>

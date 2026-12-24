@@ -11,6 +11,7 @@ import { useLocation, useSearch } from "wouter";
 import { useMarks } from "./engine/marks";
 import { Day, Ribbon, Scroll, Stamp } from "./engine/Scroll";
 import { clock, dayClock } from "./kit";
+import { lng } from "./engine/lng";
 
 export interface HubEvent {
   id: number;
@@ -78,7 +79,7 @@ export function EventsView() {
   const fresh = readTo === null ? 0 : list.filter((e) => e.id > readTo).length;
   const kept = list.find((e) => readTo !== null && e.id <= readTo);
   const keep = (id: number) => (set({ readTo: id }), sound.play("page"));
-  const dayWord = (d: string) => new Date(`${d}T12:00`).toLocaleDateString(undefined, { day: "numeric", month: "long" });
+  const dayWord = (d: string) => new Date(`${d}T12:00`).toLocaleDateString(lng(), { day: "numeric", month: "short" });
   return (
     <>
       {days30 && (
@@ -201,7 +202,7 @@ function Line({ e, lasted, onKeep, onOnly, children }: { e: HubEvent; children: 
   );
   const words = <span className={e.level === "error" ? "font-semibold text-crimson-400" : e.level === "warn" ? "font-medium text-ember-400" : "text-ivory-100"}>{e.title}</span>;
   return (
-    <li className="e-line" data-bad={e.level === "error" || undefined} {...menu}>
+    <li className="e-entry" data-bad={e.level === "error" || undefined} {...menu}>
       <span className="num text-sm text-ivory-400">{clock(e.at)}</span>
       <Stamp type={e.type} tone={e.level} />
       <span className="flex min-w-0 flex-wrap items-baseline gap-x-3 text-[15px]">

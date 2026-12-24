@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { calmMotion } from "../../../lib/transition";
 import { Icon, type IconName } from "../../Icon";
+import { lng } from "./lng";
 
 /** The register is one long sheet between two rollers. What is written on it is ink; what went wrong is wax. */
 export function Scroll({ children }: { children: ReactNode }) {
@@ -21,8 +22,8 @@ export function Day({ at, children }: { at: string; children: ReactNode }) {
       <h3 className="e-day-head">
         <span className="figure text-[44px] leading-none text-ivory-50">{d.getDate()}</span>
         <span className="text-[14px] leading-tight text-ivory-300">
-          <span className="block font-semibold text-ivory-100 first-letter:uppercase">{d.toLocaleDateString(undefined, { weekday: "long" })}</span>
-          {d.toLocaleDateString(undefined, { month: "long" })}
+          <span className="block font-semibold text-ivory-100 first-letter:uppercase">{d.toLocaleDateString(lng(), { weekday: "long" })}</span>
+          {d.toLocaleDateString(lng(), { month: "long" })}
         </span>
       </h3>
       <ul className="min-w-0">{children}</ul>

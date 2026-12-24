@@ -6,6 +6,7 @@ import { api, ApiError } from "../../lib/api";
 import { toast } from "../../lib/menu";
 import { tell } from "../realm/moments";
 import { Dialog } from "../ui";
+import { lng } from "./engine/lng";
 
 /** What the server pages share: dates, colours of state, mutations that say what went wrong, jobs. */
 
@@ -35,8 +36,8 @@ export function useAgo() {
     return `${Math.floor(n as number)} ${u}`;
   };
 }
-export const clock = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-export const dayClock = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+export const clock = (iso: string) => new Date(iso).toLocaleTimeString(lng(), { hour: "2-digit", minute: "2-digit" });
+export const dayClock = (iso: string) => new Date(iso).toLocaleString(lng(), { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 /** Solid when it runs, a ring when it does not, crimson when it is broken. */
 export function StateDot({ tone }: { tone: "on" | "off" | "bad" | "wait" }) {

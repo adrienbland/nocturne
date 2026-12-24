@@ -6,6 +6,7 @@ import { useMinWidth } from "../../../lib/ui";
 import { Icon } from "../../Icon";
 import { BRASS, IRON, Rivet } from "./pieces";
 import { useMarks } from "./marks";
+import { lng } from "./lng";
 
 /*
  * The day on the network, drawn: the devices of the house on the left, the tower in the middle, the
@@ -60,7 +61,7 @@ export function NetMap({ n }: { n: Traffic }) {
         <span className="min-w-0">
           <span className="block truncate font-semibold">{x.name}</span>
           <span className="num block truncate text-[12px] opacity-70">
-            {t("eng.net.links", { n: x.n.toLocaleString() })}
+            {t("eng.net.links", { n: x.n.toLocaleString(lng()) })}
             {x.note && `, ${x.note}`}
           </span>
         </span>
@@ -72,7 +73,7 @@ export function NetMap({ n }: { n: Traffic }) {
       <button type="button" className="e-node" {...on(x.id)} onClick={() => void copyText(x.name, t("eng.net.copied"))} title={x.name}>
         <span className="min-w-0">
           <span className="block truncate">{x.name}</span>
-          <span className="num block text-[12px] opacity-70">{t("eng.net.links", { n: x.n.toLocaleString() })}</span>
+          <span className="num block text-[12px] opacity-70">{t("eng.net.links", { n: x.n.toLocaleString(lng()) })}</span>
         </span>
       </button>
     </li>

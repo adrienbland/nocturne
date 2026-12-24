@@ -12,6 +12,7 @@ import { bytes } from "../admin";
 import { Tick, tone } from "../docker/common";
 import { useAgo } from "../kit";
 import { type Glow, Lantern } from "./pieces";
+import { lng } from "./lng";
 
 /*
  * The hall of the lanterns: one iron beam a group, one lantern a container. The oil is its memory, the
@@ -189,7 +190,7 @@ const Hung = memo(
             )}
           </span>
           <span className="e-hung-name">{label}</span>
-          <span className={`e-hung-say num ${glow === "bad" ? "is-bad" : ""}`}>{glow === "bad" ? (c.health === "unhealthy" ? t("server.c.sick") : t("eng.hall.fell")) : s ? `${bytes(s.mem)}, ${(s.cpu * 100).toLocaleString(undefined, { maximumFractionDigits: s.cpu < 0.1 ? 1 : 0 })} %` : state}</span>
+          <span className={`e-hung-say num ${glow === "bad" ? "is-bad" : ""}`}>{glow === "bad" ? (c.health === "unhealthy" ? t("server.c.sick") : t("eng.hall.fell")) : s ? `${bytes(s.mem)}, ${(s.cpu * 100).toLocaleString(lng(), { maximumFractionDigits: s.cpu < 0.1 ? 1 : 0 })} %` : state}</span>
         </button>
       </li>
     );
