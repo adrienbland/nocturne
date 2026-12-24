@@ -2,9 +2,9 @@ import type { DaysLog, DeadlineItem, HabitItem, RpgStat } from "@nocturne/shared
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Heat } from "../components/charts";
-import { AddContract, ContractRow } from "../components/Contracts";
 import { DeadlineRow, Runway } from "../components/Deadlines";
 import { HabitRow, WeekHeader } from "../components/Habits";
+import { Desk } from "../components/home/Desk";
 import { MonthWall } from "../components/home/MonthWall";
 import { Sheet } from "../components/Overlay";
 import { center, tell } from "../components/realm/moments";
@@ -77,15 +77,14 @@ export function ContractsPage() {
   return (
     <>
       <PageHeader title={t("contracts.title")} lead={t("contracts.lead")} />
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-14 lg:grid-cols-12">
-        <section className="paper -mx-2 px-5 pb-9 pt-7 sm:mx-0 sm:px-9 lg:col-span-7" aria-label={t("today.roll")}>
-          <div className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-            <h2 className="title text-[clamp(1.4rem,2.4vw,1.9rem)] leading-tight">
-              <span className="capitalize-first inline-block">{fmtWeekday(now)}</span> {fmtDayMonth(now)}
-            </h2>
-            <Seals done={doneToday.length} total={open.length + doneToday.length} />
-          </div>
-          <AddContract autoFocus={wideEnough()} />
+      <section aria-label={t("today.roll")}>
+        <div className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+          <h2 className="title text-[clamp(1.4rem,2.4vw,1.9rem)] leading-tight">
+            <span className="capitalize-first inline-block">{fmtWeekday(now)}</span> {fmtDayMonth(now)}
+          </h2>
+          <Seals done={doneToday.length} total={open.length + doneToday.length} />
+        </div>
+        <Desk list={q.data ?? []} autoFocus={wideEnough()}>
           {q.isError ? (
             <div className="mt-4">
               <LoadError onRetry={() => void q.refetch()} />
@@ -94,29 +93,12 @@ export function ContractsPage() {
             <div className="mt-4">
               <ListSkeleton />
             </div>
-          ) : (
-            open.length === 0 && <p className="voice py-9 text-[19px] text-ivory-300">{doneToday.length ? t("contracts.sealAll") : t("contracts.empty")}</p>
-          )}
-          {open.length > 0 && (
-            <FlipList className="mt-3">
-              {open.map((c) => (
-                <ContractRow key={c.id} c={c} />
-              ))}
-            </FlipList>
-          )}
-          {doneToday.length > 0 && (
-            <div className="mt-9">
-              <h3 className="title mb-1 text-[17px] text-ivory-300">{t("contracts.doneToday")}</h3>
-              <FlipList>
-                {doneToday.map((c) => (
-                  <ContractRow key={c.id} c={c} />
-                ))}
-              </FlipList>
-            </div>
-          )}
-        </section>
-        <div className="space-y-12 lg:col-span-5">
-          <section>
+          ) : null}
+        </Desk>
+      </section>
+      <div className="mt-16 grid grid-cols-[minmax(0,1fr)] gap-x-14 gap-y-14 lg:grid-cols-12">
+        <div className="contents">
+          <section className="lg:col-span-7">
             <SectionTitle action={<span className="num text-[13px] text-ivory-400">{t("today.sum", { n: total })}</span>}>{t("today.half")}</SectionTitle>
             <Heat
               className="mt-5"
@@ -126,7 +108,7 @@ export function ContractsPage() {
               say={(v, day) => [v ? t("today.keptN", { n: v }) : t("today.none"), log?.focus[day] && t("today.focusN", { n: log.focus[day] })].filter(Boolean).join(", ")}
             />
           </section>
-          <section>
+          <section className="lg:col-span-5">
             <SectionTitle>{t("contracts.history")}</SectionTitle>
             {past.size > 0 ? (
               <div className="space-y-5">
