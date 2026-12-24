@@ -6,7 +6,7 @@ export const WORLDS = ["circuit", "marcheurs", "labyrinthe", "chasse", "equilibr
 export type WorldId = (typeof WORLDS)[number];
 export const isWorld = (s: string): s is WorldId => (WORLDS as readonly string[]).includes(s);
 /** Worlds without a brain to train: a system to understand, with rules to choose and figures to read. */
-export const SYSTEMS = ["fourmis", "trafic", "epidemie", "evacuation", "marche", "serveur", "reseau", "neurones", "planning", "orbites", "nuee", "sable", "ascenseur", "entrepot"] as const;
+export const SYSTEMS = ["fourmis", "serveur", "epidemie", "reseau", "evacuation", "neurones", "planning", "ascenseur"] as const;
 export type SystemId = (typeof SYSTEMS)[number];
 export const isSystem = (s: string): s is SystemId => (SYSTEMS as readonly string[]).includes(s);
 export type PlaceId = WorldId | SystemId;

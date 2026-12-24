@@ -3,6 +3,14 @@ import { Hide, HIDE_PARAMS } from "./hide";
 import { Village, VILLAGE_PARAMS } from "./village";
 import { Circuit, CIRCUIT_PARAMS } from "./circuit";
 import { readStory, type BrainData, type Engine, type EngineOptions, type ParamDef, type PlaceId, type WorldId } from "./core";
+import { Ants } from "./systems/ants";
+import { Epidemic } from "./systems/epidemic";
+import { Evacuation } from "./systems/evacuation";
+import { Lifts } from "./systems/lifts";
+import { Network } from "./systems/network";
+import { Neurons } from "./systems/neurons";
+import { Planning } from "./systems/planning";
+import { Server } from "./systems/server";
 import { Hunt, HUNT_PARAMS } from "./hunt";
 import { Life, LIFE_PARAMS } from "./life";
 import { Maze, MAZE_PARAMS } from "./maze";
@@ -41,8 +49,22 @@ export function createEngine(world: PlaceId, o: EngineOptions): Engine {
       return new Village(o);
     case "football":
       return new Football(o);
-    default:
-      throw new Error(`no such world: ${world}`);
+    case "fourmis":
+      return new Ants(o);
+    case "epidemie":
+      return new Epidemic(o);
+    case "evacuation":
+      return new Evacuation(o);
+    case "serveur":
+      return new Server(o);
+    case "reseau":
+      return new Network(o);
+    case "neurones":
+      return new Neurons(o);
+    case "planning":
+      return new Planning(o);
+    case "ascenseur":
+      return new Lifts(o);
   }
 }
 

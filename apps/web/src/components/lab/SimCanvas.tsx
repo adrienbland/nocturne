@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { createDrawer, type Drawer } from "./draw";
 import { useT } from "../../i18n";
-import type { WorldId } from "./sim/core";
+import type { PlaceId } from "./sim/core";
 import { type Source } from "./source";
 
 export interface CanvasHandle {
@@ -25,7 +25,7 @@ export function SimCanvas({
   handle,
   onPointer,
 }: {
-  world: WorldId;
+  world: PlaceId;
   source: Source | null;
   mini?: boolean;
   /** One picture only (reduced motion): redrawn when the size or the picture changes. */
