@@ -61,8 +61,8 @@ test("systems: they do what their panel says", () => {
   const lift = (policy: number) => hud(play("ascenseur", 600, { params: { policy, crowd: 40 } })).wait!;
   assert.ok(lift(0) > lift(2) * 1.4, "the sweep beats the order of the calls");
   assert.ok(hud(play("neurones", 25)).exam! > 90, "two crescents are learned");
-  const out = play("evacuation", 120);
-  assert.ok(hud(out).t95! > 10 && out.series.y.inside!.includes(0), "everybody gets out, and the drill starts again");
+  const out = hud(play("evacuation", 120));
+  assert.ok(out.t95! > 10 && out.all! >= out.t95!, "everybody gets out, and the drill starts again");
   assert.ok(hud(play("fourmis", 120, { params: { ground: 0 } })).food! > 100, "food comes home");
 });
 
