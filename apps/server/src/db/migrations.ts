@@ -9,6 +9,7 @@ import { WATCH_SCHEMA } from "./modules/watch.js";
 import { LAB_SCHEMA } from "./modules/lab.js";
 import { LANG_SCHEMA } from "./modules/lang.js";
 import { REALM_SCHEMA } from "./modules/realm.js";
+import { STUDY_SCHEMA } from "./modules/study.js";
 
 /**
  * Ordered schema migrations. `PRAGMA user_version` stores how many have run.
@@ -381,6 +382,8 @@ export const MIGRATIONS: readonly string[] = [
   BUDGET_AUTO_SCHEMA,
   // The game servers: use over time, hours played.
   GAMES_SCHEMA,
+  // The notebook of mistakes.
+  STUDY_SCHEMA,
 ];
 
 export function migrate(db: Database.Database): void {

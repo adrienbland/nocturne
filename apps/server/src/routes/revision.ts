@@ -28,6 +28,7 @@ import { moodleState } from "../services/moodle.js";
 import { listExams } from "./exams.js";
 import { strikeBossSteps } from "./bosses.js";
 import { checkGoal, logReview, setGoal, studyStats } from "../services/study.js";
+import { registerCardRoutes, remember } from "./cards.js";
 import { localDate } from "../lib/time.js";
 
 const getState = <T>(db: Database.Database, key: string): T | null => {
@@ -536,6 +537,8 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
     },
   );
 
+  registerCardRoutes(app, db);
+
   app.get<{ Querystring: { unit?: string; limit?: number } }>("/api/cards/due", async (req) => {
     const now = new Date().toISOString();
     const rows = db
@@ -547,7 +550,9 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
     const total = (
       db.prepare("SELECT COUNT(*) n FROM flashcards WHERE source_note IS NOT NULL AND replace(next_review_at, ' ', 'T') <= ?").get(now) as { n: number }
     ).n;
-    return { cards: rows.map(cardOf), totalDue: total };
+    // Under each answer, when the card would come back.
+    const back = (c: Card) => [1, 3, 4, 5].map((g) => (g < 3 ? 0 : sm2(c, g).intervalDays));
+    return { cards: rows.map(cardOf).map((c) => ({ ...c, returns: back(c) })), totalDue: total };
   });
 
   app.post<{ Params: { id: string }; Body: { grade: number } }>(
@@ -558,6 +563,7 @@ export function registerRevisionRoutes(app: FastifyInstance, config: AppConfig, 
       if (!r) return reply.code(404).send({ error: "Card not found." });
       const c = cardOf(r);
       const next = sm2(c, req.body.grade);
+      remember(r);
       db.prepare("UPDATE flashcards SET ease_factor = ?, interval_days = ?, repetitions = ?, next_review_at = ? WHERE id = ?").run(
         next.ease,
         next.intervalDays,
