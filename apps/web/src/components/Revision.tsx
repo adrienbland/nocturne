@@ -599,7 +599,14 @@ export function Quiz({ unitId, questions, owners, onEnd }: { unitId: string; que
     picked === "ok" || (!multi && picked && correct(picked)) ? "right" : multi && forgot && sel.length && sel.every(correct) ? "partial" : "wrong";
   return (
     <div className="max-w-[68ch]">
-      <Keys onDigit={(n) => !picked && q.type !== "open" && q.type !== "match" && choices[n - 1] && answer(choices[n - 1]!)} onEnter={() => (picked ? next() : multi && sel.length ? validate() : undefined)} />
+      <Keys
+        onDigit={(n) => {
+          if (picked || q.type === "match") return;
+          if (q.type !== "open") return void (choices[n - 1] && answer(choices[n - 1]!));
+          if (shown && n < 3) (setPicked(n === 1 ? "ok" : "ko"), mark(n === 1));
+        }}
+        onEnter={() => (picked ? next() : q.type === "open" ? setShown(true) : multi && sel.length ? validate() : undefined)}
+      />
       <div className="mb-7 flex items-center gap-4">
         <Meter value={i / questions.length} label={t("study.quiz")} marks={questions.length <= 40 ? questions.length : undefined} className="h-1.5 flex-1" />
         <span className="num text-sm text-ivory-300">
@@ -641,10 +648,10 @@ export function Quiz({ unitId, questions, owners, onEnd }: { unitId: string; que
               {!picked && (
                 <div className="mt-3 flex gap-2">
                   <button className="pill-line" onClick={() => (setPicked("ok"), mark(true))}>
-                    {t("rev.gotIt")}
+                    {t("rev.gotIt")} <span className="num text-xs text-ivory-400 max-md:hidden">1</span>
                   </button>
                   <button className="pill-ghost" onClick={() => (setPicked("ko"), mark(false))}>
-                    {t("rev.missed")}
+                    {t("rev.missed")} <span className="num text-xs text-ivory-400 max-md:hidden">2</span>
                   </button>
                 </div>
               )}

@@ -27,6 +27,8 @@ const SKINS = [
   ["#54452f", "#443722", "#63533a"],
 ];
 const mix = (s: string) => [...s].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7);
+/** The leather a unit is bound in: the same on the shelf and once open. */
+export const skinOf = (u: { id: string; group: number | null }) => SKINS[((u.group ?? 6) + 4) % SKINS.length]![mix(u.id) % 3]!;
 
 /** All the blocks as bookshelves; the filter sends the other books back into the dark. */
 export function Shelves({ library, send }: { library: LibraryOverview; send: Send }) {
@@ -207,7 +209,6 @@ function Book({ unit, send, m, now = false, dim, onOver, wide }: { unit: Library
   const missing = useMissing()(unit);
   const parts = useParts()(unit);
   const seed = mix(unit.id);
-  const skin = SKINS[((unit.group ?? 6) + 4) % SKINS.length]![seed % 3]!;
   const score = m?.bestScore ?? null;
   const cords: [string, boolean, string][] = [
     [t("shelf.cord.subject"), unit.hasSubject, "1.1rem"],
@@ -215,7 +216,7 @@ function Book({ unit, send, m, now = false, dim, onOver, wide }: { unit: Library
     [t("shelf.cord.return"), unit.hasReturn, "calc(100% - 3.35rem)"],
   ];
   const style = {
-    "--skin": skin,
+    "--skin": skinOf(unit),
     "--h": `${(14.6 + ((seed >> 5) % 9) * 0.22 + (now ? 0.7 : 0)).toFixed(1)}rem`,
     "--thick": Math.min(1.7, 1 + unit.fileCount * 0.035).toFixed(2),
     "--known": score ?? 0,

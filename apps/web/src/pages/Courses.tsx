@@ -1,23 +1,25 @@
-import { MasteryChip, RevisionPanel, useMasteries } from "../components/Revision";
-import type { LibraryFile, LibraryFileKind, LibraryGroup, LibraryNote, LibraryOverview, LibrarySearchHit, LibraryUnitSummary } from "@nocturne/shared";
+import { RevisionPanel, useMasteries } from "../components/Revision";
+import { readiness } from "../components/Study";
+import type { LibraryFile, LibraryFileKind, LibraryNote, LibrarySearchHit } from "@nocturne/shared";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { Icon } from "../components/Icon";
-import { AddFilesButton, DropOverlay, InboxSection, KindPicker, LinksPanel, sizeLabel, UnitSchedule, UploadStatus, useUploader } from "../components/Library";
-import { useOverlay } from "../components/Overlay";
+import { AddFilesButton, DropOverlay, InboxSection, LinksPanel, sizeLabel, UnitSchedule, UploadStatus, useUploader } from "../components/Library";
 import { Empty, LoadError, PageHeader, Skeleton } from "../components/ui";
-import { FileView, ViewerActions, type ViewerTarget } from "../components/Viewer";
+import type { ViewerTarget } from "../components/Viewer";
 import { LocalSky } from "../components/realm/constellation/LocalSky";
 import { useT, type MessageKey } from "../i18n";
 import { api } from "../lib/api";
-import { useLibrary, useLibrarySearch, useUnit } from "../lib/queries";
+import { useExams, useLibrary, useLibrarySearch, useUnit } from "../lib/queries";
 import { useMenu } from "../components/ContextMenu";
 import { pickFiles, useLibraryOps } from "../components/LibraryMenus";
-import { dragProps, useDropTarget } from "../lib/dnd";
-import { markSeen, unitIsNew, unitMissing, useSeen, type Missing } from "../lib/badges";
-import { Dot } from "../components/Dot";
-import { OpenBook, Shelves } from "../components/school/Shelves";
+import { dragProps } from "../lib/dnd";
+import { markSeen } from "../lib/badges";
+import { OpenBook, Shelves, skinOf } from "../components/school/Shelves";
+import { examOf, Neighbours, Reader, Road } from "../components/school/Codex";
+import { readAt, unitsOf } from "../components/school/library";
+import { calmMotion } from "../lib/transition";
 import { useMinWidth } from "../lib/ui";
 import { fmtAgo, fmtDateTime } from "../lib/date";
 import { nb } from "../lib/titles";
@@ -162,6 +164,10 @@ export function UnitPage({ id }: { id: string }) {
   const [selected, setSelected] = useState<ViewerTarget | null>(null);
   const up = useUploader(id);
   const qc = useQueryClient();
+  const masteries = useMasteries();
+  const exams = useExams();
+  const codex = useRef<HTMLDivElement>(null);
+  const bench = useRef<HTMLDivElement>(null);
   // Opening a unit clears its "new" dot (again when leaving, so files added meanwhile count as seen).
   useEffect(() => {
     markSeen(`unit:${id}`);
@@ -223,45 +229,78 @@ export function UnitPage({ id }: { id: string }) {
       />
     );
 
+  const order = [...u.notes.map(noteTarget), ...sections.flatMap(([, groups]) => groups.flatMap(([, fs]) => fs.map(fileTarget)))].filter((x) => x.preview !== "none");
+  const next = selected ? order[order.findIndex((x) => targetKey(x) === targetKey(selected)) + 1] : undefined;
+  const add = () => void pickFiles().then((f) => up.send(f));
+  const siblings = unitsOf(lib.data);
+  const title = general ? u.groupTitle || t("courses.other") : nb(u.title || u.label);
   return (
     <>
-      <Link href="/courses" className="mb-4 inline-flex min-h-10 items-center gap-2 text-sm text-ivory-400 hover:text-ivory-50">
-        <Icon name="back" className="size-4" />
-        {t("courses.back")}
-      </Link>
-      <header className="mb-8">
-        <p className="voice text-lg text-ivory-300">{[general ? t("courses.general") : u.label, u.groupTitle].filter(Boolean).join(", ")}</p>
-        <h1 className="display mt-2 max-w-[20ch] break-words text-[clamp(2.1rem,5.2vw,4rem)] !leading-[1]">{general ? u.groupTitle || t("courses.other") : nb(u.title || u.label)}</h1>
-        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-ivory-400">
-          {u.status && <span>{t("courses.status", { s: u.status })}</span>}
-          {u.updatedAt && <span title={fmtDateTime(u.updatedAt)}>{t("courses.updated", { ago: fmtAgo(u.updatedAt) })}</span>}
-          <span className="num">
-            {t(u.fileCount === 1 ? "courses.file" : "courses.files", { n: u.fileCount })},{" "}
-            {t(u.noteCount === 1 ? "courses.notes1" : "courses.notesN", { n: u.noteCount })},{" "}
-            {t(u.links.length === 1 ? "courses.links1" : "courses.linksN", { n: u.links.length })}
-          </span>
-          <span className="flex items-center gap-1 md:ml-auto">
-            <AddFilesButton onFiles={(f) => void up.send(f)} label={t("import.addHere")} />
+      <PageHeader
+        title={title}
+        lead={[general ? t("courses.general") : u.label, u.groupTitle].filter((x) => x && x !== title).join(", ")}
+        action={
+          <>
+            <AddFilesButton primary onFiles={(f) => void up.send(f)} label={t("import.addHere")} />
             <a className="pill-ghost" href={`/api/library/units/${u.id}/zip`} title={t("ops.downloadZip")}>
               <Icon name="download" className="size-4" />
-              <span className="hidden sm:inline">Zip</span>
+              Zip
             </a>
-          </span>
-        </div>
-      </header>
-      <DropOverlay show={up.dragging} label={t("import.dropUnit", { unit: u.label || u.groupTitle })} />
-      <MissingBanner
-        missing={unitMissing({ ...u, startsOn: u.dates.startsOn, endsOn: u.dates.endsOn })}
-        onAdd={() => void pickFiles().then((f) => up.send(f))}
+          </>
+        }
       />
+      <div className="mb-8 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-ivory-400">
+        <Link href="/courses" className="inline-flex min-h-10 items-center gap-2 font-semibold text-ivory-200 hover:text-ivory-50">
+          <Icon name="back" className="size-4" />
+          {t("courses.back")}
+        </Link>
+        {u.status && <span>{t("courses.status", { s: u.status })}</span>}
+        {u.updatedAt && <span title={fmtDateTime(u.updatedAt)}>{t("courses.updated", { ago: fmtAgo(u.updatedAt) })}</span>}
+        <span className="num">
+          {t(u.fileCount === 1 ? "courses.file" : "courses.files", { n: u.fileCount })}, {t(u.noteCount === 1 ? "courses.notes1" : "courses.notesN", { n: u.noteCount })},{" "}
+          {t(u.links.length === 1 ? "courses.links1" : "courses.linksN", { n: u.links.length })}
+        </span>
+      </div>
+      <DropOverlay show={up.dragging} label={t("import.dropUnit", { unit: u.label || u.groupTitle })} />
       <UploadStatus progress={up.progress} message={up.message} onDismiss={up.clearMessage} />
-      {!general && u.number !== null && <RevisionPanel unitId={u.id} label={u.label} />}
+      {!general && (
+        <Road
+          unit={u}
+          ready={readiness(masteries.data?.units[u.id])}
+          exam={examOf(u.group, exams.data)}
+          onOpen={(f) => {
+            const x = f(u);
+            if (!x) return;
+            pick(x);
+            if (wide) codex.current?.scrollIntoView({ block: "start", behavior: calmMotion() ? "auto" : "smooth" });
+          }}
+          onAdd={add}
+          onBench={() => bench.current?.scrollIntoView({ block: "start", behavior: calmMotion() ? "auto" : "smooth" })}
+          onExam={(x) => navigate(x ? `/exams#exam-${x}` : "/exams")}
+        />
+      )}
+      {!general && (
+        <div ref={bench} className="scroll-mt-24">
+          <RevisionPanel unitId={u.id} label={u.label} />
+        </div>
+      )}
 
       {!targets.length && !u.links.length ? (
-        <Empty>{t("courses.empty")}</Empty>
+        <Empty
+          action={
+            <button className="pill-red" onClick={add}>
+              {t("import.addHere")}
+            </button>
+          }
+        >
+          {t("courses.empty")}
+        </Empty>
       ) : (
-        <div className="grid gap-8 lg:grid-cols-[minmax(260px,330px)_1fr]">
-          <nav aria-label={u.title || u.label} className="space-y-7">
+        <div ref={codex} className="codex mt-10 scroll-mt-20" style={{ "--skin": skinOf(u) } as CSSProperties}>
+          {[0, 90, 180, 270].map((a, i) => (
+            <span key={a} className="codex-corner" aria-hidden="true" style={{ rotate: `${a}deg`, [i === 0 || i === 3 ? "left" : "right"]: 0, [i < 2 ? "top" : "bottom"]: 0 }} />
+          ))}
+          <nav aria-label={u.title || u.label} className="paper codex-leaf space-y-7">
             <UnitSchedule unit={u} />
             {u.notes.length > 0 && (
               <DocGroup label={t("courses.obsidianNotes")}>
@@ -284,110 +323,53 @@ export function UnitPage({ id }: { id: string }) {
             {sections.map(
               ([label, groups]) =>
                 groups.length > 0 && (
-                  <section key={label} className="space-y-5 border-t border-ivory-100/[.09] pt-6 first:border-t-0 first:pt-0">
-                    <h3 className="title text-[17px] text-ivory-50">{t(label)}</h3>
+                  <section key={label} className="space-y-5 border-t border-ivory-100/20 pt-6">
+                    <h3 className="title text-[18px] text-ivory-50">{t(label)}</h3>
                     {groups.map(([kind, files]) => (
                       <FileGroup key={kind} kind={kind} files={files} selected={selected} onPick={pick} unitId={u.id} />
                     ))}
                   </section>
                 ),
             )}
-            <p className="text-[13px] leading-relaxed text-ivory-500">{t("courses.kindTip")}</p>
             <LinksPanel unitId={u.id} links={u.links} />
+            <p className="text-[13px] leading-relaxed text-ivory-400">{t("courses.kindTip")}</p>
           </nav>
 
-          {wide ? (
-            <section className="panel sticky top-[4.75rem] flex h-[calc(100dvh-6rem)] min-w-0 flex-col overflow-hidden">
+          {(wide || selected) && (
+            <div className={wide ? "codex-night" : "contents"}>
               {selected ? (
-                <>
-                  <ViewerBar target={selected} vault={lib.data?.vaultName} onKind={() => void qc.invalidateQueries({ queryKey: ["library"] })} />
-                  <div className="scrollbar-thin flex-1 overflow-y-auto">
-                    <FileView target={selected} />
-                    {sky(selected)}
-                  </div>
-                </>
+                <Reader
+                  key={wide ? "page" : "phone"}
+                  target={selected}
+                  unit={{ id: u.id, label: u.label || u.groupTitle }}
+                  vault={lib.data?.vaultName}
+                  phone={!wide}
+                  next={next}
+                  onPick={pick}
+                  onKind={() => void qc.invalidateQueries({ queryKey: ["library"] })}
+                  onClose={() => {
+                    setSelected(null);
+                    navigate(`/courses/${u.id}`, { replace: true });
+                  }}
+                >
+                  {sky(selected)}
+                </Reader>
               ) : (
-                <p className="grid flex-1 place-items-center text-sm text-ivory-500">{t("courses.pick")}</p>
+                <p className="grid min-h-80 place-items-center text-sm text-ivory-400">{t("courses.pick")}</p>
               )}
-            </section>
-          ) : (
-            selected && (
-              <MobileViewer
-                target={selected}
-                vault={lib.data?.vaultName}
-                onKind={() => void qc.invalidateQueries({ queryKey: ["library"] })}
-                onClose={() => {
-                  setSelected(null);
-                  navigate(`/courses/${u.id}`, { replace: true });
-                }}
-              >
-                {sky(selected)}
-              </MobileViewer>
-            )
+            </div>
           )}
         </div>
       )}
+      {!general && <Neighbours units={siblings} id={u.id} />}
     </>
-  );
-}
-
-/** What this unit still lacks, with the way to fix it. */
-function MissingBanner({ missing, onAdd }: { missing: Missing[]; onAdd: () => void }) {
-  const t = useT();
-  if (!missing.length) return null;
-  return (
-    <div className="mb-8 flex flex-wrap items-center gap-x-5 gap-y-2 border-l-[3px] border-ember-400 py-1 pl-4 text-sm">
-      <span className="font-semibold text-ember-400">
-        {t("badge.missingTitle")}
-      </span>
-      <span className="min-w-0 flex-1 text-ivory-300">{missing.map((m) => t(`badge.missingHelp.${m}` as MessageKey)).join(" ")}</span>
-      <button className="pill-ghost" onClick={onAdd}>
-        {t("import.addHere")}
-      </button>
-    </div>
-  );
-}
-
-function ViewerBar({ target, vault, onClose, onKind }: { target: ViewerTarget; vault?: string | null; onClose?: () => void; onKind?: () => void }) {
-  const t = useT();
-  return (
-    <div className="flex items-center gap-3 border-b border-ink-700/80 px-3 py-2 sm:px-4">
-      {onClose && (
-        <button className="pill-ghost size-10 shrink-0 px-0" onClick={onClose} aria-label={t("common.close")}>
-          <Icon name="back" className="size-[18px]" />
-        </button>
-      )}
-      <p className="min-w-0 flex-1 truncate text-sm font-semibold text-ivory-50" title={target.name}>
-        {target.name}
-      </p>
-      {target.root === "courses" && target.kind && onKind && (
-        <span className="hidden sm:block">
-          <KindPicker path={target.path} kind={target.kind} onChanged={onKind} />
-        </span>
-      )}
-      <ViewerActions target={target} obsidianVault={vault} />
-    </div>
-  );
-}
-
-function MobileViewer({ target, vault, onClose, onKind, children }: { target: ViewerTarget; vault?: string | null; onClose: () => void; onKind?: () => void; children?: React.ReactNode }) {
-  const box = useRef<HTMLDivElement>(null);
-  useOverlay(box, onClose);
-  return (
-    <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={target.name} className="fixed inset-0 z-40 flex animate-sheet-up flex-col bg-ink-950 pt-safe outline-none">
-      <ViewerBar target={target} vault={vault} onClose={onClose} onKind={onKind} />
-      <div className="flex-1 overflow-y-auto pb-safe">
-        <FileView target={target} />
-        {children}
-      </div>
-    </div>
   );
 }
 
 function DocGroup({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <h4 className="mb-1 text-[13px] text-ivory-400">{label}</h4>
+      <h4 className="mb-1 text-[13.5px] text-ivory-400">{label}</h4>
       <ul className="-mx-2">{children}</ul>
     </div>
   );
@@ -465,6 +447,8 @@ function DocItem({
   vault?: string | null;
 }) {
   const active = selected && targetKey(selected) === targetKey(target);
+  const t = useT();
+  const read = readAt(target.root, target.path);
   const ops = useLibraryOps();
   const menu = useMenu(() => ops.fileMenu(target, unitId, () => onPick(target), vault), target.name);
   const editable = target.root === "courses";
@@ -481,16 +465,20 @@ function DocItem({
         }}
         onClick={() => onPick(target)}
         aria-current={active ? "true" : undefined}
-        className={`relative flex w-full items-start gap-3 rounded-lg px-2 py-2.5 text-left transition-colors ${active ? "bg-ivory-100/[.09] text-white" : "text-ivory-200 hover:bg-ivory-100/[.04]"}`}
+        className="leaf-line"
       >
-        {active && <span className="absolute -left-1 top-2 bottom-2 w-[3px] rounded-full bg-crimson-500" />}
-        <Icon name={icon} className={`mt-0.5 size-[18px] shrink-0 ${active ? "text-crimson-400" : "text-ivory-500"}`} />
+        <Icon name={icon} className={`mt-0.5 size-[18px] shrink-0 ${active ? "text-crimson-400" : "text-ivory-400"}`} />
         <span className="min-w-0 flex-1">
-          <span className="block break-words text-[14px] leading-snug">{target.name}</span>
-          <span className="num mt-0.5 block text-[12.5px] text-ivory-400" title={title}>
+          <span className="block break-words text-[14.5px] leading-snug">{target.name}</span>
+          <span className="num mt-0.5 block text-[13px] font-normal text-ivory-400" title={title}>
             {sub ? `${sub}/, ` : ""}
             {meta}
           </span>
+          {read > 0.01 && (
+            <span className="leaf-read" role="img" aria-label={t("codex.read", { p: Math.round(read * 100) })} title={t("codex.read", { p: Math.round(read * 100) })}>
+              <i style={{ width: `${read * 100}%` }} />
+            </span>
+          )}
         </span>
       </button>
     </li>
