@@ -269,3 +269,10 @@ export const BUDGET_AUTO_SCHEMA = `
   ALTER TABLE budget_recurring ADD COLUMN notice_days INTEGER;
   ALTER TABLE budget_recurring ADD COLUMN used_on TEXT;
 `;
+
+/** Fourth step: money moved between one's own accounts is no longer mixed with what is put aside. A renamed category keeps its name. */
+export const BUDGET_MOVES_SCHEMA = `
+  INSERT OR IGNORE INTO budget_categories (id, grp, name, kind, sort)
+    SELECT 'moves', grp, 'Virements internes', 'transfer', sort FROM budget_categories WHERE id = 'saving';
+  UPDATE budget_categories SET name = 'Épargne' WHERE id = 'saving' AND name = 'Épargne et virements internes';
+`;

@@ -2,7 +2,7 @@ import type Database from "better-sqlite3";
 import { GAMES_SCHEMA } from "./modules/games.js";
 import { HUB_SCHEMA } from "./modules/hub.js";
 import { DOCKER_SCHEMA } from "./modules/docker.js";
-import { BUDGET_AUTO_SCHEMA, BUDGET_MORE_SCHEMA, BUDGET_SCHEMA } from "./modules/budget.js";
+import { BUDGET_AUTO_SCHEMA, BUDGET_MORE_SCHEMA, BUDGET_MOVES_SCHEMA, BUDGET_SCHEMA } from "./modules/budget.js";
 import { FORGE_MORE_SCHEMA, FORGE_SCHEMA } from "./modules/forge.js";
 import { LEARN_SCHEMA } from "./modules/learn.js";
 import { WATCH_SCHEMA } from "./modules/watch.js";
@@ -387,6 +387,8 @@ export const MIGRATIONS: readonly string[] = [
   STUDY_SCHEMA,
   // The small games: their runs.
   ARCADE_SCHEMA,
+  // Budget, fourth step: own transfers apart from savings.
+  BUDGET_MOVES_SCHEMA,
 ];
 
 export function migrate(db: Database.Database): void {

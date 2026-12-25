@@ -143,5 +143,6 @@ export const DEFAULT_CATEGORIES: { id: string; grp: string; name: string; kind: 
   ["benefits", "Revenus", "Aides et primes", "income"],
   ["refunds", "Revenus", "Remboursements", "income"],
   ["other-income", "Revenus", "Autres revenus", "income"],
-  ["saving", "Mouvements", "Épargne et virements internes", "transfer"],
+  ["saving", "Mouvements", "Épargne", "transfer"],
+  ["moves", "Mouvements", "Virements internes", "transfer"],
 ].map(([id, grp, name, kind]) => ({ id: id!, grp: grp!, name: name!, kind: (kind ?? "expense") as BudgetFlow }));

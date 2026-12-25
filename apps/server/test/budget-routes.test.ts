@@ -92,9 +92,12 @@ test("a budget already in use gets the new tables and loses nothing", () => {
   for (const m of MIGRATIONS.slice(0, at)) db.exec(m);
   db.pragma(`user_version = ${at}`);
   db.exec(`INSERT INTO budget_accounts (id, name, kind, opening_cents, opening_date, created_at) VALUES ('a', 'Courant', 'current', 1000, '2026-01-01', '2026-01-01');
+    INSERT INTO budget_categories (id, grp, name, kind, sort) VALUES ('saving', 'Mouvements', 'Épargne et virements internes', 'transfer', 31);
+    INSERT INTO app_state (key, value) VALUES ('budget.seeded', '1');
     INSERT INTO budget_goals (id, name, target_cents, created_at) VALUES ('g', 'Voyage', 5000, '2026-01-01');`);
   migrate(db);
   const b = new Budget(db, null, () => new Date("2026-02-10T12:00:00"));
+  assert.deepEqual(b.categories().map((c) => [c.id, c.name, c.kind]).sort(), [["moves", "Virements internes", "transfer"], ["saving", "Épargne", "transfer"]]);
   assert.deepEqual([b.account("a").balance, b.goals()[0]!.name, b.goals()[0]!.monthly], [1_000, "Voyage", null]);
   assert.deepEqual(b.operation(b.createOperation({ accountId: "a", date: "2026-02-01", cents: -100, label: "x", tags: ["t"] }).id).tags, ["t"]);
 });

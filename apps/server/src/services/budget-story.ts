@@ -46,9 +46,9 @@ export class BudgetStory {
         .get(from, to) as { n: number }
     ).n;
   }
-  /** Transfers sorted as savings whose other half is on no account. */
+  /** Transfers sorted as savings whose other half is on no account; own transfers and money lent to friends are not savings. */
   private away(from: string, to: string): number {
-    return (this.db.prepare("SELECT COALESCE(-SUM(l.amount_cents), 0) AS n FROM budget_lines l JOIN budget_ops o ON o.id = l.op_id JOIN budget_categories c ON c.id = l.category_id WHERE c.kind = 'transfer' AND o.transfer_id IS NULL AND l.date >= ? AND l.date <= ?").get(from, to) as { n: number }).n;
+    return (this.db.prepare("SELECT COALESCE(-SUM(l.amount_cents), 0) AS n FROM budget_lines l JOIN budget_ops o ON o.id = l.op_id JOIN budget_categories c ON c.id = l.category_id WHERE c.kind = 'transfer' AND c.id NOT IN ('moves', 'advances') AND o.transfer_id IS NULL AND l.date >= ? AND l.date <= ?").get(from, to) as { n: number }).n;
   }
 
   flow(from: string, to: string): BudgetFlowMap {

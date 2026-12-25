@@ -253,3 +253,22 @@ test("the certificate matches its key and lasts; regional banks know their depar
   assert.deepEqual(["127.0.0.1", "::ffff:169.254.0.2", "fe80::1", "203.0.113.9", "2001:db8::1"].map(isPublic), [false, false, false, true, true]);
   assert.equal(dayOf(addMonth("2026-01", 1), 31), "2026-02-28");
 });
+
+test("own transfers: offered on the card of a transfer, neither spent nor saved, and remembered", () => {
+  const { db, b, main } = setup();
+  const label = "VIREMENT EMIS WEB M. EXEMPLE CAMILLE";
+  const add = (date: string, cents: number, raw: string) => b.createOperation({ accountId: main, date, cents, label: raw }).id;
+  const out = add("2026-12-01", -30_000, label);
+  const next = add("2026-12-02", -5_000, label);
+  add("2026-12-03", -1_200, "PAIEMENT PAR CARTE ZORBLAX 12");
+  const cards = b.merchants();
+  assert.ok(cards.find((m) => m.raw === label)!.others.includes("moves"));
+  assert.ok(!cards.find((m) => /ZORBLAX/.test(m.raw))!.others.includes("moves"));
+  b.sortMerchant(cards.find((m) => m.raw === label)!.key, "moves");
+  assert.deepEqual([out, next].map((id) => b.operation(id).categoryId), ["moves", "moves"]);
+  const story = new BudgetStory(db, b);
+  const flow = () => story.flow("2026-12-01", "2026-12-31");
+  assert.deepEqual([flow().saved, flow().groups.reduce((n, g) => n + g.cents, 0)], [0, 1_200]);
+  b.updateOperation(out, { categoryId: "saving" });
+  assert.equal(flow().saved, 30_000);
+});

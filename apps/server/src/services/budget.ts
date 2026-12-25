@@ -544,12 +544,12 @@ export class Budget {
         });
     });
   }
-  /** Three more categories to choose from: other opinions first, then the ones used most in that direction. */
+  /** Three more categories to choose from: own transfers for a transfer, other opinions, then the ones used most in that direction. */
   private others(raw: string, cents: number, all: Judged[], not: string | null): string[] {
     const kinds = this.kinds();
     const fits = (id: string) => (cents > 0 ? kinds.get(id) === "income" : kinds.get(id) === "expense");
     const learned = this.model().ranked(raw, cents, fits);
-    return [...new Set([...all.map((c) => c.categoryId), ...learned, ...this.usual().filter(fits)])].filter((id) => id !== not && kinds.has(id)).slice(0, 3);
+    return [...new Set([...(/^(VIR|VIREMENT|VRT)\b/.test(norm(raw)) ? ["moves"] : []), ...all.map((c) => c.categoryId), ...learned, ...this.usual().filter(fits)])].filter((id) => id !== not && kinds.has(id)).slice(0, 3);
   }
   /** Categories by how often they come back. */
   private usual(): string[] {
