@@ -36,7 +36,7 @@ export function GamesView() {
       <Empty
         title={(q.error as Error).message.includes("not connected") ? t("games.notConnected") : (q.error as Error).message}
         action={
-          <Link href="/settings" className="pill-red">
+          <Link href="/settings#conn" className="pill-red">
             {t("games.connect")}
           </Link>
         }

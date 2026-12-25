@@ -80,42 +80,57 @@ export function GradesSection() {
             </p>
             <div className="grid gap-x-14 gap-y-9 lg:grid-cols-2">
               {units.map((u) => (
-                <article key={u.code} className="min-w-0">
-                  <header className="mb-3 flex items-end gap-3">
-                    <h3 className="title min-w-0 flex-1 text-[16.5px] leading-snug text-ivory-50">
-                      <span className="num mr-1.5 text-[13.5px] font-normal text-ivory-400">UE {u.code}</span>
-                      {u.title}
-                    </h3>
-                    {u.ects !== null && <span className="num shrink-0 pb-0.5 text-[13px] text-ivory-400">{t("grades.ects", { n: u.ects })}</span>}
-                    <GradeBadge grade={u.grade} />
-                  </header>
-                  {/* Each paper as wide as it weighs: cast once it has its mark, etched before. */}
-                  <ol className="ledger">
-                    {u.items.map((it, i) => {
-                      const has = !!it.grade || it.note !== null;
-                      return (
-                        <li key={i} data-has={has || undefined} data-failed={(!!it.grade && /^(C|D|Cna)$/i.test(it.grade)) || undefined} style={{ flexGrow: it.coeff ?? 1 }} title={shortTitle(it, u)}>
-                          <span className="ledger-mark figure">{it.grade ?? (it.note !== null ? it.note : i + 1)}</span>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                  <ul className="mt-2">
-                    {u.items.map((it, i) => (
-                      <li key={i} className="flex items-baseline gap-3 py-1 text-[14.5px]">
-                        <span className={`min-w-0 flex-1 ${it.grade || it.note !== null ? "text-ivory-100" : "text-ivory-400"}`}>{shortTitle(it, u)}</span>
-                        <span className="num max-w-[45%] shrink-0 text-right text-[13px] text-ivory-400">
-                          {[it.kind, it.coeff !== null && t("grades.coeff", { n: it.coeff }), it.grade && it.note !== null && String(it.note)].filter(Boolean).join(", ")}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </article>
+                <Unit key={u.code} u={u} />
               ))}
             </div>
           </div>
         );
       })}
     </section>
+  );
+}
+
+/** On a phone, a unit without a mark yet keeps its papers folded under their bar. */
+function Unit({ u }: { u: GradeUnit }) {
+  const t = useT();
+  const marked = u.items.some((it) => it.grade || it.note !== null);
+  const [open, setOpen] = useState(marked);
+  return (
+    <article className="min-w-0">
+      <header className="mb-3 flex items-end gap-3">
+        <h3 className="title min-w-0 flex-1 text-[16.5px] leading-snug text-ivory-50">
+          <span className="num mr-1.5 text-[13.5px] font-normal text-ivory-400">UE {u.code}</span>
+          {u.title}
+        </h3>
+        {u.ects !== null && <span className="num shrink-0 pb-0.5 text-[13px] text-ivory-400">{t("grades.ects", { n: u.ects })}</span>}
+        <GradeBadge grade={u.grade} />
+      </header>
+      {/* Each paper as wide as it weighs: cast once it has its mark, etched before. */}
+      <ol className="ledger">
+        {u.items.map((it, i) => {
+          const has = !!it.grade || it.note !== null;
+          return (
+            <li key={i} data-has={has || undefined} data-failed={(!!it.grade && /^(C|D|Cna)$/i.test(it.grade)) || undefined} style={{ flexGrow: it.coeff ?? 1 }} title={shortTitle(it, u)}>
+              <span className="ledger-mark figure">{it.grade ?? (it.note !== null ? it.note : i + 1)}</span>
+            </li>
+          );
+        })}
+      </ol>
+      {!marked && (
+        <button className="link mt-2.5 inline-flex min-h-10 items-center md:hidden" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {t(open ? "grades.fold" : "grades.unfold", { n: u.items.length })}
+        </button>
+      )}
+      <ul className={`mt-2 ${open ? "" : "max-md:hidden"}`}>
+        {u.items.map((it, i) => (
+          <li key={i} className="flex items-baseline gap-3 py-1 text-[14.5px]">
+            <span className={`min-w-0 flex-1 ${it.grade || it.note !== null ? "text-ivory-100" : "text-ivory-400"}`}>{shortTitle(it, u)}</span>
+            <span className="num max-w-[45%] shrink-0 text-right text-[13px] text-ivory-400">
+              {[it.kind, it.coeff !== null && t("grades.coeff", { n: it.coeff }), it.grade && it.note !== null && String(it.note)].filter(Boolean).join(", ")}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </article>
   );
 }

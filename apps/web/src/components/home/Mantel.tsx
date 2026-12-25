@@ -145,7 +145,7 @@ function Candle({ h, big, i, on, onPick }: { h: HabitItem; big: boolean; i: numb
           <span className={`figure text-[1.9rem] ${h.streak ? (h.streak >= 3 ? "text-crimson-400" : "text-ivory-100") : "etched"}`}>{h.streak}</span>
           <span className="text-[13px] text-ivory-300">{t("deadlines.daysShort")}</span>
         </span>
-        <span className="mt-1 block text-[15px] font-semibold leading-tight text-ivory-50 [overflow-wrap:anywhere]">{h.name}</span>
+        <span className="mt-1 block text-[1em] font-semibold leading-tight text-ivory-50 [overflow-wrap:anywhere]">{h.name}</span>
         <StatGlyph stat={h.stat} className="mx-auto mt-1.5 size-3.5 text-ivory-400" />
       </button>
       <div className="taper-days">

@@ -4,30 +4,8 @@ import { useT } from "../../../i18n";
 import { daysUntil, fmtShortDate } from "../../../lib/date";
 import { sound } from "../../../lib/sound";
 import { arrows } from "../data";
-import { BEASTS, beastOf } from "../../realm/spells/bosses";
 import { share } from "../../Bosses";
-import { Drawing } from "../Drawing";
-import { DENS } from "./dens";
-import type { G } from "../../realm/sanctuary/pen";
-
-/** Its head through the window of its cell: drawn once to know where it is, once more to show it. */
-function head(g: G, b: BossFight, hp: number) {
-  const beast = BEASTS[beastOf(b.id, b.stat)];
-  const mood = { t: 0.6, hp, rage: b.enraged ? 1 : 0, recoil: 0, strike: 0 };
-  const { mouth } = beast.draw(g, mood);
-  g.clearRect(-900, -900, 3000, 3000);
-  g.save();
-  g.scale(0.55, 0.55);
-  g.translate(-840, -110);
-  DENS[b.stat](g);
-  g.restore();
-  g.save();
-  g.translate(150, 150);
-  g.scale(-0.82, 0.82);
-  g.translate(-mouth[0] + 50, -mouth[1] + 40);
-  beast.draw(g, mood);
-  g.restore();
-}
+import Face from "./Face";
 
 /** Those still standing, the closest date first: choose which one to face. */
 export function Cells({ bosses, at, onPick }: { bosses: BossFight[]; at: string; onPick: (id: string) => void }) {
@@ -46,7 +24,7 @@ export function Cells({ bosses, at, onPick }: { bosses: BossFight[]; at: string;
         return (
           <button key={b.id} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} data-rage={b.enraged || undefined} onClick={() => (on || sound.play("stone"), onPick(b.id))}>
             <span className="cell-face">
-              <Drawing id={`${b.stat}${hp.toFixed(2)}${b.enraged}`} box={[0, 0, 300, 300]} draw={(g) => head(g, b, hp)} />
+              <Face boss={b} hp={hp} />
             </span>
             <span className="min-w-0 text-left">
               <span className="cell-name">{b.title}</span>

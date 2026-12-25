@@ -44,6 +44,12 @@ const LEFT = 0;
 const FOOT = 22;
 const HEAD = 8;
 
+/** The top of the scale; one when there is nothing yet, so an empty chart keeps plain figures. */
+const topOf = (v: number[]) => {
+  const peak = Math.max(0, ...v);
+  return peak > 0 ? steps(peak).at(-1) || 1 : 1;
+};
+
 function Frame({ w, h, max, say, lines = 3 }: { w: number; h: number; max: number; say: (v: number) => string; lines?: number }) {
   const list = steps(max, lines).filter((v) => v <= max * 1.001);
   const y = (v: number) => h - FOOT - (v / max) * (h - FOOT - HEAD);
@@ -97,7 +103,7 @@ export function Curve({ points, label, say, height = 170, max, now = true, class
   const id = useId();
   const [box, w] = useWidth<HTMLDivElement>();
   const n = points.length;
-  const top = max ?? (steps(Math.max(1e-9, ...points.map((p) => p.v ?? 0))).at(-1) || 1);
+  const top = max ?? topOf(points.map((p) => p.v ?? 0));
   const h = height;
   const foot = bare ? 2 : FOOT;
   const x = (i: number) => LEFT + (n > 1 ? (i / (n - 1)) * (w - LEFT - (now ? 6 : 1)) : 0);
@@ -171,7 +177,7 @@ export function Bars({ points, label, say, height = 170, max, now = false, onPic
   const n = points.length;
   const h = height;
   const foot = bare ? 2 : FOOT;
-  const top = max ?? (steps(Math.max(1e-9, ...points.map((p) => p.v ?? 0))).at(-1) || 1);
+  const top = max ?? topOf(points.map((p) => p.v ?? 0));
   const each = w / Math.max(1, n);
   const thick = Math.max(1.5, Math.min(44, each - Math.max(1.5, each * 0.22)));
   const x = (i: number) => each * (i + 0.5);
@@ -259,7 +265,7 @@ export function Areas({ keys, points, label, say, height = 190, max, className =
   const n = points.length;
   const h = height;
   const sum = (v: number[]) => v.reduce((a, b) => a + b, 0);
-  const top = max ?? (steps(Math.max(1e-9, ...points.map((p) => sum(p.v)))).at(-1) || 1);
+  const top = max ?? topOf(points.map((p) => sum(p.v)));
   const x = (i: number) => (n > 1 ? (i / (n - 1)) * w : 0);
   const y = (v: number) => h - FOOT - (Math.min(v, top) / top) * (h - FOOT - HEAD);
   const { at, props } = useWalk({ n, label, say: (i) => `${points[i]!.at}: ${keys.map((k, j) => `${k} ${say(points[i]!.v[j] ?? 0)}`).join(", ")}`, find: (f) => Math.min(n - 1, Math.max(0, Math.round(f * (n - 1)))) });

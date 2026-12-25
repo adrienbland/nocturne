@@ -83,7 +83,7 @@ export function AdminBar({ tucked = false }: { tucked?: boolean }) {
       {!a.data.available ? (
         <>
           <span className="text-ivory-300">{t("admin.need2fa")}</span>
-          <Link href="/settings" className="pill-line ml-auto">
+          <Link href="/settings#tfa" className="pill-line ml-auto">
             {t("code.go2fa")}
           </Link>
         </>

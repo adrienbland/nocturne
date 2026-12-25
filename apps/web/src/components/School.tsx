@@ -241,7 +241,7 @@ export function NotificationsDrawer() {
               </ul>
             </section>
           ))}
-          <button className="pill-line" onClick={() => (close(), go("/settings"))}>
+          <button className="pill-line" onClick={() => (close(), go("/settings#moodle"))}>
             {t("notifs.settings")}
           </button>
         </div>

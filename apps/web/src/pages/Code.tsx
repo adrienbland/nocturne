@@ -188,7 +188,7 @@ function RunGate({ twoFactor, runner }: { twoFactor: boolean; runner: boolean })
     <div className="smith-line mb-8 flex flex-wrap items-center gap-4 py-3.5 pl-6 pr-4" data-tone="running">
       <p className="min-w-0 flex-1 text-sm text-ivory-200">{!runner ? t("code.noRunner") : t("code.need2fa")}</p>
       {runner && !twoFactor && (
-        <Link href="/settings" className="pill-line">
+        <Link href="/settings#tfa" className="pill-line">
           {t("code.go2fa")}
         </Link>
       )}

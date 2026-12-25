@@ -1,4 +1,5 @@
 import type { LibraryUnitSummary } from "@nocturne/shared";
+import type { CSSProperties } from "react";
 import { Link } from "wouter";
 import { useT, type MessageKey } from "../i18n";
 import { getPrefs } from "../lib/prefs";
@@ -7,10 +8,12 @@ import { plain } from "../lib/titles";
 import { useMasteries } from "./Revision";
 import { readiness } from "./Study";
 import { Empty, Meter, Skeleton } from "./ui";
+import "./school/stair.css";
 
 /**
- * The year as a path: each block is a track of its prosits, in order, ending on its exam. What is
- * behind you is cast, where you stand is lit, what is ahead is only etched. Every step opens the prosit.
+ * The year as stairs: each block is a flight of its prosits, in order, climbing to the gate of its exam.
+ * What is behind you is cast, where you stand is lit, what is ahead is only etched. Every step opens the prosit.
+ * On a phone the same steps go down, one under the other, to the gate.
  */
 
 const DAY = 86_400_000;
@@ -25,34 +28,38 @@ interface Step {
   state: "done" | "now" | "next";
 }
 
-const DISC = {
-  done: "bg-ivory-200 text-ink-950",
-  now: "bg-crimson-500 text-white shadow-[0_0_0_4px_#0E0E10,0_0_0_5.5px_#D7263D]",
-  next: "bg-ink-950 text-ivory-300 shadow-[inset_0_0_0_1px_#54545C]",
-} as const;
+/** Who climbs: on the step of the moment, or waiting at the foot of the stairs. */
+function Climber() {
+  return (
+    <svg viewBox="0 0 34 46" className="stair-climber" aria-hidden="true">
+      <circle cx="27.500" cy="30" r="13" fill="#EE8A3A" opacity=".2" />
+      <path d="M14 3C8 3 5.500 8 6 14 3 24 2 36 1 45H26C25 36 23.500 24 21 14 22 8 19.500 3 14 3Z" fill="#B01E32" stroke="#0A0A0C" strokeWidth="1.600" strokeLinejoin="round" />
+      <path d="M10 8.500C12 6 17 6.500 18.500 10 19.500 13 18 16 14.500 16S9 12 10 8.500Z" fill="#0A0A0C" />
+      <path d="M8 21C7 30 6 37 5 43M12.500 20C12 30 12 37 11.500 43M17.500 21C18.500 30 19 37 19.500 43" stroke="#5E0F1E" strokeWidth="1.300" fill="none" />
+      <path d="M19 21 27.500 24.500" stroke="#0A0A0C" strokeWidth="2.400" strokeLinecap="round" />
+      <path d="M24.500 26H30.500V34H24.500Z" fill="#FFC877" stroke="#0A0A0C" strokeWidth="1.500" />
+    </svg>
+  );
+}
 
-function StepItem({ s, ready }: { s: Step; ready: number | null }) {
+function StepItem({ s, k, ready, here }: { s: Step; k: number; ready: number | null; here: boolean }) {
   const t = useT();
   const span = s.start && s.end && s.end.slice(0, 10) !== s.start.slice(0, 10) ? `${fmt(s.start)} – ${fmt(s.end)}` : s.start ? fmt(s.start) : t("path.noDate");
   return (
-    <li className="relative max-sm:pb-5 sm:pr-4">
-      <span
-        aria-hidden="true"
-        className={`absolute max-sm:bottom-0 max-sm:left-[19px] max-sm:top-10 max-sm:w-[2px] sm:left-10 sm:right-0 sm:top-[19px] sm:h-[2px] ${s.state === "done" ? "bg-ivory-300/70" : "bg-ink-700"}`}
-      />
-      <Link href={`/courses/${s.unit.id}`} className="group relative flex min-h-10 gap-4 rounded-md sm:block">
-        <span className={`relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-full transition-transform duration-200 group-hover:scale-105 group-active:scale-95 ${DISC[s.state]} ${s.state === "now" ? "overflow-visible" : ""}`}>
-          {s.state === "next" && <span className="hatch absolute inset-0 text-ink-700" />}
-          <span className="figure relative text-[1.15rem]">{s.unit.number}</span>
-        </span>
-        <span className="min-w-0 flex-1 sm:mt-3 sm:block">
-          <span className={`line-clamp-3 break-words text-[14.5px] leading-snug group-hover:text-white ${s.state === "next" ? "text-ivory-300" : "font-semibold text-ivory-50"}`}>{s.unit.title || s.unit.label}</span>
-          <span className={`num mt-1 block text-[12.5px] ${s.state === "now" ? "font-semibold text-crimson-400" : "text-ivory-400"}`}>{s.state === "now" ? `${t("path.now")}, ${span}` : span}</span>
+    <li style={{ "--k": k } as CSSProperties} data-state={s.state}>
+      <Link href={`/courses/${s.unit.id}`} className="stair-link">
+        <span className="stair-words">
+          <span className="stair-name">{s.unit.title || s.unit.label}</span>
+          <span className={`num mt-1 block text-[13px] ${s.state === "now" ? "font-semibold text-crimson-400" : "text-ivory-400"}`}>{s.state === "now" ? `${t("path.now")}, ${span}` : span}</span>
           {ready !== null && s.state !== "next" && (
             <span className="mt-2 block w-20" title={t("path.ready", { p: Math.round(ready * 100) })}>
               <Meter value={ready} label={t("path.ready", { p: Math.round(ready * 100) })} tone={ready >= 0.75 ? "sage" : ready >= 0.4 ? "ember" : "crimson"} className="h-1" />
             </span>
           )}
+        </span>
+        {here && <Climber />}
+        <span className="stair-stone" aria-hidden="true">
+          <span className="figure">{s.unit.number}</span>
         </span>
       </Link>
     </li>
@@ -115,6 +122,8 @@ export function YearPath() {
         // The block you are in, or else the next one, opens the page.
         const lead = at === 0 && phase !== "past";
         const done = steps.filter((s) => s.state === "done").length;
+        // The step one stands on: the one under way, else the last one climbed, else none yet.
+        const at0 = steps.map((s) => s.state).includes("now") ? steps.findIndex((s) => s.state === "now") : steps.map((s) => s.state).lastIndexOf("done");
         const n = exam ? Math.round((day(exam.start) - now) / DAY) : null;
         const head = (
           <div className="flex min-w-0 items-end gap-5">
@@ -133,28 +142,34 @@ export function YearPath() {
           </div>
         );
         const body = (
-          <ol className="mt-7 grid grid-cols-[minmax(0,1fr)] gap-y-0 sm:grid-cols-[repeat(auto-fill,minmax(8.4rem,1fr))] sm:gap-y-8">
-            {steps.map((s) => (
-              <StepItem key={s.unit.id} s={s} ready={readiness(mast.data?.units[s.unit.id])} />
+          <ol className="stair" style={{ "--n": steps.length } as CSSProperties}>
+            <li className="stair-foot" aria-hidden="true">
+              {lead && at0 < 0 && <Climber />}
+              <span className="stair-stone" />
+            </li>
+            {steps.map((s, k) => (
+              <StepItem key={s.unit.id} s={s} k={k + 1} here={lead && k === at0} ready={readiness(mast.data?.units[s.unit.id])} />
             ))}
             {exam && n !== null && (
-              <li>
-                <Link href={phase === "past" ? "/exams" : `/revision?exam=${exam.id}`} className="group flex gap-4 rounded-md sm:block">
-                  {phase === "past" ? (
-                    <span className="grid size-10 shrink-0 place-items-center rounded-key bg-crimson-700 text-white" aria-hidden="true">
-                      <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M3.5 8.500l3 3 6-7" />
-                      </svg>
+              <li className="stair-gate" style={{ "--k": steps.length + 1 } as CSSProperties} data-past={phase === "past" || undefined}>
+                <Link href={phase === "past" ? "/exams" : `/revision?exam=${exam.id}`} className="stair-link">
+                  <span className="stair-words">
+                    <span className="stair-name">{plain(exam.title)}</span>
+                    <span className="num mt-1 block text-[13px] text-ivory-400">{fmt(exam.start)}</span>
+                  </span>
+                  <span className="stair-tower">
+                    <span className="stair-arch">
+                      {phase === "past" ? (
+                        <svg viewBox="0 0 16 16" className="size-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M3.5 8.500l3 3 6-7" />
+                        </svg>
+                      ) : (
+                        <>
+                          <span className="figure text-[2.3rem] !leading-none">{Math.max(0, n)}</span>
+                          <span className="text-[13px] leading-none">{t("path.days")}</span>
+                        </>
+                      )}
                     </span>
-                  ) : (
-                    <span className="flex h-10 shrink-0 items-end gap-1.5 max-sm:min-w-10">
-                      <span className={`figure text-[2.9rem] ${n <= 7 ? "text-crimson-400" : n <= 14 ? "text-ivory-50" : "etched"}`}>{Math.max(0, n)}</span>
-                      <span className="text-[13px] text-ivory-400">{t("path.days")}</span>
-                    </span>
-                  )}
-                  <span className="min-w-0 flex-1 sm:mt-3 sm:block">
-                    <span className="line-clamp-3 break-words text-[14.5px] font-semibold leading-snug text-ivory-50 group-hover:text-white">{plain(exam.title)}</span>
-                    <span className="num mt-1 block text-[12.5px] text-ivory-400">{fmt(exam.start)}</span>
                   </span>
                 </Link>
               </li>

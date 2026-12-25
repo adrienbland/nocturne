@@ -1,5 +1,6 @@
 import type { BossFight, XpChange } from "@nocturne/shared";
-import { useLayoutEffect, useRef, type RefObject } from "react";
+import { lazy, Suspense, useLayoutEffect, useRef, type RefObject } from "react";
+import { Link } from "wouter";
 import { useT } from "../i18n";
 import { fmtShortDate } from "../lib/date";
 import { actions, useAction } from "../lib/queries";
@@ -11,6 +12,8 @@ import type { ArenaHandle } from "./realm/spells/bosses/Arena";
 import { aimAt } from "./realm/spells/place";
 import { StatGlyph } from "./StatGlyph";
 import { WaxSeal } from "./WaxSeal";
+
+const Face = lazy(() => import("./hall/arena/Face"));
 
 export const share = (b: BossFight) => (b.maxHp ? b.currentHp / b.maxHp : 0);
 
@@ -106,11 +109,11 @@ export function useFight(boss: BossFight) {
   };
 }
 
-export function Steps({ boss, list, onHit, busy }: { boss: BossFight; list: BossFight["subtasks"]; onHit: (id: string, done: boolean) => void; busy: boolean }) {
+export function Steps({ boss, list, onHit, busy, brief }: { boss: BossFight; list: BossFight["subtasks"]; onHit: (id: string, done: boolean) => void; busy: boolean; brief?: boolean }) {
   return (
     <ul>
       {list.map((s) => (
-        <li key={s.id} className="flex min-h-11 items-center gap-3">
+        <li key={s.id} className={`flex min-h-11 items-center gap-3 ${brief ? "max-md:[&:nth-child(n+2)]:hidden" : ""}`}>
           <WaxSeal size="sm" stat={boss.stat} checked={s.done} onToggle={() => onHit(s.id, s.done)} disabled={busy} label={s.title} />
           <span className={`min-w-0 flex-1 text-[15px] leading-snug [overflow-wrap:anywhere] ${s.done ? "text-ivory-500 line-through decoration-crimson-700 decoration-2" : "text-ivory-100"}`}>{s.title}</span>
           <span className="num text-[13px] text-ivory-500">−{s.damage}</span>
@@ -120,7 +123,7 @@ export function Steps({ boss, list, onHit, busy }: { boss: BossFight; list: Boss
   );
 }
 
-/** The next blows of a boss on another page than its own: its bar, its three next steps. The whole fight is in hall/arena. */
+/** The next blows of a boss on another page than its own: its head, its bar, its three next steps (one on a phone). The whole fight is in hall/arena. */
 export function BossCard({ boss }: { boss: BossFight }) {
   const t = useT();
   const fight = useFight(boss);
@@ -131,26 +134,36 @@ export function BossCard({ boss }: { boss: BossFight }) {
   const hp = share(boss);
   return (
     <article {...menu} className={`panel p-4 sm:p-5 ${boss.enraged ? "!shadow-[inset_0_2px_0_#D7263D,inset_0_0_0_1px_rgb(215_38_61/.25)]" : ""}`}>
-      <h3 aria-label={boss.title} className={`display text-[1.35rem] !leading-[1.04] [overflow-wrap:anywhere] ${boss.enraged ? "text-crimson-400" : "text-ivory-50"}`}>
-        <CutName title={boss.title} hp={hp} />
-      </h3>
-      <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-ivory-400">
-        <span className="inline-flex items-center gap-1.5 text-ivory-200">
-          <StatGlyph stat={boss.stat} className="size-3.5" />
-          <span className="num">{t("bosses.hp", { hp: boss.currentHp, max: boss.maxHp })}</span>
-        </span>
-        {boss.dueAt && <span>{fmtShortDate(boss.dueAt)}</span>}
-        {boss.enraged && (
-          <span title={t("bosses.enragedHint")} className="font-semibold text-crimson-400">
-            {t("bosses.enraged")}
-          </span>
-        )}
-      </p>
+      <div className="flex items-center gap-4">
+        <Link href={`/bosses#${boss.id}`} aria-label={t("bosses.open", { name: boss.title })} className="boss-face" data-rage={boss.enraged || undefined}>
+          <Suspense fallback={null}>
+            <Face boss={boss} hp={hp} />
+          </Suspense>
+        </Link>
+        <div className="min-w-0 flex-1">
+          <h3 aria-label={boss.title} className={`display text-[1.35rem] !leading-[1.04] [overflow-wrap:anywhere] ${boss.enraged ? "text-crimson-400" : "text-ivory-50"}`}>
+            <CutName title={boss.title} hp={hp} />
+          </h3>
+          <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-ivory-400">
+            <span className="inline-flex items-center gap-1.5 text-ivory-200">
+              <StatGlyph stat={boss.stat} className="size-3.5" />
+              <span className="num">{t("bosses.hp", { hp: boss.currentHp, max: boss.maxHp })}</span>
+            </span>
+            {boss.dueAt && <span>{fmtShortDate(boss.dueAt)}</span>}
+            {boss.enraged && (
+              <span title={t("bosses.enragedHint")} className="font-semibold text-crimson-400">
+                {t("bosses.enraged")}
+              </span>
+            )}
+          </p>
+        </div>
+      </div>
       <div className="mb-[1.35rem] mt-4">
         <HpBar boss={boss} big={false} bar={fight.bar} ghost={fight.ghost} />
       </div>
       <Steps
         boss={boss}
+        brief
         list={next.slice(0, 3)}
         busy={hit.isPending}
         onHit={(id, done) => {
@@ -164,7 +177,8 @@ export function BossCard({ boss }: { boss: BossFight }) {
           });
         }}
       />
-      {next.length > 3 && <p className="pl-9 pt-1 text-[13px] text-ivory-400">{t("bosses.moreSteps", { n: next.length - 3 })}</p>}
+      {next.length > 3 && <p className="pl-9 pt-1 text-[13px] text-ivory-400 max-md:hidden">{t("bosses.moreSteps", { n: next.length - 3 })}</p>}
+      {next.length > 1 && <p className="pl-9 pt-1 text-[13px] text-ivory-400 md:hidden">{t(next.length === 2 ? "bosses.moreStep" : "bosses.moreSteps", { n: next.length - 1 })}</p>}
     </article>
   );
 }
