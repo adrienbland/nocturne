@@ -79,14 +79,6 @@
   text-align: center;
   color: #2b1a08;
 }
-.hoard-stand.is-free > span {
-  position: absolute;
-  inset: auto 0 8%;
-  font-size: 13.5px;
-  line-height: 1.25;
-  color: #2b1a08;
-  font-weight: 600;
-}
 @media (max-width: 767px) {
   .hoard {
     margin-inline: -1rem;

@@ -31,7 +31,7 @@ export function Plinths({ all, onOpen, children }: { all: Reliquary; onOpen: (id
           if (!r)
             return (
               <button key={i} type="button" className="hoard-stand is-free" style={style} onClick={() => document.getElementById("shelves")?.scrollIntoView({ behavior: "smooth" })}>
-                <span>{t("hoard.free")}</span>
+                <span className="hoard-plate">{t("hoard.free")}</span>
               </button>
             );
           return (
