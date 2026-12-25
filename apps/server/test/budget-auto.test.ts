@@ -10,7 +10,7 @@ import { makeKey } from "../src/services/budget-cert.js";
 import { decode, guessMapping, parseCsv, readCsvs, type RawRow } from "../src/services/budget-import.js";
 import { SURE } from "../src/services/budget-learn.js";
 import { brandOf, merchantOf, shopName, wordOf } from "../src/services/budget-merchants.js";
-import { addMonth, dayOf } from "../src/services/budget-money.js";
+import { addDays, addMonth, dayOf } from "../src/services/budget-money.js";
 import { interest, rateOn, rates } from "../src/services/budget-rates.js";
 import { regionOf } from "../src/services/budget-regions.js";
 import { Savings } from "../src/services/budget-savings.js";
@@ -342,4 +342,27 @@ test("the pumps of a supermarket, vending machines and loans are known", () => {
   const cat = (raw: string, cents = -1000) => merchantOf(raw, cents)?.category;
   assert.deepEqual(["CARTE SUPER U DAC REZE", "CARTE DAC INTERMARCHE", "CARTE SUPER U REZE", "CARTE SELECTA SAS", "CARTE DISNEY PACKAGES", "CARTE DISNEY PLUS"].map((r) => cat(r)), ["car", "car", "groceries", "canteen", "travel", "streaming"]);
   assert.equal(wordOf("REMBOURSEMENT DE PRET ECHEANCE", -8000)?.categoryId, "loans");
+});
+
+test("a subscription is followed when its label changes, and told apart from the rest of the shop", () => {
+  const { b, main } = setup("2026-12-20");
+  const months = ["07", "08", "09", "10", "11", "12"];
+  b.ingest(main, "csv", "", [
+    ...months.map((m, i) => row(`2026-${m}-12`, -707, i % 3 ? "PAIEMENT PAR CARTE X4821 SPOTIFY P3D5512E2A R 12/12" : "PAIEMENT PAR CARTE X4821 SPOTIFY FRANCE PARIS 12/12")),
+    // One store, two subscriptions under two labels, and purchases at about the same prices.
+    ...months.map((m, i) => row(`2026-${m}-14`, -1499, i % 2 ? "PAIEMENT PAR CARTE X4821 APPLE.COM/BILL CORK 13/12" : "PAIEMENT PAR CARTE X4821 APPLE CORK 13/12")),
+    ...months.map((m) => row(`2026-${m}-11`, -299, "PAIEMENT PAR CARTE X4821 APPLE CORK 11/12")),
+    row("2026-08-11", -129, "PAIEMENT PAR CARTE X4821 APPLE.COM/BILL CORK 10/08"),
+    row("2026-10-29", -1499, "PAIEMENT PAR CARTE X4821 APPLE.COM/BILL CORK 28/10"),
+    row("2026-10-29", -1299, "PAIEMENT PAR CARTE X4821 APPLE.COM/BILL CORK 28/10"),
+    row("2026-12-17", -1499, "PAIEMENT PAR CARTE X4821 APPLE.COM/BILL CORK 16/12"),
+    // A coffee every other day is no subscription.
+    ...Array.from({ length: 60 }, (_, i) => row(addDays("2026-08-20", i * 2), -140, "PAIEMENT PAR CARTE X4821 SELECTA SAS 01/12")),
+  ].sort((x, y) => (x.date < y.date ? -1 : 1)));
+  const seen = () => b.recurring().map((r) => [r.label, r.cents, r.nextDate, r.history.length]).sort((x, y) => Number(x[1]) - Number(y[1]));
+  const want = [["Apple", -1499, "2027-01-14", 6], ["Spotify", -707, "2027-01-12", 6], ["Apple", -299, "2027-01-11", 6]];
+  assert.deepEqual(seen(), want);
+  for (const r of b.recurring()) b.saveRecurring(r.id, { status: "confirmed" });
+  assert.deepEqual(seen(), want); // the same payments once kept, and nothing proposed twice
+  assert.deepEqual(b.subscriptions().twins, []);
 });

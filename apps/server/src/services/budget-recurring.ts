@@ -9,6 +9,8 @@ export interface Payment {
   date: string;
   cents: number;
   key: string;
+  /** The shop's name when it sells subscriptions: its label may change from one month to the next. Takes the place of `key`. */
+  group?: string | null;
   label: string;
   categoryId: string | null;
   /** The shop, when it is known, and what it sells. */
@@ -115,12 +117,48 @@ function clusters(ps: Payment[]): Payment[][] {
   return out.map((c) => c.sort((a, b) => (a.date < b.date ? -1 : 1)));
 }
 
+/**
+ * One subscription picked out of everything a shop sold at that price: from the latest payment,
+ * back one period at a time. Only for who sells subscriptions: a daily coffee has such a line too.
+ */
+function chain(ps: Payment[]): Payment[] {
+  const { min, max } = PERIODS.month;
+  let best: Payment[] = [];
+  for (const end of ps.slice(-4)) {
+    const line = [end];
+    for (;;) {
+      const next = line[0]!;
+      const before = ps.filter((p) => daysBetween(p.date, next.date) >= min && daysBetween(p.date, next.date) <= max).sort((a, b) => Math.abs(daysBetween(a.date, next.date) - 30.4) - Math.abs(daysBetween(b.date, next.date) - 30.4))[0];
+      if (!before) break;
+      line.unshift(before);
+    }
+    if (line.length > best.length) best = line;
+  }
+  return best;
+}
+/** The payments of one subscription among those of its shop: one for each date, the closest price first. Followed backwards, so a price that crept up is not lost. */
+export function follow(s: Schedule, ps: Payment[], cents: number): Payment[] {
+  if (!ps.length) return [];
+  const free = new Set(ps);
+  const out: Payment[] = [];
+  let ref = cents;
+  for (const date of occurrences(s, addDays(ps[0]!.date, -slack(s.period)), addDays(ps[ps.length - 1]!.date, slack(s.period))).reverse()) {
+    const near = [...free].filter((p) => Math.abs(daysBetween(p.date, date)) <= slack(s.period) && Math.abs(p.cents - ref) <= Math.max(200, Math.abs(ref) * 0.25));
+    const p = near.sort((a, b) => Math.abs(a.cents - ref) - Math.abs(b.cents - ref) || Math.abs(daysBetween(a.date, date)) - Math.abs(daysBetween(b.date, date)))[0];
+    if (!p) continue;
+    free.delete(p);
+    out.unshift(p);
+    ref = p.cents;
+  }
+  return out;
+}
+
 /** `payments` sorted by date, transfers left out. Only what is still running today is returned. */
 export function detect(payments: Payment[], today: string): Detected[] {
   const groups = new Map<string, Payment[]>();
   for (const p of payments) {
     if (!p.key || p.date > today) continue;
-    const k = `${p.cents < 0 ? "-" : "+"}${p.key}`;
+    const k = `${p.cents < 0 ? "-" : "+"}${p.group ?? p.key}`;
     groups.set(k, [...(groups.get(k) ?? []), p]);
   }
   const out: Detected[] = [];
@@ -141,7 +179,7 @@ export function detect(payments: Payment[], today: string): Detected[] {
       anchor = near.sort((a, b) => Math.abs(daysBetween(a, last.date)) - Math.abs(daysBetween(b, last.date)))[0]!;
     }
     out.push({
-      key: last.key,
+      key: last.group ?? last.key,
       label: last.label,
       cents: expected(ps),
       anyAmount,
@@ -153,7 +191,16 @@ export function detect(payments: Payment[], today: string): Detected[] {
     });
     return true;
   };
-  for (const ps of groups.values()) if (!keep(ps, true)) for (const c of clusters(ps)) keep(c, false);
+  for (const ps of groups.values()) {
+    if (keep(ps, true)) continue;
+    let rest = ps;
+    if (ps[0]!.group)
+      for (const cents of new Set(ps.map((p) => p.cents))) {
+        const line = chain(ps.filter((p) => p.cents === cents));
+        if (keep(line, false)) rest = rest.filter((p) => !line.includes(p));
+      }
+    for (const c of clusters(rest)) keep(c, false);
+  }
   return out.sort((a, b) => Math.abs(b.cents) * perYear(b.period) - Math.abs(a.cents) * perYear(a.period));
 }
 

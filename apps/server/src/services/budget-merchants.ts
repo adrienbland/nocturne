@@ -205,7 +205,7 @@ Le Figaro|software|LE FIGARO,LEFIGARO|news
 Libération|software|LIBERATION|news
 Ouest-France|software|OUEST FRANCE|news
 Cafeyn|software|CAFEYN|news
-Apple|software|APPLE COM BILL,APPLE COM,APPLE SERVICES,APL ITUNES,ITUNES|store
+Apple|software|APPLE COM BILL,APPLE COM,APPLE CORK,APPLE SERVICES,APL ITUNES,ITUNES|store
 iCloud+|software|ICLOUD|cloud
 Google One|software|GOOGLE ONE,GOOGLE STORAGE|cloud
 Google Play|software|GOOGLE PLAY,GOOGLEPLAY

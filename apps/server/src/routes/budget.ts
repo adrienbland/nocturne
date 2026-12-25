@@ -90,7 +90,7 @@ export function registerBudgetRoutes(hub: Hub) {
   /** What nothing recognised: the register first, the local model for the rest. */
   const lookUp = () => void registry.wake().then(() => ai.wake());
   const bank = new BankSync(db, budget, hub.dataDir);
-  budget.upgrade(`1:${MERCHANTS}`);
+  budget.upgrade(`2:${MERCHANTS}`);
   const url = (p: string) => `/api/budget${p}`;
 
   const fail = (reply: FastifyReply, e: unknown) => {

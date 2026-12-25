@@ -41,7 +41,7 @@ import { brandOf, merchantNamed, merchantOf, shopName, wordOf } from "./budget-m
 import { addDays, addMonth, centsText, dayOf, daysInMonth, euros, monthOf, norm } from "./budget-money.js";
 import { duplicates, sharedBalances, unusual } from "./budget-insights.js";
 import { carryOver, forecast, leftToday, nextPayday, payday, reachedIn, remaining, withChanges, type Due } from "./budget-plan.js";
-import { detect, expected, occurrence, perYear, priceRise, settle, slack, type Payment, type Schedule } from "./budget-recurring.js";
+import { detect, expected, follow, occurrence, perYear, priceRise, settle, slack, type Payment, type Schedule } from "./budget-recurring.js";
 
 /** The money area's data: every read and write goes through here. Amounts in cents, dates as local days. */
 
@@ -158,7 +158,7 @@ const TWINS = new Set(["music", "cloud", "ai", "vpn", "passwords", "gym", "offic
 const YEARLY = new Set(["insurance", "home-insurance", "taxes", "studies", "bank-fees"]);
 const OCCASIONS = new Set(["travel", "transit", "shopping", "groceries", "restaurants", "leisure", "gifts"]);
 /** Bills: they have to be paid, they are not a choice of the month. */
-export const BILLS = new Set(["rent", "energy", "home-insurance", "insurance", "taxes", "bank-fees", "transit", "car", "studies"]);
+export const BILLS = new Set(["rent", "energy", "home-insurance", "insurance", "taxes", "bank-fees", "transit", "car", "studies", "loans"]);
 /** Where asking "do you still use it?" makes sense. */
 const OPTIONAL = new Set(["streaming", "software", "sport", "games", "leisure"]);
 const TRANSFER_WORDS = /\b(DEBIT DIFFERE|PRELEVEMENT CARTE|ENCOURS CARTE|VIR|VIREMENT|VRT|TRANSFERT|EPARGNE|LIVRET|RETRAIT|DAB|VERSEMENT|ALIMENTATION|REMISE|RECHARGE|TOP UP)\b/;
@@ -1413,7 +1413,8 @@ export class Budget {
           .all() as (Omit<Payment, "key" | "brand" | "service"> & { raw: string })[]
       ).map(({ raw, ...p }) => {
         const brand = brandOf(raw, p.cents);
-        return { ...p, key: labelKey(raw), brand, service: brand && (merchantOf(raw, p.cents)?.service ?? null) };
+        const service = brand && (merchantOf(raw, p.cents)?.service ?? null);
+        return { ...p, key: labelKey(raw), group: brand && service ? norm(brand) : null, brand, service };
       }),
     );
   }
@@ -1425,18 +1426,24 @@ export class Budget {
       const claimed = new Set<string>();
       const out: Rec[] = saved.map((r) => {
         const words = r.match.split(" ").filter(Boolean);
-        const mine: Payment[] = [];
+        let mine: Payment[] = [];
         // Backwards from today's price, so a price that crept up over the years is followed.
         let ref = r.amount_cents;
         for (let i = all.length - 1; i >= 0; i--) {
           const p = all[i]!;
           if (claimed.has(p.id) || p.cents < 0 !== r.amount_cents < 0) continue;
-          if (r.manual ? !words.length || !words.every((w) => p.key.split(" ").includes(w)) : p.key !== r.match) continue;
+          if (r.manual ? !words.length || !words.every((w) => p.key.split(" ").includes(w)) : p.key !== r.match && p.group !== r.match) continue;
+          // Bought from the same shop, but another day of the month or another price: not this one. Sorted out below.
+          if (p.group === r.match && !r.manual && !r.any_amount) {
+            mine.unshift(p);
+            continue;
+          }
           if (!r.any_amount && Math.abs(p.cents - ref) > Math.max(200, Math.abs(ref) * 0.25)) continue;
           mine.unshift(p);
-          claimed.add(p.id);
           ref = p.cents;
         }
+        if (!r.any_amount && !r.manual && mine.some((p) => p.group === r.match)) mine = follow({ period: r.period, anchor: r.anchor, day: r.day }, mine, r.amount_cents);
+        for (const p of mine) claimed.add(p.id);
         const past = mine.filter((p) => p.date <= today);
         const cents = past.length && past[past.length - 1]!.date > r.set_on ? expected(past) : r.amount_cents;
         const schedule = { period: r.period, anchor: r.anchor, day: r.day };
@@ -1456,7 +1463,7 @@ export class Budget {
       }
       // Paid once or twice to someone who only sells subscriptions: no need to wait for the third month.
       const groups = new Map<string, Payment[]>();
-      for (const p of all) if (p.cents < 0 && p.date <= today && p.brand && p.service && SUBSCRIPTIONS.has(p.service)) groups.set(p.key, [...(groups.get(p.key) ?? []), p]);
+      for (const p of all) if (p.cents < 0 && p.date <= today && p.brand && p.service && SUBSCRIPTIONS.has(p.service)) groups.set(p.group ?? p.key, [...(groups.get(p.group ?? p.key) ?? []), p]);
       for (const [key, ps] of groups) {
         const last = ps[ps.length - 1]!;
         const yearly = ps.length === 1 && -last.cents >= 4000 && OPTIONAL.has(last.categoryId ?? "") && last.service !== "gym";
@@ -1530,8 +1537,8 @@ export class Budget {
     const bill = (r: BudgetRecurring) => BILLS.has(r.categoryId ?? "");
     const same = new Map<string, BudgetRecurring[]>();
     for (const r of on) {
-      // The same shop twice, or two shops for the same thing.
-      const k = r.service && TWINS.has(r.service) ? r.service : r.brand && !bill(r) ? r.brand : null;
+      // The same shop twice, or two shops for the same thing. A store sells many things.
+      const k = r.service && TWINS.has(r.service) ? r.service : r.brand && r.service !== "store" && !bill(r) ? r.brand : null;
       if (k) same.set(k, [...(same.get(k) ?? []), r]);
     }
     const month = monthOf(this.today());
