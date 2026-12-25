@@ -541,7 +541,7 @@ export function registerBudgetRoutes(hub: Hub) {
   );
   app.put(
     url("/bank/accounts/:id"),
-    { schema: { params: { ...idParams, properties: { id: { type: "string", minLength: 1, maxLength: 200 } } }, body: object({ accountId: orNull(id) }, ["accountId"]) } },
+    { schema: { params: { ...idParams, properties: { id: { type: "string", minLength: 1, maxLength: 500 } } }, body: object({ accountId: orNull(id) }, ["accountId"]) } },
     read((req: PB<{ accountId: string | null }>) => (bank.link(req.params.id, req.body.accountId), bank.state())),
   );
   app.post(url("/bank/sync"), read(async (req) => ({ ...(await synced(visitor(req))), state: bank.state() })));

@@ -33,6 +33,8 @@ const body = async (req: IncomingMessage) => {
   for await (const c of req) s += c;
   return s ? JSON.parse(s) : null;
 };
+/** As long as the real ones, and with the signs an address must escape. */
+const HASH = `${"a1B2".repeat(22)}.${"c3D4".repeat(10)}/+=`;
 const server = createServer(async (req, res) => {
   const send = (code: number, o: object) => (res.writeHead(code, { "content-type": "application/json" }), res.end(JSON.stringify(o)));
   const [h, p, s] = (req.headers.authorization ?? "").replace("Bearer ", "").split(".");
@@ -49,7 +51,7 @@ const server = createServer(async (req, res) => {
     const b = await body(req);
     if (b.code !== "good") return send(422, { error: "WRONG_AUTHORIZATION_CODE", message: "no" });
     const n = ++fake.sessions;
-    return send(200, { session_id: `session-${n}`, aspsp: { name: "Banque Exemple", country: "FR" }, access: { valid_until: fake.auth!.access.valid_until }, accounts: [{ uid: `uid-${n}`, identification_hash: "hash-1", product: "Compte de test", cash_account_type: "CACC", currency: "EUR", account_id: { iban: "FR0000000000000000000009876" } }] });
+    return send(200, { session_id: `session-${n}`, aspsp: { name: "Banque Exemple", country: "FR" }, access: { valid_until: fake.auth!.access.valid_until }, accounts: [{ uid: `uid-${n}`, identification_hash: HASH, product: "Compte de test", cash_account_type: "CACC", currency: "EUR", account_id: { iban: "FR0000000000000000000009876" } }] });
   }
   if (req.method === "DELETE") return send(200, { message: "OK" });
   if (fake.mode === "expired") return send(401, { code: 401, error: "EXPIRED_SESSION", message: "Session is expired" });
@@ -107,7 +109,7 @@ test("bank: credentials, consent, first sync, renewal, limits", async () => {
   assert.equal((await call("POST", "/bank/callback", { code: "good", state: fake.auth!.state })).status, 409); // once
   assert.equal(back.json.state.sessions[0].accounts[0].ibanEnd, "9876");
 
-  await call("PUT", "/bank/accounts/hash-1", { accountId: "new" });
+  await call("PUT", `/bank/accounts/${encodeURIComponent(HASH)}`, { accountId: "new" });
   const r = await call("POST", "/bank/sync");
   assert.deepEqual([r.json.added, r.json.errors], [3, []]); // two coffees, the salary, not the pending one
   assert.ok(fake.requests.some((x) => x.includes("strategy=longest") && x.includes("continuation_key=p3%20%2B%2F")));
