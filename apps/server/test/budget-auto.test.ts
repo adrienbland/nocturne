@@ -366,3 +366,17 @@ test("a subscription is followed when its label changes, and told apart from the
   assert.deepEqual(seen(), want); // the same payments once kept, and nothing proposed twice
   assert.deepEqual(b.subscriptions().twins, []);
 });
+
+test("what the user called an own transfer still finds its other half", () => {
+  const { b, savings, main } = setup("2026-12-26");
+  b.ingest(main, "csv", "", [row("2026-11-03", -8000, "VIREMENT EMIS WEB M. CAMILLE DUVAL"), row("2026-11-20", 3000, "VIREMENT EN VOTRE FAVEUR DE M. CAMILLE DUVAL"), row("2026-11-27", 140_000, "VIREMENT EN VOTRE FAVEUR CAMILLE DUVAL ENVOYE DEPUIS NEOBANQUE")]);
+  b.bulkCategory(b.operations({}).items.map((o) => o.id), "moves");
+  // A savings account the bank names after its owner: its balance today, and the words of its transfers.
+  const id = savings.save(null, { name: "Livret Jeune", kind: "livret_jeune", cents: 5_500, date: "2026-12-26", match: "M CAMILLE DUVAL" });
+  assert.deepEqual([b.account(id).balance, b.account(id).openingCents], [5_500, 500]);
+  assert.equal(b.operations({ q: "camille" }).items.filter((o) => o.accountId === main && o.transfer).length, 2);
+  // The account it came from, linked later.
+  const other = b.createAccount({ name: "Néobanque", kind: "current", openingCents: 0, openingDate: "2026-11-01" }).id;
+  b.ingest(other, "csv", "", [row("2026-11-26", 150_000, "PAYE NOVEMBRE"), row("2026-11-27", -140_000, "TRANSFERT VERS CAMILLE DUVAL")]);
+  assert.ok(b.operations({ q: "neobanque" }).items.find((o) => o.accountId === main)!.transfer);
+});

@@ -795,7 +795,7 @@ export class Budget {
    */
   detectTransfers(): number {
     return this.write(() => {
-      const ok = (t: string) => `${t}.deleted_at IS NULL AND ${t}.transfer_id IS NULL AND ${t}.no_transfer = 0 AND ${t}.is_split = 0 AND ${t}.kind = 'normal' AND (${t}.cat_source IS NOT 'user' OR ${t}.category_id = 'saving')`;
+      const ok = (t: string) => `${t}.deleted_at IS NULL AND ${t}.transfer_id IS NULL AND ${t}.no_transfer = 0 AND ${t}.is_split = 0 AND ${t}.kind = 'normal' AND (${t}.cat_source IS NOT 'user' OR ${t}.category_id IN ('saving', 'moves'))`;
       const pairs = this.db
         .prepare(
           `SELECT a.id AS a, b.id AS b, a.search || ' ' || b.search AS s FROM budget_ops a

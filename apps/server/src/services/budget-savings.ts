@@ -77,7 +77,7 @@ export class Savings {
           `SELECT o.id, o.account_id, o.date, o.amount_cents AS cents, o.label, CASE o.raw_label WHEN '' THEN o.label ELSE o.raw_label END AS raw, o.search, COALESCE(o.category_id = 'saving', 0) AS saving
              FROM budget_ops o JOIN budget_accounts a ON a.id = o.account_id
             WHERE a.kind = 'current' AND o.deleted_at IS NULL AND o.transfer_id IS NULL AND o.no_transfer = 0 AND o.is_split = 0 AND o.kind = 'normal'
-              AND (o.category_id = 'saving' OR ((o.cat_source IS NOT 'user') AND (instr(o.search, 'LIV') OR instr(o.search, 'EPARGNE') OR instr(o.search, 'LDD') OR instr(o.search, 'LEP') OR instr(o.search, 'PEL') OR instr(o.search, 'CEL') OR instr(o.search, 'PEA') OR instr(o.search, 'CODEVI') OR instr(o.search, 'CART') OR instr(o.search, 'DIFFERE') OR EXISTS (SELECT 1 FROM budget_savings s WHERE s.match != '' AND instr(o.search, s.match)))))
+              AND (o.category_id = 'saving' OR ((o.cat_source IS NOT 'user' OR o.category_id = 'moves') AND (instr(o.search, 'LIV') OR instr(o.search, 'EPARGNE') OR instr(o.search, 'LDD') OR instr(o.search, 'LEP') OR instr(o.search, 'PEL') OR instr(o.search, 'CEL') OR instr(o.search, 'PEA') OR instr(o.search, 'CODEVI') OR instr(o.search, 'CART') OR instr(o.search, 'DIFFERE') OR EXISTS (SELECT 1 FROM budget_savings s WHERE s.match != '' AND instr(o.search, s.match)))))
             ORDER BY o.date`,
         )
         .all() as Move[]
