@@ -1,7 +1,6 @@
 import type { BackupItem, BackupSettings, Snapshot } from "@nocturne/shared";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useT } from "../../../i18n";
-import { todayLocal } from "../../../lib/date";
 import { sound } from "../../../lib/sound";
 import { calmMotion } from "../../../lib/transition";
 import { life } from "../../realm/alive";
@@ -19,16 +18,27 @@ import { lng } from "./lng";
 export type Night = { day: string; date: Date; list: Snapshot[]; state: "full" | "part" | "none" | "old" | "tonight" | "unknown" };
 const N = 14;
 
+/** YYYY-MM-DD of a moment, here. The copies are counted by hundreds: no date formatter for each. */
+export const dayOf = (at: Date | string) => {
+  const d = new Date(at);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
 export function nights(snaps: Snapshot[] | undefined, s: BackupSettings, items: BackupItem[], now = new Date()): Night[] {
   const chosen = new Set(s.items.map((i) => items.find((x) => x.id === i.id)?.path).filter(Boolean));
+  const by = new Map<string, Snapshot[]>();
+  for (const x of snaps ?? []) {
+    const d = dayOf(x.at);
+    by.set(d, [...(by.get(d) ?? []), x]);
+  }
   // Before the very first copy, an empty safe is not a missed night.
   const first = (snaps ?? []).reduce((m, x) => (x.at < m ? x.at : m), "9");
   return Array.from({ length: N }, (_, i) => {
     const date = new Date(now);
     date.setHours(12, 0, 0, 0);
     date.setDate(date.getDate() - (N - 1 - i));
-    const day = todayLocal(date);
-    const list = (snaps ?? []).filter((x) => todayLocal(new Date(x.at)) === day);
+    const day = dayOf(date);
+    const list = by.get(day) ?? [];
     const have = new Set(list.map((x) => x.path));
     const all = [...chosen].every((p) => have.has(p!));
     const ago = N - 1 - i;
@@ -45,7 +55,7 @@ export function Safes({ list, at, picked, running, sealed, onPick }: { list: Nig
   useEffect(() => {
     const fresh = sealed && was.current && sealed !== was.current;
     was.current = sealed;
-    const el = fresh ? box.current?.querySelector<HTMLElement>(`[data-night="${todayLocal(new Date(sealed))}"]`) : null;
+    const el = fresh ? box.current?.querySelector<HTMLElement>(`[data-night="${dayOf(sealed)}"]`) : null;
     if (!el || !life()) return;
     el.scrollIntoView({ block: "nearest", behavior: calmMotion() ? "auto" : "smooth" });
     sound.play("stone");

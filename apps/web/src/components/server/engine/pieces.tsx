@@ -96,6 +96,8 @@ export type Glow = "on" | "off" | "bad" | "wait" | "paused";
  * it burns. Out: nothing but glass and hatching. Red and smoking: something is wrong. A shutter half
  * down: asleep. `fill` and `heat` go from 0 to 1.
  */
+/** A processor never stands still: under a few hundredths the drawing stays as it is. */
+const alike = (a: { fill: number; heat: number }, b: { fill: number; heat: number }) => Math.abs(a.fill - b.fill) < 0.03 && Math.abs(a.heat - b.heat) < 0.07;
 export const Lantern = memo(function Lantern({ glow, fill, heat, seed = 0, className = "" }: { glow: Glow; fill: number; heat: number; seed?: number; className?: string }) {
   const lit = glow === "on" || glow === "wait";
   // The bottom of the glass is at 96, its shoulders at 33.
@@ -153,7 +155,7 @@ export const Lantern = memo(function Lantern({ glow, fill, heat, seed = 0, class
       )}
     </svg>
   );
-});
+}, (a, b) => a.glow === b.glow && a.seed === b.seed && a.className === b.className && alike(a, b));
 
 /**
  * A glass tank between two brass caps, for what fills slowly: a disk, a bucket. `value` is solid, the

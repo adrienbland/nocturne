@@ -14,21 +14,30 @@ interface AdminState {
   hours: number;
   until: string | null;
 }
-export const useAdmin = () => {
-  const q = useQuery({ queryKey: ["admin"], queryFn: () => api<AdminState>("/api/auth/admin"), refetchInterval: 30_000 });
+/** Is the admin mode open? Pages only hear of it when it closes; `live` is for whoever shows the time left. */
+export const useAdmin = (live = false) => {
+  const { data, isPending, refetch } = useQuery({ queryKey: ["admin"], queryFn: () => api<AdminState>("/api/auth/admin"), refetchInterval: 30_000 });
   const [, tick] = useState(0);
+  const left = data?.until ? Math.max(0, Date.parse(data.until) - Date.now()) : 0;
+  const open = left > 0;
+  const until = data?.until;
   useEffect(() => {
-    const t = setInterval(() => tick((n) => n + 1), 15_000);
-    return () => clearInterval(t);
-  }, []);
-  const left = q.data?.until ? Math.max(0, Date.parse(q.data.until) - Date.now()) : 0;
-  return { ...q, open: left > 0, left };
+    if (!open) return;
+    const again = () => tick((n) => n + 1);
+    if (live) {
+      const id = setInterval(again, 20_000);
+      return () => clearInterval(id);
+    }
+    const id = setTimeout(again, Math.min(2 ** 31 - 1, Date.parse(until!) - Date.now() + 50));
+    return () => clearTimeout(id);
+  }, [open, until, live]);
+  return { data, isPending, refetch, open, left };
 };
 
 /** `tucked`: open, it stands at the end of the tabs instead of taking a line. */
 export function AdminBar({ tucked = false }: { tucked?: boolean }) {
   const t = useT();
-  const a = useAdmin();
+  const a = useAdmin(true);
   const qc = useQueryClient();
   const [code, setCode] = useState("");
   const [asking, setAsking] = useState(false);

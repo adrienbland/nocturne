@@ -117,8 +117,16 @@ export function Session({ hidden, path = "/api/term", macros = MACROS, tall = "h
     ws.current = sock;
     setClosed(false);
     sock.onmessage = (e) => x.write(typeof e.data === "string" ? e.data : "");
-    sock.onclose = () => (setClosed(true), x.write(`\r\n\x1b[90m— ${say.current("eng.term.closed")} —\x1b[0m\r\n`));
-    const sub = x.onData((d) => sock.readyState === 1 && sock.send(d));
+    // The caret beats while one is there; left alone for a moment, it stays lit and nothing moves.
+    let calm: ReturnType<typeof setTimeout>;
+    const stir = () => {
+      clearTimeout(calm);
+      if (!x.options.cursorBlink) x.options.cursorBlink = true;
+      calm = setTimeout(() => (x.options.cursorBlink = false), 9000);
+    };
+    stir();
+    sock.onclose = () => (setClosed(true), clearTimeout(calm), (x.options.cursorBlink = false), x.write(`\r\n\x1b[90m— ${say.current("eng.term.closed")} —\x1b[0m\r\n`));
+    const sub = x.onData((d) => (stir(), sock.readyState === 1 && sock.send(d)));
     const ro = new ResizeObserver(() => {
       if (!host.current?.offsetParent) return;
       f.fit();
@@ -127,6 +135,7 @@ export function Session({ hidden, path = "/api/term", macros = MACROS, tall = "h
     ro.observe(host.current!);
     return () => {
       // A replaced session closes late: it must not mark the new one as closed.
+      clearTimeout(calm);
       sock.onclose = sock.onmessage = null;
       ro.disconnect();
       sub.dispose();

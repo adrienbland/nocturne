@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { PortalUptime } from "@nocturne/shared";
-import { useState, type CSSProperties } from "react";
+import { memo, useState, type CSSProperties } from "react";
 import { useT, type MessageKey } from "../../i18n";
 import { api } from "../../lib/api";
 import { Icon } from "../Icon";
@@ -12,7 +12,7 @@ import { useDigits, useOpened, WindowArt } from "./engine/Facade";
 import { useAdmin } from "./admin";
 import { Day, Scroll, Stamp } from "./engine/Scroll";
 import { clock, useSend } from "./kit";
-import { lng } from "./engine/lng";
+import { lng, when } from "./engine/lng";
 
 /* ── App portals ────────────────────────────────────────── */
 
@@ -35,7 +35,7 @@ const FIELDS: [keyof Portal, MessageKey, string][] = [
 ];
 
 /** Thirty days in thirty strokes: whole when it always answered, crimson where it did not. */
-function UptimeStrip({ u }: { u?: PortalUptime }) {
+const UptimeStrip = memo(function UptimeStrip({ u }: { u?: PortalUptime }) {
   const t = useT();
   if (!u || u.share === null) return null;
   const pc = (v: number) => (v === 1 ? "100" : (Math.floor(v * 1000) / 10).toLocaleString(lng()));
@@ -44,13 +44,13 @@ function UptimeStrip({ u }: { u?: PortalUptime }) {
       {u.days.map((d) => (
         <span
           key={d.date}
-          title={d.ok === null ? t("watch.uptimeNone") : t("watch.uptimeDay", { d: new Date(`${d.date}T12:00:00`).toLocaleDateString(lng(), { day: "numeric", month: "short" }), n: pc(d.ok) })}
+          title={d.ok === null ? t("watch.uptimeNone") : t("watch.uptimeDay", { d: when(`${d.date}T12:00:00`, { day: "numeric", month: "short" }), n: pc(d.ok) })}
           className={`h-full flex-1 rounded-[1px] ${d.ok === null ? "bg-ivory-100/[.08]" : d.ok >= 0.995 ? "bg-ivory-300/80" : d.ok >= 0.95 ? "bg-ember-400" : "bg-crimson-500"}`}
         />
       ))}
     </span>
   );
-}
+});
 
 export function AppsView() {
   const t = useT();

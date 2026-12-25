@@ -3,14 +3,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useT } from "../../i18n";
 import { api } from "../../lib/api";
-import { fmtShortDate, todayLocal } from "../../lib/date";
 import { copyText, toast } from "../../lib/menu";
 import { Icon } from "../Icon";
 import { Dialog, LoadError, SectionTitle, Skeleton, Switch, SwitchRow } from "../ui";
 import { bytes, useAdmin } from "./admin";
-import { type Night, nights, Safes } from "./engine/Safes";
+import { dayOf, type Night, nights, Safes } from "./engine/Safes";
 import { clock, dayClock, Jobs, StateDot, useAgo, useSend } from "./kit";
-import { lng } from "./engine/lng";
+import { lng, when } from "./engine/lng";
 
 /** Encrypted copies on the S3 storage: what is copied, when, and how to get something back. */
 
@@ -203,20 +202,20 @@ function Held({ night, items, missing, onOpen }: { night: Night; items: BackupIt
 /** The last fourteen days of one thing: solid when a copy was made, hatched when not. */
 function Fortnight({ list }: { list: Snapshot[] }) {
   const t = useT();
-  const made = new Set(list.map((s) => todayLocal(new Date(s.at))));
+  const made = new Set(list.map((s) => dayOf(s.at)));
   const days = Array.from({ length: 14 }, (_, i) => {
     const d = new Date();
     d.setHours(12, 0, 0, 0);
     d.setDate(d.getDate() - 13 + i);
     return d;
   });
-  const n = days.filter((d) => made.has(todayLocal(d))).length;
+  const n = days.filter((d) => made.has(dayOf(d))).length;
   return (
     <span className="flex shrink-0 gap-[3px]" role="img" aria-label={t("tower.fortnight", { n })} title={t("tower.fortnight", { n })}>
       {days.map((d) => {
-        const on = made.has(todayLocal(d));
+        const on = made.has(dayOf(d));
         return (
-          <span key={d.getTime()} title={`${fmtShortDate(d.toISOString())}${on ? "" : `, ${t("tower.nocopy")}`}`} className={`relative h-5 w-[7px] overflow-hidden rounded-[1px] sm:w-2.5 ${on ? "bg-ivory-200" : "shadow-[inset_0_0_0_1px_rgb(var(--ink-600))]"}`}>
+          <span key={d.getTime()} title={`${when(d, { day: "numeric", month: "short" })}${on ? "" : `, ${t("tower.nocopy")}`}`} className={`relative h-5 w-[7px] overflow-hidden rounded-[1px] sm:w-2.5 ${on ? "bg-ivory-200" : "shadow-[inset_0_0_0_1px_rgb(var(--ink-600))]"}`}>
             {!on && <span className="hatch absolute inset-0 text-ink-600" />}
           </span>
         );
