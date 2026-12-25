@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { useT } from "../../../i18n";
 import { api } from "../../../lib/api";
 import { fmtAgo, fmtDateTime } from "../../../lib/date";
-import { toast, type MenuEntry } from "../../../lib/menu";
+import { copyText, toast, type MenuEntry } from "../../../lib/menu";
 import { MenuButton } from "../../ContextMenu";
 import { useAdmin } from "../../server/admin";
 import { DiffView } from "../../server/Git";
@@ -78,7 +78,7 @@ export function CommitPanel({ source, data, model: m, row, here, menu, bare = fa
             <span className="block truncate text-[15px] text-ivory-100">{author}</span>
             <span title={d && fmtDateTime(d.date)}>{fmtDateTime(new Date(c.t * 1000).toISOString())}</span>
           </span>
-          <button className="num ml-auto min-h-10 shrink-0 text-[13px] text-ivory-400 underline decoration-ink-600 underline-offset-4 hover:text-ivory-100" title={t("forge.git.copyHash")} onClick={() => void navigator.clipboard?.writeText(d?.hash ?? c.h).then(() => toast(t("forge.copied")))}>
+          <button className="num ml-auto min-h-10 shrink-0 text-[13px] text-ivory-400 underline decoration-ink-600 underline-offset-4 hover:text-ivory-100" title={t("forge.git.copyHash")} onClick={() => void copyText(d?.hash ?? c.h, t("forge.copied"))}>
             {c.h.slice(0, 8)}
           </button>
           {bare && actions}

@@ -1,7 +1,7 @@
 import type { GitTreePage } from "@nocturne/shared";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useT } from "../../../i18n";
-import { askText, toast, type MenuEntry } from "../../../lib/menu";
+import { askText, copyText, type MenuEntry } from "../../../lib/menu";
 import { Icon } from "../../Icon";
 import { useAdmin } from "../../server/admin";
 import { Confirm } from "../../server/kit";
@@ -126,7 +126,7 @@ export function Tree({ source, here, start }: { source: Source; here?: Here; sta
     const now = data.head?.branch;
     const act = here?.act;
     const labels = m.labels.get(c.h) ?? [];
-    const copy = (text: string) => void navigator.clipboard?.writeText(text).then(() => toast(t("forge.copied")));
+    const copy = (text: string) => void copyText(text, t("forge.copied"));
     const name = async (title: string) => (await askText({ title, value: "" }))?.trim();
     if (c.h === WORK) return [{ label: t("tree.workGo"), icon: "file", run: here?.onWork }, { label: t("tree.setAside"), disabled: off, run: () => void askText({ title: t("forge.git.stashName"), value: t("tree.asideName", { branch: now || t("forge.detached") }) }).then((x) => x !== null && act?.({ action: "stash", message: x })) }];
     const stash = data.stashes.find((s) => s.h === c.h);

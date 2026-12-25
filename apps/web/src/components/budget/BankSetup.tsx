@@ -151,7 +151,7 @@ function Paste({ label, value, note, long = false, children }: { label: string; 
           {note && <p className="mt-1 text-[13px] leading-relaxed text-ivory-500">{note}</p>}
         </div>
         {children ?? (
-          <button type="button" className={`${done ? "pill-ghost" : "pill-line"} shrink-0`} onClick={() => (void copyText(value, t("ops.copied")), setDone(true))} aria-label={`${t("budget.copy")} : ${label}`}>
+          <button type="button" className={`${done ? "pill-ghost" : "pill-line"} shrink-0`} onClick={() => void copyText(value, t("ops.copied")).then(setDone)} aria-label={`${t("budget.copy")} : ${label}`}>
             {done && <Icon name="check" className="size-4" />}
             {t(done ? "budget.copied" : "budget.copy")}
           </button>

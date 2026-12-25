@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useT } from "../../i18n";
 import { api } from "../../lib/api";
 import { fmtAgo } from "../../lib/date";
-import { askText, toast, type MenuEntry } from "../../lib/menu";
+import { askText, copyText, type MenuEntry } from "../../lib/menu";
 import { MenuButton } from "../ContextMenu";
 import { useAdmin } from "../server/admin";
 import { DiffView } from "../server/Git";
@@ -17,7 +17,7 @@ export type GitAct = (b: { action: string } & Record<string, unknown>) => void;
 export const gitUrl = (repo: string, what = "") => `/api/forge/git/${encodeURIComponent(repo)}${what && `/${what}`}`;
 export const useGitState = (repo: string) => useQuery({ queryKey: ["git", repo, "state"], queryFn: () => api<GitState>(gitUrl(repo, "state")), refetchInterval: 30_000, retry: false });
 
-const copy = (text: string, said: string) => void navigator.clipboard?.writeText(text).then(() => toast(said));
+const copy = (text: string, said: string) => void copyText(text, said);
 
 /* ── A merge or a rebase that stopped halfway ── */
 

@@ -1,7 +1,8 @@
 //! Nocturne for Windows: a native shell around the user's own Nocturne server.
 //!
 //! - The server address is asked once (local page `setup/index.html`) and stored in the app config folder.
-//! - The window shows the server; links to other sites open in the default browser.
+//! - The window shows the server; links to other sites open in the default browser, its own in a second window.
+//! - A downloaded file goes to the usual folder, and a notification says so.
 //! - Closing the window keeps Nocturne in the tray, so reminders keep coming (exams, deadlines, timer).
 //! - The web part updates itself with every server deploy; this shell updates from signed GitHub releases.
 
@@ -11,6 +12,7 @@ use tauri::{
     ipc::CapabilityBuilder,
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    webview::{DownloadEvent, NewWindowResponse},
     AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt as _};
@@ -207,6 +209,7 @@ pub fn run() {
             };
             let started_hidden = std::env::args().any(|a| a == "--hidden");
             let nav = handle.clone();
+            let tabs = handle.clone();
             WebviewWindowBuilder::new(app, "main", start)
                 .title("Nocturne")
                 .inner_size(1280.0, 840.0)
@@ -222,6 +225,27 @@ pub fn run() {
                     // Anything else (Moodle, Teams, obsidian://…) opens outside.
                     let _ = nav.opener().open_url(url.as_str(), None::<&str>);
                     false
+                })
+                // Without this, whatever asks for a new tab is dropped in silence.
+                .on_new_window(move |url, _| {
+                    let same = tabs.state::<Server>().0.lock().unwrap().as_ref().is_some_and(|s| s.origin() == url.origin());
+                    if same || matches!(url.scheme(), "about" | "blob") {
+                        return NewWindowResponse::Allow;
+                    }
+                    let _ = tabs.opener().open_url(url.as_str(), None::<&str>);
+                    NewWindowResponse::Deny
+                })
+                .on_download(|webview, event| {
+                    if let DownloadEvent::Finished { path, success, .. } = event {
+                        let name = path.as_deref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned());
+                        let (title, body) = match (success, name) {
+                            (true, Some(n)) => ("Fichier enregistré", format!("{n} est dans tes téléchargements.")),
+                            (true, None) => ("Fichier enregistré", "Il est dans tes téléchargements.".into()),
+                            _ => ("Téléchargement interrompu", "Le fichier n'a pas pu être enregistré.".into()),
+                        };
+                        let _ = webview.app_handle().notification().builder().title(title).body(body).show();
+                    }
+                    true
                 })
                 .build()?;
 

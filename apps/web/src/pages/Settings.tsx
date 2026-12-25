@@ -294,7 +294,7 @@ function TwoFactorPanel() {
             ))}
           </ul>
           <div className="flex flex-wrap gap-2">
-            <button className="pill-line" onClick={() => void navigator.clipboard?.writeText(recovery.join("\n"))}>
+            <button className="pill-line" onClick={() => void copyText(recovery.join("\n"), t("ops.copied"))}>
               {t("tfa.copy")}
             </button>
             <button className="pill-red" onClick={() => setRecovery(null)}>

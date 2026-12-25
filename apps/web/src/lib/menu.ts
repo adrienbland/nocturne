@@ -68,14 +68,31 @@ export function dismissToast(id: number) {
 }
 export const useToasts = () => useSyncExternalStore((l) => (toastListeners.add(l), () => toastListeners.delete(l)), () => toasts);
 
-/** Copies text and says so. */
-export async function copyText(text: string, done: string) {
+/** The older way, for plain http and for windows that refuse the clipboard. */
+function copyByEvent(text: string) {
+  let took = false;
+  const give = (e: ClipboardEvent) => {
+    e.clipboardData?.setData("text/plain", text);
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    took = e.clipboardData !== null;
+  };
+  document.addEventListener("copy", give, true);
   try {
-    await navigator.clipboard.writeText(text);
-    toast(done);
+    return document.execCommand("copy") && took;
   } catch {
-    toast(text, { tone: "info", ms: 8000 }); // no clipboard (plain http): show it so it can be selected
+    return false;
+  } finally {
+    document.removeEventListener("copy", give, true);
   }
+}
+
+/** Copies text and says so (nothing said when `done` is empty). False: it is shown instead, to be selected by hand. */
+export async function copyText(text: string, done: string): Promise<boolean> {
+  const ok = (await navigator.clipboard?.writeText(text).then(() => true, () => false)) || copyByEvent(text);
+  if (!ok) toast(text, { tone: "info", ms: 8000 });
+  else if (done) toast(done);
+  return ok;
 }
 
 /* ── Text prompt (rename, new title…) ──────────────────────────── */

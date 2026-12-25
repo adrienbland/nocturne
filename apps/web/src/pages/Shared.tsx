@@ -79,7 +79,7 @@ export function SharedPage({ id }: { id: string }) {
           <h1 className="sr-only">{t("server.r.text")}</h1>
           <pre className="porch-paper font-mono">{text}</pre>
           <div className="mt-5 flex flex-wrap gap-2">
-            <button className="pill-ivory" onClick={() => (void copyText(text, ""), setCopied(true))}>
+            <button className="pill-ivory" onClick={() => void copyText(text, "").then(setCopied)}>
               {t(copied ? "gm.copied" : "server.copy")}
             </button>
             <button className="pill-line" onClick={() => save(text, "message.txt")}>

@@ -88,7 +88,7 @@ export function PlayPage({ token }: { token: string }) {
               <p className="text-[15px] text-ivory-300">{t("gm.f.address")}</p>
               <p className="mt-2 flex flex-wrap items-center justify-between gap-3">
                 <span className="num min-w-0 select-all break-all text-xl text-ivory-50">{g.address}</span>
-                <button className="pill-ivory" onClick={() => (void copyText(g.address!, ""), setCopied(true))}>
+                <button className="pill-ivory" onClick={() => void copyText(g.address!, "").then(setCopied)}>
                   {t(copied ? "gm.copied" : "server.copy")}
                 </button>
               </p>

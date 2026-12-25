@@ -6,9 +6,11 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { readLanguage } from "./i18n";
 import { keepFormatters } from "./lib/intl";
+import { openOutside } from "./lib/outside";
 import { getPrefs } from "./lib/prefs";
 
 keepFormatters();
+openOutside();
 
 const open = () =>
   createRoot(document.getElementById("root")!).render(
