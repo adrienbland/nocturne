@@ -6,10 +6,20 @@
   background: #0c0807;
   box-shadow: 0 0 0 1px rgb(242 237 227 / 0.09), 0 30px 60px -30px #000;
   color-scheme: dark;
+  color: rgb(var(--ivory-100));
   --ivory-50: 250 247 240;
   --ivory-100: 242 237 227;
   --ivory-200: 217 210 198;
   --ivory-300: 190 181 167;
+  --ivory-400: 163 156 145;
+  --ivory-500: 154 149 141;
+  --ivory-600: 133 128 120;
+  --ink-950: 14 14 16;
+  --ink-900: 23 23 26;
+  --ink-850: 29 29 33;
+  --ink-800: 38 38 43;
+  --ink-700: 44 44 49;
+  --ink-600: 63 63 70;
 }
 .hoard-scene {
   position: relative;
@@ -436,4 +446,7 @@
 }
 .trove-plaque > span:first-child::first-letter {
   text-transform: uppercase;
+}
+.hoard .pill-ivory:hover {
+  background-color: #fff !important;
 }

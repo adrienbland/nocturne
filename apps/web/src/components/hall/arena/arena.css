@@ -14,6 +14,15 @@
   --ivory-200: 217 210 198;
   --ivory-300: 184 176 163;
   --ivory-400: 163 156 145;
+  --ivory-500: 154 149 141;
+  --ivory-600: 133 128 120;
+  --ink-950: 14 14 16;
+  --ink-900: 23 23 26;
+  --ink-850: 29 29 33;
+  --ink-800: 38 38 43;
+  --ink-700: 44 44 49;
+  --ink-600: 63 63 70;
+  color: rgb(var(--ivory-50));
 }
 .foe[data-rage] {
   box-shadow: 0 0 0 1px rgb(215 38 61 / 0.55), 0 0 70px -14px rgb(215 38 61 / 0.55);
@@ -218,7 +227,16 @@
   color-scheme: dark;
   --ivory-50: 250 247 240;
   --ivory-100: 242 237 227;
+  color: rgb(var(--ivory-100));
   --ivory-400: 176 160 142;
+  --ivory-500: 154 149 141;
+  --ivory-600: 133 128 120;
+  --ink-950: 14 14 16;
+  --ink-900: 23 23 26;
+  --ink-850: 29 29 33;
+  --ink-800: 38 38 43;
+  --ink-700: 44 44 49;
+  --ink-600: 63 63 70;
 }
 .arms-arm {
   position: relative;
@@ -412,4 +430,8 @@
   .arms-pegs > canvas {
     transition: none;
   }
+}
+/* On the light theme the ivory key turns dark under the hand; not in the dark of a den. */
+.foe .pill-ivory:hover {
+  background-color: #fff !important;
 }
