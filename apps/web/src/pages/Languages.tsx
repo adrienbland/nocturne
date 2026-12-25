@@ -1,7 +1,8 @@
 import type { LearnLanguage } from "@nocturne/shared";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
-import { useLanguages, WITH_DECK } from "../components/learn/languages/api";
+import { Drawing } from "../components/hall/Drawing";
+import { toneOf, useLanguages, WITH_DECK } from "../components/learn/languages/api";
 import { Day } from "../components/learn/languages/Day";
 import { Exercise, type Wanted } from "../components/learn/languages/Exercise";
 import { Lesson, Lessons } from "../components/learn/languages/Grammar";
@@ -12,10 +13,14 @@ import { Reader, Texts } from "../components/learn/languages/Reader";
 import { Session } from "../components/learn/languages/Session";
 import { Setup } from "../components/learn/languages/Setup";
 import { Talk } from "../components/learn/languages/Talk";
+import { Globe } from "../components/learn/languages/travel/Globe";
+import { drawKind, KIND_BOX } from "../components/learn/languages/travel/kinds";
+import { HOME } from "../components/learn/languages/travel/land";
+import "../components/learn/languages/travel/travel.css";
 import { Today } from "../components/learn/languages/Today";
 import { Verbs } from "../components/learn/languages/Verbs";
 import { Words } from "../components/learn/languages/Words";
-import { Empty, LoadError, PageHeader, Skeleton, Tabs } from "../components/ui";
+import { LoadError, PageHeader, Skeleton, Tabs } from "../components/ui";
 import { useT } from "../i18n";
 
 const TABS = ["today", "practice", "words", "progress"] as const;
@@ -45,16 +50,16 @@ export function LanguagesPage() {
     return (
       <>
         <PageHeader title={t("nav.languages")} />
-        <Empty
-          title={t("lang.emptyTitle")}
-          action={
-            <button className="pill-red" onClick={() => setAdding(true)}>
+        <section className="grid items-center gap-x-14 gap-y-6 pt-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <Globe code="" tone={0} className="mx-auto max-w-[24rem]" onOpen={() => setAdding(true)} />
+          <div className="max-md:text-center">
+            <h2 className="display text-[clamp(1.9rem,4vw,3rem)] !leading-[1.06] text-ivory-50">{t("lang.emptyTitle")}</h2>
+            <p className="mt-4 max-w-[46ch] text-[17px] leading-relaxed text-ivory-300 max-md:mx-auto">{t("lg.emptyLead")}</p>
+            <button className="pill-red mt-7 h-12 px-7 text-[16px]" onClick={() => setAdding(true)}>
               {t("lang.choose")}
             </button>
-          }
-        >
-          {t("lg.emptyLead")}
-        </Empty>
+          </div>
+        </section>
         {add}
       </>
     );
@@ -70,16 +75,21 @@ export function LanguagesPage() {
             </button>
           }
         />
-        <ul>
+        <ul className="globes pt-6">
           {languages.map((l) => (
-            <li key={l.id} className="row flex flex-wrap items-center gap-x-6 gap-y-3 py-5">
-              <button className="min-w-0 flex-1 text-left" onClick={() => go(`/languages/${l.id}`)}>
-                <span className="display block text-[clamp(1.7rem,4vw,2.6rem)] text-ivory-50">{l.name}</span>
-                <span className="num mt-1.5 block text-sm text-ivory-400">
-                  {l.level}, {state(l, t)}
-                </span>
+            <li key={l.id}>
+              <span className="hello" lang={l.code}>
+                {HOME[l.code]?.[2] ?? l.name}
+              </span>
+              <Globe code={l.code} tone={toneOf(l.code)} share={l.words ? l.known / l.words : 0} onOpen={() => go(`/languages/${l.id}`)} />
+              <button className="link display mt-2 text-[clamp(1.8rem,3.2vw,2.5rem)] !leading-none text-ivory-50 no-underline" onClick={() => go(`/languages/${l.id}`)}>
+                {l.name}
               </button>
-              <button className={l.doneToday ? "pill-line" : "pill-red"} onClick={() => go(`/languages/${l.id}${l.doneToday ? "" : "/day"}`)}>
+              <span className="num mt-2.5 text-[15px] text-ivory-200">
+                {l.level}, {state(l, t)}
+              </span>
+              <span className="num mt-0.5 text-[13.5px] text-ivory-400">{t("trip.known", { n: l.known, m: l.words })}</span>
+              <button className={`${l.doneToday ? "pill-line" : "pill-red"} mt-4 h-11 px-6`} onClick={() => go(`/languages/${l.id}${l.doneToday ? "" : "/day"}`)}>
                 {t(l.doneToday ? "lg.open" : "lang.startSession")}
               </button>
             </li>
@@ -125,7 +135,7 @@ export function LanguagesPage() {
                 {t("lang.all")}
               </button>
             )}
-            <button className="pill-ghost" onClick={() => setAdding(true)}>
+            <button className="pill-ghost max-sm:hidden" onClick={() => setAdding(true)}>
               {t("lang.add")}
             </button>
             <button className="pill-line" onClick={() => setSettings(true)}>
@@ -136,7 +146,20 @@ export function LanguagesPage() {
       />
       <Tabs label={language.name} value={tab} options={TABS.map((x) => [x, t(x === "practice" ? "lg.practice" : `lang.tab.${x}`)] as const)} onChange={open} />
       <div key={language.id}>
-        {exercise && back(item && exercise !== "talk" ? exercise : "practice", t(item && exercise === "read" ? "lg.allTexts" : item && exercise === "grammar" ? "lg.allLessons" : "lg.allPractice"))}
+        {exercise && !item && (
+          <div className="mb-8 flex items-center gap-5 sm:gap-7">
+            <span className="block w-32 shrink-0 overflow-hidden rounded-[10px] shadow-[0_0_0_2px_#0a0a0c,0_18px_24px_-14px_#000] sm:w-52">
+              <Drawing id={`kind-${exercise}`} box={KIND_BOX} draw={drawKind(exercise === "read" ? "reading" : exercise)} />
+            </span>
+            <span className="min-w-0">
+              <h2 className="display text-[clamp(1.5rem,4.4vw,3rem)] !leading-[1.04] text-ivory-50">{t(`lg.kind.${exercise === "read" ? "reading" : exercise}`)}</h2>
+              <button className="link mt-3 inline-block" onClick={() => to("practice")}>
+                {t("lg.allPractice")}
+              </button>
+            </span>
+          </div>
+        )}
+        {exercise && item && back(item && exercise !== "talk" ? exercise : "practice", t(item && exercise === "read" ? "lg.allTexts" : item && exercise === "grammar" ? "lg.allLessons" : "lg.allPractice"))}
         {exercise === "read" ? (
           item ? (
             <Reader key={item} language={language} id={item} chat={chat} onQuestions={(spent) => setRun({ kind: "reading", ref: item, spent })} onRemoved={() => to("read")} />

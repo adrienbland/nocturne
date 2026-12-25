@@ -1,6 +1,6 @@
 import type { ImportPreview, LearnLanguage, LearnWord, NewWord, WordSource } from "@nocturne/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useDeferredValue, useState, type ReactNode } from "react";
+import { useDeferredValue, useEffect, useState, type ReactNode } from "react";
 import { Choice } from "../Choice";
 import { useT } from "../../../i18n";
 import { api } from "../../../lib/api";
@@ -9,7 +9,7 @@ import { Dialog, Empty, Field, LoadError, Skeleton } from "../../ui";
 import { said, useOverview, useWords, type WordFilter } from "./api";
 import { Packs } from "./Packs";
 import { SpeakButton } from "./Session";
-import { useVoice } from "./speech";
+import { hush, say, useVoice } from "./speech";
 
 const PAGE = 60;
 
@@ -25,6 +25,16 @@ export function Words({ language, chat, first }: { language: LearnLanguage; chat
   const hasPacks = !!useOverview(language.id).data?.content.packs;
   const search = useDeferredValue(q);
   const list = useWords(language.id, search, filter, offset);
+  // The page read aloud, one word after the other; the slip being said is ringed.
+  const [saying, setSaid] = useState<number | string | null>(null);
+  const stop = () => (hush(), setSaid(null));
+  const read = (words: LearnWord[], i: number) => {
+    const w = words[i];
+    if (!w) return setSaid(null);
+    setSaid(w.id);
+    say(w.term.replace(/\s*\([^)]*\)/g, "").split(/\s*[/;]\s*/)[0]!, voice, { onEnd: () => setTimeout(() => read(words, i + 1), 450) });
+  };
+  useEffect(stop, [q, filter, offset]);
   return (
     <>
       <div className="mb-5 flex flex-wrap items-center gap-3">
@@ -56,29 +66,39 @@ export function Words({ language, chat, first }: { language: LearnLanguage; chat
       ) : !list.data.words.length ? (
         <Empty compact title={t(q ? "lang.noMatch" : filter === "leech" ? "lang.noLeech" : "lang.noWords")} />
       ) : (
-        <ul>
-          {list.data.words.map((w) => (
-            <li key={w.id} className="row flex items-center gap-2">
-              <button className="grid min-h-14 min-w-0 flex-1 items-baseline gap-x-6 py-2.5 text-left hover:bg-ivory-100/[.03] sm:grid-cols-[14rem_1fr_7.5rem]" onClick={() => setEdit(w)}>
-                <span className="truncate font-semibold text-ivory-50" lang={language.code}>
-                  {w.term}
-                </span>
-                <span className="min-w-0 text-sm text-ivory-300">
-                  {w.translation}
+        <>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+            <p className="max-w-[60ch] text-[14.5px] leading-relaxed text-ivory-400">{t("trip.edge")}</p>
+            {voice && (
+              <button className="pill-line" aria-pressed={!!saying} onClick={() => (saying ? stop() : read(list.data.words, 0))}>
+                {t(saying ? "trip.sayStop" : "trip.sayAll")}
+              </button>
+            )}
+          </div>
+          <ul className="slips">
+            {list.data.words.map((w) => (
+              <li key={w.id} className="slip-word" data-state={stateOf(w)} data-said={saying === w.id || undefined}>
+                <button className="min-h-[4.6rem] min-w-0 flex-1 px-3.5 py-2.5 text-left" onClick={() => setEdit(w)}>
+                  <span className="flex items-baseline justify-between gap-3">
+                    <span className="min-w-0 break-words text-[17px] font-bold leading-snug" lang={language.code}>
+                      {w.term}
+                    </span>
+                    <span className="num shrink-0 text-[12.5px] text-[#6b5531]">
+                      {w.leech ? t("lang.state.leech") : w.fresh ? t("lang.state.fresh") : w.known ? t("lang.state.known") : when(w.due, t)}
+                    </span>
+                  </span>
+                  <span className="mt-0.5 block text-[15px] leading-snug text-[#4a3820]">{w.translation}</span>
                   {w.example && (
-                    <span className="block truncate text-[13px] text-ivory-500" lang={language.code}>
+                    <span className="mt-1 block truncate text-[13.5px] text-[#6b5531]" lang={language.code}>
                       {w.example}
                     </span>
                   )}
-                </span>
-                <span className={`num text-[13px] sm:text-right ${w.known ? "text-sage-400" : w.leech ? "text-ember-400" : "text-ivory-500"}`}>
-                  {w.leech ? t("lang.state.leech") : w.fresh ? t("lang.state.fresh") : w.known ? t("lang.state.known") : when(w.due, t)}
-                </span>
-              </button>
-              <SpeakButton text={w.term} voice={voice} />
-            </li>
-          ))}
-        </ul>
+                </button>
+                <SpeakButton text={w.term} voice={voice} />
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       {list.data && list.data.total > PAGE && (
         <div className="num mt-5 flex items-center justify-between text-sm text-ivory-400">
@@ -97,6 +117,8 @@ export function Words({ language, chat, first }: { language: LearnLanguage; chat
     </>
   );
 }
+
+const stateOf = (w: LearnWord) => (w.leech ? "leech" : w.fresh ? "fresh" : w.known ? "known" : w.due && new Date(`${w.due}T12:00:00`).getTime() < Date.now() + 43_200_000 ? "due" : "learning");
 
 function when(due: string | null, t: ReturnType<typeof useT>) {
   if (!due) return "";

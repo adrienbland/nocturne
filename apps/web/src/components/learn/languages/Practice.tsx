@@ -4,8 +4,10 @@ import type { ReactNode } from "react";
 import { useT } from "../../../i18n";
 import { api } from "../../../lib/api";
 import { LoadError, Skeleton } from "../../ui";
+import { Drawing } from "../../hall/Drawing";
 import { PASSED, useLang, useOverview } from "./api";
 import type { Wanted } from "./Exercise";
+import { drawKind, KIND_BOX, type Kind } from "./travel/kinds";
 
 /** What can be worked on by itself. Only what this language has. */
 export function Practice({ language, chat, go, onStart }: { language: LearnLanguage; chat: boolean; go: (sub: string) => void; onStart: (w: Wanted) => void }) {
@@ -27,16 +29,34 @@ export function Practice({ language, chat, go, onStart }: { language: LearnLangu
     ...(chat || content.dialogues ? [["talk", t(chat ? "lg.pr.talk" : "lg.pr.dialogues"), () => go("talk")] as [string, ReactNode, () => void]] : []),
     ...(content.placement ? [["placement", placed ? t("lg.pr.placed", { l: placed.level }) : t("lg.pr.placement"), () => go("placement")] as [string, ReactNode, () => void]] : []),
   ];
+  const able = rows.filter(([k]) => k !== "placement" && (k !== "mistakes" || mistakesDue));
   return (
-    <ul className="max-w-4xl">
+    <ul className="kit">
       {rows.map(([kind, line, open]) => (
-        <li key={kind} className="row">
-          <button className="group grid min-h-[4.5rem] w-full items-baseline gap-x-8 gap-y-1 py-4 text-left hover:bg-ivory-100/[.03] sm:grid-cols-[minmax(0,1fr)_18rem]" onClick={open}>
-            <span className="display text-[clamp(1.5rem,3.6vw,2.2rem)] leading-tight text-ivory-50">{t(`lg.kind.${kind as LangRun["kind"]}`)}</span>
-            <span className={`num text-sm ${kind === "mistakes" && mistakesDue ? "text-ivory-100" : "text-ivory-400"}`}>{line}</span>
+        <li key={kind}>
+          <button className="kit-plate" onClick={open}>
+            <span className="block overflow-hidden">
+              <Drawing id={`kind-${kind}`} box={KIND_BOX} draw={drawKind(kind as Kind)} />
+            </span>
+            {kind === "mistakes" && mistakesDue > 0 && <span className="kit-badge num">{mistakesDue}</span>}
+            <span className="block px-4 pb-4 pt-3">
+              <span className="display block text-[clamp(1.12rem,4.6vw,1.5rem)] !leading-tight text-ivory-50">{t(`lg.kind.${kind as LangRun["kind"]}`)}</span>
+              <span className={`num mt-1 block text-[14.5px] leading-snug ${kind === "mistakes" && mistakesDue ? "text-ivory-100" : "text-ivory-400"}`}>{line}</span>
+            </span>
           </button>
         </li>
       ))}
+      <li>
+        <button className="kit-plate" onClick={() => able[Math.floor(Math.random() * able.length)]?.[2]()}>
+          <span className="block overflow-hidden">
+            <Drawing id="kind-surprise" box={KIND_BOX} draw={drawKind("surprise")} />
+          </span>
+          <span className="block px-4 pb-4 pt-3">
+            <span className="display block text-[clamp(1.12rem,4.6vw,1.5rem)] !leading-tight text-ivory-50">{t("trip.surprise")}</span>
+            <span className="mt-1 block text-[14.5px] leading-snug text-ivory-400">{t("trip.surpriseLead")}</span>
+          </span>
+        </button>
+      </li>
     </ul>
   );
 }
@@ -74,7 +94,7 @@ export function PlacementResult({ run, language, onLeave }: { run: LangRun; lang
   });
   const same = level === language.level;
   return (
-    <section className="mx-auto max-w-2xl animate-sheet-in">
+    <section className="paper dealt-card mx-auto max-w-2xl">
       <p className="text-sm text-ivory-400">{t("lg.placeFound")}</p>
       <p className="figure mt-2 text-[clamp(6rem,22vw,11rem)] leading-[.85] text-ivory-50">{level}</p>
       <p className="voice mt-6 text-[19px] text-ivory-100">{t(`lang.level.${LEVEL_KEYS.find((l) => l === level) ?? "A1"}`)}</p>

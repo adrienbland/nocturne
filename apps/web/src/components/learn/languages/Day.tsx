@@ -4,11 +4,13 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useT } from "../../../i18n";
 import { api } from "../../../lib/api";
 import { Skeleton, Stat } from "../../ui";
+import { Drawing } from "../../hall/Drawing";
 import { listens, refresh, said, useOverview } from "./api";
 import { Exercise, Missed, quietFocus } from "./Exercise";
 import { Lesson } from "./Grammar";
 import { Reader } from "./Reader";
 import { Session } from "./Session";
+import { drawKind, KIND_BOX } from "./travel/kinds";
 
 /** "Grammaire : le parfait". */
 export const blockName = (b: Pick<LangPlanBlock, "kind" | "title">, t: ReturnType<typeof useT>) => (b.title ? t("lg.blockTitle", { k: t(`lg.kind.${b.kind}`), t: b.title }) : t(`lg.kind.${b.kind}`));
@@ -81,7 +83,10 @@ export function Day({ language, chat, onLeave }: { language: LearnLanguage; chat
   else if (readsFirst) body = <Reader key={block.ref} language={language} id={block.ref} chat={chat} onQuestions={begin} extra={skip} />;
   else if (open.isError || !go)
     body = (
-      <section className="mx-auto max-w-2xl animate-sheet-in">
+      <section className="paper dealt-card mx-auto max-w-2xl">
+        <span className="-mt-1 mb-5 block w-56 max-w-full overflow-hidden rounded-[8px] shadow-[0_0_0_2px_#0a0a0c]">
+          <Drawing id={`kind-${block.kind}`} box={KIND_BOX} draw={drawKind(block.kind)} />
+        </span>
         <p className="text-sm text-ivory-400">{t("lg.next")}</p>
         <h2 className="display mt-2 text-[clamp(2rem,5vw,3.4rem)] leading-[1.04] text-ivory-50">{blockName(block, t)}</h2>
         <p className="voice mt-3 text-[18px] text-ivory-300">{t("lg.about", { n: block.minutes })}</p>
@@ -128,7 +133,7 @@ function Summary({ day, language, onLeave, onMore }: { day: LangDay; language: L
   const s = q.data;
   const did = s.day.blocks.filter((b) => b.state === "done");
   return (
-    <section className="mx-auto max-w-2xl animate-sheet-in">
+    <section className="paper dealt-card mx-auto max-w-2xl">
       <h2 className="display text-[clamp(2rem,5vw,3rem)] text-ivory-50">{t("lang.doneTitle")}</h2>
       <p className="voice mt-3 text-[18px] text-ivory-300">{t(!did.length ? "lg.sumNone" : s.missed.length || s.words.length ? "lg.sumMissed" : "lg.sumClean")}</p>
       {did.length > 0 && (
@@ -139,7 +144,10 @@ function Summary({ day, language, onLeave, onMore }: { day: LangDay; language: L
           </div>
           <ul className="mt-8">
             {s.day.blocks.map((b, i) => (
-              <li key={i} className="row flex min-h-12 items-baseline gap-4 py-3">
+              <li key={i} className="row flex min-h-12 items-center gap-4 py-2.5">
+                <span className={`block w-16 shrink-0 overflow-hidden rounded-md shadow-[0_0_0_1.5px_#0a0a0c] ${b.state === "done" ? "" : "opacity-40 grayscale"}`}>
+                  <Drawing id={`kind-${b.kind}`} box={KIND_BOX} draw={drawKind(b.kind)} />
+                </span>
                 <span className={`min-w-0 flex-1 ${b.state === "done" ? "text-ivory-100" : "text-ivory-500"}`}>{blockName(b, t)}</span>
                 <span className="num shrink-0 text-sm text-ivory-400">{b.state === "done" ? `${b.right}/${b.total}` : t("lg.skipped")}</span>
               </li>

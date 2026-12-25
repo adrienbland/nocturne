@@ -78,16 +78,18 @@ export function Session({ language, given, onLeave, onDone }: { language: LearnL
           {t("lang.pause")}
         </button>
       </div>
-      <Step
-        key={`${session.id}:${session.position}`}
-        sessionId={session.id}
-        step={session.step}
-        code={language.code}
-        language={language.name.toLocaleLowerCase("fr")}
-        voice={voice}
-        busy={answer.isPending}
-        onAnswer={(grade, as) => !answer.isPending && answer.mutate({ position: session.position, grade, as })}
-      />
+      <div className="dealt" data-left={session.total - session.position - 1}>
+        <Step
+          key={`${session.id}:${session.position}`}
+          sessionId={session.id}
+          step={session.step}
+          code={language.code}
+          language={language.name.toLocaleLowerCase("fr")}
+          voice={voice}
+          busy={answer.isPending}
+          onAnswer={(grade, as) => !answer.isPending && answer.mutate({ position: session.position, grade, as })}
+        />
+      </div>
       {error && (
         <p role="alert" className="mt-4 text-sm text-crimson-400">
           {error}
@@ -114,8 +116,8 @@ function Step(p: StepProps) {
   const mute = step.kind === "listening" && !p.voice;
   const kind = mute ? "flashcard" : step.kind;
   return (
-    <section className="animate-sheet-in">
-      <p className="mb-5 flex items-center gap-3 text-sm text-ivory-400">
+    <section className="paper dealt-card">
+      <p className="mb-5 flex items-center gap-3 text-[15px] text-ivory-300">
         {t(`lang.kind.${kind}`, { l: p.language })}
         {step.isNew && <span className="chip">{t("lang.newWord")}</span>}
         {step.again && <span className="chip">{t("lang.againChip")}</span>}
@@ -198,8 +200,10 @@ function Flashcard({ step, code, voice, busy, onAnswer, as }: StepProps & { as?:
       <Term text={step.word.term} code={code} voice={voice} />
       {shown ? (
         <>
-          <p className="voice mt-4 text-[clamp(1.2rem,3vw,1.6rem)] text-ivory-100">{step.word.translation}</p>
-          <Example step={step} code={code} voice={voice} />
+          <div className="turned border-t border-dashed border-ink-600/60 pt-4 mt-5">
+            <p className="voice text-[clamp(1.2rem,3vw,1.6rem)] text-ivory-100">{step.word.translation}</p>
+            <Example step={step} code={code} voice={voice} />
+          </div>
           <div className="mt-8 grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label={t("lang.gradeAsk")}>
             {([1, 2, 3, 4] as const).map((g) => (
               <button
@@ -425,7 +429,7 @@ function Order(p: StepProps) {
 function Done({ session, language, onLeave, onMore }: { session: LearnSession; language: LearnLanguage; onLeave: () => void; onMore: () => void }) {
   const t = useT();
   return (
-    <section className="mx-auto max-w-2xl animate-sheet-in">
+    <section className="paper dealt-card mx-auto max-w-2xl">
       <h2 className="display text-[clamp(2rem,5vw,3rem)] text-ivory-50">{t("lang.doneTitle")}</h2>
       <p className="voice mt-3 text-[18px] text-ivory-300">{t(session.missed.length ? "lang.doneMissed" : "lang.doneClean")}</p>
       <div className="mt-8 flex gap-12">

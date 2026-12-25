@@ -5,8 +5,14 @@ import { useT } from "../../../i18n";
 import { api } from "../../../lib/api";
 import { Dialog, LoadError, Skeleton, Stat } from "../../ui";
 import { Choice } from "../Choice";
-import { said, useOverview } from "./api";
+import { said, toneOf, useOverview, useWords } from "./api";
+import { Drawing } from "../../hall/Drawing";
 import { blockName } from "./Day";
+import { SpeakButton } from "./Session";
+import { useVoice } from "./speech";
+import { Globe } from "./travel/Globe";
+import { drawKind, KIND_BOX } from "./travel/kinds";
+import { HOME } from "./travel/land";
 
 /** What to do now: a length, what it holds, and one button. */
 export function Today({ language: l, go }: { language: LearnLanguage; go: (sub: string) => void }) {
@@ -36,7 +42,7 @@ export function Today({ language: l, go }: { language: LearnLanguage; go: (sub: 
         });
   return (
     <>
-      <div className="grid gap-x-16 gap-y-12 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="grid gap-x-16 gap-y-12 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <section className="min-w-0">
           <p className="voice max-w-[26ch] text-[clamp(1.5rem,3.6vw,2.5rem)] leading-[1.18] text-ivory-50">
             {t(open ? "lang.todayOpen" : !blocks.length ? "lang.todayEmpty" : done ? "lg.todayDone" : "lg.todayAsk")}
@@ -48,19 +54,21 @@ export function Today({ language: l, go }: { language: LearnLanguage; go: (sub: 
                   <Choice label={t("lg.length")} value={minutes} options={plans.map((p) => [p.minutes, `${p.minutes} min`] as const)} onChange={setPicked} />
                 </div>
               )}
-              <ol className="mt-6 max-w-2xl">
+              <ol className="route mt-6 max-w-2xl" aria-label={t("trip.route")}>
                 {blocks.map((b: LangPlanBlock & Partial<LangDayBlock>, i) => {
                   const state = b.state ?? "todo";
                   const over = state === "done" || state === "skipped";
                   return (
-                    <li key={`${b.kind}${b.ref}`} className="row flex min-h-14 items-center gap-5 py-2.5">
-                      <span className={`figure w-9 shrink-0 text-right text-[1.6rem] ${over ? "text-ivory-500" : "text-ivory-200"}`}>{b.minutes}</span>
-                      <span className="min-w-0 flex-1">
-                        <span className={`block ${over ? "text-ivory-400" : "text-ivory-50"} ${i || over ? "" : "font-semibold"}`}>{blockName(b, t)}</span>
-                        {b.kind === "cards" && <span className="num block text-[13px] text-ivory-400">{t("lang.stateDue", { n: l.due, f: l.fresh })}</span>}
-                        {b.kind === "mistakes" && <span className="num block text-[13px] text-ivory-400">{t(mistakesDue === 1 ? "lg.toRedo1" : "lg.toRedo", { n: mistakesDue })}</span>}
+                    <li key={`${b.kind}${b.ref}`}>
+                      <span className="route-stop" data-over={over || undefined}>
+                        <Drawing id={`kind-${b.kind}`} box={KIND_BOX} draw={drawKind(b.kind)} />
                       </span>
-                      {over && <span className="num text-[13px] text-ivory-400">{state === "done" ? `${b.right}/${b.total}` : t("lg.skipped")}</span>}
+                      <span className="min-w-0 flex-1">
+                        <span className={`block text-[18px] leading-snug ${over ? "text-ivory-400" : "text-ivory-50"} ${i || over ? "" : "font-semibold"}`}>{blockName(b, t)}</span>
+                        {b.kind === "cards" && <span className="num block text-[14px] text-ivory-400">{t("lang.stateDue", { n: l.due, f: l.fresh })}</span>}
+                        {b.kind === "mistakes" && <span className="num block text-[14px] text-ivory-400">{t(mistakesDue === 1 ? "lg.toRedo1" : "lg.toRedo", { n: mistakesDue })}</span>}
+                      </span>
+                      <span className={`num shrink-0 text-[15px] ${over ? "text-ivory-500" : "text-ivory-200"}`}>{over ? (state === "done" ? `${b.right}/${b.total}` : t("lg.skipped")) : t("trip.min", { n: b.minutes })}</span>
                     </li>
                   );
                 })}
@@ -97,11 +105,62 @@ export function Today({ language: l, go }: { language: LearnLanguage; go: (sub: 
             </p>
           )}
         </section>
-        <Week overview={o.data} onGoal={() => setGoal(true)} />
+        <div className="min-w-0 space-y-10 lg:-mt-6">
+          <div className="mx-auto flex max-w-[19rem] flex-col items-center max-lg:hidden">
+            <span className="hello" lang={l.code}>
+              {HOME[l.code]?.[2] ?? l.name}
+            </span>
+            <Globe code={l.code} tone={toneOf(l.code)} share={l.words ? l.known / l.words : 0} onOpen={() => go("progress")} />
+            <span className="num mt-1 text-[14px] text-ivory-400">{t("trip.known", { n: l.known, m: l.words })}</span>
+          </div>
+          <Keep language={l} />
+          <Week overview={o.data} onGoal={() => setGoal(true)} />
+        </div>
       </div>
       {l.why && <p className="mt-12 max-w-[60ch] border-t border-ink-700 pt-5 text-sm text-ivory-400">{t("lang.whyLine", { w: l.why })}</p>}
       {goal && <Goal language={l} goal={o.data.goal} onClose={() => setGoal(false)} />}
     </>
+  );
+}
+
+/** One word under way, to turn in one's head: its meaning is under the flap. */
+function Keep({ language: l }: { language: LearnLanguage }) {
+  const t = useT();
+  const voice = useVoice(l.code);
+  const learning = useWords(l.id, "", "learning", 0).data?.words;
+  const [n, setN] = useState(() => new Date().getDate());
+  const [seen, setSeen] = useState(false);
+  if (!learning?.length) return null;
+  const w = learning[n % learning.length]!;
+  return (
+    <aside className="paper px-5 pb-4 pt-4" aria-label={t("trip.word")}>
+      <h2 className="text-[14px] text-ivory-400">{t("trip.word")}</h2>
+      <div className="mt-1 flex items-center justify-between gap-2">
+        <p className="title min-w-0 break-words text-[1.7rem] leading-tight text-ivory-50" lang={l.code}>
+          {w.term}
+        </p>
+        <SpeakButton text={w.term} voice={voice} />
+      </div>
+      {seen ? (
+        <div className="turned">
+          <p className="mt-1.5 text-[17px] text-ivory-100">{w.translation}</p>
+          {w.example && (
+            <p className="mt-1.5 text-[14.5px] leading-snug text-ivory-300" lang={l.code}>
+              {w.example}
+            </p>
+          )}
+        </div>
+      ) : (
+        <button className="pill-line mt-3" onClick={() => setSeen(true)}>
+          {t("trip.reveal")}
+        </button>
+      )}
+      {learning.length > 1 && (
+        <button className="link mt-3 block text-[14px]" onClick={() => (setSeen(false), setN(n + 7))}>
+          {t("trip.other")}
+        </button>
+      )}
+    </aside>
   );
 }
 

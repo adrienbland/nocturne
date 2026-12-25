@@ -40,6 +40,8 @@ export const KNOWN: [code: string, name: string][] = [
   ["ko", "Coréen"],
   ["zh", "Chinois"],
 ];
+/** The sea of its globe, the same everywhere. */
+export const toneOf = (code: string) => Math.max(0, KNOWN.findIndex(([c]) => c === code));
 export const WITH_DECK = new Set(["en", "es", "de"]);
 export const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"] as const;
 

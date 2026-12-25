@@ -1,0 +1,241 @@
+/* The travelling desk of the languages: globes, the route of the day, the cards. */
+.globes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15.5rem), 1fr));
+  gap: 2.4rem 1.6rem;
+  justify-items: center;
+}
+.globes > li {
+  display: flex;
+  width: 100%;
+  max-width: 17.5rem;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.globes canvas {
+  filter: drop-shadow(0 18px 14px rgb(0 0 0 / 0.5));
+}
+.hello {
+  position: relative;
+  padding: 0.3rem 1rem 0.45rem;
+  margin-bottom: 0.2rem;
+  font-size: 1.15rem;
+  font-weight: 650;
+  color: #2a1d0e;
+  background: #f4e8cd;
+  border-radius: 6px;
+  box-shadow: 0 0 0 2px #0a0a0c;
+}
+.hello::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -9px;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  rotate: 45deg;
+  background: linear-gradient(135deg, transparent 50%, #f4e8cd 50%);
+  box-shadow: 2px 2px 0 #0a0a0c;
+}
+/* The route: what the session holds, stop after stop. */
+.route {
+  position: relative;
+}
+.route > li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 1.1rem;
+  padding-block: 0.8rem;
+}
+.route > li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 2.35rem;
+  top: 50%;
+  height: 100%;
+  border-left: 3px dashed rgb(var(--crimson-500) / 0.75);
+}
+.route-stop {
+  position: relative;
+  z-index: 1;
+  width: 4.9rem;
+  height: 4.9rem;
+  flex: none;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #0a0a0c;
+  box-shadow: 0 0 0 3px #0a0a0c, 0 0 0 6px #b48f4c, 0 0 0 8px #0a0a0c, 0 10px 18px rgb(0 0 0 / 0.5);
+}
+.route-stop canvas {
+  width: 8.2rem;
+  max-width: none;
+  margin-left: -1.65rem;
+}
+.route-stop[data-over] canvas {
+  filter: grayscale(1) brightness(0.6);
+}
+.route-stop[data-over]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: center / 60% no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f7f3ea' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 13l5.500 5.500L20 6'/%3E%3C/svg%3E");
+}
+/* What to take along: one plate an exercise. */
+.kit {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15.5rem), 1fr));
+  gap: 1.1rem;
+}
+.kit-plate {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  text-align: left;
+  border-radius: 10px;
+  background: rgb(var(--ink-900));
+  box-shadow: 0 0 0 1px rgb(var(--ivory-100) / 0.13), 0 18px 30px -20px #000;
+  transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.3, 1), box-shadow 0.22s;
+}
+.kit-plate canvas {
+  transition: transform 0.4s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.kit-plate:is(:hover, :focus-visible) {
+  transform: translateY(-5px);
+  box-shadow: 0 0 0 2px #f0cf8c, 0 26px 34px -18px #000;
+}
+.kit-plate:is(:hover, :focus-visible) canvas {
+  transform: scale(1.07);
+}
+.kit-plate:active {
+  transform: translateY(0);
+}
+.kit-badge {
+  position: absolute;
+  top: 0.7rem;
+  right: 0.7rem;
+  padding: 0.1rem 0.6rem;
+  font-weight: 700;
+  color: #fff;
+  background: rgb(var(--crimson-500));
+  border-radius: 999px;
+  box-shadow: 0 0 0 2px #0a0a0c;
+}
+@media (max-width: 639px) {
+  .kit {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+}
+/* A question is a card, dealt from the pile it stands on. */
+.dealt {
+  position: relative;
+  isolation: isolate;
+}
+.dealt::before,
+.dealt::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: 6px;
+  background: #cdbb8f;
+  box-shadow: 0 0 0 1px #6f5a30, 0 24px 34px -18px #000;
+}
+.dealt::before {
+  transform: rotate(-1.5deg) translate(-6px, 7px);
+}
+.dealt::after {
+  background: #dccca2;
+  transform: rotate(1.1deg) translate(6px, 5px);
+}
+.dealt[data-left="0"]::before,
+.dealt[data-left="0"]::after,
+.dealt[data-left="1"]::before {
+  display: none;
+}
+.dealt-card {
+  min-height: 21rem;
+  padding: clamp(1.4rem, 4vw, 2.4rem);
+  border-radius: 6px;
+  clip-path: none !important;
+  box-shadow: 0 0 0 1px #8a7242, inset 0 0 0 5px rgb(255 252 240 / 0.6), inset 0 0 0 6.5px rgb(150 116 48 / 0.45);
+}
+:root:not([data-life="0"]) .dealt-card {
+  animation: deal 0.42s cubic-bezier(0.2, 0.85, 0.25, 1);
+}
+@keyframes deal {
+  from {
+    transform: translate(46px, 26px) rotate(5deg);
+    opacity: 0;
+  }
+}
+:root:not([data-life="0"]) .turned {
+  animation: turned 0.34s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+@keyframes turned {
+  from {
+    transform: perspective(900px) rotateX(-70deg);
+    opacity: 0;
+  }
+}
+.dealt-card :is([class*="shadow-[inset_0_0_0_1px_#3F3F46]"]) {
+  box-shadow: inset 0 0 0 1px rgb(90 66 28 / 0.45);
+}
+/* The words, as slips in a drawer; the edge says how well each is held. */
+.slips {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: 0.75rem;
+}
+.slip-word {
+  --edge: #8d8775;
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  border-radius: 4px;
+  color: #2a1d0e;
+  background: linear-gradient(100deg, #f6ebcd, #e6d6ac);
+  border-left: 7px solid var(--edge);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.6), 0 12px 16px -12px #000;
+  transition: transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1), box-shadow 0.18s;
+}
+.slip-word[data-state="known"] {
+  --edge: #2f8a6a;
+}
+.slip-word[data-state="due"] {
+  --edge: #c22339;
+}
+.slip-word[data-state="learning"] {
+  --edge: #d49a2c;
+}
+.slip-word[data-state="leech"] {
+  --edge: #6d3bb0;
+}
+.slip-word:is(:hover, :focus-within) {
+  z-index: 1;
+  transform: translateY(-3px) rotate(-0.5deg);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.6), 0 20px 22px -14px #000;
+}
+.slip-word[data-said] {
+  box-shadow: 0 0 0 3px #f0cf8c, 0 16px 22px -12px #000;
+}
+.slip-word .pill-ghost {
+  color: #5c4524;
+}
+.slip-word .pill-ghost:hover {
+  color: #2a1d0e;
+  background: rgb(90 66 28 / 0.14);
+}
+@media (prefers-reduced-motion: reduce) {
+  .kit-plate,
+  .kit-plate canvas,
+  .slip-word {
+    transition: none;
+  }
+}

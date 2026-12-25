@@ -95,6 +95,7 @@ export function Exercise({ language, want, given, onLeave, onDone, end }: { lang
           {t("lg.stop")}
         </button>
       </div>
+      <div className="dealt" data-left={run.total - run.position - 1}>
       <Question
         key={`${run.id}:${run.position}`}
         item={item}
@@ -107,6 +108,7 @@ export function Exercise({ language, want, given, onLeave, onDone, end }: { lang
         onNext={() => seen && move(seen.next)}
         onRight={() => right.mutate()}
       />
+      </div>
       {error && (
         <p role="alert" className="mt-4 text-sm text-crimson-400">
           {error}
@@ -132,8 +134,8 @@ function Question(p: QuestionProps) {
   const { item } = p;
   const how = item.kind === "choice" && !item.prompt.includes("___") ? "question" : item.kind === "dictation" && !p.voice ? "memory" : p.kind === "verbs" ? "verb" : item.kind;
   return (
-    <section className="animate-sheet-in">
-      <p className="mb-5 flex items-center gap-3 text-sm text-ivory-400">
+    <section className="paper dealt-card">
+      <p className="mb-5 flex items-center gap-3 text-[15px] text-ivory-300">
         {t(`lg.how.${how}`)}
         {item.again && <span className="chip">{t("lang.againChip")}</span>}
       </p>
@@ -592,7 +594,7 @@ function Result({ run, language, onLeave, onAgain }: { run: LangRun; language: L
   const share = run.scored ? run.right / run.scored : 1;
   const kept = run.kind === "grammar" || run.kind === "verbs" || run.kind === "dictation" || run.kind === "dialogue" || run.kind === "mistakes";
   return (
-    <section className="mx-auto max-w-2xl animate-sheet-in">
+    <section className="paper dealt-card mx-auto max-w-2xl">
       <h2 className="display text-[clamp(2rem,5vw,3rem)] text-ivory-50">{run.title || t(`lg.kind.${run.kind}`)}</h2>
       <p className="voice mt-3 text-[18px] text-ivory-300">{t(share === 1 ? "lg.endAll" : share >= 0.8 ? "lg.endGood" : "lg.endLow")}</p>
       <div className="mt-8">
