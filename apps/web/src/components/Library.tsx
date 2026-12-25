@@ -1,8 +1,9 @@
 import type { InboxItem, LibraryFileKind, LibraryLink, LibraryOverview, LibraryUnit } from "@nocturne/shared";
+import { dtf } from "../lib/intl";
 import { Link } from "wouter";
 import { getPrefs } from "../lib/prefs";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { useT, type MessageKey } from "../i18n";
 import { api, ApiError } from "../lib/api";
 import { fmtAgo } from "../lib/date";
@@ -14,7 +15,10 @@ import { actions, uploadFiles, useAction, useInbox, type UploadResult } from "..
 import { Icon } from "./Icon";
 import { Sheet } from "./Overlay";
 import { FlipList, Meter } from "./ui";
-import { FileView, type ViewerTarget } from "./Viewer";
+import type { ViewerTarget } from "./Viewer";
+
+// PDF, maths and markdown: only once a file is opened.
+const FileView = lazy(() => import("./Viewer").then((m) => ({ default: m.FileView })));
 
 export const KINDS: LibraryFileKind[] = ["subject", "aller", "return", "workshop", "past_exam", "slides", "document", "notebook", "code", "image", "data", "archive", "other"];
 export const sizeLabel = (b: number) => (b < 1024 ? `${b} o` : b < 1_048_576 ? `${Math.round(b / 1024)} Ko` : `${(b / 1_048_576).toFixed(1)} Mo`);
@@ -353,7 +357,9 @@ function InboxCard({ item, library }: { item: InboxItem; library: LibraryOvervie
       {preview && (
         <Sheet title={item.name} onClose={() => setPreview(false)} wide>
           <div className="scrollbar-thin -mx-5 sm:-mx-6">
-            <FileView target={viewer} />
+            <Suspense fallback={null}>
+              <FileView target={viewer} />
+            </Suspense>
           </div>
         </Sheet>
       )}
@@ -454,7 +460,7 @@ export function Meta({ children }: { children: ReactNode }) {
 
 /* ── Unit schedule: aller / retour, deliverables, exams ───────── */
 
-const dayFmt = (d: string) => new Intl.DateTimeFormat(getPrefs().lang === "fr" ? "fr-FR" : "en-GB", { weekday: "short", day: "numeric", month: "short" }).format(new Date(d.length === 10 ? `${d}T00:00:00` : d));
+const dayFmt = (d: string) => dtf(getPrefs().lang === "fr" ? "fr-FR" : "en-GB", { weekday: "short", day: "numeric", month: "short" }).format(new Date(d.length === 10 ? `${d}T00:00:00` : d));
 const daysTo = (d: string) => {
   const a = new Date(d.length === 10 ? `${d}T00:00:00` : d);
   a.setHours(0, 0, 0, 0);

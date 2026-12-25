@@ -194,7 +194,7 @@ export const hall: RoomArt = {
   },
   glow(g, s, f) {
     shaft(g, f.sky, 653, -138, 52, 120, -4);
-    fire(g, 1090, -12, 1, f.t, 0.8);
+    fire(g, 1090, -12, 1, f, 0.8);
     flames(g, CROWN, 4.2, f.t);
     flames(g, TABLE, 3.6, f.t);
     flames(g, SCONCES.map(([x, y]) => [x, y - 14] as const), 5, f.t);

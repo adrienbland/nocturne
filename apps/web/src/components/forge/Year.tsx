@@ -1,4 +1,5 @@
 import type { GitCalendar, GitDayCommit } from "@nocturne/shared";
+import { dtf } from "../../lib/intl";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "wouter";
@@ -160,11 +161,11 @@ function Squares({ list, tone, aim, picked, onAim, onPick, count }: { list: { ke
   }, [W]);
   const place = (i: number) => ({ x: LEFT + Math.floor((i + pad) / 7) * step, y: TOP + ((i + pad) % 7) * step });
   const months = useMemo(() => {
-    const f = new Intl.DateTimeFormat(document.documentElement.lang || "fr", { month: "short" });
+    const f = dtf(document.documentElement.lang || "fr", { month: "short" });
     return list.flatMap((d, i) => (d.key.endsWith("-01") && i + pad < (weeks - 2) * 7 ? [{ i, text: f.format(noon(d.key)) }] : []));
   }, [list, pad, weeks]);
   const names = useMemo(() => {
-    const f = new Intl.DateTimeFormat(document.documentElement.lang || "fr", { weekday: "narrow" });
+    const f = dtf(document.documentElement.lang || "fr", { weekday: "narrow" });
     // The first of January 2024 was a Monday.
     return [0, 2, 4].map((k) => [k, f.format(new Date(2024, 0, 1 + k, 12))] as const);
   }, []);

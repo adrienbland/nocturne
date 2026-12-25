@@ -1,4 +1,5 @@
 import type { ExamItem, MailItem, MailStatus, MailSyncResult } from "@nocturne/shared";
+import { dtf } from "../lib/intl";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useT, type MessageKey } from "../i18n";
@@ -12,7 +13,7 @@ export const useMailStatus = () => useQuery({ queryKey: ["mail", "status"], quer
 const useMailItems = (enabled: boolean) => useQuery({ queryKey: ["mail", "items"], queryFn: () => api<MailItem[]>("/api/mail/items"), enabled });
 
 const fmtWhen = (iso: string, withTime: boolean) =>
-  new Intl.DateTimeFormat(getPrefs().lang === "fr" ? "fr-FR" : "en-GB", { weekday: "short", day: "numeric", month: "short", ...(withTime ? { hour: "2-digit", minute: "2-digit" } : {}) }).format(new Date(iso));
+  dtf(getPrefs().lang === "fr" ? "fr-FR" : "en-GB", { weekday: "short", day: "numeric", month: "short", ...(withTime ? { hour: "2-digit", minute: "2-digit" } : {}) }).format(new Date(iso));
 
 /** Mail pick-up status, "check now", and the notices that need a decision. */
 export function MailPanel({ onCreate, onEdit }: { onCreate: (m: MailItem) => void; onEdit: (e: ExamItem) => void }) {

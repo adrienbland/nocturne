@@ -24,5 +24,5 @@ function head(g: G, b: BossFight, hp: number) {
 }
 
 export default function Face({ boss, hp }: { boss: BossFight; hp: number }) {
-  return <Drawing id={`${boss.stat}${hp.toFixed(2)}${boss.enraged}`} box={[0, 0, 300, 300]} draw={(g) => head(g, boss, hp)} />;
+  return <Drawing name={`face:${boss.id}`} id={`${boss.stat}${hp.toFixed(2)}${boss.enraged}`} box={[0, 0, 300, 300]} draw={(g) => head(g, boss, hp)} />;
 }

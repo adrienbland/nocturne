@@ -54,10 +54,10 @@ function Lens({ at, near, label }: { at: number; near: boolean; label: string })
     // While the ring still turns, nothing is computed.
     const wait = setTimeout(
       () =>
-        void champion(world).then((brain) => {
+        void champion(world).then(async (brain) => {
           if (!on) return;
           const source = new LocalSource(world, { seed: 7, brain, replay: true });
-          source.skip(skip);
+          if (!(await source.ahead(skip, () => on))) return;
           kept.current.set(world, source);
           setSeen({ world, source });
         }),

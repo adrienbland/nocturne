@@ -253,7 +253,7 @@ export const forge: RoomArt = {
       dot(g, x - 44 + i * 6.7, -42 - ((i * 13) % 6), 2.6, EMBER_TONES[i % 3]!, a, 1.8);
     }
     halo(g, x, -48, 90, EMBERS, 0.25 + h * 0.2);
-    fire(g, x, -46, 1.22, f.t, h);
+    fire(g, x, -46, 1.22, f, h);
     flames(g, [[428, -241]], 4.6, f.t);
     const raw = lay(s.forge.blades).raw;
     if (raw[0]) {

@@ -1,7 +1,7 @@
 import type { Citadel } from "./state";
 import type { Sky } from "./season";
 import type { G } from "./pen";
-import type { RoomId } from "./world";
+import type { Box, RoomId } from "./world";
 
 /** What the rooms are given, and what they give back. */
 export interface Light {
@@ -32,6 +32,8 @@ export interface Frame {
   at(r: RoomId): string | null;
   /** Something at x, `r` wide on each side, is on screen. */
   sees(x: number, r: number): boolean;
+  /** Draws a light in a box, behind those who pass there. */
+  behind(box: Box, paint: (g: G) => void, g: G): void;
   /** Seconds since the bell was struck. */
   rung: number;
 }

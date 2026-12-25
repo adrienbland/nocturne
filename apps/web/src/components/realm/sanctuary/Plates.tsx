@@ -1,4 +1,5 @@
 import type { RpgRank } from "@nocturne/shared";
+import { nf } from "../../../lib/intl";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useT } from "../../../i18n";
 import { getPrefs } from "../../../lib/prefs";
@@ -153,7 +154,7 @@ export function Dial({ here, citadel, sky, onGo, onClose }: { here: RoomId; cita
 export function Ledger({ s, onPage, onClose }: { s: Citadel["treasury"]; onPage: () => void; onClose: () => void }) {
   const t = useT();
   const box = useLeave(onClose);
-  const euros = (c: number | null) => (c === null ? "–" : new Intl.NumberFormat(getPrefs().lang === "fr" ? "fr-FR" : "en-GB", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(Math.trunc(c / 100) || 0));
+  const euros = (c: number | null) => (c === null ? "–" : nf(getPrefs().lang === "fr" ? "fr-FR" : "en-GB", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(Math.trunc(c / 100) || 0));
   const rows: [string, string][] = [
     [t("sanctuary.ledger.left"), euros(s.purse)],
     [t("sanctuary.ledger.day"), euros(s.perDay)],

@@ -21,16 +21,22 @@ function Slide({ id }: { id: SystemId }) {
   const [touched, setTouched] = useState(false);
   const [source, setSource] = useState<LocalSource | null>(null);
   useEffect(() => {
-    // After the first picture of the page, one slide after the other.
-    const wait = setTimeout(
-      () => {
-        const s = new LocalSource(id, { seed: 7 });
-        s.skip(AHEAD[id]);
-        setSource(s);
+    // Once the slide comes near the window, one after the other and never holding the page.
+    let here = true;
+    const eye = new IntersectionObserver(
+      ([e]) => {
+        if (!e?.isIntersecting) return;
+        eye.disconnect();
+        setTimeout(() => {
+          if (!here) return;
+          const s = new LocalSource(id, { seed: 7 });
+          void s.ahead(AHEAD[id], () => here).then((ok) => ok && setSource(s));
+        }, 600);
       },
-      500 + SYSTEMS.indexOf(id) * 130,
+      { rootMargin: "500px" },
     );
-    return () => clearTimeout(wait);
+    eye.observe(box.current!);
+    return () => ((here = false), eye.disconnect());
   }, [id]);
   // A finger does not hover: there the slides on screen live while somebody is there.
   const finger = typeof matchMedia === "function" && matchMedia("(hover: none)").matches;

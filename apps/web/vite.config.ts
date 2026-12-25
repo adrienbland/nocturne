@@ -42,6 +42,14 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    rollupOptions: {
+      output: {
+        // What does not change from one version of the app to the next is not fetched again.
+        manualChunks: { base: ["react", "react-dom", "react-dom/client", "wouter", "@tanstack/react-query"] },
+      },
+    },
+  },
   server: {
     port: Number(process.env.WEB_PORT ?? 4201),
     // NOCTURNE_API: another server than the one on :4200 (a worktree has its own)

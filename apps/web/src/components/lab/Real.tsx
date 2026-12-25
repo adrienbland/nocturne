@@ -1,4 +1,5 @@
 import type { DeadlineItem, ExamItem } from "@nocturne/shared";
+import { dtf } from "../../lib/intl";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
@@ -148,7 +149,7 @@ export function PlanReal({ source, real, onPlay }: { source: WorkerSource | null
   const work = picks.reduce((s, p) => s + p.hours, 0);
   const scene = useMemo(() => (picks.length ? build(picks, classes.data?.seances ?? [], free, new Date()) : null), [JSON.stringify(picks), classes.data, free]); // eslint-disable-line react-hooks/exhaustive-deps
   const loading = exams.isLoading || deadlines.isLoading || classes.isLoading;
-  const day = new Intl.DateTimeFormat(lang === "fr" ? "fr-FR" : "en-GB", { weekday: "long", day: "numeric", month: "long" });
+  const day = dtf(lang === "fr" ? "fr-FR" : "en-GB", { weekday: "long", day: "numeric", month: "long" });
   const list = best && real ? sessions(best.scene, best.best) : [];
   const hour = (which: "week" | "end", i: 0 | 1) => (
     <select className="field num h-11 w-20 text-[15px]" aria-label={`${w(which === "week" ? "planning.real.weekday" : "planning.real.weekend")}, ${w(i ? "planning.real.to" : "planning.real.from")}`} value={free[which][i]} onChange={(e) => setFree((f) => ({ ...f, [which]: i ? [Math.min(f[which][0]!, +e.target.value - 1), +e.target.value] : [+e.target.value, Math.max(f[which][1]!, +e.target.value + 1)] }))}>
@@ -235,7 +236,7 @@ export function PlanReal({ source, real, onPlay }: { source: WorkerSource | null
                     <span className="size-3 shrink-0 self-center rounded-[2px]" style={{ background: jobColor(s.job) }} aria-hidden="true" />
                     <span className="min-w-0 flex-1 truncate text-ivory-100">{s.name}</span>
                     <span className={`num shrink-0 text-[13px] ${s.late ? "text-ember-400" : "text-ivory-400"}`}>
-                      {new Intl.DateTimeFormat(lang === "fr" ? "fr-FR" : "en-GB", { weekday: "short", day: "numeric", month: "short" }).format(s.start)}, {s.start.getHours()} h – {s.end.getHours() || 24} h{s.late ? `, ${w("planning.real.late")}` : ""}
+                      {dtf(lang === "fr" ? "fr-FR" : "en-GB", { weekday: "short", day: "numeric", month: "short" }).format(s.start)}, {s.start.getHours()} h – {s.end.getHours() || 24} h{s.late ? `, ${w("planning.real.late")}` : ""}
                     </span>
                   </li>
                 ))}

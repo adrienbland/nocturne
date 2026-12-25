@@ -10,7 +10,7 @@ import { Hero, State } from "../components/home/Hero";
 import { Mantel } from "../components/home/Mantel";
 import { Road } from "../components/home/Road";
 import { comingUp } from "../components/home/next";
-import { TodayReview } from "../components/Revision";
+import { TodayReview } from "../components/Mastery";
 import { Empty, LoadError, SectionTitle, Skeleton } from "../components/ui";
 import { useT } from "../i18n";
 import { todayLocal } from "../lib/date";

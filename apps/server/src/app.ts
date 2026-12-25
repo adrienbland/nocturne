@@ -7,6 +7,7 @@ import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AppConfig } from "./config.js";
+import { squeezeAnswers } from "./lib/squeeze.js";
 import { registerAuth } from "./routes/auth.js";
 import { registerRoutes } from "./routes/index.js";
 
@@ -22,6 +23,8 @@ export async function buildApp(config: AppConfig, db: Database.Database, opts: {
     if (!reply.hasHeader("X-Frame-Options")) reply.header("X-Frame-Options", "DENY");
   });
 
+  squeezeAnswers(app);
+
   const origins = [config.appOrigin, "http://localhost:4201"].filter(Boolean);
   await app.register(cors, { origin: origins, credentials: true });
 
@@ -32,7 +35,14 @@ export async function buildApp(config: AppConfig, db: Database.Database, opts: {
   // Serve the built web app (SPA) from the same origin when present.
   const webDist = config.webDist || resolve(__dirname, "../../web/dist");
   if (existsSync(webDist)) {
-    await app.register(fastifyStatic, { root: webDist, wildcard: false });
+    await app.register(fastifyStatic, {
+      root: webDist,
+      wildcard: false,
+      preCompressed: true,
+      cacheControl: false,
+      // The names of the built files change with what they hold; the others are asked again each time.
+      setHeaders: (res, path) => void res.setHeader("cache-control", /[\\/]assets[\\/]/.test(path) ? "public, max-age=31536000, immutable" : "no-cache"),
+    });
     app.setNotFoundHandler((req, reply) => {
       if (req.method === "GET" && !req.url.startsWith("/api/")) return reply.sendFile("index.html");
       return reply.code(404).send({ error: "Not found." });

@@ -50,7 +50,7 @@ export function useSick() {
       .map((c) => ({
         id: `c:${c.name}`,
         level: "bad",
-        text: t(c.state === "restarting" ? "eng.heed.looping" : c.state === "running" ? "eng.heed.sick" : "eng.heed.fell", { name: c.name, code: c.exitCode ?? "?" }),
+        text: t(c.state === "restarting" ? "eng.heed.looping" : c.state === "running" ? "eng.heed.sick" : c.exitCode ? "eng.heed.fell" : "eng.heed.fellNo", { name: c.name, code: c.exitCode ?? 0 }),
         to: `/server/containers?c=${encodeURIComponent(c.name)}&v=logs`,
         go: t("eng.heed.logs"),
         ...(c.self ? {} : { mend: { name: c.name, action: c.state === "exited" ? ("start" as const) : ("restart" as const) } }),

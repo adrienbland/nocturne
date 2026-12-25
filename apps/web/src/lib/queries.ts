@@ -21,6 +21,8 @@ export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 15_000,
+      // A page seen this hour opens on what it said, then says the new.
+      gcTime: 60 * 60_000,
       refetchOnWindowFocus: true,
       retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2,
     },

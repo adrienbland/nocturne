@@ -115,6 +115,11 @@ function notices(g: G, list: DailyContract[]) {
   fill(g, back, "#2f2925", "#0b0b0d", 1.4);
   hatch(g, back, [boardX, -158, w, h - 26], { a: 0.04, gap: 5, w: 0.9, c: "#1a1613" });
   shade(g, boardX, -158, w, 40, "top", { gap: 2, w: 1.4, fade: 1.2, c: "#0d0b0a" });
+  // Nothing to keep today: what the last ones left behind, a few nails and a torn corner.
+  if (!list.length) {
+    for (const [dx, dy] of [[58, -132], [139, -120], [214, -136], [286, -118], [351, -131]] as const) fill(g, disc(boardX + dx, dy, 2.6), "#8d8a92", "#0b0b0d", 1);
+    fill(g, poly([boardX + 129, -128, boardX + 156, -124, boardX + 147, -112, boardX + 139, -115, boardX + 131, -106]), "#8f866f", "#0b0b0d", 1);
+  }
   const shown = list.slice(0, 9);
   const step = Math.min(74, (w - 50) / Math.max(1, shown.length));
   shown.forEach((c, i) => {

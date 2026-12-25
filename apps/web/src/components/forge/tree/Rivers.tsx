@@ -1,4 +1,5 @@
 import type { GitTreePage } from "@nocturne/shared";
+import { dtf } from "../../../lib/intl";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../../../i18n";
 import { fmtShortDate } from "../../../lib/date";
@@ -172,7 +173,7 @@ export default function Rivers({ data, onOpen, loading, onMore, most = MOST }: {
     } else
       for (d.setDate(1), d.setHours(0, 0, 0, 0), d.setMonth(d.getMonth() + 1); d.getTime() < end; d.setMonth(d.getMonth() + 1)) {
         if (d.getMonth() % every) continue;
-        ticks.push({ x: x(d.getTime()), text: d.getMonth() === 0 || every === 12 ? String(d.getFullYear()) : new Intl.DateTimeFormat(document.documentElement.lang || "fr", { month: "short" }).format(d) });
+        ticks.push({ x: x(d.getTime()), text: d.getMonth() === 0 || every === 12 ? String(d.getFullYear()) : dtf(document.documentElement.lang || "fr", { month: "short" }).format(d) });
       }
     const flags: { x: number; name: string; h: string }[] = [];
     for (const r of data.refs.filter((r) => r.kind === "tag" && m.at.has(r.h)).sort((a, b) => a.t - b.t)) {

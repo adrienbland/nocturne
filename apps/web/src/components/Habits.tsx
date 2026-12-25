@@ -1,4 +1,5 @@
 import type { HabitItem } from "@nocturne/shared";
+import { dtf } from "../lib/intl";
 import { useT } from "../i18n";
 import { todayLocal } from "../lib/date";
 import { getPrefs } from "../lib/prefs";
@@ -26,7 +27,7 @@ export const habitGrid = (editable: boolean) =>
 
 const dayLabel = (d: Date) => {
   const loc = getPrefs().lang === "fr" ? "fr-FR" : "en-GB";
-  const s = new Intl.DateTimeFormat(loc, { weekday: "short" }).format(d).replace(".", "");
+  const s = dtf(loc, { weekday: "short" }).format(d).replace(".", "");
   return s.slice(0, 2);
 };
 
@@ -80,7 +81,7 @@ export function HabitRow({ h, editable = false }: { h: HabitItem; editable?: boo
               key={key}
               type="button"
               aria-pressed={on[i]}
-              aria-label={t("habits.toggle", { name: h.name, day: new Intl.DateTimeFormat(loc, { weekday: "long", day: "numeric" }).format(d) })}
+              aria-label={t("habits.toggle", { name: h.name, day: dtf(loc, { weekday: "long", day: "numeric" }).format(d) })}
               onClick={(e) => {
                 if (!on[i]) (navigator.vibrate?.(8), sfx.seal());
                 tell({ kind: "stamp", stat: h.stat, at: center(e.currentTarget), undone: on[i] });

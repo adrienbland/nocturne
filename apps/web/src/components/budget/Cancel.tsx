@@ -1,4 +1,5 @@
 import type { BudgetRecurring } from "@nocturne/shared";
+import { dtf } from "../../lib/intl";
 import { useMemo, useState, type ReactNode } from "react";
 import { useT } from "../../i18n";
 import { todayLocal } from "../../lib/date";
@@ -38,7 +39,7 @@ const SPECIAL: Record<string, "insurance" | "phone" | "energy"> = { insurance: "
 
 /** Always in French: it goes to a company in France. */
 function letter(r: BudgetRecurring, unwarned: boolean) {
-  const day = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${todayLocal()}T00:00:00Z`));
+  const day = dtf("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${todayLocal()}T00:00:00Z`));
   return `[Prénom Nom]
 [Adresse]
 [Code postal et ville]

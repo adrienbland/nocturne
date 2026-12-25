@@ -1,3 +1,4 @@
+import type { Frame } from "../art";
 import { halo } from "../light";
 import { arch, disc, dry, easel, fill, hatch, rect, rng, shade, stroke, T, within, type G, type Plate } from "../pen";
 import { skull } from "../parts";
@@ -57,7 +58,7 @@ const LOOP = 3;
 const SHOTS = 30;
 const FILM = { w: 150, h: 130, x: 75, y: 100 };
 const films = new Map<string, Plate>();
-export function fire(g: G, x: number, y: number, k: number, t: number, heat: number) {
+export function fire(g: G, x: number, y: number, k: number, { t, behind }: Pick<Frame, "t" | "behind">, heat: number) {
   if (heat <= 0.02) return;
   halo(g, x, y - 12 * k, 105 * k * (0.6 + heat * 0.5), [1, 0.5, 0.18], 0.55 * heat);
   const hot = Math.max(1, Math.round(heat * 6)) / 6;
@@ -79,7 +80,9 @@ export function fire(g: G, x: number, y: number, k: number, t: number, heat: num
   }
   const i = Math.floor(((t + x * 0.01) * SHOTS) / LOOP) % SHOTS;
   const [w, h] = [FILM.w * z, FILM.h * z];
-  g.drawImage(film, (i % 6) * w, Math.floor(i / 6) * h, w, h, x - FILM.x * k, y - FILM.y * k, FILM.w * k, FILM.h * k);
+  const box = { x0: x - FILM.x * k, x1: x + (FILM.w - FILM.x) * k, y0: y - FILM.y * k, y1: y + (FILM.h - FILM.y) * k };
+  const shown = film;
+  behind(box, (q) => q.drawImage(shown, (i % 6) * w, Math.floor(i / 6) * h, w, h, box.x0, box.y0, FILM.w * k, FILM.h * k), g);
 }
 /** Every wave comes back to its start at the end of the loop. */
 const wave = (speed: number) => (Math.max(1, Math.round((speed * LOOP) / (Math.PI * 2))) * Math.PI * 2) / LOOP;

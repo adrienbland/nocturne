@@ -47,6 +47,7 @@ export function PulseView() {
   const p = q.data;
   const pct = (v: number) => `${Math.round(v * 100)} %`;
   const past = p.history;
+  const span = past.length > 1 ? Math.round((new Date(past.at(-1)!.at).getTime() - new Date(past[0]!.at).getTime()) / 60_000) : 0;
   const wrong = heeds.list.some((h) => h.level !== "note");
   return (
     <>
@@ -123,9 +124,9 @@ export function PulseView() {
       </section>
       {past.length > 1 && (
         <section className="mt-16">
-          <SectionTitle>{t("eng.recorder")}</SectionTitle>
+          <SectionTitle>{span < 105 ? t("eng.recorderShort", { n: span }) : t("eng.recorder")}</SectionTitle>
           <Strips
-            label={t("tower.recorder")}
+            label={span < 105 ? t("eng.recorderShort", { n: span }) : t("tower.recorder")}
             at={past.map((h) => clock(h.at))}
             row={58}
             rows={[

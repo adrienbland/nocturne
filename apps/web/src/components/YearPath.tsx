@@ -1,11 +1,12 @@
 import type { LibraryUnitSummary } from "@nocturne/shared";
+import { dtf } from "../lib/intl";
 import type { CSSProperties } from "react";
 import { Link } from "wouter";
 import { useT, type MessageKey } from "../i18n";
 import { getPrefs } from "../lib/prefs";
 import { useLibrary, useTimeline } from "../lib/queries";
 import { plain } from "../lib/titles";
-import { useMasteries } from "./Revision";
+import { useMasteries } from "./Mastery";
 import { readiness } from "./Study";
 import { Empty, Meter, Skeleton } from "./ui";
 import "./school/stair.css";
@@ -19,7 +20,7 @@ import "./school/stair.css";
 const DAY = 86_400_000;
 const day = (s: string) => new Date(s.length === 10 ? `${s}T00:00:00` : s).setHours(0, 0, 0, 0);
 const today = () => new Date().setHours(0, 0, 0, 0);
-const fmt = (s: string) => new Intl.DateTimeFormat(getPrefs().lang === "fr" ? "fr-FR" : "en-GB", { day: "numeric", month: "short" }).format(day(s));
+const fmt = (s: string) => dtf(getPrefs().lang === "fr" ? "fr-FR" : "en-GB", { day: "numeric", month: "short" }).format(day(s));
 
 interface Step {
   unit: LibraryUnitSummary;

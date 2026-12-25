@@ -73,7 +73,8 @@
     --moon-light: rgb(240 112 127 / 0.12) !important;
     --sky-tint: rgb(215 38 61 / 0.3) !important;
   }
-  ::selection {
+  /* Not on the root: there, the start and the end of each view transition would restyle the whole page. */
+  body ::selection {
     background: #d7263d;
     color: #fff;
   }
@@ -688,6 +689,10 @@
   .fade-x {
     -webkit-mask: linear-gradient(90deg, #000 calc(100% - 2.25rem), transparent);
     mask: linear-gradient(90deg, #000 calc(100% - 2.25rem), transparent);
+  }
+  .fade-b {
+    -webkit-mask: linear-gradient(#000 calc(100% - 2.25rem), transparent);
+    mask: linear-gradient(#000 calc(100% - 2.25rem), transparent);
   }
   .no-callout {
     -webkit-touch-callout: none;

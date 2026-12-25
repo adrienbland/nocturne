@@ -11,7 +11,7 @@ import { useMenu } from "../ContextMenu";
 import { Dot } from "../Dot";
 import { Icon } from "../Icon";
 import { pickFiles, useLibraryOps } from "../LibraryMenus";
-import { MasteryChip, useMasteries, type Mastery } from "../Revision";
+import { MasteryChip, useMasteries, type Mastery } from "../Mastery";
 import { Segmented } from "../ui";
 import { currentUnit, isBound, keeps, reads, unitsOf, type ShelfFilter } from "./library";
 import "./shelves.css";

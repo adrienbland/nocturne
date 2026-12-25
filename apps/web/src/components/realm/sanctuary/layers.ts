@@ -106,6 +106,8 @@ interface Held {
   due: number;
   hz: number;
   used: number;
+  /** Where somebody who moves about was drawn. */
+  at?: Box;
 }
 /**
  * Small movements are held drawings, like in a film made by hand: a dozen pictures a second, each kept
@@ -167,7 +169,28 @@ export class Living {
     }
     k.used = this.t;
     const at = o.follow ? box : k.box;
+    k.at = o.follow ? box : undefined;
     g.drawImage(k.plate!, at.x0, at.y0, w, h);
+  }
+  private aside?: { c: Easel; g: G };
+  /**
+   * Lights are laid over the picture once everybody is in it: one that stands behind them has to leave
+   * their shape dark. Draws `paint` in `box` that way when somebody of this frame passes there.
+   */
+  behind(g: G, box: Box, scale: number, paint: (g: G) => void) {
+    const near = [...this.kept.values()].filter(({ used, at }) => used === this.t && at && at.x0 < box.x1 && at.x1 > box.x0 && at.y0 < box.y1 && at.y1 > box.y0);
+    if (!near.length) return paint(g);
+    const [w, h] = [box.x1 - box.x0, box.y1 - box.y0];
+    this.aside ??= easel(1, 1);
+    const { c, g: q } = this.aside;
+    c.width = Math.ceil(w * scale);
+    c.height = Math.ceil(h * scale);
+    q.setTransform(c.width / w, 0, 0, c.height / h, 0, 0);
+    q.translate(-box.x0, -box.y0);
+    paint(q);
+    q.globalCompositeOperation = "destination-out";
+    for (const { plate, at } of near) if (plate) q.drawImage(plate, at!.x0, at!.y0, at!.x1 - at!.x0, at!.y1 - at!.y0);
+    g.drawImage(c, box.x0, box.y0, w, h);
   }
   drop() {
     for (const k of this.kept.values()) burn(k.plate);

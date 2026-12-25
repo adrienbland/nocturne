@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { dtf } from "../../../lib/intl";
 import { useT } from "../../../i18n";
 import { toneOf } from "./look";
 import type { Model } from "./model";
@@ -76,7 +77,7 @@ export function Ruler({ model: m, H, over, box }: { model: Model; H: number; ove
       if (key === before) continue;
       const year = before.split("-")[0] !== String(d.getFullYear());
       before = key;
-      all.push({ y: (r / n) * tall, year, text: year ? String(d.getFullYear()) : new Intl.DateTimeFormat(document.documentElement.lang || "fr", { month: "short" }).format(d) });
+      all.push({ y: (r / n) * tall, year, text: year ? String(d.getFullYear()) : dtf(document.documentElement.lang || "fr", { month: "short" }).format(d) });
     }
     const out: typeof all = [];
     for (const x of all.filter((x) => x.year)) if (!out.length || x.y - out[out.length - 1]!.y > 18) out.push(x);

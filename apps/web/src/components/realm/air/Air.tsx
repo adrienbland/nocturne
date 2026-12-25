@@ -1,4 +1,4 @@
-import { memo, useEffect } from "react";
+import { memo, useEffect, useInsertionEffect } from "react";
 import { rnd } from "../spells/ink";
 import { useLife } from "../alive";
 import { play, grains, type Grain } from "../stage";
@@ -13,7 +13,8 @@ import "./air.css";
 export function Air({ space = "today" }: { space?: string }) {
   const life = useLife();
   useTouch(life);
-  useEffect(() => {
+  // Before anything is measured: the light of the space goes down to every element.
+  useInsertionEffect(() => {
     const d = document.documentElement.dataset;
     d.space = space;
     d.life = String(life);

@@ -12,7 +12,8 @@ export const GAME = /^[0-9a-f]{8}-/;
 export const VITAL = /proxy|adguard|vaultwarden|nextcloud$|portainer|sslh/;
 
 export const tone = (c: Pick<Container, "state" | "health" | "exitCode" | "name">) =>
-  c.state === "restarting" || c.health === "unhealthy" || (c.state === "exited" && c.exitCode !== 0 && !GAME.test(c.name)) ? "bad" : c.state === "running" ? (c.health === "starting" ? "wait" : "on") : "off";
+  // Put to sleep (calm mode): what its health said before is of another time.
+  c.state === "paused" ? "off" : c.state === "restarting" || c.health === "unhealthy" || (c.state === "exited" && c.exitCode !== 0 && !GAME.test(c.name)) ? "bad" : c.state === "running" ? (c.health === "starting" ? "wait" : "on") : "off";
 export const useContainers = () => useQuery({ queryKey: ["containers"], queryFn: () => api<Container[]>("/api/server/containers"), refetchInterval: 15_000, retry: false });
 const linksQuery = { queryKey: ["container-links"], queryFn: () => api<ContainerLinks>("/api/server/docker/links"), staleTime: 60_000, retry: false };
 export const useLinks = () => useQuery(linksQuery).data;

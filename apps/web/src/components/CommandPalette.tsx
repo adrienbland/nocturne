@@ -10,7 +10,7 @@ import { copyText, toast } from "../lib/menu";
 import { pickFiles } from "./LibraryMenus";
 import { setUi, useUi } from "../lib/ui";
 import { Icon, type IconName } from "./Icon";
-import { SETTINGS, SPACES } from "./nav";
+import { ALSO, SETTINGS, SPACES } from "./nav";
 import { exact, labelOf, run as runSecret, suggest } from "./realm/secrets/commands";
 import { openNight } from "./realm/secrets/overlays";
 import { useReliquary } from "./realm/secrets/queries";
@@ -192,7 +192,7 @@ export function CommandPalette() {
     const nq = norm(query);
     // Every word must match (« prosit 7 », « cctl si »); long lists only appear once something is typed.
     const words = nq.split(/\s+/).filter(Boolean);
-    const matched = nq ? base.filter((c) => words.every((w) => norm(`${c.label} ${c.hint ?? ""}`).includes(w))).slice(0, 40) : base.filter((c) => !/^[cuedt]:/.test(c.id));
+    const matched = nq ? base.filter((c) => words.every((w) => norm(`${c.label} ${c.hint ?? ""} ${(c.group === "nav" && ALSO[c.id]) || ""}`).includes(w))).slice(0, 40) : base.filter((c) => !/^[cuedt]:/.test(c.id));
     if (query.length > 1) {
       for (const [i, h] of (hits ?? []).entries()) {
         const kind = FOUND[h.kind];

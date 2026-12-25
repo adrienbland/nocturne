@@ -1,11 +1,12 @@
 import { useMemo } from "react";
+import { dtf } from "../../../lib/intl";
 import { useT } from "../../../i18n";
 import { getPrefs } from "../../../lib/prefs";
 import { Icon } from "../../Icon";
 import { Line } from "./kit";
 import type { Model } from "./model";
 
-const day = (s: number) => new Intl.DateTimeFormat(getPrefs().lang === "fr" ? "fr-FR" : "en-GB", { day: "numeric", month: "short", year: "numeric" }).format(new Date(s * 1000));
+const day = (s: number) => dtf(getPrefs().lang === "fr" ? "fr-FR" : "en-GB", { day: "numeric", month: "short", year: "numeric" }).format(new Date(s * 1000));
 
 /** The life of the vault on a graduated rule: each mark is as long as the notes born then. */
 export function Ruler({ model, rank, playing, marks: N, onRank, onPlay }: { model: Model; marks: number; rank: number | null; playing: boolean; onRank: (r: number | null) => void; onPlay: (on: boolean) => void }) {

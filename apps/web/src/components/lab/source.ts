@@ -47,6 +47,9 @@ export abstract class Source {
   }
 }
 
+const pause = () => new Promise((r) => setTimeout(r, 4));
+let line: Promise<unknown> = Promise.resolve();
+
 /** A small world run by the page itself, in real time: the previews of the gallery. */
 export class LocalSource extends Source {
   private engine: Engine;
@@ -58,10 +61,21 @@ export class LocalSource extends Source {
     this.place(this.engine.scene());
     this.push(this.engine.frame());
   }
-  /** Moves ahead without drawing, for a still picture that shows something. */
-  skip(seconds: number) {
-    for (let i = 0; i < seconds / this.engine.dt; i++) this.engine.tick();
-    this.push(this.engine.frame());
+  /** Moves ahead without drawing, for a still picture that shows something. The page is not held: a few milliseconds at a time, one world after the other. False when nobody waits for it any more. */
+  ahead(seconds: number, wanted: () => boolean): Promise<boolean> {
+    const run = async () => {
+      let left = Math.ceil(seconds / this.engine.dt);
+      while (left > 0 && wanted()) {
+        const until = performance.now() + 7;
+        while (left > 0 && performance.now() < until) (this.engine.tick(), left--);
+        if (left > 0) await pause();
+      }
+      this.push(this.engine.frame());
+      return wanted();
+    };
+    const done = line.then(run, run);
+    line = done;
+    return done;
   }
   beat(now: number) {
     this.owed += this.last ? Math.min(0.1, (now - this.last) / 1000) : 0;

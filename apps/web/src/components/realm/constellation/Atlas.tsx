@@ -1,4 +1,5 @@
 import type { ConstellationGraph, ConstellationLayers, LayerKind } from "@nocturne/shared";
+import { dtf } from "../../../lib/intl";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useLocation, useSearch } from "wouter";
@@ -141,7 +142,7 @@ export function Atlas() {
   // The engine lives as long as the page; React only tells it what changed.
   useEffect(() => {
     if (!root.current) return;
-    const f = new Intl.DateTimeFormat(getPrefs().lang === "fr" ? "fr-FR" : "en-GB", { month: "long" });
+    const f = dtf(getPrefs().lang === "fr" ? "fr-FR" : "en-GB", { month: "long" });
     const s = new Sky(root.current, Array.from({ length: 12 }, (_, k) => f.format(new Date(2024, k, 5))), {
       // On a phone the sheet hides half of the sky: the star comes up to where it can be seen.
       select: (i) => pick(i, i !== null && !matchMedia("(min-width: 768px)").matches && live.current.at !== i),

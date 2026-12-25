@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useInsertionEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { markExamsSeen, markSeen, useBadges, type Badge } from "../lib/badges";
 import { Dot } from "./Dot";
 import { Link, useLocation } from "wouter";
@@ -77,7 +77,7 @@ function SpaceLink({ href, icon, label, active, badge }: { href: string; icon: I
     <Link
       href={href}
       aria-current={active ? "true" : undefined}
-      className={`group relative flex h-12 items-center gap-3 rounded-[4px] pl-1.5 pr-3 transition-colors ${active ? "floor-lit text-ivory-50" : "text-ivory-400 hover:text-ivory-50"}`}
+      className={`group relative flex h-12 items-center gap-3 rounded-[4px] pl-1.5 pr-3 [@media(max-height:980px)]:h-11 transition-colors ${active ? "floor-lit text-ivory-50" : "text-ivory-400 hover:text-ivory-50"}`}
     >
       <Lit icon={icon} on={active} />
       <span className={`relative flex-1 truncate ${active ? "title text-[20px]" : "text-[15px] transition-transform duration-200 ease-night group-hover:translate-x-0.5"}`}>{label}</span>
@@ -108,7 +108,7 @@ function SideSpace({ space, badges }: { space: Space; badges: Record<string, Bad
               <Link
                 href={n.path}
                 aria-current={n === here ? "page" : undefined}
-                className={`relative flex h-9 items-center gap-2 pl-[21px] pr-3 text-[14.5px] transition-colors ${n === here ? "font-semibold text-ivory-50" : "text-ivory-400 hover:text-ivory-100"}`}
+                className={`relative flex h-9 items-center gap-2 pl-[21px] pr-3 text-[14.5px] [@media(max-height:980px)]:h-8 transition-colors ${n === here ? "font-semibold text-ivory-50" : "text-ivory-400 hover:text-ivory-100"}`}
               >
                 {n === here && <span className="here-mark absolute -left-px top-1.5 h-6 w-[3px] rounded-full bg-crimson-500" aria-hidden="true" />}
                 <span className="flex-1 truncate">{t(n.label)}</span>
@@ -160,6 +160,10 @@ function Sidebar() {
   const t = useT();
   const [loc] = useLocation();
   const { nav } = useBadges(t as never);
+  const list = useRef<HTMLElement>(null);
+  const space = currentSpace(loc)?.id;
+  // The pages of the open space are all in sight, however low the window is.
+  useEffect(() => void list.current?.querySelector("[aria-current=true]")?.parentElement?.scrollIntoView({ block: "nearest" }), [space]);
   return (
     <aside className="fixed inset-y-0 left-0 z-20 hidden w-[var(--sidebar-w)] flex-col px-4 pb-4 pt-3 md:flex">
       {/* the edge of the sidebar takes the light from above, and loses it on the way down */}
@@ -175,7 +179,7 @@ function Sidebar() {
         <span className="flex-1 text-left">{t("nav.search")}</span>
         <span className="kbd">Ctrl K</span>
       </button>
-      <nav className="scrollbar-none -mx-1 mt-5 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-1 pb-4" aria-label="Navigation">
+      <nav ref={list} className="fade-b scrollbar-none -mx-1 mt-5 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-1 pb-9 [@media(max-height:980px)]:mt-3" aria-label="Navigation">
         {SPACES.map((s) => (
           <SideSpace key={s.id} space={s} badges={nav} />
         ))}
@@ -202,6 +206,7 @@ function Topbar({ roomy, foldRef }: { roomy: number; foldRef: (el: HTMLElement |
   const [loc] = useLocation();
   // Over a room the bar has no ground of its own, until the page has covered the room.
   const scrolled = useScrolled(roomy ? roomy - 72 : 8);
+  const begun = useScrolled(8);
   const deep = useScrolled(roomy ? roomy - 72 : 130);
   const space = currentSpace(loc);
   const item = currentItem(loc);
@@ -218,7 +223,8 @@ function Topbar({ roomy, foldRef }: { roomy: number; foldRef: (el: HTMLElement |
     // Over a scene that fills the window, the bar is of the night too, whatever the theme.
     <div className={`topbar ${loc.startsWith("/constellation") || (roomy && !scrolled) ? "night" : ""} sticky top-0 z-10 pt-safe`}>
       {/* clear at the top of the page, ink once it covers something */}
-      <span className={`absolute inset-0 bg-ink-950/[.96] shadow-[0_1px_0_rgb(242_237_227/.08)] transition-opacity duration-200 ${scrolled ? "opacity-100" : "opacity-0"}`} aria-hidden="true" />
+      {roomy > 0 && <span className={`pointer-events-none absolute inset-x-0 -bottom-6 top-0 bg-gradient-to-b from-ink-950/95 via-ink-950/75 to-transparent transition-opacity duration-200 ${begun && !scrolled ? "opacity-100" : "opacity-0"}`} aria-hidden="true" />}
+      <span className={`absolute inset-0 bg-ink-950 shadow-[0_1px_0_rgb(242_237_227/.08)] transition-opacity duration-200 ${scrolled ? "opacity-100" : "opacity-0"}`} aria-hidden="true" />
       <div className="relative mx-auto flex h-14 max-w-[1280px] items-center gap-1 px-4 md:h-16 md:gap-1.5 md:px-10">
         <Link href="/" className="-ml-1 flex h-11 min-w-0 items-center gap-2 pr-2 md:hidden" aria-label="Nocturne">
           <Crescent className="size-7 shrink-0" />
@@ -321,12 +327,15 @@ export function Shell({ children }: { children: ReactNode }) {
   useEffect(() => {
     const space = currentSpace(loc);
     if (space) lastPage.set(space.id, currentItem(loc)!.path);
-    // The light moves with the space, and is looked at again as the hours pass.
-    const place = space ? SPACES.indexOf(space) / (SPACES.length - 1) : 0.5;
+  }, [loc]);
+  // The light moves with the space, before anything is measured, and is looked at again as the hours pass.
+  const home = currentSpace(loc);
+  const place = home ? SPACES.indexOf(home) / (SPACES.length - 1) : 0.5;
+  useInsertionEffect(() => {
     setSky(place);
     const id = setInterval(() => setSky(place), 15 * 60_000);
     return () => clearInterval(id);
-  }, [loc]);
+  }, [place]);
   // Opening a page marks it seen (its "new" dot goes away); exams are remembered by id.
   useEffect(() => {
     const area = loc.split("/")[1] || "home";

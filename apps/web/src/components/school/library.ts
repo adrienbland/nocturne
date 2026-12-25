@@ -4,7 +4,7 @@ import type { LibraryOverview, LibraryRoot, LibraryUnitSummary, PreviewMode } fr
 import { unitMissing } from "../../lib/badges";
 import { todayLocal } from "../../lib/date";
 import { api } from "../../lib/api";
-import type { Mastery } from "../Revision";
+import type { Mastery } from "../Mastery";
 import type { StudyData } from "../StudyTracker";
 import type { Box } from "./Deck";
 

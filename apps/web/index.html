@@ -12,9 +12,52 @@
     <meta name="apple-mobile-web-app-title" content="Nocturne" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Nocturne</title>
+    <script>
+      // Before the app is there: its colours, and the figures this page asked for the last time (src/lib/ahead.ts).
+      try {
+        var prefs = JSON.parse(localStorage.getItem("nocturne.prefs") || "{}");
+        document.documentElement.dataset.theme = prefs.theme || (prefs.bloodmoon ? "bloodmoon" : "nocturne");
+        var urls = JSON.parse(localStorage.getItem("nocturne.ahead") || "{}")[location.pathname];
+        if (urls) {
+          window.__early = {};
+          urls.forEach(function (url) {
+            var res = fetch(url, { credentials: "same-origin" });
+            res.catch(function () {});
+            window.__early[url] = { at: Date.now(), res: res };
+          });
+        }
+      } catch (e) {}
+    </script>
+    <style>
+      #dawn {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        pointer-events: none;
+      }
+      #dawn i {
+        width: 74px;
+        height: 74px;
+        border-radius: 50%;
+        box-shadow: inset -15px 9px 0 0 #d7263d;
+        animation: dawn 1.8s ease-in-out infinite alternate;
+      }
+      @keyframes dawn {
+        from {
+          opacity: 0.35;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #dawn i {
+          animation: none;
+        }
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <div id="dawn" aria-hidden="true"><i></i></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

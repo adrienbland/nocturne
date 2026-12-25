@@ -1,4 +1,5 @@
 import type { RpgChronicle, RpgEvent, RpgStat } from "@nocturne/shared";
+import { dtf } from "../../lib/intl";
 import { useQuery } from "@tanstack/react-query";
 import type { KeyboardEvent } from "react";
 import { translate } from "../../i18n";
@@ -16,12 +17,12 @@ const noon = (day: string) => new Date(`${day}T12:00:00`);
 export const shift = (day: string, n: number) => {
   const d = noon(day);
   d.setDate(d.getDate() + n);
-  return new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+  return dtf("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 };
 const lang = () => (getPrefs().lang === "fr" ? "fr-FR" : "en-GB");
-export const longDay = (day: string) => new Intl.DateTimeFormat(lang(), { weekday: "long", day: "numeric", month: "long" }).format(noon(day));
-export const shortDay = (day: string) => new Intl.DateTimeFormat(lang(), { day: "numeric", month: "short" }).format(noon(day));
-export const monthYear = (day: string) => new Intl.DateTimeFormat(lang(), { month: "long", year: "numeric" }).format(noon(day));
+export const longDay = (day: string) => dtf(lang(), { weekday: "long", day: "numeric", month: "long" }).format(noon(day));
+export const shortDay = (day: string) => dtf(lang(), { day: "numeric", month: "short" }).format(noon(day));
+export const monthYear = (day: string) => dtf(lang(), { month: "long", year: "numeric" }).format(noon(day));
 export const number = (n: number) => n.toLocaleString(lang());
 
 /** Every day of the last `n`, the empty ones too. */

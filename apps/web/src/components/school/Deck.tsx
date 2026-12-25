@@ -8,7 +8,7 @@ import { useLibrary } from "../../lib/queries";
 import { calmMotion } from "../../lib/transition";
 import { emitXp } from "../../lib/xp";
 import { Icon } from "../Icon";
-import { useDueCards, type FlashCard } from "../Revision";
+import { useDueCards, type FlashCard } from "../Mastery";
 import type { StudyData } from "../StudyTracker";
 import { Empty, Field, Segmented, Skeleton } from "../ui";
 import { Ceremony, type Rite } from "./Ceremony";

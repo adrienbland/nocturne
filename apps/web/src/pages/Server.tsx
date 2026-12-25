@@ -1,6 +1,8 @@
-import { lazy, Suspense, useEffect, type ComponentType } from "react";
+import { useEffect } from "react";
 import { useLocation, useSearch } from "wouter";
 import { currentItem } from "../components/nav";
+import { openable, type Openable } from "../components/Openable";
+import { announce } from "../lib/ahead";
 import { AdminBar } from "../components/server/admin";
 import { EngineInk } from "../components/server/engine/pieces";
 import { usePresent } from "../components/server/engine/present";
@@ -9,7 +11,7 @@ import { useT, type MessageKey } from "../i18n";
 
 /** The server and its tools. Each page is one view; Access and Apps hold a few tabs. */
 
-const view = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) => lazy(() => load().then((m) => ({ default: m[name] })));
+const view = openable;
 const Pulse = view(() => import("../components/server/Pulse"), "PulseView");
 const Terminal = view(() => import("../components/server/Terminal"), "TerminalView");
 const Desktop = view(() => import("../components/server/Desktop"), "DesktopView");
@@ -34,7 +36,7 @@ const Backups = view(() => import("../components/server/Backups"), "BackupsView"
 const Share = view(() => import("../components/server/Share"), "ShareView");
 const Events = view(() => import("../components/server/Events"), "EventsView");
 
-type Tab = [id: string, label: MessageKey, view: ComponentType];
+type Tab = [id: string, label: MessageKey, view: Openable];
 interface Page {
   lead: MessageKey;
   tabs: Tab[];
@@ -111,13 +113,14 @@ const OLD: Record<string, string> = {
   audit: "/server/log?t=audit",
 };
 
-function Loaded({ view: View, tucked }: { view: ComponentType; tucked?: boolean }) {
+// Under the hood too: the first tab of a section comes with its address.
+for (const [path, page] of Object.entries(PAGES)) for (const [, , view] of page.tabs.slice(0, 1)) announce(path, view.load);
+
+function Loaded({ view: View, tucked }: { view: Openable; tucked?: boolean }) {
   return (
     <>
       <AdminBar tucked={tucked} />
-      <Suspense fallback={<Skeleton className="h-64" />}>
-        <View />
-      </Suspense>
+      <View />
     </>
   );
 }

@@ -1,4 +1,5 @@
 import type { BudgetAccount, BudgetBankSession, BudgetBankState } from "@nocturne/shared";
+import { dtf } from "../../lib/intl";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
@@ -12,7 +13,7 @@ import { errorText, send, useBank, useBudgetAction } from "./data";
 import { Tube } from "./vault/Doors";
 
 export const redirectUrl = () => `${location.origin}/budget/callback`;
-const time = (iso: string) => new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+const time = (iso: string) => dtf(undefined, { hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 
 export function useBankSync() {
   const t = useT();

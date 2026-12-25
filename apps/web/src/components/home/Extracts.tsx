@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { nf } from "../../lib/intl";
 import { Component, type ReactNode } from "react";
 import { Link } from "wouter";
 import { useT } from "../../i18n";
@@ -52,7 +53,7 @@ class Safe extends Component<{ children: ReactNode }, { broken: boolean }> {
 }
 
 const count = (v: number | unknown[] | boolean | null | undefined) => (Array.isArray(v) ? v.length : Number(v) || 0);
-const euros = (cents: number) => new Intl.NumberFormat(getPrefs().lang === "fr" ? "fr-FR" : "en-GB", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(Math.floor(cents / 100));
+const euros = (cents: number) => nf(getPrefs().lang === "fr" ? "fr-FR" : "en-GB", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(Math.floor(cents / 100));
 
 function Cell({ grow, href, title, aside, children }: { grow: number; href: string; title: string; aside?: ReactNode; children: ReactNode }) {
   return (

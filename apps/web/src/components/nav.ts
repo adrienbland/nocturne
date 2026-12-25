@@ -114,6 +114,43 @@ export const SPACES: Space[] = [
     ],
   },
 ];
+/** Other words one may look for a page with, in both languages. Never shown. */
+export const ALSO: Record<string, string> = {
+  "/typing": "frappe dactylo doigts dactylographie touches typing fingers keys",
+  "/languages": "anglais espagnol vocabulaire grammaire english spanish words",
+  "/simulations": "ia fourmis neurones village marcheurs ai ants neurons",
+  "/models": "ia entrainer entrainement llm fine-tuning ollama train ai",
+  "/lights": "led rgb armoury aura couleurs clavier keyboard colours",
+  "/server": "etat temperature disque cpu memoire health disk",
+  "/server/containers": "docker images logs redemarrer restart",
+  "/server/network": "adguard ports pare-feu appareils wifi firewall devices",
+  "/server/access": "ssh bureau distance fichiers partage terminal remote desktop files share",
+  "/server/games": "minecraft pterodactyl",
+  "/server/automations": "regles eco nuit calme discord rules quiet",
+  "/server/log": "historique evenements audit events history",
+  "/budget": "argent depenses solde compte banque money bank spending",
+  "/budget/operations": "depenses achats transactions spending",
+  "/budget/recurring": "abonnements loyer netflix spotify subscriptions rent",
+  "/budget/savings": "epargne livret objectif goal",
+  "/budget/accounts": "banque importer csv bank import",
+  "/budget/forecast": "simulation et si what if",
+  "/projects": "depots repos applications logos",
+  "/git": "commits branches push",
+  "/github": "pull requests issues actions ci",
+  "/habits": "routines rituels series streak",
+  "/contracts": "taches todo tasks",
+  "/deadlines": "echeances dates rendus due",
+  "/timeline": "agenda calendrier edt calendar",
+  "/exams": "partiels cctl notes examens grades",
+  "/revision": "cartes quiz fiches cards",
+  "/courses": "prosits workshops documents pdf",
+  "/grimoire": "niveau xp personnage statistiques level stats",
+  "/sanctuary": "chateau citadelle carte castle map",
+  "/relics": "succes trophees achievements",
+  "/constellation": "obsidian coffre graphe vault graph",
+  "/games": "arcade cache-cache mini-jeux",
+  "/settings": "theme son langue notifications mfa mot de passe password sound language",
+};
 export const NAV: NavItem[] = SPACES.flatMap((s) => s.items);
 export const SETTINGS: NavItem = { path: "/settings", label: "nav.settings", icon: "settings", key: "s" };
 

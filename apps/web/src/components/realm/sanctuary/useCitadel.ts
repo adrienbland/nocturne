@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../../../lib/api";
 import { useActiveFocus, useBosses, useContracts, useExams, useHabits, useLibrary, useRpg } from "../../../lib/queries";
 import { useRecords } from "../../lab/api";
-import { useDueCards, useMasteries } from "../../Revision";
+import { useDueCards, useMasteries } from "../../Mastery";
 import { useReliquary } from "../secrets/queries";
 import { citadelOf, type Answer, type Citadel } from "./state";
 

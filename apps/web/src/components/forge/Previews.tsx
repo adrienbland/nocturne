@@ -1,4 +1,5 @@
 import type { ForgeBranch, ForgePreview, ForgePreviewConfig, ForgePreviews } from "@nocturne/shared";
+import { rtf } from "../../lib/intl";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "wouter";
@@ -19,7 +20,7 @@ export const address = (host: string | null, port: number) => `http://${host ?? 
 export const inTime = (iso: string) => {
   const h = (Date.parse(iso) - Date.now()) / 3_600_000;
   if (h > 24) return relativeDays(Math.round(h / 24));
-  return new Intl.RelativeTimeFormat(document.documentElement.lang || "fr", { numeric: "always" }).format(h >= 1 ? Math.round(h) : Math.max(1, Math.round(h * 60)), h >= 1 ? "hour" : "minute");
+  return rtf(document.documentElement.lang || "fr", { numeric: "always" }).format(h >= 1 ? Math.round(h) : Math.max(1, Math.round(h * 60)), h >= 1 ? "hour" : "minute");
 };
 
 const LOOK: Record<ForgePreview["state"], [MessageKey, string]> = {

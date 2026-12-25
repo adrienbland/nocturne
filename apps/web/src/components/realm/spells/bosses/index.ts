@@ -38,7 +38,7 @@ export const BEASTS: Record<BeastId, Beast> = {
   wyvern: { draw: wyvern, breath: "fire", trophy: "horn" },
   hydra: { draw: stand(hydra, 0.98, 0, 6), breath: "fire", trophy: "fang" },
   wyrm: { draw: stand(wyrm, 1, 10, 0), breath: "fire", trophy: "claw" },
-  lich: { draw: stand(lich, 0.9, 10, 0), breath: "soul", trophy: "crown" },
+  lich: { draw: stand(lich, 0.82, 10, 0), breath: "soul", trophy: "crown" },
   knight: { draw: stand(knight, 0.9, 20, 4), breath: "tide", trophy: "helm" },
   colossus: { draw: colossus, breath: "slag", trophy: "cog" },
   strigoi: { draw: strigoi, breath: "bats", trophy: "ring" },

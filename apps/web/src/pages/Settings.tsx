@@ -123,7 +123,7 @@ interface InstallPrompt extends Event {
   prompt: () => Promise<void>;
 }
 
-export function SettingsPage({ onLogout }: { onLogout: () => void }) {
+export function SettingsPage() {
   const t = useT();
   const p = usePrefs();
   const mail = useMailStatus();
@@ -157,7 +157,7 @@ export function SettingsPage({ onLogout }: { onLogout: () => void }) {
     await api(all ? "/api/auth/logout-all" : "/api/auth/logout", { method: "POST" }).catch(() => undefined);
     if (all) await api("/api/auth/logout", { method: "POST" }).catch(() => undefined);
     queryClient.clear();
-    onLogout();
+    queryClient.setQueryData(["me"], null);
   };
 
   return (

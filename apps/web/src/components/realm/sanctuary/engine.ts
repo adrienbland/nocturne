@@ -561,7 +561,7 @@ export class Engine {
 
     this.living.begin(t, Math.max(0, t - this.shown), t === this.shown || this.life === 0);
     this.shown = t;
-    const f: Frame = { t, dt: 0, sky, hero: { x: this.hero.x, y: this.hero.y, vx: this.hero.vx }, open: this.open, rung: this.rung, at: this.at, sees: (x, r) => x + r > box.x0 && x - r < box.x1 };
+    const f: Frame = { t, dt: 0, sky, hero: { x: this.hero.x, y: this.hero.y, vx: this.hero.vx }, open: this.open, rung: this.rung, at: this.at, sees: (x, r) => x + r > box.x0 && x - r < box.x1, behind: (b, paint, q) => this.living.behind(q, b, px, paint) };
     // Doors stand behind those who pass.
     for (const d of DOORS) if (inView({ x0: d.x0, x1: d.x1, y0: d.y - d.h, y1: d.y })) drawDoor(g, d, smooth(0, 1, this.doors.get(d.id)!));
     const bellSeen = inView({ x0: 1460, x1: 1660, y0: -900, y1: -800 });

@@ -26,6 +26,7 @@ import type {
   BudgetWhatIf,
   BudgetYear,
 } from "@nocturne/shared";
+import { dtf, nf } from "../../lib/intl";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { translate } from "../../i18n";
 import { api, ApiError } from "../../lib/api";
@@ -97,7 +98,7 @@ const formats = new Map<string, Intl.NumberFormat>();
 function format(digits: 0 | 2, sign: boolean) {
   const k = `${locale()}${digits}${sign}`;
   let f = formats.get(k);
-  if (!f) formats.set(k, (f = new Intl.NumberFormat(locale(), { style: "currency", currency: "EUR", minimumFractionDigits: digits, maximumFractionDigits: digits, signDisplay: (sign ? "exceptZero" : "negative") as "exceptZero" })));
+  if (!f) formats.set(k, (f = nf(locale(), { style: "currency", currency: "EUR", minimumFractionDigits: digits, maximumFractionDigits: digits, signDisplay: (sign ? "exceptZero" : "negative") as "exceptZero" })));
   return f;
 }
 /** "1 234,56 €"; `round` leaves the cents out, `sign` shows the plus. */
@@ -119,7 +120,7 @@ export const centsInput = (cents: number) => `${cents < 0 ? "-" : ""}${Math.floo
 
 const at = (d: string) => new Date(`${d.length === 7 ? `${d}-01` : d}T00:00:00Z`);
 const first = (s: string) => (locale() === "fr-FR" ? s.replace(/^1 /, "1er ") : s);
-export const fmtDay = (d: string, o: Intl.DateTimeFormatOptions = { day: "numeric", month: "long" }) => first(new Intl.DateTimeFormat(locale(), { ...o, timeZone: "UTC" }).format(at(d)));
+export const fmtDay = (d: string, o: Intl.DateTimeFormatOptions = { day: "numeric", month: "long" }) => first(dtf(locale(), { ...o, timeZone: "UTC" }).format(at(d)));
 export const fmtDayShort = (d: string) => fmtDay(d, { day: "numeric", month: "short" });
 export const fmtDayFull = (d: string) => fmtDay(d, { weekday: "long", day: "numeric", month: "long", ...(d.slice(0, 4) === todayLocal().slice(0, 4) ? {} : { year: "numeric" }) });
 /** The two ends of a period, with the year once it matters. */
@@ -133,8 +134,8 @@ export function addMonth(m: string, n: number) {
 /** The last day of a month. */
 export const monthEnd = (m: string) => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0)).toISOString().slice(0, 10);
 /** "1,7 %": a rate, with the decimals it has. */
-export const fmtRate = (percent: number) => `${new Intl.NumberFormat(locale(), { maximumFractionDigits: 2 }).format(percent)}${locale() === "fr-FR" ? "\u00a0" : ""}%`;
-export const fmtPercent = (share: number) => new Intl.NumberFormat(locale(), { style: "percent", maximumFractionDigits: 0 }).format(share);
+export const fmtRate = (percent: number) => `${nf(locale(), { maximumFractionDigits: 2 }).format(percent)}${locale() === "fr-FR" ? "\u00a0" : ""}%`;
+export const fmtPercent = (share: number) => nf(locale(), { style: "percent", maximumFractionDigits: 0 }).format(share);
 /** The operations behind a figure. */
 export const operationsLink = (f: Record<string, string | null | undefined>) => `/budget/operations?${new URLSearchParams(Object.entries(f).filter((e): e is [string, string] => !!e[1]))}`;
 export const linkClass = "link relative before:absolute before:-inset-x-1 before:-inset-y-2.5";

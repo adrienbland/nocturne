@@ -1,4 +1,5 @@
 import type { ConvocationParse, ExamItem, ExamKind, LibraryOverview, LibraryUnitSummary, MailItem } from "@nocturne/shared";
+import { dtf } from "../lib/intl";
 import { MailPanel } from "../components/MailBox";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CardDeck, MasteryChip, QuizMaker, useMasteries, type CustomQuiz, type Mastery } from "../components/Revision";
@@ -102,7 +103,7 @@ export function ExamsPage() {
             {past.map((e) => (
               <li key={e.id} id={`exam-${e.id}`} className={`row flex items-center gap-x-5 gap-y-1 py-3 text-[15px] max-sm:flex-wrap ${e.id === pick ? "bg-ivory-100/[.06]" : ""}`}>
                 <span className="num w-24 shrink-0 text-sm text-ivory-400">
-                  {new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short", year: "2-digit" }).format(new Date(e.startsAt))}
+                  {dtf(locale(), { day: "numeric", month: "short", year: "2-digit" }).format(new Date(e.startsAt))}
                 </span>
                 <span className="title min-w-0 flex-1 break-words text-[16px] text-ivory-50 max-sm:order-first max-sm:basis-full">{e.title}</span>
                 {cctlGrades(grades.data?.units, e.group)
@@ -201,7 +202,7 @@ function ExamDesk({ exam: e, others, onPick, onEdit }: { exam: ExamItem; others:
                 <MenuButton build={build} label={t("menu.more")} className="-mr-3 -mt-2" />
               </div>
               <p className="voice mt-3 text-[19px] text-ivory-100">
-                <span className="capitalize-first inline-block">{new Intl.DateTimeFormat(locale(), { weekday: "long", day: "numeric", month: "long" }).format(start)}</span>
+                <span className="capitalize-first inline-block">{dtf(locale(), { weekday: "long", day: "numeric", month: "long" }).format(start)}</span>
               </p>
               <p className="num mt-0.5 text-[15.5px] text-ivory-300">
                 {[...facts, !e.title.toLowerCase().includes(kindLabel(t, e.kind).toLowerCase()) && kindLabel(t, e.kind).toLowerCase()].filter(Boolean).join(", ")}
@@ -258,7 +259,7 @@ function ExamDesk({ exam: e, others, onPick, onEdit }: { exam: ExamItem; others:
                     <span className={`figure text-[2.9rem] !leading-[0.85] ${left <= 14 ? "is-near" : ""}`}>{left}</span>
                     <span className="min-w-0 flex-1">
                       <span className="title block break-words text-[15.5px] leading-snug">{x.title}</span>
-                      <span className="num mt-0.5 block text-[13px]">{new Intl.DateTimeFormat(locale(), { weekday: "short", day: "numeric", month: "short" }).format(new Date(x.startsAt))}</span>
+                      <span className="num mt-0.5 block text-[13px]">{dtf(locale(), { weekday: "short", day: "numeric", month: "short" }).format(new Date(x.startsAt))}</span>
                     </span>
                   </button>
                 </li>
@@ -335,7 +336,7 @@ function ExamPlan({ exam }: { exam: ExamItem }) {
             {t("plan.title")}
           </h2>
           <p className="mt-1 text-[15px] text-ivory-300">
-            {today ? `${t("plan.today")} ${said(today)}` : t("plan.later", { d: new Intl.DateTimeFormat(locale(), { weekday: "long", day: "numeric", month: "long" }).format(day(0)) })}
+            {today ? `${t("plan.today")} ${said(today)}` : t("plan.later", { d: dtf(locale(), { weekday: "long", day: "numeric", month: "long" }).format(day(0)) })}
           </p>
         </div>
         {today && today.kind !== "rest" && (

@@ -2,7 +2,7 @@ import type { ExamItem } from "@nocturne/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "wouter";
-import { useMasteries } from "../components/Revision";
+import { useMasteries } from "../components/Mastery";
 import { StudyTracker } from "../components/StudyTracker";
 import { StudyRoom, groupPapers, readiness, useExamRevision, useMisses, type Paper, type StudyTarget } from "../components/Study";
 import { Bench, Tool } from "../components/school/Bench";

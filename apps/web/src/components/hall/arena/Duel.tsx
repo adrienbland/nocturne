@@ -182,7 +182,7 @@ export function Duel({ boss: real, onEdit, onWon }: { boss: BossFight; onEdit: (
           </div>
         </header>
         <div className="foe-bar">
-          <p className="mb-2 flex items-baseline justify-between gap-4">
+          <p className="mb-2 flex items-baseline gap-3">
             <span className="figure text-[1.9rem] leading-none text-ivory-50">
               {boss.currentHp}
               <span className="text-[1.15rem] text-ivory-300"> / {boss.maxHp}</span>

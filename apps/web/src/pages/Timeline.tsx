@@ -1,4 +1,5 @@
 import type { TimelineItem, TimelineKind } from "@nocturne/shared";
+import { dtf } from "../lib/intl";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { Icon } from "../components/Icon";
@@ -240,7 +241,7 @@ function CalendarView() {
       out.push({
         x: xOf(d.getTime()),
         w: ((next.getTime() - d.getTime()) / DAY) * px,
-        label: new Intl.DateTimeFormat(locale(), { month: "long" }).format(d),
+        label: dtf(locale(), { month: "long" }).format(d),
         year: d.getFullYear(),
         current: d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(),
       });
@@ -452,7 +453,7 @@ function DayTicks({ from, days, px }: { from: number; days: number; px: number }
           <div className={`h-2 border-l ${monday ? "border-ivory-500/60" : "border-ink-600"}`} />
           {(px >= 18 || monday) && (
             <span className={`num absolute left-1 top-2 text-[11px] ${monday ? "text-ivory-400" : "text-ivory-500"}`}>
-              {px >= 64 ? new Intl.DateTimeFormat(locale(), { weekday: "short", day: "numeric" }).format(d) : d.getDate()}
+              {px >= 64 ? dtf(locale(), { weekday: "short", day: "numeric" }).format(d) : d.getDate()}
             </span>
           )}
         </div>,
@@ -583,13 +584,13 @@ function metaLabel(item: TimelineItem, t: ReturnType<typeof useT>) {
 function fmtWhen(item: TimelineItem) {
   const s = new Date(parse(item.start));
   const opts: Intl.DateTimeFormatOptions = { weekday: "long", day: "numeric", month: "long" };
-  const day = new Intl.DateTimeFormat(locale(), opts).format(s);
+  const day = dtf(locale(), opts).format(s);
   if (item.start.length === 10) {
     if (!item.end) return day;
-    return `${day} – ${new Intl.DateTimeFormat(locale(), opts).format(new Date(parse(item.end)))}`;
+    return `${day} – ${dtf(locale(), opts).format(new Date(parse(item.end)))}`;
   }
-  const time = new Intl.DateTimeFormat(locale(), { hour: "2-digit", minute: "2-digit" }).format(s);
-  const end = item.end ? `–${new Intl.DateTimeFormat(locale(), { hour: "2-digit", minute: "2-digit" }).format(new Date(parse(item.end)))}` : "";
+  const time = dtf(locale(), { hour: "2-digit", minute: "2-digit" }).format(s);
+  const end = item.end ? `–${dtf(locale(), { hour: "2-digit", minute: "2-digit" }).format(new Date(parse(item.end)))}` : "";
   return `${day}, ${time}${end}`;
 }
 

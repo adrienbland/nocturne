@@ -13,6 +13,8 @@ export type Actor = (g: CanvasRenderingContext2D, t: number, dt: number, size: {
 let canvas: HTMLCanvasElement | null = null;
 let raf = 0;
 let last = 0;
+/** Put away for a while before it is thrown: a new one costs a moment each time. */
+let leaving: ReturnType<typeof setTimeout> | undefined;
 const cast: { actor: Actor; start: number }[] = [];
 
 function fit(c: HTMLCanvasElement) {
@@ -48,8 +50,8 @@ function frame(now: number) {
   if (cast.length) raf = requestAnimationFrame(frame);
   else {
     raf = 0;
-    canvas.remove();
-    canvas = null;
+    canvas.style.display = "none";
+    leaving = setTimeout(() => (canvas?.remove(), (canvas = null)), 30_000);
   }
 }
 
@@ -58,7 +60,9 @@ export function play(actor: Actor, need: 1 | 2 = 1): () => void {
   if (life() < need || document.hidden) return () => undefined;
   const entry = { actor, start: performance.now() };
   cast.push(entry);
-  if (!canvas) {
+  clearTimeout(leaving);
+  if (canvas) canvas.style.display = "";
+  else {
     canvas = document.createElement("canvas");
     canvas.setAttribute("aria-hidden", "true");
     canvas.style.cssText = "position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:55";

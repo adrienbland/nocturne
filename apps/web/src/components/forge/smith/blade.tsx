@@ -1,4 +1,5 @@
 import { useId, useMemo, type ReactNode } from "react";
+import { dtf } from "../../../lib/intl";
 import { useT } from "../../../i18n";
 import { getPrefs } from "../../../lib/prefs";
 import { useWidth } from "../../charts";
@@ -19,7 +20,7 @@ export interface Stroke {
 export const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 export function strokes(activity: Record<string, number>, days = DAYS): Stroke[] {
   const now = new Date();
-  const words = new Intl.DateTimeFormat(getPrefs().lang === "fr" ? "fr-FR" : "en-GB", { day: "numeric", month: "short" });
+  const words = dtf(getPrefs().lang === "fr" ? "fr-FR" : "en-GB", { day: "numeric", month: "short" });
   return Array.from({ length: days }, (_, i) => {
     const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1 - i), 12);
     const key = dayKey(d);
