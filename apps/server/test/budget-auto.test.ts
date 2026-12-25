@@ -380,3 +380,11 @@ test("what the user called an own transfer still finds its other half", () => {
   b.ingest(other, "csv", "", [row("2026-11-26", 150_000, "PAYE NOVEMBRE"), row("2026-11-27", -140_000, "TRANSFERT VERS CAMILLE DUVAL")]);
   assert.ok(b.operations({ q: "neobanque" }).items.find((o) => o.accountId === main)!.transfer);
 });
+
+test("the pay one sends oneself is told from the other transfers by its amount", () => {
+  const { b, main } = setup();
+  b.saveRule({ contains: "CAMILLE DUVAL ENVOYE DEPUIS", categoryId: "moves" });
+  b.saveRecurring(null, { label: "Camille Duval envoye depuis neobanque", cents: 140_000, period: "month", date: "2026-12-28", categoryId: "salary" });
+  b.ingest(main, "csv", "", [138_000, 1_000, -140_000].map((c, i) => row(`2026-12-0${i + 1}`, c, "VIREMENT VIR INST DE CAMILLE DUVAL ENVOYE DEPUIS NEOBANQUE")));
+  assert.deepEqual(b.operations({}).items.map((o) => [o.cents, o.categoryId]).sort((x, y) => Number(x[0]) - Number(y[0])), [[-140_000, "moves"], [1_000, "moves"], [138_000, "salary"]]);
+});

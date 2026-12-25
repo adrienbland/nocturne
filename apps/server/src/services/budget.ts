@@ -859,8 +859,13 @@ export class Budget {
   /** Rules and model as they are now, for a long run. */
   private classifier() {
     const rules = this.rules();
+    const regular = this.db.prepare("SELECT label, match, amount_cents AS cents, category_id AS id FROM budget_recurring WHERE manual = 1 AND status = 'confirmed' AND ended_on IS NULL AND category_id IS NOT NULL AND match != ''").all() as { label: string; match: string; cents: number; id: string }[];
     const known = { model: this.model(), own: this.own(), asked: this.asked(), listed: this.asked("registry"), kinds: this.kinds() };
     return (search: string, raw: string, cents: number): { id: string; source: "rule" | "guess"; confidence: number | null; why: BudgetWhy } | null => {
+      // Added by hand, with its words and its amount: more precise than any rule on the words alone.
+      const words = labelKey(raw).split(" ");
+      const r = regular.find((r) => r.cents < 0 === cents < 0 && Math.abs(cents - r.cents) <= Math.abs(r.cents) * 0.25 && r.match.split(" ").every((w) => words.includes(w)));
+      if (r) return { id: r.id, source: "rule", confidence: null, why: why("rule", r.label) };
       const rule = this.ruleFor(search, rules);
       if (rule) return { id: rule.categoryId, source: "rule", confidence: null, why: why("rule", rule.contains) };
       const g = this.candidates(raw, cents, known)[0];
