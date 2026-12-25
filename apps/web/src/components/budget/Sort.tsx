@@ -175,7 +175,7 @@ export function Sort() {
         </div>
       )}
       <p className="mt-14 max-w-[60ch] text-[13px] leading-relaxed text-ivory-500">
-        {q.data.ai.on ? (waiting ? t("budget.aiReading", { n: waiting }) : t("budget.aiOn")) : t("budget.aiOff")}{" "}
+        {q.data.ai.on ? (waiting ? t("budget.aiReading", { n: waiting }) : t("budget.aiOn")) : t("budget.aiOff")} {q.data.registry && `${t("budget.registryOn")} `}
         <Link href="/budget/operations" className={linkClass}>
           {t("budget.seeOps")}
         </Link>

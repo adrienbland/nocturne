@@ -3,6 +3,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Hub } from "./module.js";
 import { dateSchema, idParams } from "./schemas.js";
 import { BudgetAi } from "../services/budget-ai.js";
+import { BudgetRegistry } from "../services/budget-registry.js";
 import { BankError, BankSync, type Visitor } from "../services/budget-bank.js";
 import { decode, fileKind, guessMapping, parseCsv, readCsvs, readOfx, readQif, type Statement } from "../services/budget-import.js";
 import { MERCHANTS, shopName } from "../services/budget-merchants.js";
@@ -85,6 +86,9 @@ export function registerBudgetRoutes(hub: Hub) {
   const savings = new Savings(db, budget);
   const story = new BudgetStory(db, budget);
   const ai = new BudgetAi(budget, hub.config);
+  const registry = new BudgetRegistry(budget, hub.config);
+  /** What nothing recognised: the register first, the local model for the rest. */
+  const lookUp = () => void registry.wake().then(() => ai.wake());
   const bank = new BankSync(db, budget, hub.dataDir);
   budget.upgrade(`1:${MERCHANTS}`);
   const url = (p: string) => `/api/budget${p}`;
@@ -195,10 +199,10 @@ export function registerBudgetRoutes(hub: Hub) {
   app.post(url("/merchants/unsort"), { schema: { body: object({ ids, rule: orNull(id) }, ["ids", "rule"]) } }, act((req: B<{ ids: string[]; rule: string | null }>) => ({ changed: budget.unsortMerchant(req.body.ids, req.body.rule) })));
 
   app.get(url("/sorting"), read((): BudgetSorting => {
-    ai.wake();
+    lookUp();
     const transfers = savings.doubts();
     // A doubtful transfer to a savings account is asked once, as a transfer.
-    return { shops: budget.merchants().filter((m) => !transfers.length || m.proposal !== "saving"), transfers, ...budget.sortedShare(), ai: ai.state() };
+    return { shops: budget.merchants().filter((m) => !transfers.length || m.proposal !== "saving"), transfers, ...budget.sortedShare(), ai: ai.state(), registry: registry.on };
   }));
 
   // ── Savings ──
@@ -421,7 +425,7 @@ export function registerBudgetRoutes(hub: Hub) {
           title: `${r.import.added} opération${r.import.added > 1 ? "s importées" : " importée"} dans ${budget.account(req.body.accountId).name}.`,
           data: { account: budget.account(req.body.accountId).name, added: r.import.added, known: r.import.known, source: p.type },
         });
-      ai.wake();
+      lookUp();
       return reply.code(201).send(r);
     }),
   );
@@ -475,7 +479,7 @@ export function registerBudgetRoutes(hub: Hub) {
     const r = await bank.sync(who);
     if (r.added) bus.publish({ type: "budget.imported", level: "success", title: `${r.added} opération${r.added > 1 ? "s reçues" : " reçue"} de la banque.`, data: { added: r.added, source: "bank" } });
     budget.checkAlerts();
-    ai.wake();
+    lookUp();
     return r;
   };
   app.get(url("/bank"), read(() => bank.state()));

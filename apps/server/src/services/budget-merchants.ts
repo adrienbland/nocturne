@@ -65,6 +65,8 @@ Pizza Hut|restaurants|PIZZA HUT
 Starbucks|restaurants|STARBUCKS
 Columbus Café|restaurants|COLUMBUS CAFE
 Pret A Manger|restaurants|PRET A MANGER
+Patapain|restaurants|PATAPAIN
+La Croissanterie|restaurants|LA CROISSANTERIE,CROISSANTERIE
 Brioche Dorée|restaurants|BRIOCHE DOREE
 La Mie Câline|restaurants|LA MIE CALINE,MIE CALINE
 Class'croute|restaurants|CLASS CROUTE
@@ -83,6 +85,8 @@ Uber Eats|restaurants|UBER EATS,UBEREATS,UBER EATS FR,UBER BV EATS
 Deliveroo|restaurants|DELIVEROO
 Just Eat|restaurants|JUST EAT,JUSTEAT
 Crous|canteen|CROUS,IZLY
+Selecta|canteen|SELECTA
+MaxiCoffee|canteen|MAXICOFFEE,MAXI COFFEE
 Sodexo|canteen|SODEXO
 Elior|canteen|ELIOR
 Compass|canteen|COMPASS GROUP,EUREST
@@ -118,7 +122,7 @@ Sanef|car|SANEF,SAPN,BIP AND GO,BIPANDGO
 Ulys|car|ULYS,ULYS TELEPEAGE
 Indigo|car|INDIGO PARK,PARKING INDIGO,INDIGO INFRA
 Effia|car|EFFIA
-Q-Park|car|Q PARK,QPARK
+Q-Park|car|Q PARK,QPARK,QPF
 EasyPark|car|EASYPARK
 PayByPhone|car|PAYBYPHONE
 Norauto|car|NORAUTO
@@ -171,6 +175,7 @@ Coriolis|phone|CORIOLIS TELECOM|mobile
 Netflix|streaming|NETFLIX,NETFLIX COM|video
 Disney+|streaming|DISNEY PLUS,DISNEYPLUS,DISNEY|video
 Prime Video|streaming|PRIME VIDEO,PRIMEVIDEO|video
+Disney Voyages|travel|DISNEY PACKAGES
 Canal+|streaming|CANAL PLUS,CANAL,CANALPLUS,MYCANAL,GROUPE CANAL|video
 Max|streaming|HBO MAX,HELP MAX COM,MAX COM|video
 Paramount+|streaming|PARAMOUNT PLUS,PARAMOUNTPLUS,PARAMOUNT|video
@@ -232,6 +237,7 @@ NordVPN|software|NORDVPN,NORD VPN,NORDSECURITY|vpn
 Surfshark|software|SURFSHARK|vpn
 Proton|software|PROTON,PROTONMAIL|vpn
 ExpressVPN|software|EXPRESSVPN|vpn
+AirVPN|software|AIRVPN|vpn
 Mullvad|software|MULLVAD|vpn
 Bitwarden|software|BITWARDEN|passwords
 1Password|software|1PASSWORD|passwords
@@ -257,6 +263,8 @@ Instant Gaming|games|INSTANT GAMING,INSTANTGAMING
 Micromania|games|MICROMANIA
 GeForce Now|games|GEFORCE NOW,NVIDIA|gaming
 Humble Bundle|games|HUMBLE BUNDLE,HUMBLEBUNDLE
+Roblox|games|ROBLOX
+NitroServ|games|NITROSERV
 Mojang|games|MOJANG,MINECRAFT
 UGC|leisure|UGC,UGC ILLIMITE|cinema
 Pathé|leisure|PATHE,CINEPASS,GAUMONT PATHE,LES CINEMAS PATHE GAUMONT|cinema
@@ -373,6 +381,7 @@ Søstrene Grene|home|SOSTRENE GRENE
 Flying Tiger|home|FLYING TIGER
 +Amazon|shopping|AMAZON,AMZN,AMZ,AMAZON EU,AMAZON PAYMENTS,AMZN MKTP
 Amazon Prime|streaming|AMAZON PRIME,AMZNPRIME,PRIME FR,AMAZON PRIME FR|video
++TikTok Shop|shopping|TIKTOK SHOP
 +Cdiscount|shopping|CDISCOUNT
 +AliExpress|shopping|ALIEXPRESS,ALIPAY
 +Temu|shopping|TEMU
@@ -393,6 +402,8 @@ Cultura|leisure|CULTURA
 Gibert|leisure|GIBERT
 Furet du Nord|leisure|FURET DU NORD
 Nature & Découvertes|gifts|NATURE ET DECOUVERTES,NATURE DECOUVERTES
+LEGO|shopping|LEGO
+La Chaise Longue|gifts|LA CHAISE LONGUE
 King Jouet|gifts|KING JOUET
 JouéClub|gifts|JOUECLUB,JOUE CLUB
 Interflora|gifts|INTERFLORA
@@ -533,6 +544,8 @@ export function merchantOf(raw: string, cents = -1): Found | null {
   let e = (cents > 0 ? find(IN) : null) ?? find(OUT);
   // "VIREMENT JULES MARTIN" goes to a person, not to a shop: only what is paid by transfer is looked for.
   if (e && /^(VIR|VIREMENT|VRT)\b/.test(words.join(" ")) && !BY_TRANSFER.has(e.category)) e = null;
+  // The fuel pumps of a supermarket have their own card terminal.
+  if (e?.category === "groceries" && words.includes("DAC")) e = { ...e, name: `${e.name} Station`, category: "car" };
   // The same name sells power and petrol: by card, it is a petrol station.
   if (e?.name === "TotalEnergies" && words.some((w) => w === "CARTE" || w === "CB")) e = OUT.get("TOTAL")?.find((x) => x.words === "TOTAL ACCESS") ?? e;
   const out = e && { name: e.name, category: e.category, service: e.service, mixed: e.mixed, weak: e.weak };
@@ -562,10 +575,11 @@ export function brandOf(raw: string, cents = -1): string | null {
 
 /** What the bank writes around the name: the kind of payment says something when nobody is recognised. */
 const WORDS: [RegExp, string, "-" | "+" | ""][] = [
-  [/\b(SALAIRE|SALAIRES|PAIE|PAYE|REMUNERATION|APPOINTEMENTS)\b/, "salary", "+"],
+  [/\b(SALAIRE|SALAIRES|PAIE|PAYE|REMUNERATION|APPOINTEMENTS|GRATIFICATION)\b/, "salary", "+"],
   [/\b(APL|BOURSE|PRIME D ACTIVITE|PRIME|ALLOCATION)\b/, "benefits", "+"],
   [/\b(MUTUELLE|SECU|SECURITE SOCIALE|REMBOURSEMENT|REMBOURST|AVOIR)\b/, "refunds", "+"],
   [/\b(INTERETS|INTERET)\b/, "other-income", "+"],
+  [/\b(REMBOURSEMENT DE PRET|ECHEANCE PRET|PRET|CREDIT IMMOBILIER)\b/, "loans", "-"],
   [/\b(LOYER|LOYERS|AGENCE IMMOBILIERE|RESIDENCE|BAILLEUR|QUITTANCE)\b/, "rent", "-"],
   [/\b(EAU DE|REGIE DES EAUX|SYNDICAT DES EAUX|ELECTRICITE)\b/, "energy", "-"],
   [/\b(BOULANGERIE|BOUCHERIE|PRIMEUR|EPICERIE|FROMAGERIE|SUPERMARCHE|SUPERETTE|FOURNIL|ALIMENTATION)\b/, "groceries", "-"],

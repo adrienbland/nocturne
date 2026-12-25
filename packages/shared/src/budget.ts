@@ -30,11 +30,12 @@ export interface BudgetSplit {
 export type BudgetCategorySource = "user" | "rule" | "guess";
 /**
  * Why a category was chosen. rule: a rule of the user; same: the user sorted this shop before; learned: it
- * looks like what the user sorted; shop: a shop Nocturne knows; word: a word of the label; ai: the local
+ * looks like what the user sorted; shop: a shop Nocturne knows; word: a word of the label; registry: the public register of
+ * companies; ai: the local
  * model of the server; lab: the model trained in the lab. `text`: the rule, the shop, the word or the reason.
  */
 export interface BudgetWhy {
-  kind: "rule" | "same" | "learned" | "shop" | "word" | "ai" | "lab";
+  kind: "rule" | "same" | "learned" | "shop" | "word" | "registry" | "ai" | "lab";
   text: string;
 }
 export interface BudgetOperation {
@@ -101,6 +102,8 @@ export interface BudgetSorting {
   total: number;
   /** The local model: there or not, and how many shops wait for its opinion. */
   ai: { on: boolean; waiting: number; model: string };
+  /** Unknown shops are looked up in the public register of companies. */
+  registry: boolean;
 }
 /** What POST /merchants/sort did, to take it back. */
 export interface BudgetSorted {

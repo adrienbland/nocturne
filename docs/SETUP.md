@@ -22,7 +22,7 @@ Edit `.env` to set:
 * `BIND_ADDR`: the host interface the Docker port is published on (default `127.0.0.1`)
 * `TZ`: your timezone (days, habits and streaks use it)
 * `COOKIE_SECURE=false` only if you reach Nocturne over plain HTTP inside a VPN
-* Optional integration URLs/keys (`VAULT_PATH`, `DEV_PROJECTS_PATH`, `AI_GATEWAY_URL`, `OLLAMA_URL`, `PTERODACTYL_*`, `GITHUB_TOKEN`, `DISCORD_WEBHOOK_*`).
+* Optional integration URLs/keys (`VAULT_PATH`, `DEV_PROJECTS_PATH`, `AI_GATEWAY_URL`, `OLLAMA_URL`, `SHOP_REGISTRY`, `PTERODACTYL_*`, `GITHUB_TOKEN`, `DISCORD_WEBHOOK_*`).
 
 Edit `config.local.json` to customize your workspace names, portal gallery apps, terminal macros, and Discord briefing schedules.
 

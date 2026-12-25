@@ -579,6 +579,16 @@ export class Budget {
     }
     return [...out.values()];
   }
+  /** Shops to look up in the register: paid by card, not settled, not asked yet. */
+  unlisted(): { key: string; raw: string }[] {
+    const asked = this.asked("registry");
+    const out = new Map<string, { key: string; raw: string }>();
+    for (const o of this.toSort()) {
+      const key = shopKey(o.raw, o.cents);
+      if (o.cents < 0 && /\b(CARTE|CB)\b/.test(norm(o.raw)) && !/\b(RETRAIT|DAB|GAB|DISTRIBUTEUR|VIR|VIREMENT)\b/.test(norm(o.raw)) && !asked.has(key)) out.set(key, { key, raw: o.raw });
+    }
+    return [...out.values()];
+  }
   /** Of the last 90 days: how many were sorted without a doubt. */
   sortedShare(): { sure: number; total: number } {
     return this.cached("share", () =>
@@ -849,7 +859,7 @@ export class Budget {
   /** Rules and model as they are now, for a long run. */
   private classifier() {
     const rules = this.rules();
-    const known = { model: this.model(), own: this.own(), asked: this.asked(), kinds: this.kinds() };
+    const known = { model: this.model(), own: this.own(), asked: this.asked(), listed: this.asked("registry"), kinds: this.kinds() };
     return (search: string, raw: string, cents: number): { id: string; source: "rule" | "guess"; confidence: number | null; why: BudgetWhy } | null => {
       const rule = this.ruleFor(search, rules);
       if (rule) return { id: rule.categoryId, source: "rule", confidence: null, why: why("rule", rule.contains) };
@@ -915,12 +925,12 @@ export class Budget {
       return out;
     });
   }
-  /** The local model's answers, by shop; null when it had no idea. */
-  private asked() {
-    return this.cached("asked", () => new Map((this.db.prepare("SELECT key, category_id AS id, confidence, reason FROM budget_ai").all() as { key: string; id: string | null; confidence: number; reason: string }[]).map((r) => [r.key, r])));
+  /** What the local model, or the register, said of each shop; null when it had no idea. */
+  private asked(who: "ai" | "registry" = "ai") {
+    return this.cached(`asked.${who}`, () => new Map((this.db.prepare(`SELECT key, category_id AS id, confidence, reason FROM budget_${who}`).all() as { key: string; id: string | null; confidence: number; reason: string }[]).map((r) => [r.key, r])));
   }
-  /** Everyone's opinion on a label, the surest first: the user's own choices, what was learned, known shops, words, the local model. */
-  private candidates(raw: string, cents: number, k = { model: this.model(), own: this.own(), asked: this.asked(), kinds: this.kinds() }): Judged[] {
+  /** Everyone's opinion on a label, the surest first: the user's own choices, what was learned, known shops, words, the register, the local model. */
+  private candidates(raw: string, cents: number, k = { model: this.model(), own: this.own(), asked: this.asked(), listed: this.asked("registry"), kinds: this.kinds() }): Judged[] {
     const out: Judged[] = [];
     // Money coming in may be a refund in any category; money going out is never income.
     const ok = (id: string) => k.kinds.has(id) && (cents > 0 || k.kinds.get(id) !== "income");
@@ -934,6 +944,8 @@ export class Budget {
     if (m) add(m.category, m.weak ? 0.62 : m.mixed ? 0.7 : 0.93, why("shop", m.name));
     const w = wordOf(raw, cents);
     if (w) add(w.categoryId, w.sure ? 0.92 : 0.75, why("word", w.word));
+    const listed = k.listed.get(key);
+    if (listed?.id) add(listed.id, listed.confidence, why("registry", listed.reason));
     const ai = k.asked.get(key);
     if (ai?.id) add(ai.id, ai.confidence, why("ai", ai.reason));
     return out.sort((a, b) => b.confidence - a.confidence);
@@ -946,10 +958,10 @@ export class Budget {
     const idea = this.ideas?.of(raw, cents);
     return idea ? { ...idea, why: why("lab", "") } : null;
   }
-  /** The local model's answers, kept: what they settle is filled in at once. */
-  answer(answers: { key: string; categoryId: string | null; confidence: number; reason: string }[]): number {
+  /** The answers of the local model, or of the register, kept: what they settle is filled in at once. */
+  answer(answers: { key: string; categoryId: string | null; confidence: number; reason: string }[], who: "ai" | "registry" = "ai"): number {
     this.write(() => {
-      const put = this.db.prepare("INSERT OR REPLACE INTO budget_ai (key, category_id, confidence, reason, at) VALUES (?, ?, ?, ?, ?)");
+      const put = this.db.prepare(`INSERT OR REPLACE INTO budget_${who} (key, category_id, confidence, reason, at) VALUES (?, ?, ?, ?, ?)`);
       for (const a of answers) put.run(a.key, a.categoryId, a.confidence, a.reason.slice(0, 160), this.now().toISOString());
     });
     return this.write(() => this.categorise(this.toSort().map((o) => o.id), undefined, true));

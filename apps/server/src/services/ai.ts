@@ -14,7 +14,13 @@ export interface AiMessage {
   role: "system" | "user" | "assistant";
   content: string;
 }
-export type Chat = (messages: AiMessage[], o?: { json?: boolean; maxTokens?: number }) => Promise<{ text: string; model: string }>;
+/** `think: false`: a small question. A local model that reasons first would spend the whole answer on it. */
+export interface AskOptions {
+  json?: boolean;
+  maxTokens?: number;
+  think?: boolean;
+}
+export type Chat = (messages: AiMessage[], o?: AskOptions) => Promise<{ text: string; model: string }>;
 
 export class AiError extends Error {}
 /** The gateway's rate limit: the model comes back after `retryAfterMs`. */
@@ -27,7 +33,7 @@ export class AiRateLimited extends AiError {
   }
 }
 
-async function call(url: string, key: string, model: string, messages: AiMessage[], o: { json?: boolean; maxTokens?: number }, f: typeof fetch) {
+async function call(url: string, key: string, model: string, messages: AiMessage[], o: AskOptions, f: typeof fetch) {
   const r = await f(`${url.replace(/\/$/, "")}/chat/completions`, {
     method: "POST",
     headers: { "content-type": "application/json", ...(key ? { authorization: `Bearer ${key}` } : {}) },
@@ -37,6 +43,7 @@ async function call(url: string, key: string, model: string, messages: AiMessage
       temperature: 0.3,
       max_tokens: o.maxTokens ?? 4000,
       ...(o.json ? { response_format: { type: "json_object" } } : {}),
+      ...(o.think === false ? { reasoning_effort: "none" } : {}),
     }),
     signal: AbortSignal.timeout((o.maxTokens ?? 0) > 6000 ? 360_000 : 180_000),
   });
@@ -81,14 +88,14 @@ export function aiClient(c: AiConfig, f: typeof fetch = fetch, o0: { wait?: (ms:
       messages.reduce((n, m) => n + m.content.length, 0),
       () => ask(messages, o),
     );
-  async function ask(messages: AiMessage[], o: { json?: boolean; maxTokens?: number }) {
+  async function ask(messages: AiMessage[], o: AskOptions) {
     let first: unknown = null;
     if (c.gatewayUrl)
       // A short rate limit is waited out, once, for the time the gateway gives: asking again
       // sooner only makes it longer.
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
-          return { text: await call(c.gatewayUrl, c.gatewayKey, c.model, messages, o, f), model: c.model };
+          return { text: await call(c.gatewayUrl, c.gatewayKey, c.model, messages, { ...o, think: undefined }, f), model: c.model };
         } catch (e) {
           first = e;
           if (!(e instanceof AiRateLimited) || attempt > 0 || e.retryAfterMs > 3 * 60_000) break;

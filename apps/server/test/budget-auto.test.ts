@@ -3,17 +3,18 @@ import { X509Certificate, createPrivateKey } from "node:crypto";
 import { test } from "node:test";
 import { crc32, deflateRawSync } from "node:zlib";
 import { openDatabase } from "../src/db/database.js";
-import type { ChatMessage } from "../src/services/ai.js";
+import { aiClient, type AiMessage } from "../src/services/ai.js";
 import { BudgetAi } from "../src/services/budget-ai.js";
 import { isPublic } from "../src/services/budget-bank.js";
 import { makeKey } from "../src/services/budget-cert.js";
 import { decode, guessMapping, parseCsv, readCsvs, type RawRow } from "../src/services/budget-import.js";
 import { SURE } from "../src/services/budget-learn.js";
-import { brandOf, merchantOf, shopName } from "../src/services/budget-merchants.js";
+import { brandOf, merchantOf, shopName, wordOf } from "../src/services/budget-merchants.js";
 import { addMonth, dayOf } from "../src/services/budget-money.js";
 import { interest, rateOn, rates } from "../src/services/budget-rates.js";
 import { regionOf } from "../src/services/budget-regions.js";
 import { Savings } from "../src/services/budget-savings.js";
+import { BudgetRegistry, categoryOfActivity, matchShop } from "../src/services/budget-registry.js";
 import { BudgetStory } from "../src/services/budget-story.js";
 import { readXlsx } from "../src/services/budget-xlsx.js";
 import { Budget } from "../src/services/budget.js";
@@ -103,13 +104,13 @@ test("a correction teaches: the other operations of the shop follow, and the nex
   b.ingest(main, "csv", "", [row("2026-12-09", -900, "PAIEMENT PAR CARTE X4821 FNAC NANTES")]);
   assert.deepEqual([b.operations().items[0]!.categoryId, b.operations().items[0]!.why?.kind], ["studies", "same"]);
 });
-test("the local model: asked once, kept with its reason, never as sure as a rule; a broken one is left alone", async () => {
+test("the local model: asked once, kept with its reason, only ever a proposal; a broken one is left alone", async () => {
   const { b, main } = setup();
   b.ingest(main, "csv", "", [row("2026-12-02", -1500, "PAIEMENT PAR CARTE X4821 ZORGLUB 44 01/12"), row("2026-12-03", -700, "PAIEMENT PAR CARTE X4821 XYLOKTO 02/12")]);
   const asked: string[] = [];
   const names = b.categories().filter((c) => c.kind !== "transfer").map((c) => c.id);
   const config = { ollamaUrl: "", ollamaModel: "test" };
-  const ai = new BudgetAi(b, config, async (m: ChatMessage[]) => {
+  const ai = new BudgetAi(b, config, async (m: AiMessage[]) => {
     asked.push(String(m.at(-1)!.content));
     return { text: JSON.stringify({ operations: [{ n: 1, categorie: names.indexOf("sport") + 1, sur: 1, raison: "salle d'escalade" }, { n: 2, categorie: 0, sur: 0.1 }] }), source: "local" } as never;
   });
@@ -120,9 +121,10 @@ test("the local model: asked once, kept with its reason, never as sure as a rule
   await ai.settled();
   assert.equal(asked.length, 1);
   assert.doesNotMatch(asked[0]!, /4821/);
-  const o = b.operations({ category: "sport" }).items[0]!;
-  assert.deepEqual([o.source, o.why?.kind, o.why?.text], ["guess", "ai", "salle d'escalade"]);
-  assert.ok(o.confidence! < SURE);
+  // A small model proposes: nothing is written until the user agrees.
+  const o = b.operations({ q: "xylokto" }).items[0]!;
+  assert.deepEqual([o.categoryId, o.proposal?.categoryId, o.proposal?.why.kind, o.proposal?.why.text], [null, "sport", "ai", "salle d'escalade"]);
+  assert.ok(o.proposal!.confidence < SURE);
   assert.equal(b.merchants().length, 2); // both still to confirm
 
   let calls = 0;
@@ -271,4 +273,73 @@ test("own transfers: offered on the card of a transfer, neither spent nor saved,
   assert.deepEqual([flow().saved, flow().groups.reduce((n, g) => n + g.cents, 0)], [0, 1_200]);
   b.updateOperation(out, { categoryId: "saving" });
   assert.equal(flow().saved, 30_000);
+});
+
+// ── The register of companies ──
+const company = (name: string, town: string, activity: string, sign?: string) => ({ nom_complet: name, activite_principale: activity, siege: { libelle_commune: town, activite_principale: activity, liste_enseignes: sign ? [sign] : null } });
+test("the register: the name then its town, cut short or not; anything else is not that shop", () => {
+  assert.deepEqual([categoryOfActivity("47.30Z"), categoryOfActivity("47.11F"), categoryOfActivity("56.29A"), categoryOfActivity("68.20B"), categoryOfActivity("01.11Z")].map((a) => a && [a.categoryId, a.weak]), [["car", false], ["groceries", false], ["canteen", false], ["rent", true], null]);
+  const shop = company("SAS ZORGLUB DISTRIBUTION", "SAINT NAZAIRE", "47.11F");
+  assert.deepEqual(matchShop("ZORGLUB DISTRIBUTION ST NAZ", [shop]), { categoryId: "groceries", confidence: 0.92, name: "ZORGLUB DISTRIBUTION" });
+  assert.equal(matchShop("ZORGLUB DISTRIBUTION", [shop])!.confidence, 0.65); // the name alone: to confirm
+  assert.equal(matchShop("ZORGLUB DISTRIBUTION REZE", [shop])!.confidence, 0.65); // another branch, maybe
+  assert.equal(matchShop("ZORGLUB REZE", [company("ZORGLUB", "NANTES", "47.11F")]), null);
+  assert.equal(matchShop("LE COMPTOIR REZE", [company("DUVAL", "REZE", "56.10A", "LE COMPTOIR")])!.categoryId, "restaurants");
+  // Its annexes and its walls do not change what it sells.
+  const annexes = { ...shop, matching_etablissements: [{ libelle_commune: "SAINT NAZAIRE", activite_principale: "68.20B" }, { libelle_commune: "SAINT NAZAIRE", activite_principale: "47.61Z" }] };
+  assert.equal(matchShop("ZORGLUB DISTRIBUTION SAINT N", [annexes])!.categoryId, "groceries");
+  assert.equal(matchShop("REZE", [company("REZE", "REZE", "68.20B")]), null);
+  // Same name, same town, two trades: no answer.
+  assert.equal(matchShop("LE COMPTOIR REZE", [company("LE COMPTOIR", "REZE", "56.10A"), company("LE COMPTOIR", "REZE", "47.71Z")]), null);
+});
+
+test("the register is asked only the name of shops paid by card, once, and rests when it is not there", async () => {
+  const { b, main } = setup();
+  b.ingest(main, "csv", "", [
+    row("2026-12-02", -1500, "PAIEMENT PAR CARTE X4821 ZORGLUB REZE 01/12"),
+    row("2026-12-03", -4000, "VIREMENT EMIS WEB CAMILLE DUVAL"),
+    row("2026-12-03", -2500, "PRELEVEMENT XYLOKTO CAMILLE DUVAL"),
+    row("2026-12-04", -2500, "RETRAIT PAR CARTE X4821 QUELQUEPART 03/12"),
+    row("2026-12-04", 2500, "AVOIR CARTE X4821 BIDULOR 03/12"),
+    row("2026-12-05", -3200, "PAIEMENT PAR CARTE X4821 LIDL 2214 REZE 04/12"),
+  ]);
+  const asked: string[] = [];
+  const fetcher = (async (url: string) => {
+    asked.push(new URL(url).searchParams.get("q")!);
+    return Response.json({ results: [company("ZORGLUB", "REZE", "47.64Z")] });
+  }) as unknown as typeof fetch;
+  await new BudgetRegistry(b, { shopRegistry: false }, fetcher, async () => {}).wake();
+  assert.deepEqual(asked, []);
+  const registry = new BudgetRegistry(b, { shopRegistry: true }, fetcher, async () => {});
+  await registry.wake();
+  await registry.wake();
+  assert.deepEqual(asked, ["ZORGLUB REZE"]);
+  const o = b.operations({ q: "zorglub" }).items[0]!;
+  assert.deepEqual([o.categoryId, o.source, o.confidence, o.why?.kind, o.why?.text], ["sport", "guess", 0.92, "registry", "ZORGLUB"]);
+
+  b.ingest(main, "csv", "", [row("2026-12-06", -900, "PAIEMENT PAR CARTE X4821 BIDULOR REZE 05/12")]);
+  let calls = 0;
+  const down = new BudgetRegistry(b, { shopRegistry: true }, (async () => (calls++, new Response("", { status: 429 }))) as unknown as typeof fetch, async () => {});
+  await down.wake();
+  await down.wake();
+  assert.equal(calls, 1);
+  assert.equal(b.unlisted().length, 1); // asked again later
+});
+
+test("a local model is told not to reason before a small question, the gateway is told nothing", async () => {
+  const sent: { url: string; effort: unknown }[] = [];
+  const f = (async (url: string, init: { body: string }) => {
+    sent.push({ url, effort: JSON.parse(init.body).reasoning_effort });
+    return url.startsWith("http://gate") ? new Response("{}", { status: 500 }) : Response.json({ choices: [{ message: { content: "{}" } }] });
+  }) as unknown as typeof fetch;
+  const chat = aiClient({ gatewayUrl: "http://gate", gatewayKey: "", model: "m", ollamaUrl: "http://local", ollamaModel: "l" }, f, { wait: async () => {} })!;
+  await chat([{ role: "user", content: "?" }], { think: false });
+  await chat([{ role: "user", content: "?" }]);
+  assert.deepEqual(sent.map((s) => s.effort), [undefined, "none", undefined, undefined]);
+});
+
+test("the pumps of a supermarket, vending machines and loans are known", () => {
+  const cat = (raw: string, cents = -1000) => merchantOf(raw, cents)?.category;
+  assert.deepEqual(["CARTE SUPER U DAC REZE", "CARTE DAC INTERMARCHE", "CARTE SUPER U REZE", "CARTE SELECTA SAS", "CARTE DISNEY PACKAGES", "CARTE DISNEY PLUS"].map((r) => cat(r)), ["car", "car", "groceries", "canteen", "travel", "streaming"]);
+  assert.equal(wordOf("REMBOURSEMENT DE PRET ECHEANCE", -8000)?.categoryId, "loans");
 });

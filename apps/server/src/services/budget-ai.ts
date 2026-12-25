@@ -10,8 +10,8 @@ import { cleanLabel } from "./budget-import.js";
  */
 const BATCH = 12;
 const RETRY_MS = 30 * 60_000;
-/** Even sure of itself, a small model is to be checked: never above what fills in without a doubt. */
-const MOST = 0.85;
+/** Even sure of itself, a small model is often wrong: it proposes, and never fills a category in (FILL). */
+const MOST = 0.58;
 
 export class BudgetAi {
   private chat: Chat | null;
@@ -43,7 +43,7 @@ export class BudgetAi {
       for (let todo = this.budget.unknown(); todo.length; todo = this.budget.unknown()) {
         const batch = todo.slice(0, BATCH);
         const categories = this.budget.categories();
-        const { text } = await this.chat!(question(batch, categories), { json: true, maxTokens: 900 });
+        const { text } = await this.chat!(question(batch, categories), { json: true, maxTokens: 1500, think: false });
         const answers = read(text, batch, categories);
         // Those it left out have been asked too: never the same question twice.
         this.budget.answer(batch.map((b, i) => ({ key: b.key, ...(answers.get(i + 1) ?? { categoryId: null, confidence: 0, reason: "" }) })));
@@ -63,7 +63,7 @@ export function question(batch: Shop[], categories: BudgetCategory[]): { role: "
       content: `Tu classes les opérations d'un compte bancaire français.
 Catégories (numéro : nom) :
 ${usable.map((c, i) => `${i + 1} : ${c.name}${c.kind === "income" ? " (argent reçu)" : ""}`).join("\n")}
-Pour chaque opération, donne la catégorie la plus probable d'après le nom du commerçant. "sur" va de 0 à 1 ; en dessous de 0.5, mets 0 comme catégorie. Un nom de société ou de personne qui ne dit rien du métier : catégorie 0, n'invente pas. "raison" : cinq à dix mots, en français.
+Pour chaque opération, donne la catégorie la plus probable d'après le nom du commerçant. "sur" va de 0 à 1 ; en dessous de 0.5, mets 0 comme catégorie. Un nom de société ou de personne qui ne dit rien du métier : catégorie 0, n'invente pas. Les frais bancaires sont prélevés par la banque elle-même, jamais par un magasin. "raison" : cinq à dix mots, en français.
 Réponds seulement en JSON : {"operations":[{"n":1,"categorie":3,"sur":0.8,"raison":"boulangerie de quartier"}]}`,
     },
     // Digits say nothing of a shop and may be a card or a contract.

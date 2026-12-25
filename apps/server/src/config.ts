@@ -52,6 +52,8 @@ export interface AppConfig {
   aiModel: string;
   ollamaUrl: string;
   ollamaModel: string;
+  /** Look up unknown shops in the public register of companies: their name leaves the server. */
+  shopRegistry: boolean;
   pterodactylUrl: string;
   remoteDesktopUrl: string;
   guacUser: string;
@@ -116,6 +118,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     aiModel: env.AI_DEFAULT_MODEL || "gpt-4o",
     ollamaUrl: env.OLLAMA_URL ?? "",
     ollamaModel: env.OLLAMA_DEFAULT_MODEL || "qwen2.5:7b",
+    shopRegistry: bool(env.SHOP_REGISTRY, false),
     pterodactylUrl: env.PTERODACTYL_URL ?? "",
     remoteDesktopUrl: (env.REMOTE_DESKTOP_URL ?? "").replace(/\/+$/, ""),
     guacUser: env.GUAC_USER ?? "",

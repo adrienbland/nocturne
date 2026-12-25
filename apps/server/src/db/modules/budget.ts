@@ -276,3 +276,19 @@ export const BUDGET_MOVES_SCHEMA = `
     SELECT 'moves', grp, 'Virements internes', 'transfer', sort FROM budget_categories WHERE id = 'saving';
   UPDATE budget_categories SET name = 'Épargne' WHERE id = 'saving' AND name = 'Épargne et virements internes';
 `;
+
+/** Fifth step: what the family sends and what a loan costs have their place; what the public register of companies said of a shop, asked once. */
+export const BUDGET_REGISTRY_SCHEMA = `
+  -- Only where the first categories are already in: a new budget gets them with the others.
+  INSERT OR IGNORE INTO budget_categories (id, grp, name, kind, sort)
+    SELECT 'family', grp, 'Famille', 'income', sort FROM budget_categories WHERE id = 'other-income';
+  INSERT OR IGNORE INTO budget_categories (id, grp, name, kind, sort)
+    SELECT 'loans', grp, 'Crédits', 'expense', sort FROM budget_categories WHERE id = 'bank-fees';
+  CREATE TABLE budget_registry (
+    key TEXT PRIMARY KEY,
+    category_id TEXT REFERENCES budget_categories(id) ON DELETE CASCADE,
+    confidence REAL NOT NULL DEFAULT 0,
+    reason TEXT NOT NULL DEFAULT '',
+    at TEXT NOT NULL
+  );
+`;
