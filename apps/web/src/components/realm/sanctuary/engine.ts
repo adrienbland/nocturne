@@ -331,7 +331,7 @@ export class Engine {
   /* ── The loop ── */
 
   wake() {
-    if (this.life === 1) this.quiet = 0; // it stops by itself: whoever wakes it wants to see something move
+    if (this.life === 1 || !this.raf) this.quiet = 0; // it stops by itself: whoever wakes it wants to see something move
     if (this.raf || !this.visible || this.life === 0 || !this.w || document.hidden) return;
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.tick);
@@ -355,14 +355,16 @@ export class Engine {
     if (moving || drift || this.dust.length || this.swing.v || this.ripple) this.quiet = 0;
     // Sixty pictures a second while the player moves; fewer when only the house lives; few when nobody has touched it for a while.
     const gap = this.zoomed === "all" && !drift ? 31 : this.quiet === 0 || this.sheets.late ? 0 : this.quiet < 25 ? 31 : 62;
-    const calm = this.life === 1 && this.quiet > 0.6 && !this.sheets.late;
-    if (calm) return; // life 1: it stops until the next action
+    // Nobody has touched it for a while: the picture is held until the next gesture, and costs nothing.
+    const rest = this.life === 1 ? 0.6 : this.souls.some((o) => o.w.plan) ? 14 : 8;
+    if (this.quiet > rest && !this.sheets.late) return;
     this.raf = requestAnimationFrame(this.tick);
     if (now - this.drawn < gap) return;
-    const dt = Math.min(0.05, Math.max(0, (now - this.last) / 1000)); // the frame may have begun before we woke
+    const real = Math.max(0, (now - this.last) / 1000);
+    const dt = Math.min(0.05, real); // the frame may have begun before we woke
     this.last = now;
     this.drawn = now;
-    this.quiet += dt;
+    this.quiet += Math.min(0.5, real);
     const c0 = performance.now();
     try {
       this.step(dt);

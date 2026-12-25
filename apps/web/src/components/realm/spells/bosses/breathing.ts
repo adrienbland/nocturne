@@ -20,7 +20,7 @@ export const away = (ms = 30_000) => performance.now() - here > ms;
 function start() {
   timer = window.setInterval(() => {
     if (document.hidden || typing()) return;
-    if (away()) return stop();
+    if (away(12_000)) return stop();
     const t = performance.now() / 1000;
     for (const [el, b] of beasts) {
       if (!b.near) continue;

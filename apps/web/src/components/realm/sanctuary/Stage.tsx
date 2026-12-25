@@ -359,6 +359,7 @@ export function Stage({ citadel, engine: out, walk, onPlace, onBroken }: { citad
     hold();
   };
   const onMove = (e: Press) => {
+    engine?.wake(); // held after a while: a hand over it is enough
     const d = drag.current;
     if (!d || d.id !== e.pointerId) {
       if (e.pointerType === "mouse" && engine) canvas.current!.style.cursor = zoom !== "all" && engine.answers(...spot(e)) ? "pointer" : "";
