@@ -292,3 +292,9 @@ export const BUDGET_REGISTRY_SCHEMA = `
     at TEXT NOT NULL
   );
 `;
+
+/** Sixth step: the user may say that a payment is already made, before the bank shows it. */
+export const BUDGET_SETTLED_SCHEMA = `
+  -- Nothing is expected up to that day, itself included.
+  ALTER TABLE budget_recurring ADD COLUMN settled_until TEXT;
+`;

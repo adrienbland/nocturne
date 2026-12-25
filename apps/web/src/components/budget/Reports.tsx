@@ -6,6 +6,8 @@ import { Icon } from "../Icon";
 import { LoadError, PageHeader, SectionTitle, Segmented, Skeleton } from "../ui";
 import { addMonth, euro, fmtDay, fmtMonth, fmtPercent, linkClass, monthEnd, operationsLink, thisMonth, useAccounts, useFlow, useInsights, useReport } from "./data";
 import { BigMoney, useCategoryName } from "./parts";
+import { MonthPace } from "./Changes";
+import { Ahead } from "./Month";
 import { Bare, Bring } from "./vault/Bare";
 import { Living, Months, Worth } from "./vault/Drawn";
 import { Days, MoneyFlow } from "./vault/Flow";
@@ -87,7 +89,7 @@ export function Reports() {
             <h2 className="title min-w-[9rem] text-center text-[17px] first-letter:uppercase" aria-live="polite">
               {name}
             </h2>
-            <button className="pill-ghost size-10 px-0" onClick={() => p.set({ at: addMonth(p.at, step) })} disabled={p.to >= thisMonth()} aria-label={t("budget.spanAfter")}>
+            <button className="pill-ghost size-10 px-0" onClick={() => p.set({ at: addMonth(p.at, step) })} disabled={p.span === "month" ? p.to >= addMonth(thisMonth(), 11) : p.to >= thisMonth()} aria-label={t("budget.spanAfter")}>
               <Icon name="back" className="size-[18px] rotate-180" />
             </button>
           </div>
@@ -109,7 +111,9 @@ export function Reports() {
           </select>
         )}
       </div>
-      {q.isError ? (
+      {p.span === "month" && p.from > thisMonth() ? (
+        <Ahead month={p.from} />
+      ) : q.isError ? (
         <LoadError onRetry={() => void q.refetch()} />
       ) : !r ? (
         <Skeleton className="h-96" />
@@ -120,6 +124,7 @@ export function Reports() {
       ) : (
         <div className={`space-y-16 transition-opacity md:space-y-20 ${q.isPlaceholderData ? "opacity-60" : ""}`}>
           <Result r={r} compared={compared} />
+          {p.span === "month" && p.from === thisMonth() && !p.account && <MonthPace />}
           {r.months.length > 1 && (
             <section>
               <SectionTitle>{t("budget.months")}</SectionTitle>

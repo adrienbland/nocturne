@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Coin, GOLD, Purse, Scale } from "./pieces";
+import { GOLD } from "./pieces";
 
 /* Small things that stand for a page or an idea. Never alone: a name is always written under them. */
 const Svg = ({ box, children, className = "" }: { box: string; children: ReactNode; className?: string }) => (
@@ -23,17 +23,6 @@ export const Bar = ({ x = 0, y = 0, ghost = false }: { x?: number; y?: number; g
     )}
   </g>
 );
-/** Bars crossed in a heap, `n` of them. */
-export function Heap({ n = 6, className = "" }: { n?: number; className?: string }) {
-  const rows = [3, 2, 1];
-  let k = 0;
-  return (
-    <Svg box="-92 -62 188 66" className={className}>
-      <ellipse cx="2" cy="1" rx="88" ry="4" fill="#000" opacity=".4" />
-      {rows.flatMap((count, y) => Array.from({ length: count }, (_, i) => (k++ < n ? <Bar key={`${y}${i}`} x={(i - (count - 1) / 2) * 56} y={-y * 18} /> : null)))}
-    </Svg>
-  );
-}
 export const Slips = ({ n, className = "" }: { n: number; className?: string }) => (
   <Svg box="0 0 90 74" className={className}>
     <ellipse cx="45" cy="70" rx="38" ry="4" fill="#000" opacity=".4" />
@@ -55,22 +44,3 @@ export const Ledger = ({ className = "" }: { className?: string }) => (
     <path d="M66 9v26l5-5 5 5V10Z" fill="rgb(var(--crimson-500))" stroke="#2a0710" strokeWidth="1" />
   </Svg>
 );
-export const Ball = ({ className = "" }: { className?: string }) => (
-  <Svg box="0 0 80 76" className={className}>
-    <ellipse cx="40" cy="72" rx="30" ry="4" fill="#000" opacity=".4" />
-    <path d="M16 72C18 60 26 56 40 56S62 60 64 72Z" fill="#a58a5c" stroke="#211809" strokeWidth="1.600" />
-    <path d="M42 58c12 0 18 5 20 13H44Z" fill="url(#v-shade)" />
-    <circle cx="40" cy="31" r="28" fill="#17151c" stroke="#c9b27c" strokeWidth="1.600" />
-    <path d="M17 42c8-10 12 2 19-6s10-14 27-12" fill="none" stroke={GOLD.lit} strokeWidth="1.800" strokeDasharray="1 3.500" strokeLinecap="round" />
-    <path d="M20 21A23 23 0 0 1 36 8.500" fill="none" stroke="#f0eada" strokeWidth="2.600" strokeLinecap="round" />
-    <path d="M55 51A25 25 0 0 0 65 33" fill="none" stroke="#f0eada" strokeOpacity=".4" strokeWidth="1.400" strokeLinecap="round" />
-  </Svg>
-);
-export const Purses = ({ className = "" }: { className?: string }) => (
-  <span className={`relative flex items-end justify-center ${className}`} aria-hidden="true">
-    <Purse className="h-full w-auto" />
-    <Coin size={18} className="mx-[-3px] mb-5" />
-    <Purse className="h-[78%] w-auto -scale-x-100" />
-  </span>
-);
-export const Balance = ({ lean, className = "" }: { lean: number; className?: string }) => <Scale lean={lean} left={0.3} right={0.3} className={className} />;

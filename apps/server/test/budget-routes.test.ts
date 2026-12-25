@@ -60,6 +60,7 @@ test("reports, what-if, sharing, envelopes, calendar and settings through the AP
   assert.equal((await call("GET", "/reports?from=2016-01&to=2026-02")).status, 400);
 
   assert.equal((await call("POST", "/simulate", { months: 3, changes: [] })).json.base.months.length, 3);
+  assert.equal((await call("GET", "/ahead")).json.length, 12);
   assert.equal((await call("POST", "/simulate", { months: 3, changes: [{ kind: "once", date: "2026-02-31", cents: 1, label: "x" }] })).status, 400);
   assert.equal((await call("POST", "/simulate", { months: 3, changes: [{ kind: "once", date: "2026-02-20" }] })).status, 400);
 

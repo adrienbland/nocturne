@@ -189,13 +189,15 @@ export function Tide({ days, payday, without }: { days: BudgetForecastDay[]; pay
 }
 
 /** Months as columns of coins: what stayed stands at the foot, what was spent is hatched over it, crimson what went beyond. */
-export function Months({ months, onPick, height = 240 }: { months: BudgetOverview["months"]; onPick?: (month: string) => void; height?: number }) {
+export function Months({ months, onPick, picked, height = 240 }: { months: BudgetOverview["months"]; onPick?: (month: string) => void; /** The one that is open. */ picked?: string; height?: number }) {
   const t = useT();
   const [ref, width] = useWidth<HTMLDivElement>();
   const h = height;
   const pad = { t: 20, b: 26 };
   const n = months.length;
-  const slot = Math.max(1, width / Math.max(1, n));
+  // The amounts have their own column: they no longer sit on the first bar.
+  const side = 58;
+  const slot = Math.max(1, (width - side) / Math.max(1, n));
   const bar = Math.min(44, slot * 0.7);
   const k = bar / 19;
   const hi = Math.max(10_000, ...months.map((m) => Math.max(m.income, m.spent)));
@@ -205,7 +207,7 @@ export function Months({ months, onPick, height = 240 }: { months: BudgetOvervie
     label: t("budget.months"),
     onPick: onPick && ((i) => onPick(months[i]!.month)),
     say: (i) => `${fmtMonth(months[i]!.month)} : ${t("budget.income")} ${short(months[i]!.income)}, ${t("budget.spent")} ${short(months[i]!.spent)}`,
-    find: (f) => Math.min(n - 1, Math.max(0, Math.floor(f * n))),
+    find: (f) => Math.min(n - 1, Math.max(0, Math.floor((f * width - side) / slot))),
   });
   const m = at === null ? null : months[at]!;
   const marks = ticks(0, hi, 3);
@@ -216,7 +218,7 @@ export function Months({ months, onPick, height = 240 }: { months: BudgetOvervie
           <svg width={width} height={h} aria-hidden="true">
             <Grid list={marks} y={y} w={width} />
             {months.map((p, i) => {
-              const x = i * slot + (slot - bar) / 2;
+              const x = side + i * slot + (slot - bar) / 2;
               const now = p.month === thisMonth();
               // The month under way still waits for its pay: nothing to flag yet.
               const over = p.spent > p.income && p.income > 0 && !now;
@@ -224,6 +226,8 @@ export function Months({ months, onPick, height = 240 }: { months: BudgetOvervie
               const top = over ? p.income : Math.max(p.spent + kept, 0);
               return (
                 <g key={p.month} className="v-month" style={{ animationDelay: `${i * 28}ms` }} opacity={at === null || at === i ? 1 : 0.45}>
+                  {p.month === picked && <rect x={x - 5} y={4} width={bar + 10} height={h - 4} rx="3" fill={v("ivory-100")} fillOpacity=".1" />}
+                  <g opacity={p.month > thisMonth() && p.month !== picked ? 0.6 : 1}>
                   {top > kept && <rect x={x} y={y(top)} width={bar} height={Math.max(0, y(kept) - y(top))} fill="url(#v-gone)" stroke={v("ivory-500")} strokeOpacity=".8" />}
                   {over && <rect x={x} y={y(p.spent)} width={bar} height={Math.max(2, y(p.income) - y(p.spent) - 1)} fill={v("crimson-500")} />}
                   {kept > 0 && (
@@ -232,7 +236,8 @@ export function Months({ months, onPick, height = 240 }: { months: BudgetOvervie
                       <ellipse cx="9.500" cy=".4" rx="8.800" ry="2.200" fill={GOLD.lit} stroke={GOLD.line} strokeWidth=".9" />
                     </g>
                   )}
-                  <text x={x + bar / 2} y={h - 6} textAnchor="middle" style={now ? { fill: v("ivory-50"), fontWeight: 650 } : undefined}>
+                  </g>
+                  <text x={x + bar / 2} y={h - 6} textAnchor="middle" style={now || p.month === picked ? { fill: v("ivory-50"), fontWeight: 650 } : undefined}>
                     {slot >= 13 ? fmtDay(p.month, { month: slot < 38 ? "narrow" : "short" }).replace(".", "") : p.month.endsWith("-01") ? p.month.slice(0, 4) : ""}
                   </text>
                   {now && <rect x={x} y={h - 2} width={bar} height="2" fill={v("crimson-500")} />}
@@ -243,7 +248,7 @@ export function Months({ months, onPick, height = 240 }: { months: BudgetOvervie
           </svg>
         )}
         {m && (
-          <Said x={(at! + 0.5) * slot} w={width} title={fmtMonth(m.month)}>
+          <Said x={side + (at! + 0.5) * slot} w={width} title={fmtMonth(m.month)}>
             <Row label={t("budget.income")}>{short(m.income)}</Row>
             <Row label={t("budget.spent")}>{short(m.spent)}</Row>
             {(m.income >= m.spent || m.month !== thisMonth()) && (

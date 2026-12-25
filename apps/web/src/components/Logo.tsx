@@ -164,10 +164,10 @@ function Picture({ id, className, onLost }: { id: string; className: string; onL
         className={`size-full object-contain ${seen?.tile ? "rounded-[24%] shadow-[0_0_0_1px_rgb(242_237_227/0.1)]" : ""}`}
         onError={onLost}
         onLoad={(e) => {
-          if (looks.has(id)) return;
-          const l = look(e.currentTarget);
-          looks.set(id, l);
-          keep(LOOKS, looks);
+          if (seen) return;
+          // The same picture elsewhere on the page may have been read first: this one still needs its plate.
+          const l = looks.get(id) ?? look(e.currentTarget);
+          if (!looks.has(id)) (looks.set(id, l), keep(LOOKS, looks));
           setSeen(l);
         }}
       />

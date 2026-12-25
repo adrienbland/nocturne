@@ -12,6 +12,7 @@ import type {
   BudgetImport,
   BudgetLearning,
   BudgetMerchant,
+  BudgetMonthAhead,
   BudgetOperation,
   BudgetOperationPage,
   BudgetOverview,
@@ -95,6 +96,7 @@ interface RecRow {
   notice_days: number | null;
   commit_until: string | null;
   used_on: string | null;
+  settled_until: string | null;
 }
 interface Rec {
   dto: BudgetRecurring;
@@ -104,6 +106,8 @@ interface Rec {
   from: string;
   /** None from this day on (cancelled). */
   until: string | null;
+  /** Already paid up to this day, the user says. */
+  settled: string;
 }
 export interface OpFilter {
   q?: string;
@@ -1452,7 +1456,7 @@ export class Budget {
         const past = mine.filter((p) => p.date <= today);
         const cents = past.length && past[past.length - 1]!.date > r.set_on ? expected(past) : r.amount_cents;
         const schedule = { period: r.period, anchor: r.anchor, day: r.day };
-        return this.rec({ id: r.id, label: r.label, match: r.match, cents, anyAmount: !!r.any_amount, categoryId: r.category_id, status: r.status, manual: !!r.manual, endedOn: r.ended_on, remind: r.remind_days, trialEnd: r.trial_end, notice: r.notice_days, commitUntil: r.commit_until, usedOn: r.used_on, early: false }, schedule, mine, r.manual ? r.anchor : "");
+        return this.rec({ id: r.id, label: r.label, match: r.match, cents, anyAmount: !!r.any_amount, categoryId: r.category_id, status: r.status, manual: !!r.manual, endedOn: r.ended_on, remind: r.remind_days, trialEnd: r.trial_end, notice: r.notice_days, commitUntil: r.commit_until, usedOn: r.used_on, early: false }, schedule, mine, r.manual ? r.anchor : "", r.settled_until ?? "");
       });
       const none = { endedOn: null, remind: null, trialEnd: null, notice: null, commitUntil: null, usedOn: null, early: false };
       const found = new Set<string>();
@@ -1483,8 +1487,8 @@ export class Budget {
       return out;
     });
   }
-  private rec(b: Pick<BudgetRecurring, "id" | "label" | "match" | "cents" | "anyAmount" | "categoryId" | "status" | "manual" | "endedOn" | "remind" | "trialEnd" | "notice" | "commitUntil" | "usedOn" | "early">, schedule: Schedule, payments: Payment[], from: string): Rec {
-    const rec: Rec = { schedule, payments, from, until: b.endedOn, dto: null as never };
+  private rec(b: Pick<BudgetRecurring, "id" | "label" | "match" | "cents" | "anyAmount" | "categoryId" | "status" | "manual" | "endedOn" | "remind" | "trialEnd" | "notice" | "commitUntil" | "usedOn" | "early">, schedule: Schedule, payments: Payment[], from: string, settled = ""): Rec {
+    const rec: Rec = { schedule, payments, from, until: b.endedOn, settled, dto: null as never };
     const today = this.today();
     const next = this.dueDates(rec, occurrenceEnd(schedule, today))[0] ?? null;
     const past = payments.filter((p) => p.date <= today);
@@ -1520,7 +1524,7 @@ export class Budget {
   private dueDates(r: Rec, to: string): string[] {
     const start = addDays(this.today(), -slack(r.schedule.period));
     return settle(r.schedule, r.payments, r.from > start ? r.from : start, to)
-      .filter((o) => !o.paid && (!r.until || o.date < r.until))
+      .filter((o) => !o.paid && o.date > r.settled && (!r.until || o.date < r.until))
       .map((o) => o.date);
   }
   recurring(): BudgetRecurring[] {
@@ -1582,7 +1586,7 @@ export class Budget {
         settle(r.schedule, r.payments, from, to)
           // Before the first payment known, or after the end: it did not exist.
           .filter((o) => o.paid || ((!r.until || o.date < r.until) && o.date >= (r.from || r.payments[0]?.date || "")))
-          .map((o) => ({ id: r.dto.id, label: r.dto.label, date: o.paid?.date ?? o.date, cents: o.paid ? amounts.get(o.paid.id)! : r.dto.cents, paid: !!o.paid })),
+          .map((o) => ({ id: r.dto.id, label: r.dto.label, date: o.paid?.date ?? o.date, cents: o.paid ? amounts.get(o.paid.id)! : r.dto.cents, paid: !!o.paid || o.date <= r.settled })),
       )
       .filter((i) => monthOf(i.date) === month)
       .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.cents - b.cents));
@@ -1590,7 +1594,7 @@ export class Budget {
   /** Keeps a detected one (confirmed or ignored), or adds one by hand. */
   saveRecurring(
     id: string | null,
-    b: { label?: string; cents?: number; period?: BudgetPeriod; date?: string; categoryId?: string | null; status?: "confirmed" | "ignored"; endedOn?: string | null; remind?: number | null; trialEnd?: string | null; notice?: number | null; commitUntil?: string | null; used?: boolean },
+    b: { label?: string; cents?: number; period?: BudgetPeriod; date?: string; categoryId?: string | null; status?: "confirmed" | "ignored"; endedOn?: string | null; remind?: number | null; trialEnd?: string | null; notice?: number | null; commitUntil?: string | null; used?: boolean; settled?: string | null },
   ): BudgetRecurring {
     this.checkCategory(b.categoryId);
     const today = this.today();
@@ -1615,6 +1619,7 @@ export class Budget {
           notice_days: b.notice,
           commit_until: b.commitUntil,
           used_on: b.used ? today : undefined,
+          settled_until: b.settled,
         });
         return;
       }
@@ -1738,6 +1743,45 @@ export class Budget {
       return o;
     });
   }
+  /** This month and the eleven next ones, each with what is expected in it and what should be left at its end. */
+  monthsAhead(): BudgetMonthAhead[] {
+    return this.cached("monthsAhead", () => {
+      const now = monthOf(this.today());
+      const days = daysBetween(this.today(), dayOf(addMonth(now, 11), 31));
+      const a = this.ahead(Math.max(days, 62));
+      const line = forecast({ ...a, days });
+      let start = a.balance;
+      return Array.from({ length: 12 }, (_, i) => {
+        const month = addMonth(now, i);
+        const mine = line.filter((d) => monthOf(d.date) === month);
+        // A late one is expected any day now: it belongs to this month.
+        const within = (d: string) => monthOf(d) === month || (!i && d < a.today);
+        const due = a.due.filter((d) => within(d.date));
+        const planned = a.planned.filter((d) => within(d.date));
+        const all = [...due, ...planned];
+        const income = all.reduce((n, d) => n + Math.max(0, d.cents), 0);
+        const regular = all.reduce((n, d) => n + Math.max(0, -d.cents), 0);
+        // On the last day, what is due today only shows on the line tomorrow.
+        const end = mine.length > 1 || i ? mine[mine.length - 1]!.likely : start + income - regular;
+        const low = mine.reduce((x, d) => (d.likely < x.likely ? d : x));
+        const out: BudgetMonthAhead = {
+          month,
+          income,
+          regular,
+          everyday: start + income - regular - end,
+          end,
+          low: low.likely <= end ? { date: low.date, cents: low.likely } : { date: dayOf(month, 31), cents: end },
+          items: [
+            ...(i ? [] : this.calendar(month).filter((x) => x.paid)),
+            ...due.map((d) => ({ id: d.id ?? "", label: d.label, date: d.date, cents: d.cents, paid: false })),
+            ...planned.map((d) => ({ id: "", label: d.label, date: d.date, cents: d.cents, paid: false })),
+          ].sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : x.cents - y.cents)),
+        };
+        start = end;
+        return out;
+      });
+    });
+  }
   /** The months ahead as they are, and with the changes one is thinking about. Nothing is kept. */
   simulate(months: number, changes: BudgetWhatIf[]): BudgetSimulation {
     const today = this.today();
@@ -1758,32 +1802,42 @@ export class Budget {
     };
     return { nextPayday: payday, salary: a.salary?.dto.cents ?? null, base: scenario(a.due), changed: changes.length ? scenario(withChanges(a.due, changes, a.salary?.dto.id ?? null, a.horizon)) : null };
   }
-  /** Spending of the last 90 days outside envelopes and confirmed subscriptions, brought to 90 days. */
-  private usual90(confirmed: Rec[]): number {
+  /** The spending of the last 90 days that no subscription explains, without the exceptional purchases: a phone or a sofa does not come back every month. */
+  private everyday(confirmed: Rec[]) {
     const today = this.today();
     const first = (this.db.prepare("SELECT MIN(date) AS d FROM budget_ops WHERE deleted_at IS NULL").get() as { d: string | null }).d;
     const days = first ? Math.min(90, daysBetween(first, today)) : 0;
-    if (days < 14) return 0;
     const skip = new Set(confirmed.flatMap((r) => r.payments.map((p) => p.id)));
-    const env = new Set(this.envelopesOf(monthOf(today)).map((e) => e.categoryId));
-    const rows = this.db
-      .prepare("SELECT l.op_id, l.category_id, l.amount_cents FROM budget_lines l JOIN budget_accounts a ON a.id = l.account_id WHERE a.kind = 'current' AND l.neutral = 0 AND l.flow = 'expense' AND l.date > ? AND l.date <= ?")
-      .all(addDays(today, -days), today) as { op_id: string; category_id: string | null; amount_cents: number }[];
-    const total = -rows.filter((r) => !skip.has(r.op_id) && !(r.category_id && env.has(r.category_id))).reduce((n, r) => n + r.amount_cents, 0);
+    const rows = (
+      this.db
+        .prepare("SELECT l.op_id AS id, l.date, l.category_id AS category, -l.amount_cents AS cents FROM budget_lines l JOIN budget_accounts a ON a.id = l.account_id WHERE a.kind = 'current' AND l.neutral = 0 AND l.flow = 'expense' AND l.date > ? AND l.date <= ?")
+        .all(addDays(today, -Math.max(days, 1)), today) as { id: string; date: string; category: string | null; cents: number }[]
+    ).filter((r) => !skip.has(r.id));
+    const weeks = Array<number>(Math.floor(days / 7)).fill(0);
+    if (weeks.length < 4) return { days, rows };
+    for (const r of rows) {
+      const k = Math.floor(daysBetween(r.date, today) / 7);
+      if (k < weeks.length) weeks[k]! += r.cents;
+    }
+    const usual = weeks.sort((a, b) => a - b)[Math.floor(weeks.length / 2)]!;
+    // One purchase dearer than a whole usual week. Never a bill, nor what comes back by itself.
+    const back = new Set(this.recs().flatMap((r) => r.payments.map((p) => p.id)));
+    return { days, rows: rows.filter((r) => r.cents <= Math.max(10_000, usual) || back.has(r.id) || BILLS.has(r.category ?? "")) };
+  }
+  /** That spending outside envelopes, brought to 90 days. */
+  private usual90(confirmed: Rec[]): number {
+    const { days, rows } = this.everyday(confirmed);
+    if (days < 14) return 0;
+    const env = new Set(this.envelopesOf(monthOf(this.today())).map((e) => e.categoryId));
+    const total = rows.filter((r) => !(r.category && env.has(r.category))).reduce((n, r) => n + r.cents, 0);
     return Math.max(0, Math.round((total * 90) / days));
   }
   /** How much a day's spending varies, subscriptions apart: the width of the forecast. */
   private noise(confirmed: Rec[]): number {
-    const today = this.today();
-    const skip = new Set(confirmed.flatMap((r) => r.payments.map((p) => p.id)));
-    const rows = this.db
-      .prepare("SELECT l.op_id AS id, l.date, l.amount_cents AS n FROM budget_lines l JOIN budget_accounts a ON a.id = l.account_id WHERE a.kind = 'current' AND l.neutral = 0 AND l.flow = 'expense' AND l.date > ? AND l.date <= ?")
-      .all(addDays(today, -90), today) as { id: string; date: string; n: number }[];
-    const first = rows.reduce((d, r) => (r.date < d ? r.date : d), today);
-    const days = daysBetween(first, today) + 1;
+    const { days, rows } = this.everyday(confirmed);
     if (days < 14) return 0;
     const by = new Map<string, number>();
-    for (const r of rows) if (!skip.has(r.id)) by.set(r.date, (by.get(r.date) ?? 0) - r.n);
+    for (const r of rows) by.set(r.date, (by.get(r.date) ?? 0) + r.cents);
     const xs = [...by.values(), ...Array<number>(Math.max(0, days - by.size)).fill(0)];
     const mean = xs.reduce((a, b) => a + b, 0) / xs.length;
     return Math.sqrt(xs.reduce((n, x) => n + (x - mean) ** 2, 0) / xs.length);

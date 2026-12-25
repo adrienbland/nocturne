@@ -313,6 +313,20 @@ export interface BudgetCalendarItem {
   cents: number;
   paid: boolean;
 }
+/** GET /api/budget/ahead: a month to come, or what is left of the current one. */
+export interface BudgetMonthAhead {
+  month: string;
+  /** Still to come in and to go out on known dates, both positive. */
+  income: number;
+  regular: number;
+  /** Everyday spending at the usual pace. */
+  everyday: number;
+  /** Likely on the current accounts on the last day, and on the leanest one. */
+  end: number;
+  low: { date: string; cents: number };
+  /** Every regular payment, those already made included for the current month. */
+  items: BudgetCalendarItem[];
+}
 
 // ── Overview ──
 export type BudgetAttentionKind =

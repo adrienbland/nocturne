@@ -10,6 +10,7 @@ import type {
   BudgetInsights,
   BudgetLearning,
   BudgetMerchant,
+  BudgetMonthAhead,
   BudgetOperationPage,
   BudgetOverview,
   BudgetReceipt,
@@ -59,6 +60,7 @@ export const useDuplicates = () => useQuery(get<BudgetDuplicate[]>("/duplicates"
 export const useReceipts = (id: string | undefined) => useQuery({ ...get<BudgetReceipt[]>(`/operations/${id}/receipts`), enabled: !!id });
 export const useShared = () => useQuery(get<BudgetSharing>("/shared"));
 export const useCalendar = (month: string) => useQuery({ ...get<BudgetCalendarItem[]>(`/calendar?month=${month}`), placeholderData: keepPreviousData });
+export const useAhead = () => useQuery(get<BudgetMonthAhead[]>("/ahead"));
 export const useReport = (query: string) => useQuery({ ...get<BudgetReport>(`/reports?${query}`), placeholderData: keepPreviousData });
 export const useSimulation = (months: number, changes: BudgetWhatIf[]) =>
   useQuery({ queryKey: ["budget", "simulate", months, changes], queryFn: () => api<BudgetSimulation>("/api/budget/simulate", { method: "POST", body: { months, changes } }), placeholderData: keepPreviousData, staleTime: 15_000 });
@@ -131,6 +133,8 @@ export function addMonth(m: string, n: number) {
   const i = Number(m.slice(0, 4)) * 12 + Number(m.slice(5, 7)) - 1 + n;
   return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`;
 }
+/** What a regular payment comes to in a month, whatever its period. */
+export const aMonth = (r: { yearCents: number }) => Math.round(Math.abs(r.yearCents) / 12);
 /** The last day of a month. */
 export const monthEnd = (m: string) => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0)).toISOString().slice(0, 10);
 /** "1,7 %": a rate, with the decimals it has. */

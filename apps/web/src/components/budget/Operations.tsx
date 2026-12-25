@@ -12,6 +12,7 @@ import { Icon } from "../Icon";
 import { Field, LoadError, PageHeader, Skeleton } from "../ui";
 import { CategoriesDialog } from "./Categories";
 import { addMonth, centsInput, euro, fmtDay, fmtDayFull, fmtMonth, linkClass, send, thisMonth, typedCents, useAccounts, useBudgetAction, useCategories, useDelete, useDuplicates, useInsights, useLearning, useOperations, useTags } from "./data";
+import { Ahead } from "./Month";
 import { OperationDialog } from "./OperationForm";
 import { Amount, CategoryDialog, MoneyInput, Shop, useCategoryName, useWhy } from "./parts";
 import { ExpenseDialog } from "./Shared";
@@ -76,7 +77,7 @@ export function Operations() {
     }
     return out;
   }, [items]);
-  const months = useMemo(() => Array.from({ length: 36 }, (_, i) => addMonth(thisMonth(), -i)), []);
+  const months = useMemo(() => Array.from({ length: 39 }, (_, i) => addMonth(thisMonth(), 3 - i)), []);
 
   const clear = () => setPicked(new Set());
   const setCategory = useBudgetAction(
@@ -249,7 +250,7 @@ export function Operations() {
         <LoadError onRetry={() => void q.refetch()} />
       ) : q.isPending ? (
         <Skeleton className="mt-6 h-96" />
-      ) : !items.length ? (
+      ) : !items.length && f.month > thisMonth() ? null : !items.length ? (
         <div className="mt-10">
           <Bare what="book" title={t(filtered ? "budget.nothingFound" : "budget.noOperations")} action={!filtered && <Bring />}>
             {t(filtered ? "budget.nothingFoundLead" : "budget.noOperationsLead")}
@@ -383,7 +384,7 @@ function Tape({ f, set }: { f: Filters; set: (p: Partial<Filters>) => void }) {
       <div className="mb-3 flex items-center gap-1">
         <h2 className="title min-w-0 flex-1 text-[17px] text-ivory-100">
           <span className="inline-block first-letter:uppercase">{one ? fmtDayFull(one) : fmtMonth(month)}</span>
-          <span className="ml-3 text-[13px] font-normal text-ivory-400 max-sm:hidden">{t("vault.tape")}</span>
+          {month <= thisMonth() && <span className="ml-3 text-[13px] font-normal text-ivory-400 max-sm:hidden">{t("vault.tape")}</span>}
         </h2>
         {one && (
           <button className="pill-ghost" onClick={() => set({ from: "", to: "", month })}>
@@ -393,10 +394,13 @@ function Tape({ f, set }: { f: Filters; set: (p: Partial<Filters>) => void }) {
         <button className="pill-ghost size-11 justify-center !px-0" disabled={month <= first} onClick={() => go(-1)} aria-label={t("vault.monthBefore")}>
           <Icon name="back" className="size-4" />
         </button>
-        <button className="pill-ghost size-11 justify-center !px-0" disabled={month >= thisMonth()} onClick={() => go(1)} aria-label={t("vault.monthAfter")}>
+        <button className="pill-ghost size-11 justify-center !px-0" disabled={month >= addMonth(thisMonth(), 11)} onClick={() => go(1)} aria-label={t("vault.monthAfter")}>
           <Icon name="back" className="size-4 rotate-180" />
         </button>
       </div>
+      {month > thisMonth() ? (
+        <Ahead month={month} />
+      ) : (
       <Bars
         key={month}
         className="v-tape"
@@ -407,6 +411,7 @@ function Tape({ f, set }: { f: Filters; set: (p: Partial<Filters>) => void }) {
         label={t("vault.tape")}
         onPick={(k) => days[k]! <= today && set(days[k] === one ? { from: "", to: "", month } : { from: days[k]!, to: days[k]!, month: "" })}
       />
+      )}
     </section>
   );
 }

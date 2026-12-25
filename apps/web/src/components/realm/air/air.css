@@ -55,6 +55,10 @@
     color: rgb(var(--air) / 0.15);
   }
 }
+/* The money pages are lines of figures: the door behind them stays a whisper. */
+:root[data-space="money"] .air-seal {
+  color: rgb(var(--air) / 0.08);
+}
 /* It turns with the page, never by itself; it arrives with a quarter of a turn. */
 :root:not([data-life="0"]) .air-seal {
   animation: air-comes 1.4s var(--ease) backwards;

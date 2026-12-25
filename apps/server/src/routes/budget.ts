@@ -454,12 +454,13 @@ export function registerBudgetRoutes(hub: Hub) {
   app.delete(url("/goals/:id"), { schema: { params: idParams } }, act((req: P) => (budget.deleteGoal(req.params.id), { deleted: true })));
 
   // ── Recurring ──
-  const recurring = { label: name, cents, period, date: dateSchema, categoryId: orNull(id), status: { type: "string", enum: ["confirmed", "ignored"] }, endedOn: orNull(dateSchema), remind: orNull({ type: "integer", minimum: 0, maximum: 60 }), trialEnd: orNull(dateSchema), notice: orNull({ type: "integer", minimum: 1, maximum: 120 }), commitUntil: orNull(dateSchema), used: bool };
-  type Recurring = { label?: string; cents?: number; period?: BudgetPeriod; date?: string; categoryId?: string | null; status?: "confirmed" | "ignored"; endedOn?: string | null; remind?: number | null; trialEnd?: string | null; notice?: number | null; commitUntil?: string | null; used?: boolean };
+  const recurring = { label: name, cents, period, date: dateSchema, categoryId: orNull(id), status: { type: "string", enum: ["confirmed", "ignored"] }, endedOn: orNull(dateSchema), remind: orNull({ type: "integer", minimum: 0, maximum: 60 }), trialEnd: orNull(dateSchema), notice: orNull({ type: "integer", minimum: 1, maximum: 120 }), commitUntil: orNull(dateSchema), used: bool, settled: orNull(dateSchema) };
+  type Recurring = { label?: string; cents?: number; period?: BudgetPeriod; date?: string; categoryId?: string | null; status?: "confirmed" | "ignored"; endedOn?: string | null; remind?: number | null; trialEnd?: string | null; notice?: number | null; commitUntil?: string | null; used?: boolean; settled?: string | null };
   app.get(url("/recurring"), read(() => budget.recurring()));
   app.get(url("/subscriptions"), read(() => budget.subscriptions()));
   app.post(url("/recurring"), { schema: { body: object(recurring, ["label", "cents", "period", "date"]) } }, act((req: B<Recurring>, reply) => (day(req.body.date), reply.code(201).send(budget.saveRecurring(null, req.body)))));
-  app.patch(url("/recurring/:id"), { schema: { params: idParams, body: object(recurring) } }, act((req: PB<Recurring>) => (day(req.body.date), day(req.body.endedOn), day(req.body.trialEnd), day(req.body.commitUntil), budget.saveRecurring(req.params.id, req.body))));
+  app.patch(url("/recurring/:id"), { schema: { params: idParams, body: object(recurring) } }, act((req: PB<Recurring>) => (day(req.body.date), day(req.body.endedOn), day(req.body.trialEnd), day(req.body.commitUntil), day(req.body.settled), budget.saveRecurring(req.params.id, req.body))));
+  app.get(url("/ahead"), read(() => budget.monthsAhead()));
   app.get(url("/calendar"), { schema: { querystring: query({ month }, ["month"]) } }, read((req: FastifyRequest<{ Querystring: { month: string } }>) => budget.calendar(req.query.month)));
   app.delete(url("/recurring/:id"), { schema: { params: idParams } }, act((req: P) => (budget.deleteRecurring(req.params.id), { deleted: true })));
 

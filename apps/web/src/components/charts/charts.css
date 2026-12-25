@@ -22,7 +22,7 @@
   stroke: rgb(var(--ivory-100) / 0.32);
 }
 .chart text {
-  fill: rgb(var(--ivory-500));
+  fill: rgb(var(--ivory-300));
   font-size: 11.5px;
   font-stretch: 94%;
   font-variant-numeric: tabular-nums;

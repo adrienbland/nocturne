@@ -5,7 +5,7 @@ import { useT } from "../../i18n";
 import { todayLocal } from "../../lib/date";
 import { copyText, toast } from "../../lib/menu";
 import { Dialog, Switch } from "../ui";
-import { euro, fmtDay, fmtSpan, send, useBudgetAction } from "./data";
+import { aMonth, euro, fmtDay, fmtSpan, send, useBudgetAction } from "./data";
 
 /** The page of each service where a subscription is stopped, checked one by one in December 2026. */
 const PAGES: Record<string, string> = {
@@ -99,7 +99,7 @@ export function CancelDialog({ r, onClose, onEnded }: { r: BudgetRecurring; onCl
       }
     >
       <p className="voice max-w-[46ch] text-[19px] text-ivory-200">
-        {t("budget.cancelSaves", { amount: euro(-r.yearCents, { round: true }) })} {r.cancelBy && t("budget.cancelBefore", { date: fmtSpan(r.cancelBy) })}
+        {t("budget.cancelSaves", { amount: euro(aMonth(r)) })} {r.cancelBy && t("budget.cancelBefore", { date: fmtSpan(r.cancelBy) })}
       </p>
       {bound && <p className="mt-3 text-[15px] leading-relaxed text-ember-400">{t("budget.cancelBound", { date: fmtSpan(bound) })}</p>}
       <ol className="mt-8 space-y-8">

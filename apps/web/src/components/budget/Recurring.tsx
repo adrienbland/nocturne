@@ -4,7 +4,7 @@ import { useT } from "../../i18n";
 import { todayLocal } from "../../lib/date";
 import { toast } from "../../lib/menu";
 import { Dialog, Field, FlipList, LoadError, PageHeader, SectionTitle, Segmented, Skeleton } from "../ui";
-import { centsInput, euro, fmtDay, fmtDayFull, fmtMonth, fmtSpan, send, typedCents, useBudgetAction, useSettings, useSubscriptions, locale } from "./data";
+import { aMonth, centsInput, euro, fmtDay, fmtDayFull, fmtSpan, send, typedCents, useBudgetAction, useSettings, useSubscriptions, locale } from "./data";
 import { CancelDialog } from "./Cancel";
 import { PaymentCalendar } from "./Calendar";
 import { BigMoney, CategoryField, MoneyInput, Shop, useCategoryName } from "./parts";
@@ -42,9 +42,9 @@ export function Recurring() {
   const incomes = all.filter((r) => r.status !== "ignored" && r.cents > 0 && !r.endedOn);
   const passed = all.filter((r) => r.status === "ignored");
   const { year = 0, bills = 0, hourly = null, twins = [] } = q.data ?? {};
-  const main = year || bills;
+  const main = Math.round((year || bills) / 12);
   const asked = mine.filter((r) => r.unused);
-  const less = relief(mine, off);
+  const less = Math.round(relief(mine, off) / 12);
   const shown = useTally(Math.max(0, main - less));
   const toggle = (id: string) => setOff((x) => (x.has(id) ? new Set([...x].filter((y) => y !== id)) : new Set([...x, id])));
   if (q.isError) return <LoadError onRetry={() => void q.refetch()} />;
@@ -70,10 +70,10 @@ export function Recurring() {
             <section>
               <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-3">
                 <BigMoney cents={shown} className={`text-[clamp(3.4rem,7vw,5.6rem)] ${less ? "text-sage-400" : "text-ivory-50"}`} />
-                {less > 0 && <Relief year={less} n={mine.filter((r) => off.has(r.id)).length} onClear={() => setOff(new Set())} />}
+                {less > 0 && <Relief month={less} n={mine.filter((r) => off.has(r.id)).length} onClear={() => setOff(new Set())} />}
               </div>
               <p className="voice mb-10 mt-3 max-w-[62ch] text-[16px] text-ivory-300">
-                {t(year ? "budget.subsLine" : "budget.billsOnly", { amount: euro(Math.round(main / 12), { round: true }) })} {hourly && year ? t("budget.subsHours", { hours: hours(year / 12, hourly) }) : ""} {year > 0 && bills > 0 && t("budget.subsBills", { amount: euro(bills, { round: true }) })}
+                {t(year ? "budget.subsLine" : "budget.billsOnly")} {hourly && year ? t("budget.subsHours", { hours: hours(year / 12, hourly) }) : ""} {year > 0 && bills > 0 && t("budget.subsBills", { amount: euro(Math.round(bills / 12), { round: true }) })}
               </p>
               <ChainWall items={mine} off={off} onOff={toggle} onEdit={setEdit} onCancel={setCancel} />
             </section>
@@ -137,7 +137,7 @@ export function Recurring() {
           {ended.length > 0 && (
             <section>
               <SectionTitle>{t("budget.ended")}</SectionTitle>
-              {saved > 0 && <p className="voice -mt-1 mb-4 text-[17px] text-ivory-300">{t("budget.endedSaves", { amount: euro(saved, { round: true }) })}</p>}
+              {saved > 0 && <p className="voice -mt-1 mb-4 text-[17px] text-ivory-300">{t("budget.endedSaves", { amount: euro(Math.round(saved / 12), { round: true }) })}</p>}
               <Fallen items={ended} onOpen={setEdit} />
             </section>
           )}
@@ -178,7 +178,7 @@ function Twin({ w, all, onOpen }: { w: BudgetSubscriptions["twins"][number]; all
         ))}
       </span>
       <span className="min-w-0 flex-1 basis-56 text-[15px] text-ivory-200">
-        {kind ? t("budget.twin", { n: rs.length, service: t(`budget.svc.${kind}`), names: rs.map((r) => r.label).join(", ") }) : t("budget.twinShop", { n: rs.length, shop: w.service })} {t("budget.twinSaves", { amount: euro(w.yearCents, { round: true }) })}
+        {kind ? t("budget.twin", { n: rs.length, service: t(`budget.svc.${kind}`), names: rs.map((r) => r.label).join(", ") }) : t("budget.twinShop", { n: rs.length, shop: w.service })} {t("budget.twinSaves", { amount: euro(aMonth(w)) })}
       </span>
       <span className="flex flex-wrap gap-1">
         {rs.slice(0, 3).map((r) => (
@@ -221,7 +221,7 @@ function Found({ r, onEdit }: { r: BudgetRecurring; onEdit: () => void }) {
       <div className="min-w-0">
         <p className="title truncate text-[17px] text-ivory-50">{r.label}</p>
         <p className="mt-1 text-[13px] leading-snug text-ivory-400">
-          {t(`budget.per.${r.period}`)}, {t("budget.aYear", { amount: euro(Math.abs(r.yearCents), { round: true }) })}
+          {t(`budget.per.${r.period}`)}{r.period !== "month" && `, ${t("budget.aMonth", { amount: euro(aMonth(r)) })}`}
           {r.nextDate && <span className="block">{t("budget.nextOn", { date: fmtDay(r.nextDate) })}</span>}
           {r.rise && <span className="block text-ember-400">{t("budget.rose", { from: euro(r.rise.from), to: euro(r.rise.to), date: fmtDay(r.rise.date) })}</span>}
           {r.early && <span className="block text-ivory-500">{t("budget.earlyLine")}</span>}
@@ -276,7 +276,7 @@ export function Row({ r, onEdit }: { r: BudgetRecurring; onEdit: () => void }) {
           {r.anyAmount && !r.manual && new Set(r.history.map((h) => h.cents)).size > 2 ? "≈ " : ""}
           {euro(Math.abs(r.cents))}
         </span>
-        {r.period !== "year" && <span className="block text-[13px] text-ivory-500">{t("budget.aYear", { amount: euro(Math.abs(r.yearCents), { round: true }) })}</span>}
+        {r.period !== "month" && <span className="block text-[13px] text-ivory-400">{t("budget.aMonth", { amount: euro(aMonth(r)) })}</span>}
       </span>
       {r.status !== "confirmed" && (
         <span className="flex gap-1 max-sm:w-full max-sm:justify-end">
@@ -354,7 +354,7 @@ function RecurringDialog({ r, hourly, onClose, onCancel }: { r: BudgetRecurring 
         <MoneyInput big autoFocus={!r} value={amount} onChange={setAmount} aria-label={t("budget.amount")} />
         {r && r.cents < 0 && r.paid > 0 && r.since && (
           <p className="-mt-1 text-[15px] leading-relaxed text-ivory-300">
-            {t("budget.paidSince", { amount: euro(r.paid), date: fmtSpan(r.since) })} {hourly ? t("budget.yearHours", { amount: euro(-r.yearCents, { round: true }), hours: hours(-r.yearCents, hourly) }) : ""}
+            {t("budget.paidSince", { amount: euro(r.paid), date: fmtSpan(r.since) })} {hourly ? t("budget.monthHours", { amount: euro(aMonth(r)), hours: hours(aMonth(r), hourly) }) : ""}
           </p>
         )}
         <Field label={t("budget.name")} hint={r ? undefined : t("budget.recurringNameHint")}>

@@ -2,7 +2,7 @@ import type Database from "better-sqlite3";
 import { GAMES_SCHEMA } from "./modules/games.js";
 import { HUB_SCHEMA } from "./modules/hub.js";
 import { DOCKER_SCHEMA } from "./modules/docker.js";
-import { BUDGET_AUTO_SCHEMA, BUDGET_MORE_SCHEMA, BUDGET_MOVES_SCHEMA, BUDGET_REGISTRY_SCHEMA, BUDGET_SCHEMA } from "./modules/budget.js";
+import { BUDGET_AUTO_SCHEMA, BUDGET_MORE_SCHEMA, BUDGET_MOVES_SCHEMA, BUDGET_REGISTRY_SCHEMA, BUDGET_SCHEMA, BUDGET_SETTLED_SCHEMA } from "./modules/budget.js";
 import { FORGE_MORE_SCHEMA, FORGE_SCHEMA } from "./modules/forge.js";
 import { LEARN_SCHEMA } from "./modules/learn.js";
 import { WATCH_SCHEMA } from "./modules/watch.js";
@@ -391,6 +391,8 @@ export const MIGRATIONS: readonly string[] = [
   BUDGET_MOVES_SCHEMA,
   // Budget, fifth step: family, loans, the register of companies.
   BUDGET_REGISTRY_SCHEMA,
+  // Budget, sixth step: a payment said to be already made.
+  BUDGET_SETTLED_SCHEMA,
 ];
 
 export function migrate(db: Database.Database): void {

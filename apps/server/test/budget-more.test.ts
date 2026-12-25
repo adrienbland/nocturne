@@ -205,6 +205,46 @@ test("the calendar of a month: paid ones at their real date, the others to come"
   b.saveRecurring(id, { endedOn: "2027-02-01" });
   assert.deepEqual([b.calendar("2027-01").length, b.calendar("2027-02").length], [1, 0]);
 });
+test("a payment said to be made is no longer waited for, and the next one is", () => {
+  const { b, op } = setup("2026-12-26");
+  op("2026-10-30", -75_000, "Agence Loyer", "rent");
+  op("2026-11-30", -75_000, "Agence Loyer", "rent");
+  const id = b.saveRecurring(null, { label: "Agence Loyer", cents: -75_000, period: "month", date: "2026-10-30", categoryId: "rent" }).id;
+  assert.deepEqual([b.recurring()[0]!.nextDate, b.calendar("2026-12").map((i) => i.paid)], ["2026-12-30", [false]]);
+  const before = b.monthsAhead()[0]!;
+  assert.equal(b.saveRecurring(id, { settled: "2026-12-30" }).nextDate, "2027-01-30");
+  assert.deepEqual(b.calendar("2026-12").map((i) => i.paid), [true]);
+  assert.deepEqual([before.regular, b.monthsAhead()[0]!.regular, b.monthsAhead()[1]!.regular], [75_000, 0, 75_000]);
+  // The bank shows it at last: counted once, and January stays expected.
+  op("2026-12-26", -75_000, "Agence Loyer", "rent");
+  assert.equal(b.recurring()[0]!.nextDate, "2027-01-30");
+  assert.equal(b.saveRecurring(id, { settled: null }).nextDate, "2027-01-30");
+});
+test("the months ahead: each starts where the last one ends", () => {
+  const { b, op, clock } = setup("2026-12-26");
+  for (let i = 0; i < 4; i++) op(`${addMonth("2026-08", i)}-28`, 150_000, "Salaire Atelier", "salary");
+  for (let i = 0; i < 80; i++) op(addDays("2026-10-05", i), -1_000, "Boulangerie", "groceries");
+  const balance = b.accounts()[0]!.balance;
+  const check = () => {
+    let start = b.accounts()[0]!.balance;
+    const list = b.monthsAhead();
+    for (const m of list) {
+      assert.equal(m.end, start + m.income - m.regular - m.everyday);
+      assert.ok(m.everyday >= 0 && m.everyday < 40_000, `${m.month}: ${m.everyday}`);
+      assert.ok(m.low.cents <= m.end);
+      start = m.end;
+    }
+    return list;
+  };
+  const list = check();
+  assert.deepEqual([list.length, list[0]!.month, list[11]!.month, list[1]!.income], [12, "2026-12", "2027-11", 150_000]);
+  // A sofa is not bought every month: the pace stays what it was.
+  const pace = list[1]!.everyday;
+  op("2026-12-20", -90_000, "Canapé", "home");
+  assert.equal(b.monthsAhead()[1]!.everyday, pace);
+  assert.equal(b.accounts()[0]!.balance, balance - 90_000);
+  for (const d of ["2026-12-28", "2026-12-31", "2027-01-01"]) (clock.day = d), b.touch(), check();
+});
 test("a yearly payment is announced a week before, a monthly one only when asked", () => {
   const { b, id, clock, types } = subscribed("2026-12-20");
   b.saveRecurring(null, { label: "Assurance", cents: -8_900, period: "year", date: "2027-01-10" });

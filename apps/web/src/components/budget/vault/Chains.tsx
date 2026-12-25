@@ -6,7 +6,7 @@ import { sound } from "../../../lib/sound";
 import { calmMotion } from "../../../lib/transition";
 import { useMinWidth } from "../../../lib/ui";
 import { Curve } from "../../charts";
-import { euro, fmtDay, fmtDayShort, fmtSpan } from "../data";
+import { aMonth, euro, fmtDay, fmtDayShort, fmtSpan } from "../data";
 import { Shop, useCategoryName, useWidth } from "../parts";
 import { nod } from "./carry";
 import { breadth } from "./sums";
@@ -40,7 +40,7 @@ export function Weight({ r, size, off = false, className = "" }: { r: Pick<Budge
 const RAIL = 40;
 /**
  * The wall of chains: a weight per subscription, in the order they fall. The lower one hangs, the sooner it is
- * taken. Pulled down, its chain breaks and it lies on the floor: a trial, to see what the year would be without
+ * taken. Pulled down, its chain breaks and it lies on the floor: a trial, to see what a month would be without
  * it; nothing is changed anywhere until it is really cancelled.
  */
 export function ChainWall({ items, off, onOff, onEdit, onCancel }: { items: BudgetRecurring[]; off: ReadonlySet<string>; onOff: (id: string) => void; onEdit: (r: BudgetRecurring) => void; onCancel: (r: BudgetRecurring) => void }) {
@@ -161,7 +161,7 @@ function Told({ r, x, off, onOff, onEdit, onCancel }: { r: BudgetRecurring; x: n
         <div>
           <h3 className="title text-[21px] text-ivory-50">{r.label}</h3>
           <p className="mt-2 text-[15px] leading-relaxed text-ivory-300">
-            <span className="num font-semibold text-ivory-50">{euro(-r.cents)}</span> {t(`budget.per.${r.period}`).toLowerCase()}, {t("budget.aYear", { amount: euro(-r.yearCents, { round: true }) })}. {r.nextDate && (r.late ? t("vault.lateOn", { date: fmtDay(r.nextDate) }) : t("vault.takenOn", { date: fmtDay(r.nextDate) }))} {r.categoryId && <span className="text-ivory-500">{name(r.categoryId)}</span>}
+            <span className="num font-semibold text-ivory-50">{euro(-r.cents)}</span> {t(`budget.per.${r.period}`).toLowerCase()}{r.period !== "month" && `, ${t("budget.aMonth", { amount: euro(aMonth(r)) })}`}. {r.nextDate && (r.late ? t("vault.lateOn", { date: fmtDay(r.nextDate) }) : t("vault.takenOn", { date: fmtDay(r.nextDate) }))} {r.categoryId && <span className="text-ivory-500">{name(r.categoryId)}</span>}
           </p>
           <div className="mt-1 text-[14px] leading-relaxed text-ember-400">
             {r.rise && <p>{t("budget.rose", { from: euro(r.rise.from), to: euro(r.rise.to), date: fmtDay(r.rise.date) })}</p>}
@@ -191,11 +191,11 @@ function Told({ r, x, off, onOff, onEdit, onCancel }: { r: BudgetRecurring; x: n
 }
 
 /** What is saved while some are on the floor. */
-export function Relief({ year, n, onClear }: { year: number; n: number; onClear: () => void }) {
+export function Relief({ month, n, onClear }: { month: number; n: number; onClear: () => void }) {
   const t = useT();
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-2" role="status">
-      <p className="voice text-[17px] text-sage-400">{t(n > 1 ? "vault.lighterN" : "vault.lighter1", { amount: euro(year, { round: true }), n })}</p>
+      <p className="voice text-[17px] text-sage-400">{t(n > 1 ? "vault.lighterN" : "vault.lighter1", { amount: euro(month, { round: month >= 10_000 }), n })}</p>
       <button className="link relative before:absolute before:-inset-x-1 before:-inset-y-2.5" onClick={onClear}>
         {t("vault.hangAll")}
       </button>
@@ -224,7 +224,7 @@ export function ChainBreaks({ r, onDone }: { r: BudgetRecurring; onDone: () => v
         <Weight r={r} size={190} />
       </span>
       <div className="v-breaks-say">
-        <p className="figure text-[clamp(4rem,12vw,8rem)] text-ivory-50">{euro(-r.yearCents, { round: true })}</p>
+        <p className="figure text-[clamp(4rem,12vw,8rem)] text-ivory-50">{euro(aMonth(r))}</p>
         <p className="voice text-[19px] text-ivory-200">{t("vault.freed", { name: r.label })}</p>
       </div>
     </div>

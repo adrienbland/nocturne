@@ -4,7 +4,7 @@ import { useT } from "../../../i18n";
 import { todayLocal } from "../../../lib/date";
 import { Bars } from "../../charts";
 import { FlipList, SectionTitle, Segmented } from "../../ui";
-import { euro, fmtDay, fmtDayShort, fmtMonth, fmtSpan } from "../data";
+import { aMonth, euro, fmtDay, fmtDayShort, fmtMonth, fmtSpan } from "../data";
 import { Shop, useCategoryName } from "../parts";
 import { until, Weight } from "./Chains";
 
@@ -72,7 +72,7 @@ export function Register({ items, months, onOpen }: { items: BudgetRecurring[]; 
                 <span className="num text-right text-[15px] text-ivory-50 lg:col-start-4 lg:row-start-1">
                   {r.anyAmount && !r.manual && new Set(r.history.map((h) => h.cents)).size > 2 ? "≈ " : ""}
                   {euro(-r.cents)}
-                  {r.period !== "year" && <span className="block text-[13px] text-ivory-500">{t("budget.aYear", { amount: euro(-r.yearCents, { round: true }) })}</span>}
+                  {r.period !== "month" && <span className="block text-[13px] text-ivory-400">{t("budget.aMonth", { amount: euro(aMonth(r)) })}</span>}
                 </span>
                 <span className="relative block h-9 max-lg:col-span-3 lg:col-start-3 lg:row-start-1" title={r.since ? t("budget.paidSince", { amount: euro(r.paid), date: fmtSpan(r.since) }) : undefined}>
                   {r.since && (
@@ -124,7 +124,7 @@ export function Fallen({ items, onOpen }: { items: BudgetRecurring[]; onOpen: (r
           <span className="v-ledge" aria-hidden="true" />
           <span className="px-2 pt-3 text-center">
             <span className="block truncate text-[14px] font-medium text-ivory-200">{r.label}</span>
-            <span className="num block text-[13px] text-sage-400">{t("budget.aYear", { amount: euro(-r.yearCents, { round: true }) })}</span>
+            <span className="num block text-[13px] text-sage-400">{t("budget.aMonth", { amount: euro(aMonth(r)) })}</span>
             <span className="num block text-[12px] text-ivory-500">{r.endedOn && t("budget.endedOn", { date: fmtDayShort(r.endedOn) })}</span>
           </span>
         </li>
