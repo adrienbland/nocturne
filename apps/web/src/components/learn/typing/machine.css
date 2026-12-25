@@ -1,0 +1,177 @@
+/* The writing machine of the session. One unit is a 760th of its width. */
+.mc {
+  container-type: inline-size;
+}
+.mc-in {
+  --u: calc(100cqw / 760);
+  overflow-x: clip;
+  filter: drop-shadow(0 20px 18px rgb(0 0 0 / 0.55));
+}
+.mc-carriage {
+  position: relative;
+  transform: translateX(calc(var(--at) * 10 * var(--u)));
+  transition: transform 0.07s linear;
+}
+.mc-sheet {
+  width: calc(470 * var(--u));
+  margin-inline: auto;
+  padding: 1rem 1.25rem calc(22 * var(--u));
+}
+@container (max-width: 520px) {
+  .mc-sheet {
+    width: calc(620 * var(--u));
+    padding-inline: 0.9rem;
+  }
+}
+.mc-roller {
+  position: relative;
+  width: calc(640 * var(--u));
+  margin: calc(-14 * var(--u)) auto 0;
+}
+.mc-typed {
+  width: calc(220 * var(--u));
+  margin: 0.4rem auto 0;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: calc(16.66 * var(--u));
+  line-height: 1.35;
+  letter-spacing: 0;
+  white-space: pre;
+  color: #2a1d0e;
+}
+.mc-body {
+  position: relative;
+  margin-top: calc(-16 * var(--u));
+}
+.mc-body svg {
+  overflow: visible;
+  touch-action: manipulation;
+}
+.mc-key {
+  cursor: pointer;
+}
+.mc-cap {
+  transition: transform 0.07s linear;
+}
+.mc-key:hover .mc-cap {
+  transform: translateY(-2px);
+}
+.mc-key[data-down] .mc-cap {
+  transform: translateY(9px);
+}
+.mc-told {
+  display: flex;
+  min-height: 3rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  padding-top: 0.6rem;
+  font-size: 15px;
+  text-align: center;
+  color: rgb(var(--ivory-300));
+}
+/* The steps of the session, typed on the sheet. */
+.mc-steps > li {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  padding-block: 0.3rem;
+  line-height: 1.3;
+}
+.mc-steps > li + li {
+  border-top: 1px dashed rgb(90 66 28 / 0.35);
+}
+/* The course: round caps on brass rings, like the machine's. */
+.capkey {
+  position: relative;
+  display: grid;
+  width: 2.9rem;
+  height: 2.9rem;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 800;
+  color: #0e0c10;
+  background: linear-gradient(90deg, var(--a) 50%, var(--b) 50%);
+  box-shadow: inset 0 0 0 2px #0a0a0c, 0 0 0 4px #c8a562, 0 0 0 6px #0a0a0c, 0 9px 0 2px #0a0a0c;
+  transition: transform 0.12s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.capkey span {
+  padding: 0.05rem 0.28rem;
+  border-radius: 4px;
+  background: rgb(255 250 236 / 0.86);
+}
+.capkey:hover:not(:disabled) {
+  transform: translateY(-3px);
+}
+.capkey[aria-current] {
+  transform: translateY(5px);
+  box-shadow: inset 0 0 0 2px #0a0a0c, 0 0 0 4px #fff3cf, 0 0 0 6px #0a0a0c, 0 0 22px 6px rgb(240 207 140 / 0.55);
+}
+.capkey:disabled {
+  color: #a39c90;
+  background: #26232b;
+  box-shadow: inset 0 0 0 2px #0a0a0c, 0 0 0 4px #57503f, 0 0 0 6px #0a0a0c, 0 9px 0 2px #0a0a0c;
+}
+.capkey:disabled span {
+  background: none;
+}
+/* The text to type, on a sheet that comes out of the roller. */
+.typed-sheet {
+  overflow: hidden;
+  padding: 1.1rem 1.4rem 1.6rem;
+  border-radius: 0;
+}
+.typed-roller {
+  position: relative;
+  z-index: 1;
+  height: 34px;
+  margin: -14px -8px 0;
+  border-radius: 8px;
+  background:
+    linear-gradient(90deg, #c8a562 0 12px, #0a0a0c 12px 15px, transparent 15px calc(100% - 15px), #0a0a0c calc(100% - 15px) calc(100% - 12px), #c8a562 calc(100% - 12px)),
+    repeating-linear-gradient(68deg, transparent 0 5px, rgb(0 0 0 / 0.45) 5px 6.5px) 0 14px / 100% 100% no-repeat,
+    linear-gradient(#4c5060 0 3px, #c6cbe0 3px 6px, #363945 6px);
+  box-shadow: 0 0 0 2.5px #0a0a0c, 0 10px 14px -4px #000;
+}
+/* The challenges. */
+.dare {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+@media (max-width: 1100px) {
+  .dare {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.dare > button {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 10px;
+  text-align: left;
+  background: rgb(var(--ink-900));
+  box-shadow: 0 0 0 1px rgb(var(--ivory-100) / 0.13), 0 16px 26px -18px #000;
+  transition: transform 0.2s cubic-bezier(0.2, 0.9, 0.3, 1), box-shadow 0.2s;
+}
+.dare canvas {
+  filter: saturate(0.55) brightness(0.72);
+  transition: filter 0.25s, transform 0.4s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.dare > button:is(:hover, :focus-visible) {
+  transform: translateY(-4px);
+}
+.dare > button:is(:hover, :focus-visible, [aria-checked="true"]) canvas {
+  filter: none;
+}
+.dare > button[aria-checked="true"] {
+  box-shadow: 0 0 0 3px #f0cf8c, 0 20px 28px -16px #000;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mc-carriage,
+  .mc-cap,
+  .capkey,
+  .dare > button,
+  .dare canvas {
+    transition: none;
+  }
+}

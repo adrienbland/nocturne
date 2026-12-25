@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useT } from "../../../i18n";
 import { COLOURS, fingerOf, KEY, strokesFor } from "./keyboard";
 import { LESSONS, type Lesson } from "./lessons";
+import "./machine.css";
 
 export function lessonName(id: string, t: ReturnType<typeof useT>): string {
   const l = LESSONS.find((x) => x.id === id);
@@ -53,8 +54,8 @@ export function Path({ passed, current, open, onOpen }: { passed: ReadonlySet<st
     if (el && strip) strip.scrollLeft = el.offsetLeft - strip.clientWidth / 2;
   }, [open]);
   return (
-    <nav data-strip className="scrollbar-none relative -mx-1 mb-6 overflow-x-auto px-1 pb-1" aria-label={t("typing.path")}>
-      <ol className="flex w-max min-w-full items-end gap-1">
+    <nav data-strip className="scrollbar-none relative -mx-1 mb-6 overflow-x-auto px-2 pb-5 pt-3" aria-label={t("typing.path")}>
+      <ol className="flex w-max gap-4 xl:w-auto xl:flex-wrap xl:gap-y-7">
         {LESSONS.map((l, i) => {
           const done = passed.has(l.id);
           const locked = i > current && !done;
@@ -62,7 +63,7 @@ export function Path({ passed, current, open, onOpen }: { passed: ReadonlySet<st
           const colour = COLOURS[fingerOf([...l.keys][0]!) ?? "li"].screen;
           const second = COLOURS[fingerOf([...l.keys].at(-1)!) ?? "li"].screen;
           return (
-            <li key={l.id} className={`flex-1 ${i > 0 && LESSONS[i - 1]!.part !== l.part ? "ml-2.5" : ""}`}>
+            <li key={l.id} className={i > 0 && LESSONS[i - 1]!.part !== l.part ? "ml-4" : ""}>
               <button
                 ref={i === open ? here : undefined}
                 disabled={locked}
@@ -70,18 +71,10 @@ export function Path({ passed, current, open, onOpen }: { passed: ReadonlySet<st
                 aria-current={i === open ? "step" : undefined}
                 aria-label={t(locked ? "typing.lessonLocked" : done ? "typing.lessonDone" : "typing.lessonOpen", { n: i + 1, l: name })}
                 title={name}
-                className={`relative h-10 w-full min-w-[34px] md:min-w-0 overflow-hidden rounded-md px-1 font-mono text-[12px] transition-colors ${
-                  i === open ? "bg-ivory-100 font-semibold text-ink-950" : locked ? "text-ivory-600" : "bg-ivory-100/[.08] text-ivory-100 hover:bg-ivory-100/[.14]"
-                }`}
+                className="capkey"
+                style={{ "--a": colour, "--b": second } as never}
               >
-                {locked && <span className="hatch absolute inset-0 text-ink-700" aria-hidden="true" />}
-                <span className="relative">{short(l)}</span>
-                {!locked && (
-                  <span className="absolute inset-x-0 bottom-0 flex h-[3px]" aria-hidden="true">
-                    <span className="flex-1" style={{ background: colour, opacity: done || i === open ? 1 : 0.5 }} />
-                    <span className="flex-1" style={{ background: second, opacity: done || i === open ? 1 : 0.5 }} />
-                  </span>
-                )}
+                <span>{short(l)}</span>
               </button>
             </li>
           );

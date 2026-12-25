@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../../i18n";
 import { Dialog } from "../../ui";
+import { Hands } from "./Hands";
+import type { Finger } from "./keyboard";
 import { rested, STRETCH_S, STRETCHES, tipOf, TIPS } from "./rest";
+
+const NONE: ReadonlySet<Finger> = new Set();
 
 /** One tip a day, the others on demand, and a short pause for the hands. */
 export function Comfort() {
@@ -17,6 +21,7 @@ export function Comfort() {
           {t("typing.pause.start", { n: STRETCHES.length * STRETCH_S })}
         </button>
       </div>
+      <Hands active={NONE} className="mt-4 max-w-md opacity-90 md:float-right md:-mt-4 md:ml-10" label={t("typing.handsLabel")} />
       <p className="mt-2 max-w-[62ch] text-[15px] leading-relaxed text-ivory-200">{t(`typing.comfort.${today}`)}</p>
       {all && (
         <ul className="mt-4 grid gap-x-12 md:grid-cols-2">

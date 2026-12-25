@@ -227,6 +227,10 @@ export const fr = {
   "trip.surpriseLead": "Je ne sais pas quoi faire : choisis pour moi",
   "trip.edge": "La tranche dit comment tu le tiens : rouge à revoir, or en cours, vert connu, violet tenace.",
   "trip.map": "Ce que tu connais",
+  "mach.keys": "Les touches de la machine",
+  "mach.hint": "Tape quelque chose : la machine écrit. Une touche en couleur est une touche apprise.",
+  "mach.sheet": "Séance de {n} minutes",
+  "mach.result": "Le relevé de la séance",
 } as const;
 export const en: Record<keyof typeof fr, string> = {
   "hall.essence": "{n} essence",
@@ -456,4 +460,8 @@ export const en: Record<keyof typeof fr, string> = {
   "trip.surpriseLead": "I don't know what to do: choose for me",
   "trip.edge": "The edge says how well you hold it: red to review, gold under way, green known, purple stubborn.",
   "trip.map": "What you know",
+  "mach.keys": "The keys of the machine",
+  "mach.hint": "Type something: the machine writes. A key in colour is a key you have learnt.",
+  "mach.sheet": "A session of {n} minutes",
+  "mach.result": "The record of the session",
 };

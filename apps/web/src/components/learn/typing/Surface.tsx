@@ -307,11 +307,11 @@ export const Surface = forwardRef<SurfaceHandle, Props>(function Surface({ text,
           {refused ? t("typing.pasteRefused") : ""}
         </span>
       </div>
-      <div className="panel-quiet relative overflow-hidden px-4 py-3 sm:px-5">
+      <div className={code ? "panel-quiet relative overflow-hidden px-4 py-3 sm:px-5" : "paper typed-sheet relative"}>
         <div className={`overflow-hidden ${code ? "max-h-[24rem] overflow-y-auto scrollbar-thin" : "h-[calc(3*var(--line))]"}`} style={{ "--line": code ? "1.85rem" : "2.7rem" } as never}>
           <div
             ref={inner}
-            className={`relative whitespace-pre-wrap font-mono text-ivory-500 ${code ? "text-[17px]" : "text-[21px] sm:text-[25px]"}`}
+            className={`relative whitespace-pre-wrap font-mono ${code ? "text-[17px] text-ivory-500" : "text-[21px] text-ivory-500 sm:text-[25px]"}`}
             style={{ lineHeight: "var(--line)", transform: `translateY(${-top}px)`, transition: "transform 160ms cubic-bezier(.2,.8,.2,1)", fontVariantLigatures: "none" }}
             lang={code ? "zxx" : undefined}
           >
@@ -339,7 +339,7 @@ export const Surface = forwardRef<SurfaceHandle, Props>(function Surface({ text,
               className="pointer-events-none absolute left-0 top-0 flex w-0 items-center"
               style={{ height: "var(--line)", transition: "transform 70ms linear", opacity: focused ? 1 : 0.35 }}
             >
-              <span className="absolute h-[1.35em] w-[3px] -translate-x-[2px] rounded-full" style={{ background: finger ? COLOURS[finger].screen : "#F2EDE3" }} />
+              <span className="absolute h-[1.35em] w-[3px] -translate-x-[2px] rounded-full" style={{ background: finger ? COLOURS[finger].screen : "rgb(var(--ivory-100))", boxShadow: code ? undefined : "0 0 0 1.5px #0a0a0c" }} />
               {pending && <span className="absolute -top-[.55em] left-1 text-[.8em] text-ivory-50">{pending}</span>}
             </span>
           </div>
@@ -379,12 +379,13 @@ export const Surface = forwardRef<SurfaceHandle, Props>(function Surface({ text,
           }}
         />
         {!focused && (
-          <div className="pointer-events-none absolute inset-0 grid place-items-center bg-ink-950/90">
+          <div className="pointer-events-none absolute inset-0 grid place-items-center bg-ink-950/85">
             <p className="voice text-[17px] text-ivory-100">{t(started ? "typing.paused" : "typing.clickToType")}</p>
           </div>
         )}
       </div>
-      <p className="mt-2 h-5 truncate text-[13px] text-ivory-500">{t(onReplay ? "typing.keysHelpDictation" : "typing.keysHelp")}</p>
+      {!code && <div className="typed-roller" aria-hidden="true" />}
+      <p className="mt-3 h-5 truncate text-[13px] text-ivory-400">{t(onReplay ? "typing.keysHelpDictation" : "typing.keysHelp")}</p>
     </div>
   );
 });

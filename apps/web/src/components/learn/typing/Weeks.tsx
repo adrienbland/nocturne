@@ -5,7 +5,7 @@ import { useT } from "../../../i18n";
 import { api } from "../../../lib/api";
 import { usePrefs } from "../../../lib/prefs";
 import { SectionTitle } from "../../ui";
-import { LineChart } from "../charts";
+import { Curve, Heat } from "../../charts";
 import { Choice } from "../Choice";
 import { COLOURS, FINGERS, type Finger } from "./keyboard";
 import { fingerWeeks, iso, mondayOf, reach } from "./progress";
@@ -113,8 +113,8 @@ export function Weeks({ progress }: { progress: TypingProgress }) {
   const name = (d: string) => new Date(noon(d)).toLocaleDateString(lang, { day: "numeric", month: "short" });
   const points =
     who === "all"
-      ? progress.weeks.flatMap((w) => (w[all] === null ? [] : [{ label: t("typing.weekOf", { d: name(w.week) }), value: w[all]! }]))
-      : fingerWeeks(progress.keys, who).flatMap((w) => (w[one] === null ? [] : [{ label: t("typing.weekOf", { d: name(w.week) }), value: w[one]! }]));
+      ? progress.weeks.flatMap((w) => (w[all] === null ? [] : [{ at: name(w.week), v: w[all]! }]))
+      : fingerWeeks(progress.keys, who).flatMap((w) => (w[one] === null ? [] : [{ at: name(w.week), v: w[one]! }]));
   const unit = who === "all" ? (all === "wpm" ? t("typing.wpm") : all === "accuracy" ? "%" : "min") : one === "ms" ? "ms" : "%";
   return (
     <section>
@@ -154,7 +154,7 @@ export function Weeks({ progress }: { progress: TypingProgress }) {
           />
         )}
       </div>
-      {points.length > 1 ? <LineChart key={`${who}${all}${one}`} points={points} unit={unit} label={t("typing.weeks")} height={200} dots /> : <p className="text-sm text-ivory-400">{t("typing.weeksSoon")}</p>}
+      {points.length > 1 ? <Curve key={`${who}${all}${one}`} points={points} say={(v) => `${Math.round(v * 10) / 10} ${unit}`} label={t("typing.weeks")} height={200} /> : <p className="text-sm text-ivory-400">{t("typing.weeksSoon")}</p>}
       {who === "all" && all !== "minutes" && <p className="mt-1 max-w-[62ch] text-[13px] leading-relaxed text-ivory-500">{t("typing.weeksNote")}</p>}
     </section>
   );
@@ -164,32 +164,17 @@ export function Weeks({ progress }: { progress: TypingProgress }) {
 export function Calendar({ progress, goal }: { progress: TypingProgress; goal: number }) {
   const t = useT();
   const { lang } = usePrefs();
-  const [at, setAt] = useState<string | null>(null);
   const today = iso(Date.now());
   const first = plus(mondayOf(Date.now()), -25 * 7);
   const minutes = new Map(progress.days.map((d) => [d.date, d.minutes]));
-  const full = Math.max(goal, 5);
-  const days = Array.from({ length: 26 * 7 }, (_, i) => plus(first, i));
-  const word = (d: string) => `${new Date(noon(d)).toLocaleDateString(lang, { weekday: "long", day: "numeric", month: "long" })} : ${Math.round(minutes.get(d) ?? 0)} min`;
+  const days = Array.from({ length: 26 * 7 }, (_, i) => plus(first, i)).filter((d) => d <= today);
   const hours = Math.floor(progress.total.minutes / 60);
   return (
     <section>
       <SectionTitle>{t("typing.calendar")}</SectionTitle>
-      <div className="grid max-w-3xl grid-flow-col grid-rows-7 gap-[3px]" style={{ gridTemplateColumns: "repeat(26, minmax(0, 1fr))" }} role="img" aria-label={t("typing.calendarLabel", { n: progress.days.length })} onPointerLeave={() => setAt(null)}>
-        {days.map((d) => {
-          const m = minutes.get(d) ?? 0;
-          return (
-            <span
-              key={d}
-              onPointerEnter={() => d <= today && setAt(d)}
-              className={`aspect-square rounded-[2px] ${d === today ? "shadow-[0_0_0_1.5px_#D7263D]" : ""}`}
-              style={{ background: d > today ? "transparent" : `rgb(230 223 209 / ${m ? 0.2 + 0.8 * Math.min(1, m / full) : 0.05})` }}
-            />
-          );
-        })}
-      </div>
+      <Heat days={days.map((day) => ({ day, v: minutes.get(day) ?? 0 }))} max={Math.max(goal, 5)} say={(v) => `${Math.round(v)} min`} locale={lang} label={t("typing.calendarLabel", { n: progress.days.length })} />
       <p className="num mt-3 text-[13px] text-ivory-300">
-        {at ? word(at) : t("typing.total", { n: progress.total.chars.toLocaleString(lang), t: hours ? `${hours} h ${String(progress.total.minutes % 60).padStart(2, "0")}` : `${progress.total.minutes} min` })}
+        {t("typing.total", { n: progress.total.chars.toLocaleString(lang), t: hours ? `${hours} h ${String(progress.total.minutes % 60).padStart(2, "0")}` : `${progress.total.minutes} min` })}
       </p>
     </section>
   );

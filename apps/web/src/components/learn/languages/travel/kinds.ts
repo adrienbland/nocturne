@@ -151,17 +151,16 @@ const DRAW: Record<Exclude<Kind, "dialogue">, (g: G) => void> = {
     fill(g, poly([264, 6, 312, 16, 264, 32]), "#d7263c", LINE, 3);
   },
 };
-export function drawKind(kind: Kind) {
-  return (g: G) => {
-    const [a, b] = WALL[kind];
-    const l = g.createRadialGradient(160, 80, 10, 160, 100, 210);
-    l.addColorStop(0, a);
-    l.addColorStop(1, b);
-    g.fillStyle = l;
-    g.fillRect(0, 0, 320, 200);
-    const niche = arch(40, 230, 240, 222, 0.6);
-    within(g, niche, () => hatch(g, niche, [40, 0, 240, 230], { a: 0.8, gap: 8, w: 2, c: b, alpha: 0.6 }));
-    g.lineJoin = "round";
-    DRAW[kind === "dialogue" ? "talk" : kind](g);
-  };
+/** The wall and its niche behind any plate, then what stands in it. */
+export function onWall(g: G, [a, b]: readonly [string, string], draw: (g: G) => void) {
+  const l = g.createRadialGradient(160, 80, 10, 160, 100, 210);
+  l.addColorStop(0, a);
+  l.addColorStop(1, b);
+  g.fillStyle = l;
+  g.fillRect(0, 0, 320, 200);
+  const niche = arch(40, 230, 240, 222, 0.6);
+  within(g, niche, () => hatch(g, niche, [40, 0, 240, 230], { a: 0.8, gap: 8, w: 2, c: b, alpha: 0.6 }));
+  g.lineJoin = "round";
+  draw(g);
 }
+export const drawKind = (kind: Kind) => (g: G) => onWall(g, WALL[kind], DRAW[kind === "dialogue" ? "talk" : kind]);

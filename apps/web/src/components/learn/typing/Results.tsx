@@ -5,7 +5,7 @@ import { Choice } from "../Choice";
 import { useT } from "../../../i18n";
 import { api } from "../../../lib/api";
 import { Stat } from "../../ui";
-import { LineChart } from "../charts";
+import { Curve } from "../../charts";
 import { advise } from "./advice";
 import { tiredness } from "./rest";
 import { Pause } from "./Comfort";
@@ -108,7 +108,7 @@ export function Results({
         </div>
         <div className="min-w-0">
           {result.curve.length > 2 && (
-            <LineChart points={result.curve.map((v, i) => ({ label: `${i + 1} s`, value: v }))} unit={t("typing.wpm")} label={t("typing.curveLabel")} height={190} />
+            <Curve points={result.curve.map((v, i) => ({ at: `${i + 1} s`, v }))} say={(v) => t("typing.wpmN", { n: Math.round(v) })} label={t("typing.curveLabel")} />
           )}
           {missed.length > 0 && (
             <p className="mt-4 flex flex-wrap items-center gap-2 text-sm text-ivory-400">

@@ -1,19 +1,23 @@
 import type { TypingOverview, TypingPhrases } from "@nocturne/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
+import { Drawing } from "../components/hall/Drawing";
 import { Choice } from "../components/learn/Choice";
+import { KIND_BOX } from "../components/learn/languages/travel/kinds";
 import { byFinger } from "../components/learn/typing/advice";
 import { BOOK_IDS, BOOKS, type BookId } from "../components/learn/typing/books";
 import { Drill } from "../components/learn/typing/Drill";
 import { COLOURS, FINGERS, type Finger } from "../components/learn/typing/keyboard";
 import { currentLesson, LESSONS } from "../components/learn/typing/lessons";
+import { Machine } from "../components/learn/typing/Machine";
 import { KeyTips, lessonName, Path } from "../components/learn/typing/Path";
 import { GAMES, ghostPace, makePlan, ownCode, ownText, slowPairs, type Sources, type Spec } from "../components/learn/typing/plans";
 import { GOALS, setTyping, touchOnly, useTypingPrefs, type Goal } from "../components/learn/typing/prefs";
+import { drawGame } from "../components/learn/typing/plates";
 import { Session } from "../components/learn/typing/Session";
 import { CODE_LANGS, type CodeLang } from "../components/learn/typing/snippets";
 import { Stats } from "../components/learn/typing/Stats";
-import { LoadError, Skeleton, SwitchRow, Tabs } from "../components/ui";
+import { LoadError, PageHeader, Skeleton, SwitchRow, Tabs } from "../components/ui";
 import { useT } from "../i18n";
 import { api } from "../lib/api";
 
@@ -25,28 +29,34 @@ export function TypingPage() {
   const phrases = useQuery({ queryKey: ["learn", "phrases"], queryFn: () => api<TypingPhrases>("/api/learn/typing/phrases"), staleTime: Infinity }).data;
   const [bare, setBare] = useState(touchOnly);
   const [tab, setTab] = useState<Tab>(bare ? "stats" : "session");
+  /** A lesson picked on the machine. */
+  const [first, setFirst] = useState<number | null>(null);
   return (
     <>
-      <header className="mb-1 flex flex-wrap items-baseline justify-between gap-x-8 gap-y-1">
-        <h1 className="display text-[clamp(2rem,3.6vw,2.9rem)]">{t("nav.typing")}</h1>
-        {q.data && (
-          <div className="text-sm text-ivory-400">
-            <p className="num">{q.data.today.runs ? t("typing.todayN", { n: q.data.today.runs, m: Math.max(1, Math.round(q.data.today.minutes)) }) : t("typing.todayNone")}</p>
-            {q.data.goals.minutes > 0 && (
-              <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-ivory-100/15" role="img" aria-label={t("typing.goalToday", { n: Math.round(q.data.today.minutes), m: q.data.goals.minutes })} title={t("typing.goalToday", { n: Math.round(q.data.today.minutes), m: q.data.goals.minutes })}>
-                <span className="block h-full rounded-full bg-ivory-100" style={{ width: `${Math.min(100, (100 * q.data.today.minutes) / q.data.goals.minutes)}%` }} />
-              </span>
-            )}
-          </div>
-        )}
-      </header>
+      <PageHeader
+        title={t("nav.typing")}
+        action={
+          q.data && (
+            <div className="text-sm text-ivory-200">
+              <p className="num">{q.data.today.runs ? t("typing.todayN", { n: q.data.today.runs, m: Math.max(1, Math.round(q.data.today.minutes)) }) : t("typing.todayNone")}</p>
+              {q.data.goals.minutes > 0 && (
+                <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-ivory-100/20" role="img" aria-label={t("typing.goalToday", { n: Math.round(q.data.today.minutes), m: q.data.goals.minutes })} title={t("typing.goalToday", { n: Math.round(q.data.today.minutes), m: q.data.goals.minutes })}>
+                  <span className="block h-full rounded-full bg-ivory-100" style={{ width: `${Math.min(100, (100 * q.data.today.minutes) / q.data.goals.minutes)}%` }} />
+                </span>
+              )}
+            </div>
+          )
+        }
+      />
       {bare && (
-        <section className="my-6 border-l-[3px] border-crimson-500 pl-4">
-          <p className="voice text-[19px] text-ivory-50">{t("typing.phoneTitle")}</p>
-          <p className="mt-1.5 max-w-[60ch] text-sm leading-relaxed text-ivory-300">{t("typing.phoneLead")}</p>
-          <button className="pill-line mt-3" onClick={() => (setBare(false), setTab("session"))}>
-            {t("typing.phoneAnyway")}
-          </button>
+        <section className="mx-auto mb-10 mt-6 max-w-xl">
+          <Machine passed={new Set(q.data?.lessons.filter((l) => l.passed).map((l) => l.id))} current={currentLesson(new Set(q.data?.lessons.filter((l) => l.passed).map((l) => l.id)))} onLesson={(i) => (setBare(false), setFirst(i), setTab("course"))}>
+            <h2 className="title text-[18px] leading-snug text-ivory-50">{t("typing.phoneTitle")}</h2>
+            <p className="mt-1.5 text-[14.5px] leading-relaxed text-ivory-300">{t("typing.phoneLead")}</p>
+            <button className="pill-line mt-3" onClick={() => (setBare(false), setTab("session"))}>
+              {t("typing.phoneAnyway")}
+            </button>
+          </Machine>
         </section>
       )}
       {!bare && (
@@ -64,9 +74,9 @@ export function TypingPage() {
       ) : tab === "stats" ? (
         <Stats data={q.data} onWeak={bare ? undefined : () => (setTyping({ finger: "all" }), setTab("weak"))} onPairs={bare ? undefined : (pairs) => (setTyping({ finger: "pairs", pairs }), setTab("weak"))} />
       ) : tab === "session" ? (
-        <Session data={q.data} sources={{ phrases, keys: q.data.keys, pairs: q.data.pairs, bests: q.data.bests }} onGames={() => setTab("games")} />
+        <Session data={q.data} sources={{ phrases, keys: q.data.keys, pairs: q.data.pairs, bests: q.data.bests }} onGames={() => setTab("games")} onLesson={(i) => (setFirst(i), setTab("course"))} />
       ) : (
-        <Practice key={tab} tab={tab} data={q.data} phrases={phrases} />
+        <Practice key={tab} tab={tab} data={q.data} phrases={phrases} first={first} />
       )}
     </>
   );
@@ -74,12 +84,12 @@ export function TypingPage() {
 
 const newSeed = () => Math.floor(Math.random() * 2 ** 31);
 
-function Practice({ tab, data, phrases }: { tab: Exclude<Tab, "stats" | "session">; data: TypingOverview; phrases?: TypingPhrases }) {
+function Practice({ tab, data, phrases, first }: { first: number | null; tab: Exclude<Tab, "stats" | "session">; data: TypingOverview; phrases?: TypingPhrases }) {
   const t = useT();
   const p = useTypingPrefs();
   const passed = useMemo(() => new Set(data.lessons.filter((l) => l.passed).map((l) => l.id)), [data.lessons]);
   const current = currentLesson(passed);
-  const [open, setOpen] = useState(current);
+  const [open, setOpen] = useState(first ?? current);
   const [seed, setSeed] = useState(newSeed);
   const renew = useCallback(() => setSeed(newSeed()), []);
   const noText = (tab === "text" && p.textKind === "own" && ownText(p.own).length < 20) || (tab === "code" && p.code === "own" && ownCode(p.ownCode).length < 20);
@@ -174,23 +184,21 @@ function Games({ data }: { data: TypingOverview }) {
   const p = useTypingPrefs();
   return (
     <section className="mb-7">
-      <div role="radiogroup" aria-label={t("typing.tab.games")} className="grid gap-x-8 sm:grid-cols-2 xl:grid-cols-3">
+      <div role="radiogroup" aria-label={t("typing.tab.games")} className="dare">
         {GAMES.map((g) => {
           const best = data.bests.find((b) => b.mode === g && b.lang === p.textLang && (g !== "rhythm" || b.goal === `rhythm-${p.tempo}`));
-          const on = p.game === g;
           return (
-            <button
-              key={g}
-              role="radio"
-              aria-checked={on}
-              onClick={() => setTyping({ game: g })}
-              className={`flex flex-col justify-start border-l-[3px] py-2.5 pl-4 pr-2 text-left transition-colors ${on ? "border-crimson-500" : "border-ink-700 hover:border-ivory-500"}`}
-            >
-              <span className="flex w-full items-baseline justify-between gap-3">
-                <span className={`title text-[17px] ${on ? "text-ivory-50" : "text-ivory-200"}`}>{t(`typing.game.${g}`)}</span>
-                {best && <span className="num shrink-0 text-[13px] text-ivory-400">{best.score === best.wpm ? t("typing.wpmN", { n: Math.round(best.wpm) }) : t("typing.charsN", { n: best.score })}</span>}
+            <button key={g} role="radio" aria-checked={p.game === g} onClick={() => setTyping({ game: g })}>
+              <span className="block w-full overflow-hidden">
+                <Drawing id={`dare-${g}`} box={KIND_BOX} draw={drawGame(g)} />
               </span>
-              <span className="mt-0.5 block text-[13px] leading-snug text-ivory-400">{t(`typing.game.${g}.how`)}</span>
+              <span className="block w-full px-3.5 pb-3.5 pt-2.5">
+                <span className="flex w-full flex-wrap items-baseline justify-between gap-x-3">
+                  <span className="display text-[clamp(1.05rem,1.7vw,1.35rem)] !leading-tight text-ivory-50">{t(`typing.game.${g}`)}</span>
+                  {best && <span className="num shrink-0 text-[14px] text-[#f0cf8c]">{best.score === best.wpm ? t("typing.wpmN", { n: Math.round(best.wpm) }) : t("typing.charsN", { n: best.score })}</span>}
+                </span>
+                <span className="mt-1 block text-[13.5px] leading-snug text-ivory-300">{t(`typing.game.${g}.how`)}</span>
+              </span>
             </button>
           );
         })}

@@ -7,6 +7,7 @@ import { Comfort } from "./Comfort";
 import { useVoice } from "../languages/speech";
 import { Drill } from "./Drill";
 import { currentLesson } from "./lessons";
+import { Machine } from "./Machine";
 import { lessonName } from "./Path";
 import { LESSONS } from "./lessons";
 import { makePlan, sessionSteps, stepSpec, type Sources, type Step } from "./plans";
@@ -43,7 +44,7 @@ const grouped = (steps: Step[]) => {
 };
 const mean = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
 
-export function Session({ data, sources, onGames }: { data: TypingOverview; sources: Sources; onGames: () => void }) {
+export function Session({ data, sources, onGames, onLesson }: { data: TypingOverview; sources: Sources; onGames: () => void; onLesson: (i: number) => void }) {
   const t = useT();
   const p = useTypingPrefs();
   const voice = useVoice("fr");
@@ -65,8 +66,8 @@ export function Session({ data, sources, onGames }: { data: TypingOverview; sour
   if (!run)
     return (
       <>
-        <section className="grid gap-x-16 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
-          <div>
+        <section className="grid gap-x-16 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,35rem)]">
+          <div className="lg:pt-6">
             <p className="voice max-w-[34ch] text-[clamp(1.4rem,2.6vw,2.1rem)] leading-snug text-ivory-50">{t(passed.size ? "typing.session.lead" : "typing.session.leadFirst")}</p>
             <p className="mt-3 max-w-[58ch] text-[15px] leading-relaxed text-ivory-300">
               {passed.size === LESSONS.length ? t("typing.session.allLessons") : t("typing.session.where", { n: passed.size, m: LESSONS.length, l: lessonName(LESSONS[current]!.id, t) })}
@@ -77,21 +78,30 @@ export function Session({ data, sources, onGames }: { data: TypingOverview; sour
                 {t("typing.session.start")}
               </button>
             </div>
+            <ul className="mt-8 max-w-[52ch] space-y-2 text-[14.5px] leading-snug text-ivory-300">
+              {[...new Set(steps)].map((s) => (
+                <li key={s}>
+                  <b className="font-semibold text-ivory-100">{t(`typing.step.${s}`)}</b> : {t(`typing.step.${s}.why`)}
+                </li>
+              ))}
+            </ul>
           </div>
-          <ol>
-            {grouped(steps).map(({ s, n }, i) => (
-              <li key={i} className="row flex min-h-14 items-center gap-4 py-2.5">
-                <span className="figure w-6 shrink-0 text-xl text-ivory-500">{i + 1}</span>
-                <span className="min-w-0">
-                  <span className="block text-[15px] text-ivory-100">
-                    {t(`typing.step.${s}`)}
-                    {n > 1 && <span className="num text-ivory-400"> × {n}</span>}
+          <Machine passed={passed} current={current} onLesson={onLesson}>
+            <p className="title text-[17px] text-ivory-50">{t("mach.sheet", { n: p.minutes })}</p>
+            <ol className="mc-steps mt-1.5">
+              {grouped(steps).map(({ s, n }, i) => (
+                <li key={i}>
+                  <span className="num font-bold text-[#a51b32]">{i + 1}</span>
+                  <span className="min-w-0">
+                    <span className="block text-[15px] font-semibold text-ivory-50">
+                      {t(`typing.step.${s}`)}
+                      {n > 1 && <span className="num font-normal text-ivory-300"> × {n}</span>}
+                    </span>
                   </span>
-                  <span className="block text-[13px] leading-snug text-ivory-400">{t(`typing.step.${s}.why`)}</span>
-                </span>
-              </li>
-            ))}
-          </ol>
+                </li>
+              ))}
+            </ol>
+          </Machine>
         </section>
         <Comfort />
       </>
@@ -102,7 +112,8 @@ export function Session({ data, sources, onGames }: { data: TypingOverview; sour
     const worst = [...run.done].sort((a, b) => a.accuracy - b.accuracy)[0];
     const acc = mean(run.done.map((d) => d.accuracy));
     return (
-      <section className="animate-sheet-in">
+      <section className="paper mx-auto max-w-3xl px-6 py-7 sm:px-10 sm:py-9">
+        <h2 className="mb-3 text-[15px] text-ivory-300">{t("mach.result")}</h2>
         <p className="voice max-w-[40ch] text-[clamp(1.4rem,2.6vw,2.1rem)] leading-snug text-ivory-50">{t(acc >= 95 ? "typing.session.doneWell" : "typing.session.doneSlow")}</p>
         <div className="mt-8 grid max-w-2xl grid-cols-2 gap-x-10 gap-y-7 sm:grid-cols-4">
           <Stat size="sm" value={minutes} label={t("typing.session.minutes")} />
