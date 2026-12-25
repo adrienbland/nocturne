@@ -16,6 +16,7 @@ import { useGameNames, useHeeds } from "./engine/watch";
 import type { HubEvent } from "./Events";
 import { clock, useAgo } from "./kit";
 import { lng } from "./engine/lng";
+import { eased } from "./engine/present";
 
 /** The server's pulse: the great dial of the day, what needs a hand, who works, the disks, the last two hours. */
 
@@ -146,7 +147,7 @@ function Busy() {
   const [by, setBy] = useState<"cpu" | "mem">("cpu");
   const wide = useMinWidth(640);
   const game = useGameNames();
-  const stats = useQuery({ queryKey: ["container-stats"], queryFn: () => api<ContainerStats>("/api/server/containers/stats"), refetchInterval: 20_000, retry: false }).data;
+  const stats = useQuery({ queryKey: ["container-stats"], queryFn: () => api<ContainerStats>("/api/server/containers/stats"), refetchInterval: eased(20_000), retry: false }).data;
   const list = Object.entries(stats ?? {})
     .map(([name, s]) => ({ name, v: s[by] }))
     .sort((a, b) => b.v - a.v)

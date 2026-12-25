@@ -6,11 +6,13 @@ import { life } from "../../realm/alive";
  * seconds, and the scenes of the server (engine.css) only move under it. At rest nothing is drawn.
  */
 const REST = 9000;
+let last = 0;
+/** How often to ask for figures that only please the eye: three times less once nobody has moved for a while. Alerts keep their pace. */
+export const eased = (ms: number) => () => (performance.now() - last > 2 * REST ? ms * 3 : ms);
 export function usePresent() {
   useEffect(() => {
     const d = document.documentElement.dataset;
     let id: ReturnType<typeof setTimeout> | undefined;
-    let last = 0;
     const off = () => (clearTimeout(id), (id = undefined), delete d.present);
     const look = () => {
       const left = REST - (performance.now() - last);

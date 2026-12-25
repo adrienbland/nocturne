@@ -17,6 +17,7 @@ import { Ledger } from "./engine/Ledger";
 import { useGameNames, useSick } from "./engine/watch";
 import { Jobs } from "./kit";
 import { lng } from "./engine/lng";
+import { eased } from "./engine/present";
 
 const LOOK = "nocturne.server.hall";
 const ICON: Partial<Record<Action, "play" | "refresh" | "stop" | "bolt">> = { start: "play", unpause: "play", restart: "refresh", stop: "stop", crash: "bolt" };
@@ -25,7 +26,7 @@ const ICON: Partial<Record<Action, "play" | "refresh" | "stop" | "bolt">> = { st
 export function ContainersView() {
   const t = useT();
   const q = useContainers();
-  const stats = useQuery({ queryKey: ["container-stats"], queryFn: () => api<ContainerStats>("/api/server/containers/stats"), refetchInterval: 15_000, retry: false }).data;
+  const stats = useQuery({ queryKey: ["container-stats"], queryFn: () => api<ContainerStats>("/api/server/containers/stats"), refetchInterval: eased(15_000), retry: false }).data;
   const links = useLinks();
   const game = useGameNames();
   const sick = useSick();
