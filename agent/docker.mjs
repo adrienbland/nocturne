@@ -44,11 +44,11 @@ export function job(title, steps) {
   jobs.set(j.id, j);
   for (const old of [...jobs.keys()].slice(0, -30)) jobs.delete(old);
   const add = (s) => (j.log = (j.log + s).slice(-60_000));
-  const step = ({ cmd, args, cwd }) =>
+  const step = ({ cmd, args, cwd, timeout = 30 * 60_000 }) =>
     new Promise((res, rej) => {
       add(`$ ${cmd} ${args.join(" ")}\n`);
       const p = spawn(cmd, args, { cwd, env: { ...composeEnv(), COMPOSE_PROGRESS: "plain", COMPOSE_ANSI: "never" } });
-      const t = setTimeout(() => p.kill(), 30 * 60_000);
+      const t = setTimeout(() => p.kill(), timeout);
       p.stdout.on("data", (d) => add(String(d)));
       p.stderr.on("data", (d) => add(String(d)));
       p.on("error", rej);

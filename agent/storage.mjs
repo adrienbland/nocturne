@@ -15,6 +15,12 @@ let GARAGE;
 let CONF;
 let OUT;
 let IMAGE;
+/** Folders this user cannot open but Docker can read (game servers): said by hand. */
+let EXTRA = [];
+/** A folder on another disk that receives a second copy of every backup. */
+let MIRROR = null;
+/** The first copy of a big folder to a slow disk takes hours. */
+const LONG = 6 * 3_600_000;
 const BUCKET = "sauvegardes";
 export function init(c) {
   ctx = c;
@@ -22,7 +28,11 @@ export function init(c) {
   CONF = resolve(c.env.AGENT_BACKUP_ENV ?? join(homedir(), ".config", "nocturne", "backup.env"));
   OUT = resolve(c.env.AGENT_RESTORE_DIR ?? join(homedir(), "restaurations"));
   IMAGE = c.env.AGENT_RESTIC_IMAGE ?? "restic/restic:0.18.1";
+  EXTRA = (c.env.AGENT_BACKUP_DIRS ?? "").split(";").map((p) => p.trim()).filter((p) => plain(p));
+  MIRROR = plain(c.env.AGENT_BACKUP_MIRROR ?? "") ? resolve(c.env.AGENT_BACKUP_MIRROR) : null;
 }
+/** A path given to `--mount`, where a comma would start another option. */
+const plain = (p) => /^\/[^:,/]+\/[^:,]+$/.test(p) && !p.split("/").includes("..");
 
 /* ── Garage ── */
 
@@ -91,7 +101,7 @@ async function candidates() {
   // Without the containers, the volumes are still listed.
   const [vols, all] = await Promise.all([ctx.run("docker", ["volume", "ls", "-q"]), inspectAll().catch(() => [])]);
   const own = all.find((c) => c.Name === `/${GARAGE}`)?.Mounts ?? [];
-  const store = own.map((m) => m.Source);
+  const store = [...own.map((m) => m.Source), ...(MIRROR ? [MIRROR] : [])];
   // The backups live there: they cannot hold themselves, and freezing it would block them.
   const mine = new Set(["garage_meta", "nocturne_restic_cache", ...own.filter((m) => m.Type === "volume").map((m) => m.Name)]);
   const out = new Map();
@@ -113,6 +123,7 @@ async function candidates() {
     }
   }
   for (const r of ctx.ROOTS) if (okDir(r.path) && !store.some((s) => s.startsWith(`${r.path}/`))) add(`dir:${r.path}`, "folder", r.path);
+  for (const p of EXTRA) out.set(`dir:${p}`, { id: `dir:${p}`, kind: "folder", name: p, path: `/data/${slug(`dir:${p}`)}`, containers: [], strict: true });
   if (existsSync(stacksRoot())) add(`dir:${stacksRoot()}`, "folder", stacksRoot());
   return [...out.values()].sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name));
 }
@@ -134,12 +145,26 @@ async function restic(args, mounts = []) {
   if (!ready()) throw new ctx.Bad("Les sauvegardes ne sont pas encore prêtes.", 409);
   const net = await NET();
   if (!net) throw new ctx.Bad("Le service Garage ne tourne pas.", 503);
-  return ["run", "--rm", "--network", net, "--env-file", CONF, "-v", "nocturne_restic_cache:/root/.cache/restic", ...mounts.flatMap((m) => ["-v", m]), IMAGE, ...args];
+  return ["run", "--rm", "--network", net, "--env-file", CONF, "-v", "nocturne_restic_cache:/root/.cache/restic", ...mounts.flatMap((m) => [m.startsWith("type=") ? "--mount" : "-v", m]), IMAGE, ...args];
 }
 async function ask(args) {
   const r = await ctx.run("docker", await restic([...args, "--json", "--no-lock"]), { timeout: 120_000 });
   if (!r.ok) throw new ctx.Bad(r.stderr.trim().slice(-400) || "restic failed", 502);
   return r.stdout;
+}
+
+/** The same on the second copy. The passwords stay in the container: the log shows every argument. */
+async function mirrored(args) {
+  const [run, ...rest] = await restic([], [`type=bind,src=${MIRROR},dst=/mirror`]);
+  return [run, "--entrypoint", "sh", ...rest, "-c", 'RESTIC_FROM_REPOSITORY="$RESTIC_REPOSITORY" RESTIC_FROM_PASSWORD="$RESTIC_PASSWORD" exec restic -r /mirror "$@"', "sh", ...args];
+}
+/** Copies what the second disk does not have yet, then forgets there what is forgotten here. */
+async function mirror(step, forget) {
+  // A disk that is not mounted leaves an empty place: nothing may be written there.
+  if (!existsSync(MIRROR)) throw new Error("ce disque n'est pas branché");
+  if (!existsSync(join(MIRROR, "config"))) await step({ cmd: "docker", args: await mirrored(["init", "--copy-chunker-params"]) });
+  await step({ cmd: "docker", args: await mirrored(["copy"]), timeout: LONG });
+  await step({ cmd: "docker", args: await mirrored(forget), timeout: LONG });
 }
 
 async function setup() {
@@ -170,7 +195,7 @@ async function run(b) {
   const lines = [];
   for (const i of items) {
     const c = all.get(i.id);
-    lines.push({ c, pause: i.pause === true, args: await restic(["backup", "--host", "nocturne", "--tag", "nocturne", "--exclude-caches", "--exclude", "node_modules", `/data/${slug(i.id)}`], [`${c.name}:/data/${slug(i.id)}:ro`]) });
+    lines.push({ c, pause: i.pause === true, args: await restic(["backup", "--host", "nocturne", "--tag", "nocturne", "--exclude-caches", "--exclude", "node_modules", `/data/${slug(i.id)}`], [c.strict ? `type=bind,src=${c.name},dst=/data/${slug(i.id)},readonly` : `${c.name}:/data/${slug(i.id)}:ro`]) });
   }
   const failed = gone.map((n) => `${n} (introuvable)`);
   const steps = lines.map(({ c, pause, args }) => async (step, add) => {
@@ -182,7 +207,7 @@ async function run(b) {
           const r = await ctx.run("docker", ["inspect", "-f", "{{.State.Status}}", n]);
           if (r.stdout.trim() === "running" && (await ctx.run("docker", ["pause", n])).ok) still.push(n);
         }
-      await step({ cmd: "docker", args });
+      await step({ cmd: "docker", args, timeout: LONG });
     } catch (e) {
       // One that fails does not deprive the others of their backup.
       failed.push(c.name);
@@ -191,11 +216,21 @@ async function run(b) {
       for (const n of still) await ctx.run("docker", ["unpause", n]);
     }
   });
-  const prune = await restic(["forget", "--host", "nocturne", "--group-by", "host,paths", "--keep-daily", String(keep.daily), "--keep-weekly", String(keep.weekly), "--keep-monthly", String(keep.monthly), "--prune"]);
+  const forget = ["forget", "--host", "nocturne", "--group-by", "host,paths", "--keep-daily", String(keep.daily), "--keep-weekly", String(keep.weekly), "--keep-monthly", String(keep.monthly), "--prune"];
+  const prune = await restic(forget);
   return pub(
     job(`Sauvegarder (${items.length})`, [
       ...steps,
       { cmd: "docker", args: prune },
+      async (step, add) => {
+        if (!MIRROR) return;
+        try {
+          await mirror(step, forget);
+        } catch (e) {
+          failed.push(`deuxième copie sur ${MIRROR}`);
+          add(`${e.message}\n`);
+        }
+      },
       () => {
         if (failed.length) throw new Error(`Pas sauvegardé : ${failed.join(", ")}`);
       },
@@ -286,7 +321,7 @@ async function restore(b) {
 export async function handle(method, path, query, readBody) {
   if (method === "GET") {
     if (path === "/s3") return buckets();
-    if (path === "/backup") return { ready: ready(), items: await candidates(), restoreDir: OUT };
+    if (path === "/backup") return { ready: ready(), items: await candidates(), restoreDir: OUT, mirror: MIRROR };
     if (path === "/backup/snapshots") return snapshots(query.fresh === "1");
     if (path === "/backup/ls") return ls(query);
     if (path === "/backup/password") return password();
@@ -299,7 +334,10 @@ export async function handle(method, path, query, readBody) {
     if (path === "/s3/remove") return dropBucket((await readBody()).id);
     if (path === "/backup/setup") return setup();
     if (path === "/backup/run") return run(await readBody());
-    if (path === "/backup/check") return pub(job("Vérifier les sauvegardes", [{ cmd: "docker", args: await restic(["check", "--read-data-subset=5%"]) }]));
+    if (path === "/backup/check") {
+      const check = ["check", "--read-data-subset=5%"];
+      return pub(job("Vérifier les sauvegardes", [{ cmd: "docker", args: await restic(check), timeout: LONG }, ...(MIRROR ? [{ cmd: "docker", args: await mirrored(check), timeout: LONG }] : [])]));
+    }
     if (path === "/backup/restore") return restore(await readBody());
   }
   return undefined;

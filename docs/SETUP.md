@@ -92,6 +92,8 @@ Copy its `AGENT_TOKEN` into Nocturne's `.env`. Run the script again after each u
 | `AGENT_VAULT_SCAN` | Command run after a note is written, a JSON array |
 | `AGENT_GARAGE_CONTAINER` | Garage's container, for the S3 storage |
 | `AGENT_BACKUP_ENV` | restic's address and password (mode 600) |
+| `AGENT_BACKUP_DIRS` | More folders to offer, `/path;/path2`: those the agent cannot open itself, such as game servers |
+| `AGENT_BACKUP_MIRROR` | Existing folder on another disk: every backup is copied there too, with the same password |
 | `AGENT_RESTORE_DIR`, `AGENT_RESTIC_IMAGE` | Where restored files land; restic's image |
 | `AGENT_LAB_DIR`, `AGENT_LAB_HOME` | Training scripts; models and runs (several GB) |
 | `AGENT_UV`, `AGENT_OLLAMA_URL` | `uv`, which installs the Python side; Ollama, where models go |
