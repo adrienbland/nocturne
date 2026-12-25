@@ -32,7 +32,7 @@ export function expose() {
     return { box, inner };
   };
   const change = (delta: number, more: Partial<XpChange> = {}, level = 3): XpChange => ({
-    profile: { rank: more.newRank ?? "Neophyte", level, essence: 40, nextLevelEssence: 400, streakDays: 1, stats: { arcana: 10, forge: 10, dominion: 10, vitality: 10 } } as XpChange["profile"],
+    profile: { rank: more.newRank ?? "Neophyte", level, essence: 40, nextLevelEssence: 400, streakDays: 1, stats: { arcana: 2600, forge: 5800, dominion: 1400, vitality: 4200 } } as XpChange["profile"],
     deltaXp: delta,
     leveledUp: false,
     previousRank: "Neophyte",

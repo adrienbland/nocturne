@@ -1,0 +1,97 @@
+/* A new rank: the words over the rite, and the two banners. */
+.asc {
+  place-items: end center;
+  background: #0a080e;
+}
+.asc-rite {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.asc-words {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  padding: 0 1rem max(1.6rem, env(safe-area-inset-bottom));
+  text-align: center;
+}
+.asc .ascension-call {
+  position: fixed;
+  top: max(1.2rem, env(safe-area-inset-top));
+  left: 0;
+  right: 0;
+  margin: 0;
+  color: #ffd9a0;
+  text-transform: none;
+  font-size: clamp(1.2rem, 3.2vmin, 1.8rem);
+}
+.asc .ascension-name {
+  margin-top: 0;
+  --fs: clamp(1.9rem, calc(80vw / var(--n) * 1.22), min(7.4rem, 13dvh));
+  -webkit-text-stroke: 0.16em #0a080e;
+}
+.asc .ascension-motto {
+  margin-top: 0.5rem;
+  color: #f7ecd6;
+}
+.asc .ascension-foot {
+  margin-top: 1.1rem;
+}
+.asc-banner {
+  position: fixed;
+  top: -8px;
+  left: clamp(1rem, 9vw, 11rem);
+  display: grid;
+  width: clamp(9rem, 15vw, 14.5rem);
+  height: min(64dvh, 36rem);
+  align-content: center;
+  justify-items: center;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 88%, 0 100%);
+  background:
+    linear-gradient(90deg, transparent 9px, #e6c987 9px 12px, transparent 12px calc(100% - 12px), #e6c987 calc(100% - 12px) calc(100% - 9px), transparent calc(100% - 9px)),
+    repeating-linear-gradient(96deg, rgb(20 2 8 / 0.35) 0 2px, transparent 2px 7px),
+    linear-gradient(90deg, #6d1023, #c22c46 18%, #8a1a30 38%, #cf3a53 58%, #861a2f 78%, #5d0e1e);
+}
+.asc-banner::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 88%;
+  aspect-ratio: 1;
+  translate: 0 -50%;
+  border-radius: 50%;
+  background: #120a10;
+  box-shadow: 0 0 0 3px #e6c987, 0 0 0 7px #120a10;
+}
+.asc-banner > * {
+  position: relative;
+  width: 74% !important;
+  height: auto !important;
+}
+.asc-banner[data-right] {
+  left: auto;
+  right: clamp(1rem, 9vw, 11rem);
+}
+.ascension-lives .asc-banner {
+  transform-origin: 50% 0;
+  animation: asc-fall 0.8s 0.35s cubic-bezier(0.25, 1.25, 0.4, 1) backwards;
+}
+.ascension-lives .asc-banner[data-right] {
+  animation-delay: 0.45s;
+}
+@keyframes asc-fall {
+  from {
+    transform: scaleY(0);
+  }
+}
+@media (max-width: 760px) {
+  .asc-banner {
+    left: 0.6rem;
+    width: 4.6rem;
+    height: 30dvh;
+  }
+  .asc-banner[data-right] {
+    right: 0.6rem;
+  }
+}
