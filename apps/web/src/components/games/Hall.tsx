@@ -6,7 +6,7 @@ import { usePrefs } from "../../lib/prefs";
 import { found } from "../realm/secrets/play";
 import { PageHeader } from "../ui";
 import { Frame } from "./Frame";
-import { dailyOf, figures, GATE_IDS, RANKS, rankOf, redOpen, type Trial } from "./gates";
+import { dailyOf, figures, GATE_IDS, letters, RANKS, rankOf, redOpen, wholeOf, type Trial } from "./gates";
 import { drawPortal, keeperOf } from "./portal";
 import { useArcade, usePack } from "./queries";
 import { useTable } from "./table";
@@ -15,7 +15,6 @@ import "./hall.css";
 const NOTHING: ArcadePack = { words: [], commits: [], slips: [] };
 const key = (s: string) => `arena.${s}` as MessageKey;
 const fresh = (gate: GateId): Trial => ({ gate, seed: (Math.random() * 2 ** 32) >>> 0, red: false, twist: null, day: null });
-const letters = (g: GateState | undefined) => (g?.best ? RANKS.indexOf(rankOf(g.id, g.best.score)) : null);
 /** A night, and no moon in it. */
 const moonless = (now = new Date()) => {
   const p = moonPhase(now);
@@ -161,9 +160,7 @@ function Whole({ state }: { state?: ArcadeState }) {
   if (!state) return <div className="hall-whole" aria-busy="true" />;
   const all = state.gates.map((g) => ({ id: g.id, n: letters(g) }));
   const open = all.filter((g) => g.n !== null);
-  // A gate never opened counts for nothing: the letter is that of all six.
-  const mean = all.reduce((n, g) => n + (g.n ?? -1) + 1, 0) / all.length;
-  const rank = open.length ? RANKS[Math.max(0, Math.floor(mean + 1e-6) - 1)]! : null;
+  const rank = wholeOf(state.gates);
   return (
     <section className="hall-whole" aria-label={t("arena.whole")}>
       <b className="display-wide" data-none={!rank || undefined} role="img" aria-label={rank ? t("arena.rank", { r: rank }) : t("arena.noRank")}>

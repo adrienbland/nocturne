@@ -1,4 +1,4 @@
-import type { ArcadePack, GateId } from "@nocturne/shared";
+import type { ArcadePack, GateId, GateState } from "@nocturne/shared";
 import { getPrefs } from "../../lib/prefs";
 import { MARKS } from "./marks";
 
@@ -14,6 +14,15 @@ export type Rank = (typeof RANKS)[number];
 export const GATE_IDS = Object.keys(MARKS) as GateId[];
 
 export const rankOf = (gate: GateId, score: number): Rank => RANKS[MARKS[gate].filter((m) => score >= m).length]!;
+/** Its place in RANKS, or null while the gate has never been opened. */
+export const letters = (g: GateState | undefined) => (g?.best ? RANKS.indexOf(rankOf(g.id, g.best.score)) : null);
+/** The letter of all six. A gate never opened counts for nothing; null when none is open. */
+export function wholeOf(gates: readonly GateState[]): Rank | null {
+  const all = gates.map(letters);
+  if (all.every((n) => n === null)) return null;
+  const mean = all.reduce<number>((n, g) => n + (g ?? -1) + 1, 0) / all.length;
+  return RANKS[Math.max(0, Math.floor(mean + 1e-6) - 1)]!;
+}
 /** What is missing for the next letter; null at S. */
 export function nextOf(gate: GateId, score: number): { rank: Rank; at: number } | null {
   const i = MARKS[gate].findIndex((m) => score < m);

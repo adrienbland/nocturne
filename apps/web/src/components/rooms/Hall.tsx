@@ -7,6 +7,8 @@ import { hourName } from "../../lib/sky";
 import { sound } from "../../lib/sound";
 import { Drawing } from "../hall/Drawing";
 import { drawCat, newCat } from "../realm/sanctuary/beasts";
+import { dailyOf, letters, wholeOf } from "../games/gates";
+import { useArcade } from "../games/queries";
 import { tell } from "../realm/moments";
 import { arcade, backWall, candelabra, candelabraTips, chair, chandelier, chandelierTips, cobweb, column, gothicWindow, plank, post, rose, sconce, table, vault } from "../realm/sanctuary/parts";
 import { flame } from "../realm/sanctuary/light";
@@ -25,7 +27,7 @@ import "./hall.css";
 
 /**
  * The great hall. One long nave: the throne between the four banners, the dens where the beasts wait
- * behind their bars, the plinths of the relics, and at the end a table under its cloth, for playing.
+ * behind their bars, the plinths of the relics, and at the end the table of games.
  */
 const S = { throne: 0, dens: 900, relics: 1800, table: 2700 };
 const WORLD = S.table + 760;
@@ -255,23 +257,30 @@ function shelves(g: G, x: number) {
   stroke(g, [x - 84, F - 221, x, F - 246, x + 84, F - 221], "#c39b74", 1.3);
   fill(g, disc(x, F - 230, 6), T.brass, "#0b0708", 1);
 }
-/** The table of games, still under its cloth. */
-function covered(g: G, x: number) {
-  table(g, x - 96, F, 192, 66, 3);
+/** The table of games: a board seen across, a hand of cards, two dice; the pieces stand on it by themselves. */
+function gaming(g: G, x: number) {
   chair(g, x - 142, F, 1, 74);
   chair(g, x + 142, F, -1, 74);
-  const c = new Path2D(`M${x - 108} ${F - 74} L${x - 58} ${F - 80} L${x - 48} ${F - 104} L${x - 34} ${F - 82} L${x - 12} ${F - 84} L${x} ${F - 116} L${x + 14} ${F - 84} L${x + 44} ${F - 81} L${x + 56} ${F - 97} L${x + 68} ${F - 79} L${x + 108} ${F - 74} L${x + 112} ${F - 26} L${x + 92} ${F - 34} L${x + 66} ${F - 22} L${x + 30} ${F - 33} L${x - 4} ${F - 20} L${x - 40} ${F - 33} L${x - 76} ${F - 22} L${x - 112} ${F - 30} Z`);
-  fill(g, c, "#7c766f", "#0f0e11", 1.8);
+  table(g, x - 96, F, 192, 66, 3);
+  const y = F - 66;
+  const l = g.createRadialGradient(x, y - 24, 4, x, y - 24, 130);
+  l.addColorStop(0, "rgba(255,196,112,.3)");
+  l.addColorStop(1, "rgba(255,196,112,0)");
+  g.fillStyle = l;
+  g.fillRect(x - 130, y - 154, 260, 260);
+  // The board, eight by four squares one can see.
+  const at = (u: number, v: number): [number, number] => [x + (u - 0.5) * (150 - v * 34), y - 1 - v * 15];
+  fill(g, poly([...at(-0.05, -0.12), ...at(1.05, -0.12), ...at(1.05, 1.1), ...at(-0.05, 1.1)]), "#6b2434", "#0b0708", 1.8);
+  for (let i = 0; i < 8; i++) for (let j = 0; j < 4; j++) fill(g, poly([...at(i / 8, j / 4), ...at((i + 1) / 8, j / 4), ...at((i + 1) / 8, (j + 1) / 4), ...at(i / 8, (j + 1) / 4)]), (i + j) % 2 ? "#f0dfb6" : "#2a1b20");
+  stroke(g, [...at(-0.05, -0.12), ...at(1.05, -0.12)], "#e6c987", 1.4);
+  // The cloth, taken off and thrown over a chair.
+  const c = new Path2D(`M${x + 122} ${F - 76} Q${x + 146} ${F - 86} ${x + 168} ${F - 74} L${x + 172} ${F - 26} L${x + 160} ${F - 34} L${x + 148} ${F - 18} L${x + 136} ${F - 32} L${x + 124} ${F - 22} Z`);
+  fill(g, c, "#8f1f33", "#0f0a0c", 1.8);
   within(g, c, () => {
-    for (const [a, b] of [[-104, -112], [-70, -76], [-48, -40], [-22, -20], [0, -4], [30, 28], [56, 66], [88, 94]] as const) {
-      stroke(g, [x + a, F - 80, x + b, F - 20], "#4b4743", 3);
-      stroke(g, [x + a - 3, F - 78, x + b - 3, F - 22], "#cfc6b8", 1);
-    }
-    hatch(g, rect(x - 112, F - 74, 224, 54), [x - 112, F - 74, 224, 54], { a: 1.2, gap: 4, w: 0.7, c: "#4b4743", alpha: 0.7 });
+    for (const d of [130, 142, 154, 165]) (stroke(g, [x + d, F - 78, x + d + 3, F - 20], "#4d0d1a", 3), stroke(g, [x + d - 3, F - 78, x + d, F - 22], "#e0647a", 1));
   });
-  candelabra(g, x + 188, F, 92, 3);
-  flames(g, candelabraTips(x + 188, F, 92, 3), 3, 0.4);
-  cobweb(g, x + 110, F - 74, -1, 26);
+  candelabra(g, x + 204, F, 92, 3);
+  flames(g, candelabraTips(x + 204, F, 92, 3), 3, 0.4);
 }
 
 function furniture(g: G) {
@@ -325,7 +334,7 @@ function furniture(g: G) {
     plinth(g, q + dx, h);
   }
   shelves(g, q + 176);
-  covered(g, P.table);
+  gaming(g, P.table);
   for (const s of [P.throne - 210, P.dens - 390, P.relics - 400, P.table - 250]) (chandelier(g, s, -TALL, -262, 96), flames(g, chandelierTips(s, -262, 96), 2.6, 0.7));
 }
 /** The pillars one walks past, in the dark. */
@@ -405,6 +414,7 @@ export function Hall() {
   const last = useEvents().data?.[0];
   const bosses = useBosses().data;
   const relics = useReliquary().data;
+  const arcadeState = useArcade().data;
   const [cat, setCat] = useState(false);
   const pats = useRef(0);
   const here = (s: number) => Math.abs(spot.x - s) < 30;
@@ -522,7 +532,44 @@ export function Hall() {
       </span>
     ),
   });
-  objects.push({ id: "games", x: P.table, y: F, w: 230, h: 120, label: t("hall.table"), value: t("hall.tableSoon"), run: () => sound.play("drop"), className: "room-flat hall-glow" });
+  /* The table: a piece for each gate, tall by its letter; the letter of all six above them */
+  const whole = arcadeState ? wholeOf(arcadeState.gates) : null;
+  const daily = arcadeState && dailyOf(arcadeState.today).gate;
+  objects.push({
+    id: "games",
+    x: P.table,
+    y: F - 64,
+    w: 156,
+    h: 142,
+    label: whole ? t("hall.gamesRank", { r: whole }) : t("nav.arena"),
+    value: daily ? t(arcadeState.daily.score === null ? "hall.gamesDay" : "hall.gamesDone", { g: t(`arena.${daily}`), n: arcadeState.daily.score ?? 0 }) : "…",
+    to: "/games",
+    main: here(S.table),
+    className: "hall-lift hall-glow",
+    children: (
+      <svg viewBox="0 0 156 142" className="size-full overflow-visible" aria-hidden="true">
+        <g transform="translate(78 62) scale(0.74)">
+          <path d="M-25 -30H25V6C25 22 12 31 0 37C-12 31 -25 22 -25 6Z" fill={whole ? "#a51b32" : "#2a2730"} stroke="#0a0a0c" strokeWidth="5" />
+          <path d="M-25 -30H25V6C25 22 12 31 0 37C-12 31 -25 22 -25 6Z" fill="none" stroke={whole ? "#f0cf8c" : "#77705f"} strokeWidth="2.2" />
+          <text y="13" textAnchor="middle" fontSize="36" fontWeight="900" fill={whole ? "#fff3cf" : "#77705f"}>
+            {whole ?? "?"}
+          </text>
+        </g>
+        {(arcadeState?.gates ?? []).map((gate, i) => {
+          const n = letters(gate);
+          const h = 24 + (n ?? 0) * 5;
+          const now = gate.id === daily;
+          return (
+            <g key={gate.id} transform={`translate(${18 + i * 24} ${i % 2 ? 134 : 139})`} fill={n === null ? "#3a3740" : now ? "#ff8a9d" : "#f4e4bd"} stroke="#0a0a0c" strokeWidth="2" strokeLinejoin="round">
+              <path d={`M-9 0H9L6 -6L3.500 ${-h + 9}H-3.500L-6 -6Z`} />
+              <ellipse cy={-h + 8} rx="6.500" ry="2.600" />
+              <circle cy={-h} r="6.200" />
+            </g>
+          );
+        })}
+      </svg>
+    ),
+  });
 
   const hour = hourName();
   return (
