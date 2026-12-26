@@ -10,7 +10,9 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Nocturne" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <!-- Not black-translucent: iOS then cuts the page short by the height of the status bar, leaving
+         a dead band under the bottom bar (WebKit 313800). Read by iOS only when the icon is added. -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <title>Nocturne</title>
     <script>
       // Before the app is there: its colours, and the figures this page asked for the last time (src/lib/ahead.ts).
