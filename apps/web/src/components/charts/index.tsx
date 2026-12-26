@@ -40,26 +40,27 @@ interface Base {
   max?: number;
   className?: string;
 }
-const LEFT = 0;
 const FOOT = 22;
 const HEAD = 8;
 
+/** The amounts of the scale keep a column of their own, on the left: nothing is drawn over them. */
+const gutter = (max: number, say: (v: number) => string) => Math.max(0, ...steps(max, 3).filter((v) => v > 0 && v <= max * 1.001).map((v) => say(v).length)) * 6.6 + 12;
 /** The top of the scale; one when there is nothing yet, so an empty chart keeps plain figures. */
 const topOf = (v: number[]) => {
   const peak = Math.max(0, ...v);
   return peak > 0 ? steps(peak).at(-1) || 1 : 1;
 };
 
-function Frame({ w, h, max, say, lines = 3 }: { w: number; h: number; max: number; say: (v: number) => string; lines?: number }) {
+function Frame({ w, h, max, say, left, lines = 3 }: { w: number; left: number; h: number; max: number; say: (v: number) => string; lines?: number }) {
   const list = steps(max, lines).filter((v) => v <= max * 1.001);
   const y = (v: number) => h - FOOT - (v / max) * (h - FOOT - HEAD);
   return (
     <g className="chart-frame">
       {list.map((v) => (
         <g key={v}>
-          <line x1={0} x2={w} y1={y(v)} y2={y(v)} className={v ? "" : "chart-ground"} />
+          <line x1={left} x2={w} y1={y(v)} y2={y(v)} className={v ? "" : "chart-ground"} />
           {v > 0 && (
-            <text x={0} y={y(v) - 4}>
+            <text x={0} y={y(v) + 4}>
               {say(v)}
             </text>
           )}
@@ -106,9 +107,10 @@ export function Curve({ points, label, say, height = 170, max, now = true, class
   const top = max ?? topOf(points.map((p) => p.v ?? 0));
   const h = height;
   const foot = bare ? 2 : FOOT;
-  const x = (i: number) => LEFT + (n > 1 ? (i / (n - 1)) * (w - LEFT - (now ? 6 : 1)) : 0);
+  const left = bare ? 0 : gutter(top, say);
+  const x = (i: number) => left + (n > 1 ? (i / (n - 1)) * (w - left - (now ? 6 : 1)) : 0);
   const y = (v: number) => h - foot - (Math.min(v, top) / top) * (h - foot - HEAD);
-  const { at, props } = useWalk({ n, label, say: (i) => `${points[i]!.at}: ${points[i]!.v === null ? "–" : say(points[i]!.v!)}${points[i]!.note ? `, ${points[i]!.note}` : ""}`, find: (f) => Math.min(n - 1, Math.max(0, Math.round(f * (n - 1)))) });
+  const { at, props } = useWalk({ n, label, say: (i) => `${points[i]!.at}: ${points[i]!.v === null ? "–" : say(points[i]!.v!)}${points[i]!.note ? `, ${points[i]!.note}` : ""}`, find: (f) => Math.min(n - 1, Math.max(0, Math.round(((f * w - left) / Math.max(1, w - left)) * (n - 1)))) });
   const shape = useMemo(() => {
     if (!w) return null;
     let s = "";
@@ -134,7 +136,7 @@ export function Curve({ points, label, say, height = 170, max, now = true, class
     close();
     const peak = Math.min(...points.map((p) => (p.v === null ? h : y(p.v))));
     return { s, d, area, peak };
-  }, [points, w, h, top]);
+  }, [points, w, h, top, left]);
   const last = points[n - 1];
   const p = at === null ? undefined : points[at];
   return (
@@ -144,7 +146,7 @@ export function Curve({ points, label, say, height = 170, max, now = true, class
           <clipPath id={id}>
             <path d={shape.area} />
           </clipPath>
-          {!bare && <Frame w={w} h={h} max={top} say={say} />}
+          {!bare && <Frame w={w} h={h} max={top} say={say} left={left} />}
           <Engraving id={id} top={shape.peak} h={h - foot + FOOT} />
           {limit !== undefined && limit <= top && <line x1={0} x2={w} y1={y(limit)} y2={y(limit)} className="chart-limit" />}
           <path d={shape.s} className="chart-line" />
@@ -178,11 +180,12 @@ export function Bars({ points, label, say, height = 170, max, now = false, onPic
   const h = height;
   const foot = bare ? 2 : FOOT;
   const top = max ?? topOf(points.map((p) => p.v ?? 0));
-  const each = w / Math.max(1, n);
+  const left = bare ? 0 : gutter(top, say);
+  const each = Math.max(1, w - left) / Math.max(1, n);
   const thick = Math.max(1.5, Math.min(44, each - Math.max(1.5, each * 0.22)));
-  const x = (i: number) => each * (i + 0.5);
+  const x = (i: number) => left + each * (i + 0.5);
   const y = (v: number) => h - foot - (Math.min(v, top) / top) * (h - foot - HEAD);
-  const { at, props } = useWalk({ n, label, onPick, say: (i) => `${points[i]!.at}: ${points[i]!.v === null ? "–" : say(points[i]!.v!)}${points[i]!.note ? `, ${points[i]!.note}` : ""}`, find: (f) => Math.min(n - 1, Math.max(0, Math.floor(f * n))) });
+  const { at, props } = useWalk({ n, label, onPick, say: (i) => `${points[i]!.at}: ${points[i]!.v === null ? "–" : say(points[i]!.v!)}${points[i]!.note ? `, ${points[i]!.note}` : ""}`, find: (f) => Math.min(n - 1, Math.max(0, Math.floor((f * w - left) / each))) });
   const p = at === null ? undefined : points[at];
   return (
     <div {...props} ref={box} className={`${props.className} ${className}`} style={{ height: h }}>
@@ -191,7 +194,7 @@ export function Bars({ points, label, say, height = 170, max, now = false, onPic
           <pattern id={id} width="4.600" height="4.600" patternUnits="userSpaceOnUse" patternTransform="rotate(28)">
             <path d="M0 0V4.600" stroke="rgb(var(--ivory-300))" strokeWidth="1.300" />
           </pattern>
-          {!bare && <Frame w={w} h={h} max={top} say={say} />}
+          {!bare && <Frame w={w} h={h} max={top} say={say} left={left} />}
           {points.map((q, i) => {
             if (q.v === null) return null;
             const t = Math.min(y(q.v), h - foot - (q.v > 0 ? 2 : 0.8));
@@ -266,9 +269,10 @@ export function Areas({ keys, points, label, say, height = 190, max, className =
   const h = height;
   const sum = (v: number[]) => v.reduce((a, b) => a + b, 0);
   const top = max ?? topOf(points.map((p) => sum(p.v)));
-  const x = (i: number) => (n > 1 ? (i / (n - 1)) * w : 0);
+  const left = gutter(top, say);
+  const x = (i: number) => left + (n > 1 ? (i / (n - 1)) * (w - left) : 0);
   const y = (v: number) => h - FOOT - (Math.min(v, top) / top) * (h - FOOT - HEAD);
-  const { at, props } = useWalk({ n, label, say: (i) => `${points[i]!.at}: ${keys.map((k, j) => `${k} ${say(points[i]!.v[j] ?? 0)}`).join(", ")}`, find: (f) => Math.min(n - 1, Math.max(0, Math.round(f * (n - 1)))) });
+  const { at, props } = useWalk({ n, label, say: (i) => `${points[i]!.at}: ${keys.map((k, j) => `${k} ${say(points[i]!.v[j] ?? 0)}`).join(", ")}`, find: (f) => Math.min(n - 1, Math.max(0, Math.round(((f * w - left) / Math.max(1, w - left)) * (n - 1)))) });
   const p = at === null ? undefined : points[at];
   const low = points.map(() => 0);
   return (
@@ -277,7 +281,7 @@ export function Areas({ keys, points, label, say, height = 190, max, className =
         {w > 0 && (
           <svg width={w} height={h} aria-hidden="true">
             <Cuts id={id} n={keys.length} />
-            <Frame w={w} h={h} max={top} say={say} />
+            <Frame w={w} h={h} max={top} say={say} left={left} />
             {keys.map((k, j) => {
               const under = points.map((_, i) => `${x(i).toFixed(1)} ${y(low[i]!).toFixed(1)}`);
               points.forEach((q, i) => (low[i]! += q.v[j] ?? 0));

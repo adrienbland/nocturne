@@ -67,7 +67,7 @@ export function Register({ items, months, onOpen }: { items: BudgetRecurring[]; 
                 <Shop brand={r.brand} label={r.label} size={36} />
                 <span className="min-w-0">
                   <span className="block truncate text-[15px] font-semibold text-ivory-100 group-hover:text-ivory-50">{r.label}</span>
-                  <span className={`block truncate text-[13px] ${r.late ? "text-ember-400" : "text-ivory-500"}`}>{[t(`budget.per.${r.period}`), r.nextDate && (r.late ? t("budget.expectedOn", { date: fmtDayShort(r.nextDate) }) : t("budget.nextOn", { date: fmtDayShort(r.nextDate) })), r.categoryId && name(r.categoryId)].filter(Boolean).join(", ")}</span>
+                  <span className={`block truncate text-[13px] ${r.late ? "text-ember-400" : "text-ivory-500"}`}>{[t(`budget.per.${r.period}`), r.nextDate && (r.late ? t("budget.expectedOn", { date: fmtDayShort(r.nextDate) }) : t("budget.nextOn", { date: fmtDayShort(r.nextDate) })), r.endsOn && t("budget.endsOn", { date: fmtDayShort(r.endsOn) }), r.paidBack && t("budget.paidBack"), r.categoryId && name(r.categoryId)].filter(Boolean).join(", ")}</span>
                 </span>
                 <span className="num text-right text-[15px] text-ivory-50 lg:col-start-4 lg:row-start-1">
                   {r.anyAmount && !r.manual && new Set(r.history.map((h) => h.cents)).size > 2 ? "≈ " : ""}

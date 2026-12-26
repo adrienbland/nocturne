@@ -72,7 +72,10 @@ export function Tide({ days, payday, without }: { days: BudgetForecastDay[]; pay
   const h = width < 560 ? 230 : 300;
   const pad = { t: 24, b: 30 };
   const n = days.length;
-  const x = (i: number) => (i / Math.max(1, n - 1)) * (width - 2) + 1;
+  // The amounts have their own column, as on the months.
+  const side = 54;
+  const wide = Math.max(1, width - side - 2);
+  const x = (i: number) => side + (i / Math.max(1, n - 1)) * wide + 1;
   const all = without ? [...days, ...without] : days;
   const lo = Math.min(0, ...all.map((d) => Math.min(d.likely, d.certain)));
   const hi = Math.max(10_000, ...all.map((d) => Math.max(d.likely, d.certain)));
@@ -80,7 +83,7 @@ export function Tide({ days, payday, without }: { days: BudgetForecastDay[]; pay
   const long = n > 95;
   const y = (c: number) => pad.t + (1 - (c - lo) / (hi - lo)) * (h - pad.t - pad.b);
   const say = (p: BudgetForecastDay) => `${fmtDayFull(p.date)} : ${short(p.likely)}${p.events.map((e) => `, ${e.label} ${euro(e.cents, { sign: true })}`).join("")}`;
-  const { at, props } = useWalk({ n, label: t("budget.forecast"), say: (i) => say(days[i]!), find: (f) => Math.min(n - 1, Math.max(0, Math.round(f * (n - 1)))) });
+  const { at, props } = useWalk({ n, label: t("budget.forecast"), say: (i) => say(days[i]!), find: (f) => Math.min(n - 1, Math.max(0, Math.round(((f * width - side) / wide) * (n - 1)))) });
   const d = at === null ? null : days[at]!;
   const certain = days.map((p, i) => `${i ? `H${x(i).toFixed(1)}V` : `M${x(0)} `}${y(p.certain).toFixed(1)}`).join("");
   // The usual spending slopes day after day; a known payment or the pay is a step, as on the certain line.
@@ -142,7 +145,7 @@ export function Tide({ days, payday, without }: { days: BudgetForecastDay[]; pay
             })}
             {days.map((p, i) =>
               p.date.endsWith("-01") || i === 0 ? (
-                <text key={p.date} x={x(i)} y={h - 4} textAnchor={i === 0 ? "start" : i > n - 5 ? "end" : "middle"} opacity={i > 0 && x(i) < 96 ? 0 : 1}>
+                <text key={p.date} x={x(i)} y={h - 4} textAnchor={i === 0 ? "start" : i > n - 5 ? "end" : "middle"} opacity={i > 0 && x(i) < side + 96 ? 0 : 1}>
                   {i === 0 ? t("home.today") : long ? fmtDay(p.date, { month: "short" }).replace(".", "") : fmtDayShort(p.date)}
                 </text>
               ) : null,
@@ -351,7 +354,8 @@ export function Worth({ points, name, height = 240 }: { points: BudgetReport["wo
   const pad = { t: 20, b: 26 };
   const n = points.length;
   const some = points.some((p) => p.savings !== 0);
-  const x = (i: number) => 2 + (n < 2 ? 0 : (i / (n - 1)) * (width - 10));
+  const side = 56;
+  const x = (i: number) => side + (n < 2 ? 0 : (i / (n - 1)) * (width - side - 8));
   const lo = Math.min(0, ...points.map((p) => Math.min(p.cents, p.savings)));
   const hi = Math.max(10_000, ...points.map((p) => Math.max(p.cents, p.savings)));
   const y = (c: number) => pad.t + (1 - (c - lo) / (hi - lo)) * (h - pad.t - pad.b);
@@ -359,7 +363,7 @@ export function Worth({ points, name, height = 240 }: { points: BudgetReport["wo
     n,
     label: name ?? t("budget.worth"),
     say: (i) => `${fmtMonth(points[i]!.month)} : ${short(points[i]!.cents)}${some ? `, ${t("budget.worthSavings")} ${short(points[i]!.savings)}` : ""}`,
-    find: (f) => Math.min(n - 1, Math.max(0, Math.round(f * (n - 1)))),
+    find: (f) => Math.min(n - 1, Math.max(0, Math.round(((f * width - side) / Math.max(1, width - side)) * (n - 1)))),
   });
   const p = at === null ? null : points[at]!;
   const line = (k: "cents" | "savings") => `M${points.map((q, i) => `${x(i).toFixed(1)} ${y(q[k]).toFixed(1)}`).join("L")}`;
@@ -426,11 +430,12 @@ export function Pace({ i: d }: { i: BudgetInsights }) {
   const h = 240;
   const pad = { t: 14, b: 26 };
   const hi = Math.max(10_000, ...now, ...before, ...usual);
-  const x = (k: number) => 2 + (k / (n - 1)) * (width - 8);
+  const side = 56;
+  const x = (k: number) => side + (k / (n - 1)) * (width - side - 6);
   const y = (c: number) => pad.t + (1 - c / hi) * (h - pad.t - pad.b);
   const line = (l: number[]) => `M${l.map((c, k) => `${x(k).toFixed(1)} ${y(c).toFixed(1)}`).join("L")}`;
   const say = (k: number) => `${k + 1} : ${now[k] === undefined ? "" : `${t("budget.thisMonth")} ${short(now[k]!)}, `}${usual[k] === undefined ? "" : `${t("budget.usual")} ${short(usual[k]!)}`}`;
-  const { at: k, props } = useWalk({ n, label: t("budget.pace"), say, find: (f) => Math.min(n - 1, Math.max(0, Math.round(f * (n - 1)))) });
+  const { at: k, props } = useWalk({ n, label: t("budget.pace"), say, find: (f) => Math.min(n - 1, Math.max(0, Math.round(((f * width - side) / Math.max(1, width - side)) * (n - 1)))) });
   const marks = ticks(0, hi, 3);
   const other = usual.length ? usual : before;
   const both = other.slice(0, now.length);

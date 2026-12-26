@@ -6,7 +6,7 @@ import { Icon } from "../Icon";
 import { LoadError, SectionTitle, Skeleton } from "../ui";
 import { AlreadyPaid } from "./Calendar";
 import { addMonth, euro, fmtDay, fmtMonth, linkClass, monthEnd, operationsLink, thisMonth, useAhead, useRecurring } from "./data";
-import { Shop } from "./parts";
+import { Shop, useCategoryName } from "./parts";
 import { Months } from "./vault/Drawn";
 
 const whole = (c: number) => euro(c, { round: true });
@@ -113,7 +113,29 @@ export function Ahead({ month, done }: { month: string; /** What already came in
       </dl>
       <p className="mt-4 max-w-[80ch] text-[15px] leading-relaxed text-ivory-300">{t("budget.mNote")}</p>
       <Payments m={m} now={month === thisMonth()} />
+      <Habits m={m} />
     </>
+  );
+}
+
+/** What everyday spending is made of, so that sum is not taken on trust. */
+function Habits({ m }: { m: BudgetMonthAhead }) {
+  const t = useT();
+  const { name } = useCategoryName();
+  if (!m.habits.length) return null;
+  return (
+    <div className="mt-10">
+      <h4 className="title text-[17px] text-ivory-50">{t("budget.mHabits", { amount: whole(m.everyday) })}</h4>
+      <p className="mb-2 mt-1 max-w-[80ch] text-[15px] text-ivory-300">{t("budget.mHabitsLead")}</p>
+      <ul className="gap-x-14 lg:columns-2">
+        {m.habits.map((h) => (
+          <li key={h.categoryId ?? ""} className="row flex min-h-[3rem] break-inside-avoid items-center gap-3 py-1.5 text-[16px]">
+            <span className="min-w-0 flex-1 truncate text-ivory-100">{name(h.categoryId)}</span>
+            <span className="num shrink-0 text-ivory-50">{whole(h.cents)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

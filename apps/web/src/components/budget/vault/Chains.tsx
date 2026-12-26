@@ -44,7 +44,6 @@ const RAIL = 40;
  * it; nothing is changed anywhere until it is really cancelled.
  */
 export function ChainWall({ items, off, onOff, onEdit, onCancel }: { items: BudgetRecurring[]; off: ReadonlySet<string>; onOff: (id: string) => void; onEdit: (r: BudgetRecurring) => void; onCancel: (r: BudgetRecurring) => void }) {
-  const t = useT();
   const wide = useMinWidth(768);
   const [ref, width] = useWidth<HTMLDivElement>();
   const [open, setOpen] = useState<string | null>(null);
@@ -74,7 +73,6 @@ export function ChainWall({ items, off, onOff, onEdit, onCancel }: { items: Budg
         </ul>
       </div>
       {shown && <Told key={shown.id} r={shown} x={x - (box.current?.scrollLeft ?? 0)} off={off.has(shown.id)} onOff={() => onOff(shown.id)} onEdit={() => onEdit(shown)} onCancel={() => onCancel(shown)} />}
-      <p className="mt-4 max-w-[70ch] text-[13px] leading-relaxed text-ivory-500">{t("vault.chainsHint")}</p>
     </div>
   );
 }
@@ -142,6 +140,7 @@ function Hung({ r, x, size, drop, floor, off, open, onOff, onOpen }: { r: Budget
           onClick={() => (pulled.current ? (pulled.current = false) : onOpen())}
         >
           <Weight r={r} size={size} off={off} />
+          {r.paidBack && !off && <span className="absolute inset-x-0 top-full mt-1.5 text-center text-[12px] font-medium text-sage-400">{t("budget.paidBack")}</span>}
           {warn && !off && <span className="absolute -right-0.5 top-[22%] size-3 rounded-full bg-ember-400 ring-2 ring-ink-950" aria-hidden="true" />}
         </button>
       </span>
@@ -161,7 +160,7 @@ function Told({ r, x, off, onOff, onEdit, onCancel }: { r: BudgetRecurring; x: n
         <div>
           <h3 className="title text-[21px] text-ivory-50">{r.label}</h3>
           <p className="mt-2 text-[15px] leading-relaxed text-ivory-300">
-            <span className="num font-semibold text-ivory-50">{euro(-r.cents)}</span> {t(`budget.per.${r.period}`).toLowerCase()}{r.period !== "month" && `, ${t("budget.aMonth", { amount: euro(aMonth(r)) })}`}. {r.nextDate && (r.late ? t("vault.lateOn", { date: fmtDay(r.nextDate) }) : t("vault.takenOn", { date: fmtDay(r.nextDate) }))} {r.categoryId && <span className="text-ivory-500">{name(r.categoryId)}</span>}
+            <span className="num font-semibold text-ivory-50">{euro(-r.cents)}</span> {t(`budget.per.${r.period}`).toLowerCase()}{r.period !== "month" && `, ${t("budget.aMonth", { amount: euro(aMonth(r)) })}`}. {r.nextDate && (r.late ? t("vault.lateOn", { date: fmtDay(r.nextDate) }) : t("vault.takenOn", { date: fmtDay(r.nextDate) }))} {r.endsOn && t("budget.endsOn", { date: fmtDay(r.endsOn) })} {r.categoryId && <span className="text-ivory-500">{name(r.categoryId)}</span>}
           </p>
           <div className="mt-1 text-[14px] leading-relaxed text-ember-400">
             {r.rise && <p>{t("budget.rose", { from: euro(r.rise.from), to: euro(r.rise.to), date: fmtDay(r.rise.date) })}</p>}

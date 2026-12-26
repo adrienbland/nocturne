@@ -42,10 +42,7 @@ export function Recurring() {
   const incomes = all.filter((r) => r.status !== "ignored" && r.cents > 0 && !r.endedOn);
   const passed = all.filter((r) => r.status === "ignored");
   const { year = 0, bills = 0, hourly = null, twins = [] } = q.data ?? {};
-  const main = Math.round((year || bills) / 12);
   const asked = mine.filter((r) => r.unused);
-  const less = Math.round(relief(mine, off) / 12);
-  const shown = useTally(Math.max(0, main - less));
   const toggle = (id: string) => setOff((x) => (x.has(id) ? new Set([...x].filter((y) => y !== id)) : new Set([...x, id])));
   if (q.isError) return <LoadError onRetry={() => void q.refetch()} />;
   return (
@@ -67,16 +64,18 @@ export function Recurring() {
       ) : (
         <div className="space-y-20">
           {mine.length > 0 && (
-            <section>
-              <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-3">
-                <BigMoney cents={shown} className={`text-[clamp(3.4rem,7vw,5.6rem)] ${less ? "text-sage-400" : "text-ivory-50"}`} />
-                {less > 0 && <Relief month={less} n={mine.filter((r) => off.has(r.id)).length} onClear={() => setOff(new Set())} />}
-              </div>
-              <p className="voice mb-10 mt-3 max-w-[62ch] text-[16px] text-ivory-300">
-                {t(year ? "budget.subsLine" : "budget.billsOnly")} {hourly && year ? t("budget.subsHours", { hours: hours(year / 12, hourly) }) : ""} {year > 0 && bills > 0 && t("budget.subsBills", { amount: euro(Math.round(bills / 12), { round: true }) })}
-              </p>
-              <ChainWall items={mine} off={off} onOff={toggle} onEdit={setEdit} onCancel={setCancel} />
-            </section>
+            <div className="space-y-16">
+              {[false, true].map((bill) => {
+                const items = mine.filter((r) => r.bill === bill);
+                const sum = bill ? bills : year;
+                return (
+                  items.length > 0 && (
+                    <Hanging key={String(bill)} title={t(bill ? "budget.billsTitle" : "budget.subsTitle")} items={items} month={Math.round(sum / 12)} say={!bill && hourly && year ? t("budget.subsHours", { hours: hours(year / 12, hourly) }) : ""} off={off} onClear={() => setOff((x) => new Set([...x].filter((id) => !items.some((r) => r.id === id))))} onOff={toggle} onEdit={setEdit} onCancel={setCancel} />
+                  )
+                );
+              })}
+              <p className="mt-4 max-w-[70ch] text-[14px] leading-relaxed text-ivory-400">{t("vault.chainsHint")}</p>
+            </div>
           )}
           {charged.length > 0 && (
             <section>
@@ -257,7 +256,7 @@ export function Row({ r, onEdit }: { r: BudgetRecurring; onEdit: () => void }) {
   const t = useT();
   const { name } = useCategoryName();
   const set = useBudgetAction((status: "confirmed" | "ignored") => send("PATCH", `/recurring/${r.id}`, { status }));
-  const detail = [t(`budget.per.${r.period}`), r.endedOn && t("budget.endedOn", { date: fmtDay(r.endedOn) }), r.nextDate && (r.late ? t("budget.expectedOn", { date: fmtDay(r.nextDate) }) : t("budget.nextOn", { date: fmtDay(r.nextDate) })), r.categoryId && name(r.categoryId)].filter(Boolean).join(", ");
+  const detail = [t(`budget.per.${r.period}`), r.endedOn && t("budget.endedOn", { date: fmtDay(r.endedOn) }), r.endsOn && t("budget.endsOn", { date: fmtDay(r.endsOn) }), r.nextDate && (r.late ? t("budget.expectedOn", { date: fmtDay(r.nextDate) }) : t("budget.nextOn", { date: fmtDay(r.nextDate) })), r.categoryId && name(r.categoryId)].filter(Boolean).join(", ");
   const soon = !r.endedOn && r.cents < 0 && r.status !== "ignored";
   return (
     <li className="row flex flex-wrap items-center gap-x-5 gap-y-1 py-2.5">
@@ -294,6 +293,30 @@ export function Row({ r, onEdit }: { r: BudgetRecurring; onEdit: () => void }) {
   );
 }
 
+/** Subscriptions, or bills: what they come to in a month, and under it the weights that make that sum. */
+function Hanging({ title, items, month, say, off, onClear, ...wall }: { title: string; items: BudgetRecurring[]; month: number; say: string; off: ReadonlySet<string>; onClear: () => void; onOff: (id: string) => void; onEdit: (r: BudgetRecurring) => void; onCancel: (r: BudgetRecurring) => void }) {
+  const t = useT();
+  const less = Math.round(relief(items, off) / 12);
+  const shown = useTally(Math.max(0, month - less));
+  const back = items.filter((r) => r.paidBack).reduce((n, r) => n + aMonth(r), 0);
+  return (
+    <section>
+      <SectionTitle>{title}</SectionTitle>
+      <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-3">
+        <p className="flex flex-wrap items-baseline gap-x-3">
+          <BigMoney cents={shown} className={`text-[clamp(3rem,6vw,4.6rem)] ${less ? "text-sage-400" : "text-ivory-50"}`} />
+          <span className="text-[17px] text-ivory-200">{t("budget.perMonthShort")}</span>
+        </p>
+        {less > 0 && <Relief month={less} n={items.filter((r) => off.has(r.id)).length} onClear={onClear} />}
+      </div>
+      <p className="mb-8 mt-3 max-w-[70ch] text-[16px] text-ivory-200">
+        {back > 0 && t("budget.paidBackLine", { all: euro(month + back), back: euro(back) })} {say}
+      </p>
+      <ChainWall items={items} off={off} {...wall} />
+    </section>
+  );
+}
+
 function RecurringDialog({ r, hourly, onClose, onCancel }: { r: BudgetRecurring | null; hourly: number | null; onClose: () => void; onCancel: (r: BudgetRecurring) => void }) {
   const t = useT();
   const [label, setLabel] = useState(r?.label ?? "");
@@ -306,6 +329,7 @@ function RecurringDialog({ r, hourly, onClose, onCancel }: { r: BudgetRecurring 
   const [trial, setTrial] = useState(r?.trialEnd ?? "");
   const [notice, setNotice] = useState(r?.notice ? String(r.notice) : "");
   const [bound, setBound] = useState(r?.commitUntil ?? "");
+  const [stops, setStops] = useState(r?.endsOn ?? "");
   const [contract, setContract] = useState(!!(r?.trialEnd || r?.notice || r?.commitUntil));
   const hours = useHours();
   const terms = { trialEnd: trial || null, notice: notice ? Number(notice) : null, commitUntil: bound || null };
@@ -315,8 +339,8 @@ function RecurringDialog({ r, hourly, onClose, onCancel }: { r: BudgetRecurring 
   const save = useBudgetAction(
     () =>
       r
-        ? send("PATCH", `/recurring/${r.id}`, { label: label.trim(), categoryId: category, status: "confirmed", ...(signed !== r.cents ? { cents: signed } : {}), ...(period !== r.period ? { period } : {}), ...(date !== r.nextDate && !r.endedOn ? { date } : {}), ...(remind !== (r.remind === null ? "" : String(r.remind)) ? { remind: remind === "" ? null : Number(remind) } : {}), ...(signed < 0 ? terms : {}) })
-        : send("POST", "/recurring", { label: label.trim(), cents: signed, period, date, categoryId: category, ...(remind === "" ? {} : { remind: Number(remind) }), ...(signed < 0 ? terms : {}) }),
+        ? send("PATCH", `/recurring/${r.id}`, { label: label.trim(), categoryId: category, status: "confirmed", ...(signed !== r.cents ? { cents: signed } : {}), ...(period !== r.period ? { period } : {}), ...(date !== r.nextDate && !r.endedOn ? { date } : {}), ...(remind !== (r.remind === null ? "" : String(r.remind)) ? { remind: remind === "" ? null : Number(remind) } : {}), ...(signed < 0 ? terms : {}), ...(!r.endedOn && stops !== (r.endsOn ?? "") ? { endedOn: stops || null } : {}) })
+        : send("POST", "/recurring", { label: label.trim(), cents: signed, period, date, categoryId: category, ...(remind === "" ? {} : { remind: Number(remind) }), ...(signed < 0 ? terms : {}), ...(stops ? { endedOn: stops } : {}) }),
     onClose,
   );
   const end = useBudgetAction((endedOn: string | null) => send("PATCH", `/recurring/${r!.id}`, { endedOn }), (_, v) => (toast(t(v ? "budget.endedDone" : "budget.resumed", { name: r!.label })), onClose()));
@@ -362,9 +386,14 @@ function RecurringDialog({ r, hourly, onClose, onCancel }: { r: BudgetRecurring 
         </Field>
         <Segmented label={t("budget.every")} value={period} options={PER.map((p) => [p, t(`budget.period.${p}`)] as const)} onChange={setPeriod} className="flex w-full" />
         {!r?.endedOn && (
-          <Field label={t("budget.nextDate")}>
-            <input type="date" className="field num" value={date} onChange={(e) => setDate(e.target.value)} required />
-          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={t("budget.nextDate")}>
+              <input type="date" className="field num" value={date} onChange={(e) => setDate(e.target.value)} required />
+            </Field>
+            <Field label={t("budget.stopsOn")} hint={t("common.optional")}>
+              <input type="date" className="field num" value={stops} min={date} onChange={(e) => setStops(e.target.value)} />
+            </Field>
+          </div>
         )}
         <div>
           <p className="mb-2 text-sm font-medium text-ivory-200">{t("budget.category")}</p>

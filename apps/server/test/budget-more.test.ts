@@ -5,6 +5,7 @@ import { Budget, BudgetError, receiptType } from "../src/services/budget.js";
 import type { RawRow } from "../src/services/budget-import.js";
 import { equalParts, unusual } from "../src/services/budget-insights.js";
 import { addDays, addMonth, dayOf } from "../src/services/budget-money.js";
+import { partsOf } from "../src/services/budget-recurring.js";
 import { carryOver, leftToday, reachedIn, withChanges } from "../src/services/budget-plan.js";
 import { BudgetReports, monthsBetween, periods, savingsRate } from "../src/services/budget-reports.js";
 import { ADVANCES, SharedBook } from "../src/services/budget-shared.js";
@@ -244,6 +245,38 @@ test("the months ahead: each starts where the last one ends", () => {
   assert.equal(b.monthsAhead()[1]!.everyday, pace);
   assert.equal(b.accounts()[0]!.balance, balance - 90_000);
   for (const d of ["2026-12-28", "2026-12-31", "2027-01-01"]) (clock.day = d), b.touch(), check();
+});
+test("a purchase paid in several times: what is left of it, and no habit made of it", () => {
+  assert.deepEqual(["PAYPAL *Paiement 4X 05/11", "3X 4X ONEY", "VIS 4X40", "CARTE X5034 AMAZON", "SOLDE 50 X"].map(partsOf), [4, 3, null, null, null]);
+  const { b, op } = setup("2026-12-26");
+  for (let i = 0; i < 80; i++) op(addDays("2026-10-05", i), -1_000, "Boulangerie", "groceries");
+  const pace = b.monthsAhead()[1]!.everyday;
+  // Two at once with close amounts; the second was settled early.
+  op("2026-10-07", -4_975, "Paiement 4X", "shopping");
+  op("2026-11-05", -4_975, "Paiement 4X", "shopping");
+  op("2026-11-09", -9_950, "Paiement 4X", "shopping");
+  op("2026-11-09", -10_176, "Paiement 4X", "shopping");
+  op("2026-12-07", -10_175, "Paiement 4X", "shopping");
+  const list = b.monthsAhead();
+  assert.deepEqual(list.slice(0, 4).map((m) => m.regular), [0, 10_175, 10_175, 0]);
+  assert.equal(list[1]!.items[0]!.label, "Paiement 4X (3/4)");
+  assert.equal(list[1]!.everyday, pace);
+  assert.deepEqual(list[1]!.habits, [{ categoryId: "groceries", cents: pace }]);
+  assert.deepEqual(b.recurring(), []);
+  // Enrolment comes once: it is no monthly bill.
+  op("2026-10-06", -9_000, "Inscription", "studies");
+  assert.equal(b.monthsAhead()[1]!.everyday, pace);
+});
+test("what someone refunds is not a cost, and a payment known to stop runs until then", () => {
+  const { b } = setup("2026-12-26");
+  const phone = b.saveRecurring(null, { label: "Telephone", cents: -1_499, period: "month", date: "2027-01-05", categoryId: "software" }).id;
+  b.saveRecurring(null, { label: "Musique", cents: -700, period: "month", date: "2027-01-06", categoryId: "streaming" });
+  assert.equal(b.subscriptions().year, 12 * 2_199);
+  b.saveRecurring(null, { label: "Parent", cents: 1_499, period: "month", date: "2027-01-03", categoryId: "software" });
+  assert.deepEqual([b.subscriptions().year, b.recurring().filter((r) => r.paidBack).map((r) => r.id)], [12 * 700, [phone]]);
+  const loan = b.saveRecurring(null, { label: "Achat", cents: -5_000, period: "month", date: "2027-01-10", categoryId: "loans", endedOn: "2027-03-01" });
+  assert.deepEqual([loan.endedOn, loan.endsOn, loan.bill, loan.nextDate, b.subscriptions().bills], [null, "2027-03-01", true, "2027-01-10", 60_000]);
+  assert.deepEqual(b.monthsAhead().slice(0, 4).map((m) => m.items.filter((i) => i.id === loan.id).length), [0, 1, 1, 0]);
 });
 test("a yearly payment is announced a week before, a monthly one only when asked", () => {
   const { b, id, clock, types } = subscribed("2026-12-20");

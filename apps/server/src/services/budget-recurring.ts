@@ -16,6 +16,8 @@ export interface Payment {
   /** The shop, when it is known, and what it sells. */
   brand?: string | null;
   service?: string | null;
+  /** Bought in several times: how many payments in all. */
+  parts?: number | null;
 }
 export interface Schedule {
   period: BudgetPeriod;
@@ -54,6 +56,35 @@ export function occurrences(s: Schedule, from: string, to: string): string[] {
   const out: string[] = [];
   for (let d = occurrence(s, n); d <= to; d = occurrence(s, ++n)) if (d >= from) out.push(d);
   return out;
+}
+
+/** "Paiement 4X", "3X 4X Oney": the number of payments. When it says two, the smaller: nothing is announced that may never come. */
+export function partsOf(raw: string): number | null {
+  const m = [...raw.matchAll(/(?:^|[^\w])(\d{1,2}) ?X(?![\w])/gi)].map((x) => Number(x[1])).filter((n) => n >= 2 && n <= 12);
+  return m.length ? Math.min(...m) : null;
+}
+/**
+ * What is still owed on purchases paid in several times: one payment a month, nearly the same amount.
+ * One that is ten days late was settled early: nothing more is expected.
+ */
+export function installments(payments: Payment[], today: string): { label: string; date: string; cents: number; categoryId: string | null }[] {
+  const plans: { of: number; paid: Payment[] }[] = [];
+  for (const p of payments) {
+    if (!p.parts || p.cents >= 0 || p.date > today) continue;
+    const last = (x: (typeof plans)[number]) => x.paid[x.paid.length - 1]!;
+    const gap = (x: (typeof plans)[number]) => Math.abs(last(x).cents - p.cents);
+    const fits = plans
+      .filter((x) => x.of === p.parts && x.paid.length < x.of && gap(x) <= Math.abs(p.cents) * 0.06 && daysBetween(last(x).date, p.date) >= 20 && daysBetween(last(x).date, p.date) <= 42)
+      .sort((a, b) => gap(a) - gap(b))[0];
+    if (fits) fits.paid.push(p);
+    else plans.push({ of: p.parts, paid: [p] });
+  }
+  return plans.flatMap(({ of, paid }) => {
+    const last = paid[paid.length - 1]!;
+    const s: Schedule = { period: "month", anchor: last.date, day: Number(last.date.slice(8)) };
+    if (daysBetween(occurrence(s, 1), today) > 10) return [];
+    return Array.from({ length: of - paid.length }, (_, i) => ({ label: `${last.label} (${paid.length + i + 1}/${of})`, date: occurrence(s, i + 1), cents: last.cents, categoryId: last.categoryId }));
+  });
 }
 
 /** The expected dates, each with the payment that settled it (the closest one, used once). */

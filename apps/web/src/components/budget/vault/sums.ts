@@ -49,7 +49,7 @@ export function grow(cents: number, monthly: number, percent: number, months: nu
 }
 
 /** Yearly cost of a few subscriptions taken off the wall. */
-export const relief = (items: { id: string; yearCents: number }[], off: ReadonlySet<string>) => items.reduce((n, r) => n + (off.has(r.id) ? Math.max(0, -r.yearCents) : 0), 0);
+export const relief = (items: { id: string; yearCents: number; paidBack?: boolean }[], off: ReadonlySet<string>) => items.reduce((n, r) => n + (off.has(r.id) && !r.paidBack ? Math.max(0, -r.yearCents) : 0), 0);
 
 /** Widths for things whose amounts go from 1 to 100 and must all stay readable: the square root, between two bounds. */
 export const breadth = (cents: number, most: number, low: number, high: number) => Math.round(low + (high - low) * Math.sqrt(Math.min(1, Math.max(0, cents) / Math.max(1, most))));

@@ -263,6 +263,12 @@ export interface BudgetRecurring {
   rise: { from: number; to: number; date: string } | null;
   /** Cancelled: nothing is expected from that day. */
   endedOn: string | null;
+  /** Still running, and known to stop that day: a loan, a purchase paid in several times. */
+  endsOn: string | null;
+  /** The same amount comes back each time, from someone who refunds it. */
+  paidBack: boolean;
+  /** The rent, an insurance, a loan: not something one subscribed to for pleasure. */
+  bill: boolean;
   /** A payment came although it was cancelled. */
   chargedAfter: string | null;
   /** Days of notice before the next payment: null follows the settings, 0 is never. */
@@ -297,7 +303,7 @@ export interface BudgetTwin {
 /** GET /api/budget/subscriptions: the figures around the list. */
 export interface BudgetSubscriptions {
   items: BudgetRecurring[];
-  /** Confirmed ones that take money, per year, the rent and the bills apart. */
+  /** Confirmed ones that take money, per year, the rent and the bills apart. What someone refunds is left out. */
   year: number;
   bills: number;
   /** Net pay for an hour of work, from the salary and the weekly hours; null without a salary. */
@@ -319,8 +325,9 @@ export interface BudgetMonthAhead {
   /** Still to come in and to go out on known dates, both positive. */
   income: number;
   regular: number;
-  /** Everyday spending at the usual pace. */
+  /** Everyday spending at the usual pace, and what it is made of, largest first. */
   everyday: number;
+  habits: { categoryId: string | null; cents: number }[];
   /** Likely on the current accounts on the last day, and on the leanest one. */
   end: number;
   low: { date: string; cents: number };

@@ -42,7 +42,7 @@ import { brandOf, merchantNamed, merchantOf, shopName, wordOf } from "./budget-m
 import { addDays, addMonth, centsText, dayOf, daysInMonth, euros, monthOf, norm } from "./budget-money.js";
 import { duplicates, sharedBalances, unusual } from "./budget-insights.js";
 import { carryOver, forecast, leftToday, nextPayday, payday, reachedIn, remaining, withChanges, type Due } from "./budget-plan.js";
-import { detect, expected, follow, occurrence, perYear, priceRise, settle, slack, type Payment, type Schedule } from "./budget-recurring.js";
+import { detect, expected, follow, installments, occurrence, partsOf, perYear, priceRise, settle, slack, type Payment, type Schedule } from "./budget-recurring.js";
 
 /** The money area's data: every read and write goes through here. Amounts in cents, dates as local days. */
 
@@ -163,6 +163,8 @@ const YEARLY = new Set(["insurance", "home-insurance", "taxes", "studies", "bank
 const OCCASIONS = new Set(["travel", "transit", "shopping", "groceries", "restaurants", "leisure", "gifts"]);
 /** Bills: they have to be paid, they are not a choice of the month. */
 export const BILLS = new Set(["rent", "energy", "home-insurance", "insurance", "taxes", "bank-fees", "transit", "car", "studies", "loans"]);
+/** The bills that are not a habit when they come once. */
+const FEES = new Set(["home-insurance", "insurance", "taxes", "bank-fees", "studies", "loans"]);
 /** Where asking "do you still use it?" makes sense. */
 const OPTIONAL = new Set(["streaming", "software", "sport", "games", "leisure"]);
 const TRANSFER_WORDS = /\b(DEBIT DIFFERE|PRELEVEMENT CARTE|ENCOURS CARTE|VIR|VIREMENT|VRT|TRANSFERT|EPARGNE|LIVRET|RETRAIT|DAB|VERSEMENT|ALIMENTATION|REMISE|RECHARGE|TOP UP)\b/;
@@ -863,7 +865,7 @@ export class Budget {
   /** Rules and model as they are now, for a long run. */
   private classifier() {
     const rules = this.rules();
-    const regular = this.db.prepare("SELECT label, match, amount_cents AS cents, category_id AS id FROM budget_recurring WHERE manual = 1 AND status = 'confirmed' AND ended_on IS NULL AND category_id IS NOT NULL AND match != ''").all() as { label: string; match: string; cents: number; id: string }[];
+    const regular = this.db.prepare("SELECT label, match, amount_cents AS cents, category_id AS id FROM budget_recurring WHERE manual = 1 AND status = 'confirmed' AND (ended_on IS NULL OR ended_on > ?) AND category_id IS NOT NULL AND match != ''").all(this.today()) as { label: string; match: string; cents: number; id: string }[];
     const known = { model: this.model(), own: this.own(), asked: this.asked(), listed: this.asked("registry"), kinds: this.kinds() };
     return (search: string, raw: string, cents: number): { id: string; source: "rule" | "guess"; confidence: number | null; why: BudgetWhy } | null => {
       // Added by hand, with its words and its amount: more precise than any rule on the words alone.
@@ -1423,7 +1425,7 @@ export class Budget {
       ).map(({ raw, ...p }) => {
         const brand = brandOf(raw, p.cents);
         const service = brand && (merchantOf(raw, p.cents)?.service ?? null);
-        return { ...p, key: labelKey(raw), group: brand && service ? norm(brand) : null, brand, service };
+        return { ...p, key: labelKey(raw), group: brand && service ? norm(brand) : null, brand, service, parts: partsOf(raw) };
       }),
     );
   }
@@ -1460,7 +1462,8 @@ export class Budget {
       });
       const none = { endedOn: null, remind: null, trialEnd: null, notice: null, commitUntil: null, usedOn: null, early: false };
       const found = new Set<string>();
-      for (const d of detect(all, today)) {
+      // A purchase paid in several times comes back for a few months: it is no subscription.
+      for (const d of detect(all.filter((p) => !p.parts), today)) {
         if (d.categoryId === "cash") continue; // Taking out 60 € four times a year is a habit, not a subscription.
         // Presents each December and the train each July neither: a shop that sells no subscription, once a year.
         const last = d.payments[d.payments.length - 1]!;
@@ -1484,12 +1487,22 @@ export class Budget {
         const period: BudgetPeriod = yearly ? "year" : "month";
         out.push(this.rec({ id: autoId(last.cents, key, true), label: last.label, match: key, cents: last.cents, anyAmount: true, categoryId: last.categoryId, status: "detected", manual: false, ...none, trialEnd: trial ? addDays(last.date, 30) : null, early: true }, { period, anchor: last.date, day: Number(last.date.slice(8)) }, ps, ""));
       }
+      // A parent who sends the price of the phone each month: same amount, same category, the other way.
+      const on = out.filter((r) => r.dto.status === "confirmed" && !r.dto.endedOn);
+      const back = on.filter((r) => r.dto.cents > 0);
+      for (const r of on.filter((r) => r.dto.cents < 0)) {
+        const i = back.findIndex((x) => x.dto.cents === -r.dto.cents && x.dto.period === r.dto.period && x.dto.categoryId === r.dto.categoryId);
+        if (i >= 0) (back.splice(i, 1), (r.dto.paidBack = true));
+      }
       return out;
     });
   }
   private rec(b: Pick<BudgetRecurring, "id" | "label" | "match" | "cents" | "anyAmount" | "categoryId" | "status" | "manual" | "endedOn" | "remind" | "trialEnd" | "notice" | "commitUntil" | "usedOn" | "early">, schedule: Schedule, payments: Payment[], from: string, settled = ""): Rec {
-    const rec: Rec = { schedule, payments, from, until: b.endedOn, settled, dto: null as never };
     const today = this.today();
+    const rec: Rec = { schedule, payments, from, until: b.endedOn, settled, dto: null as never };
+    // An end that is still ahead: it runs until then.
+    const endsOn = b.endedOn && b.endedOn > today ? b.endedOn : null;
+    if (endsOn) b = { ...b, endedOn: null };
     const next = this.dueDates(rec, occurrenceEnd(schedule, today))[0] ?? null;
     const past = payments.filter((p) => p.date <= today);
     const rise = priceRise(past);
@@ -1500,6 +1513,9 @@ export class Budget {
     const asked = b.usedOn ?? since;
     rec.dto = {
       ...b,
+      endsOn,
+      paidBack: false,
+      bill: BILLS.has(b.categoryId ?? ""),
       period: schedule.period,
       anchor: schedule.anchor,
       day: schedule.day,
@@ -1542,8 +1558,8 @@ export class Budget {
   subscriptions(): BudgetSubscriptions {
     const items = this.recurring();
     const on = items.filter((r) => r.status === "confirmed" && r.cents < 0 && !r.endedOn);
-    const sum = (l: BudgetRecurring[]) => -l.reduce((n, r) => n + r.yearCents, 0);
-    const bill = (r: BudgetRecurring) => BILLS.has(r.categoryId ?? "");
+    const sum = (l: BudgetRecurring[]) => -l.reduce((n, r) => n + (r.paidBack ? 0 : r.yearCents), 0);
+    const bill = (r: BudgetRecurring) => r.bill;
     const same = new Map<string, BudgetRecurring[]>();
     for (const r of on) {
       // The same shop twice, or two shops for the same thing. A store sells many things.
@@ -1552,7 +1568,7 @@ export class Budget {
     }
     const month = monthOf(this.today());
     const paid = new Map<string, number>();
-    const free = new Set(on.concat(items.filter((r) => r.status === "confirmed" && r.endedOn)).filter((r) => !bill(r)).map((r) => r.id));
+    const free = new Set(on.concat(items.filter((r) => r.status === "confirmed" && r.endedOn)).filter((r) => !bill(r) && !r.paidBack).map((r) => r.id));
     const cents = new Map(this.payments().map((p) => [p.id, p.cents]));
     for (const r of this.recs()) if (free.has(r.dto.id)) for (const p of r.payments) paid.set(monthOf(p.date), (paid.get(monthOf(p.date)) ?? 0) - (cents.get(p.id) ?? 0));
     return {
@@ -1679,6 +1695,9 @@ export class Budget {
           .prepare(`SELECT date, amount_cents AS cents, label FROM budget_ops WHERE deleted_at IS NULL AND date > ? AND date <= ? AND account_id IN (${marks(current.length)}) ORDER BY date`)
           .all(today, horizon, ...current.map((a) => a.id)) as { date: string; cents: number; label: string }[])
       : [];
+    // What is left of the purchases paid in several times; the bank is late more often than they are.
+    for (const p of installments(this.payments(), today)) if (p.date <= horizon) planned.push({ date: p.date > today ? p.date : addDays(today, 1), cents: p.cents, label: p.label });
+    planned.sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0));
     const salary = this.salary();
     const dues = (r: Rec): Due[] => this.dueDates(r, horizon).map((date) => ({ id: r.dto.id, label: r.dto.label, date, cents: r.dto.cents, categoryId: r.dto.categoryId }));
     const confirmed = this.recs().filter((r) => r.dto.status === "confirmed");
@@ -1751,6 +1770,7 @@ export class Budget {
       const a = this.ahead(Math.max(days, 62));
       const line = forecast({ ...a, days });
       let start = a.balance;
+      const usual = this.habits();
       return Array.from({ length: 12 }, (_, i) => {
         const month = addMonth(now, i);
         const mine = line.filter((d) => monthOf(d.date) === month);
@@ -1764,11 +1784,13 @@ export class Budget {
         // On the last day, what is due today only shows on the line tomorrow.
         const end = mine.length > 1 || i ? mine[mine.length - 1]!.likely : start + income - regular;
         const low = mine.reduce((x, d) => (d.likely < x.likely ? d : x));
+        const everyday = start + income - regular - end;
         const out: BudgetMonthAhead = {
           month,
           income,
           regular,
-          everyday: start + income - regular - end,
+          everyday,
+          habits: usual.map((u) => ({ categoryId: u.categoryId, cents: Math.round(u.share * everyday) })).filter((u) => u.cents >= 100),
           end,
           low: low.likely <= end ? { date: low.date, cents: low.likely } : { date: dayOf(month, 31), cents: end },
           items: [
@@ -1807,7 +1829,9 @@ export class Budget {
     const today = this.today();
     const first = (this.db.prepare("SELECT MIN(date) AS d FROM budget_ops WHERE deleted_at IS NULL").get() as { d: string | null }).d;
     const days = first ? Math.min(90, daysBetween(first, today)) : 0;
-    const skip = new Set(confirmed.flatMap((r) => r.payments.map((p) => p.id)));
+    const all = this.payments();
+    // Neither a subscription, nor a purchase paid in several times: those have their own dates.
+    const skip = new Set([...confirmed.flatMap((r) => r.payments.map((p) => p.id)), ...all.filter((p) => p.parts).map((p) => p.id)]);
     const rows = (
       this.db
         .prepare("SELECT l.op_id AS id, l.date, l.category_id AS category, -l.amount_cents AS cents FROM budget_lines l JOIN budget_accounts a ON a.id = l.account_id WHERE a.kind = 'current' AND l.neutral = 0 AND l.flow = 'expense' AND l.date > ? AND l.date <= ?")
@@ -1820,9 +1844,24 @@ export class Budget {
       if (k < weeks.length) weeks[k]! += r.cents;
     }
     const usual = weeks.sort((a, b) => a - b)[Math.floor(weeks.length / 2)]!;
-    // One purchase dearer than a whole usual week. Never a bill, nor what comes back by itself.
     const back = new Set(this.recs().flatMap((r) => r.payments.map((p) => p.id)));
-    return { days, rows: rows.filter((r) => r.cents <= Math.max(10_000, usual) || back.has(r.id) || BILLS.has(r.category ?? "")) };
+    // Enrolment, the fee of a loan: a bill paid once does not come back next month. Fuel and tickets are no such bills.
+    const times = new Map<string, number>();
+    const who = new Map(all.map((p) => [p.id, `${p.key} ${p.categoryId}`]));
+    for (const k of who.values()) times.set(k, (times.get(k) ?? 0) + 1);
+    const once = (r: { id: string; category: string | null }) => FEES.has(r.category ?? "") && times.get(who.get(r.id) ?? "") === 1;
+    // One purchase dearer than a whole usual week. Never a bill, nor what comes back by itself.
+    return { days, rows: rows.filter((r) => back.has(r.id) || (!once(r) && (r.cents <= Math.max(10_000, usual) || BILLS.has(r.category ?? "")))) };
+  }
+  /** What everyday spending is made of, in shares: the envelopes at their amount, the rest at its usual pace. */
+  private habits(): { categoryId: string | null; share: number }[] {
+    const { days, rows } = this.everyday(this.recs().filter((r) => r.dto.status === "confirmed"));
+    const by = new Map<string | null, number>(this.envelopesOf(monthOf(this.today())).map((e) => [e.categoryId, e.amount]));
+    const env = new Set(by.keys());
+    if (days >= 14) for (const r of rows) if (!env.has(r.category)) by.set(r.category, (by.get(r.category) ?? 0) + (r.cents * 30) / days);
+    const list = [...by].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+    const total = list.reduce((n, [, c]) => n + c, 0);
+    return list.map(([categoryId, n]) => ({ categoryId, share: n / total }));
   }
   /** That spending outside envelopes, brought to 90 days. */
   private usual90(confirmed: Rec[]): number {
