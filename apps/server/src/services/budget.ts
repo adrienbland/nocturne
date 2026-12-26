@@ -153,7 +153,7 @@ export interface IngestOptions {
 }
 
 const SETTINGS_KEY = "budget.settings";
-const DEFAULTS: SavedSettings = { payday: null, weekend: "before", lowBalance: 10_000, alertEnvelope: true, envelopeWarn: 85, alertRise: true, alertUnusual: true, renewalDays: 7, staleDays: 21, weekHours: 35 };
+const DEFAULTS: SavedSettings = { payday: null, weekend: "before", lowBalance: 10_000, alertEnvelope: true, envelopeWarn: 85, alertRise: true, alertUnusual: true, renewalDays: 7, staleDays: 21, weekHours: 35, leftOut: [] };
 /** Services one pays by subscription: a single payment is enough to propose it. */
 const SUBSCRIPTIONS = new Set(["music", "video", "books", "news", "cloud", "ai", "vpn", "passwords", "languages", "gym", "sports-app", "cinema", "mobile", "internet", "energy", "insurance", "health-insurance", "home-insurance", "creative", "office", "gaming", "dating", "donation", "courses"]);
 /** Two of these do the same job; two video services do not show the same films. */
@@ -1790,7 +1790,7 @@ export class Budget {
           income,
           regular,
           everyday,
-          habits: usual.map((u) => ({ categoryId: u.categoryId, cents: Math.round(u.share * everyday) })).filter((u) => u.cents >= 100),
+          habits: usual.map((u) => ({ categoryId: u.categoryId, cents: Math.round(u.share * everyday), envelope: u.envelope })).filter((u) => u.cents >= 100),
           end,
           low: low.likely <= end ? { date: low.date, cents: low.likely } : { date: dayOf(month, 31), cents: end },
           items: [
@@ -1832,11 +1832,12 @@ export class Budget {
     const all = this.payments();
     // Neither a subscription, nor a purchase paid in several times: those have their own dates.
     const skip = new Set([...confirmed.flatMap((r) => r.payments.map((p) => p.id)), ...all.filter((p) => p.parts).map((p) => p.id)]);
+    const out = new Set(this.savedSettings().leftOut);
     const rows = (
       this.db
         .prepare("SELECT l.op_id AS id, l.date, l.category_id AS category, -l.amount_cents AS cents FROM budget_lines l JOIN budget_accounts a ON a.id = l.account_id WHERE a.kind = 'current' AND l.neutral = 0 AND l.flow = 'expense' AND l.date > ? AND l.date <= ?")
         .all(addDays(today, -Math.max(days, 1)), today) as { id: string; date: string; category: string | null; cents: number }[]
-    ).filter((r) => !skip.has(r.id));
+    ).filter((r) => !skip.has(r.id) && !out.has(r.category ?? ""));
     const weeks = Array<number>(Math.floor(days / 7)).fill(0);
     if (weeks.length < 4) return { days, rows };
     for (const r of rows) {
@@ -1854,14 +1855,14 @@ export class Budget {
     return { days, rows: rows.filter((r) => back.has(r.id) || (!once(r) && (r.cents <= Math.max(10_000, usual) || BILLS.has(r.category ?? "")))) };
   }
   /** What everyday spending is made of, in shares: the envelopes at their amount, the rest at its usual pace. */
-  private habits(): { categoryId: string | null; share: number }[] {
+  private habits(): { categoryId: string | null; share: number; envelope: boolean }[] {
     const { days, rows } = this.everyday(this.recs().filter((r) => r.dto.status === "confirmed"));
     const by = new Map<string | null, number>(this.envelopesOf(monthOf(this.today())).map((e) => [e.categoryId, e.amount]));
     const env = new Set(by.keys());
     if (days >= 14) for (const r of rows) if (!env.has(r.category)) by.set(r.category, (by.get(r.category) ?? 0) + (r.cents * 30) / days);
     const list = [...by].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
     const total = list.reduce((n, [, c]) => n + c, 0);
-    return list.map(([categoryId, n]) => ({ categoryId, share: n / total }));
+    return list.map(([categoryId, n]) => ({ categoryId, share: n / total, envelope: env.has(categoryId) }));
   }
   /** That spending outside envelopes, brought to 90 days. */
   private usual90(confirmed: Rec[]): number {

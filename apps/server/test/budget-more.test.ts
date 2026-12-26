@@ -261,8 +261,13 @@ test("a purchase paid in several times: what is left of it, and no habit made of
   assert.deepEqual(list.slice(0, 4).map((m) => m.regular), [0, 10_175, 10_175, 0]);
   assert.equal(list[1]!.items[0]!.label, "Paiement 4X (3/4)");
   assert.equal(list[1]!.everyday, pace);
-  assert.deepEqual(list[1]!.habits, [{ categoryId: "groceries", cents: pace }]);
+  assert.deepEqual(list[1]!.habits, [{ categoryId: "groceries", cents: pace, envelope: false }]);
   assert.deepEqual(b.recurring(), []);
+  // Fuel that somebody refunds is left out when asked, and comes back when asked.
+  for (let i = 0; i < 8; i++) op(addDays("2026-10-06", i * 9), -5_000, "Station", "car");
+  assert.ok(b.monthsAhead()[1]!.everyday > pace);
+  b.saveSettings({ leftOut: ["car"] });
+  assert.equal(b.monthsAhead()[1]!.everyday, pace);
   // Enrolment comes once: it is no monthly bill.
   op("2026-10-06", -9_000, "Inscription", "studies");
   assert.equal(b.monthsAhead()[1]!.everyday, pace);

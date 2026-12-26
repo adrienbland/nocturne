@@ -126,7 +126,7 @@ export function registerBudgetRoutes(hub: Hub) {
   app.get(url("/settings"), read(() => budget.settings()));
   app.put(
     url("/settings"),
-    { schema: { body: object({ payday: orNull({ type: "integer", minimum: 1, maximum: 31 }), weekend: { type: "string", enum: ["none", "before", "after"] }, lowBalance: orNull(cents), weekHours: { type: "integer", minimum: 1, maximum: 60 }, alertEnvelope: bool, envelopeWarn: orNull({ type: "integer", minimum: 50, maximum: 99 }), alertRise: bool, alertUnusual: bool, renewalDays: orNull({ type: "integer", minimum: 1, maximum: 60 }), staleDays: orNull({ type: "integer", minimum: 3, maximum: 120 }) }) } },
+    { schema: { body: object({ payday: orNull({ type: "integer", minimum: 1, maximum: 31 }), weekend: { type: "string", enum: ["none", "before", "after"] }, lowBalance: orNull(cents), weekHours: { type: "integer", minimum: 1, maximum: 60 }, alertEnvelope: bool, envelopeWarn: orNull({ type: "integer", minimum: 50, maximum: 99 }), alertRise: bool, alertUnusual: bool, renewalDays: orNull({ type: "integer", minimum: 1, maximum: 60 }), staleDays: orNull({ type: "integer", minimum: 3, maximum: 120 }), leftOut: { type: "array", maxItems: 100, uniqueItems: true, items: id } }) } },
     act((req: B<Partial<Omit<BudgetSettings, "detectedPayday">>>) => budget.saveSettings(req.body)),
   );
 

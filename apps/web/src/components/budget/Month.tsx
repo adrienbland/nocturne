@@ -5,7 +5,7 @@ import { useT } from "../../i18n";
 import { Icon } from "../Icon";
 import { LoadError, SectionTitle, Skeleton } from "../ui";
 import { AlreadyPaid } from "./Calendar";
-import { addMonth, euro, fmtDay, fmtMonth, linkClass, monthEnd, operationsLink, thisMonth, useAhead, useRecurring } from "./data";
+import { addMonth, euro, fmtDay, fmtMonth, linkClass, monthEnd, operationsLink, send, thisMonth, useAhead, useBudgetAction, useRecurring, useSettings } from "./data";
 import { Shop, useCategoryName } from "./parts";
 import { Months } from "./vault/Drawn";
 
@@ -122,7 +122,9 @@ export function Ahead({ month, done }: { month: string; /** What already came in
 function Habits({ m }: { m: BudgetMonthAhead }) {
   const t = useT();
   const { name } = useCategoryName();
-  if (!m.habits.length) return null;
+  const out = useSettings().data?.leftOut ?? [];
+  const set = useBudgetAction((leftOut: string[]) => send("PUT", "/settings", { leftOut }));
+  if (!m.habits.length && !out.length) return null;
   return (
     <div className="mt-10">
       <h4 className="title text-[17px] text-ivory-50">{t("budget.mHabits", { amount: whole(m.everyday) })}</h4>
@@ -131,10 +133,28 @@ function Habits({ m }: { m: BudgetMonthAhead }) {
         {m.habits.map((h) => (
           <li key={h.categoryId ?? ""} className="row flex min-h-[3rem] break-inside-avoid items-center gap-3 py-1.5 text-[16px]">
             <span className="min-w-0 flex-1 truncate text-ivory-100">{name(h.categoryId)}</span>
-            <span className="num shrink-0 text-ivory-50">{whole(h.cents)}</span>
+            {h.categoryId && !h.envelope && (
+              <button className="pill-ghost text-ivory-400" disabled={set.isPending} onClick={() => set.mutate([...out, h.categoryId!])} aria-label={`${t("budget.mLeave")} : ${name(h.categoryId)}`}>
+                {t("budget.mLeave")}
+              </button>
+            )}
+            <span className="num w-14 shrink-0 text-right text-ivory-50">{whole(h.cents)}</span>
           </li>
         ))}
       </ul>
+      {out.length > 0 && (
+        <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[15px] text-ivory-300">
+          {t("budget.mLeft")}
+          {out.map((id) => (
+            <span key={id} className="inline-flex items-center gap-2">
+              <span className="text-ivory-100">{name(id)}</span>
+              <button className={linkClass} disabled={set.isPending} onClick={() => set.mutate(out.filter((x) => x !== id))} aria-label={`${t("budget.mCount")} : ${name(id)}`}>
+                {t("budget.mCount")}
+              </button>
+            </span>
+          ))}
+        </p>
+      )}
     </div>
   );
 }

@@ -327,7 +327,7 @@ export interface BudgetMonthAhead {
   regular: number;
   /** Everyday spending at the usual pace, and what it is made of, largest first. */
   everyday: number;
-  habits: { categoryId: string | null; cents: number }[];
+  habits: { categoryId: string | null; cents: number; /** From an envelope, not from the last weeks. */ envelope: boolean }[];
   /** Likely on the current accounts on the last day, and on the leanest one. */
   end: number;
   low: { date: string; cents: number };
@@ -430,6 +430,8 @@ export interface BudgetSettings {
   staleDays: number | null;
   /** Hours of work in a week, to say a price in hours. */
   weekHours: number;
+  /** Categories kept out of the everyday spending to come: somebody pays it back. */
+  leftOut: string[];
   /** The day found from the salary, when there is one. */
   detectedPayday: number | null;
 }
