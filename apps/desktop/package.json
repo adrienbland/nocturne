@@ -1,7 +1,7 @@
 {
   "name": "desktop",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Nocturne for Windows: a small native shell around your Nocturne server (tray, notifications, auto-update).",
   "scripts": {
     "tauri": "tauri",
