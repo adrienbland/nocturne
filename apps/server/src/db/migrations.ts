@@ -393,6 +393,20 @@ export const MIGRATIONS: readonly string[] = [
   BUDGET_REGISTRY_SCHEMA,
   // Budget, sixth step: a payment said to be already made.
   BUDGET_SETTLED_SCHEMA,
+  // Passkeys: Face ID, a fingerprint or Windows Hello instead of the password and its code.
+  `
+  CREATE TABLE passkeys (
+    id TEXT PRIMARY KEY,
+    public_key BLOB NOT NULL,
+    counter INTEGER NOT NULL,
+    transports TEXT NOT NULL,
+    rp_id TEXT NOT NULL,
+    origin TEXT NOT NULL,
+    name TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    used_at TEXT
+  );
+  `,
 ];
 
 export function migrate(db: Database.Database): void {

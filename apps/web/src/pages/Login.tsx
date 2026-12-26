@@ -1,7 +1,9 @@
-import { useLayoutEffect, useState } from "react";
+import type { PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/browser";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Threshold } from "../components/realm/moon/Threshold";
 import { useT } from "../i18n";
 import { api, ApiError } from "../lib/api";
+import { askPasskey, faceName, passkeyHere, passkeyOptions, passkeysSupported } from "../lib/passkey";
 import { setSky } from "../lib/sky";
 
 export function Login({ onSuccess }: { onSuccess: () => void }) {
@@ -17,6 +19,39 @@ export function Login({ onSuccess }: { onSuccess: () => void }) {
 
   // The light stands right behind the moon.
   useLayoutEffect(() => setSky(0.55), []);
+
+  // Face ID and the like. The options are asked ahead: the browser wants its window to follow the tap at once.
+  const [face, setFace] = useState<PublicKeyCredentialRequestOptionsJSON | null>(null);
+  const prepare = useCallback(() => (passkeysSupported() ? passkeyOptions().then((o) => (setFace(o), o), () => null) : Promise.resolve(null)), []);
+  const enter = useCallback(
+    async (options: PublicKeyCredentialRequestOptionsJSON) => {
+      setBusy(true);
+      setError(null);
+      try {
+        if (await askPasskey("login", options)) return setOpen(true);
+      } catch (err) {
+        setTried((n) => n + 1);
+        setError(t(err instanceof ApiError ? (err.status === 429 ? "auth.tooMany" : "auth.faceWrong") : "auth.offline"));
+      } finally {
+        setBusy(false);
+      }
+      // Each challenge serves once.
+      void prepare();
+    },
+    [prepare, t],
+  );
+  // On a device that has its key, asked at once.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current) return;
+    asked.current = true;
+    void prepare().then((o) => o && passkeyHere() && void enter(o));
+  }, [prepare, enter]);
+  // They last five minutes; a page left open gets new ones.
+  useEffect(() => {
+    const id = setInterval(() => void prepare(), 4 * 60_000);
+    return () => clearInterval(id);
+  }, [prepare]);
 
   return (
     <Threshold open={open} tried={tried} level={needCode ? 0.5 + Math.min(1, code.replace(/\D/g, "").length / 6) / 2 : Math.min(1, password.length / 16) * 0.5} onIn={onSuccess}>
@@ -105,6 +140,11 @@ export function Login({ onSuccess }: { onSuccess: () => void }) {
           <button className="pill-red h-12 w-full text-base" disabled={busy || open || !password || (needCode && !code)}>
             {t("auth.submit")}
           </button>
+          {face && !needCode && (
+            <button type="button" className="pill-line h-12 w-full text-base" disabled={busy || open} onClick={() => void enter(face)}>
+              {t("auth.face", { name: faceName(t("auth.fingerprint")) })}
+            </button>
+          )}
         </form>
       </main>
     </Threshold>

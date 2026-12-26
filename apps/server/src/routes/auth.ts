@@ -1,10 +1,12 @@
 import type Database from "better-sqlite3";
-import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { createHash, randomBytes } from "node:crypto";
 import type { AppConfig } from "../config.js";
 import { isInner } from "../lib/inner.js";
 import { verifyPassword } from "../lib/password.js";
+import { Passkeys } from "../services/passkeys.js";
 import { TwoFactor } from "../services/totp.js";
+import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 
 /**
  * Single-user auth. Login with the password whose hash is in AUTH_PASSWORD_HASH;
@@ -42,7 +44,7 @@ export function isAdmin(db: Database.Database, config: AppConfig, req: FastifyRe
 const SESSION_DAYS = 30;
 const MAX_FAILURES = 5;
 const FAILURE_WINDOW_MS = 15 * 60_000;
-const PUBLIC_ROUTES = new Set(["/api/health", "/api/auth/login"]);
+const PUBLIC_ROUTES = new Set(["/api/health", "/api/auth/login", "/api/auth/passkey/options", "/api/auth/passkey/login"]);
 /** /api/v1 checks its own keys (routes/v1.ts); /api/public holds what is shared by a secret link. */
 const OWN_AUTH = ["/api/v1/", "/api/public/"];
 
@@ -76,6 +78,7 @@ export function readToken(req: FastifyRequest): string | undefined {
 export function registerAuth(app: FastifyInstance, config: AppConfig, db: Database.Database) {
   const failures = new Map<string, { count: number; since: number }>();
   const twoFactor = new TwoFactor(db, config.dataDir);
+  const passkeys = new Passkeys(db);
   const fail = (ip: string, now: number) => {
     const f = failures.get(ip);
     const fresh = !f || now - f.since >= FAILURE_WINDOW_MS;
@@ -104,6 +107,22 @@ export function registerAuth(app: FastifyInstance, config: AppConfig, db: Databa
     if (!path.startsWith("/api") || PUBLIC_ROUTES.has(path) || OWN_AUTH.some((p) => path.startsWith(p)) || config.authDisabled || isInner(req)) return;
     if (!isValidSession(readToken(req))) return reply.code(401).send({ error: "Authentication required." });
   });
+
+  /** A new session: its cookie, and its token for the apps. `elevated`: until when the admin mode is open. */
+  const openSession = (req: FastifyRequest, reply: FastifyReply, elevated: string | null) => {
+    const now = Date.now();
+    const token = randomBytes(32).toString("base64url");
+    const expiresAt = new Date(now + SESSION_DAYS * 86_400_000).toISOString();
+    db.prepare("DELETE FROM sessions WHERE expires_at <= ?").run(new Date(now).toISOString());
+    db.prepare("INSERT INTO sessions (token_hash, expires_at, user_agent, elevated_until) VALUES (?, ?, ?, ?)").run(
+      sha256(token),
+      expiresAt,
+      (req.headers["user-agent"] ?? "").slice(0, 200),
+      elevated,
+    );
+    reply.header("Set-Cookie", `${SESSION_COOKIE}=${token}; ${cookieAttrs(SESSION_DAYS * 86_400)}`);
+    return { token, expiresAt };
+  };
 
   app.post<{ Body: { password: string; code?: string } }>(
     "/api/auth/login",
@@ -141,21 +160,82 @@ export function registerAuth(app: FastifyInstance, config: AppConfig, db: Databa
         audit(db, req.ip, "admin.open", "login");
       }
       failures.delete(req.ip);
-
-      const token = randomBytes(32).toString("base64url");
-      const expiresAt = new Date(now + SESSION_DAYS * 86_400_000).toISOString();
-      db.prepare("DELETE FROM sessions WHERE expires_at <= ?").run(new Date(now).toISOString());
-      db.prepare("INSERT INTO sessions (token_hash, expires_at, user_agent, elevated_until) VALUES (?, ?, ?, ?)").run(
-        sha256(token),
-        expiresAt,
-        (req.headers["user-agent"] ?? "").slice(0, 200),
-        elevated,
-      );
-
-      reply.header("Set-Cookie", `${SESSION_COOKIE}=${token}; ${cookieAttrs(SESSION_DAYS * 86_400)}`);
-      return { token, expiresAt };
+      return openSession(req, reply, elevated);
     },
   );
+
+  /* ── Passkeys: the device recognises its owner, so one gesture stands for the password and the code ── */
+
+  const PASSKEY = {
+    body: { type: "object", required: ["response"], properties: { response: { type: "object", required: ["id"], properties: { id: { type: "string", maxLength: 1400 } } }, name: { type: "string", maxLength: 60 } } },
+  } as const;
+  /** Checks what the device answered; counts a miss like a wrong password. */
+  const recognised = async (req: FastifyRequest<{ Body: { response: AuthenticationResponseJSON } }>, reply: FastifyReply) => {
+    const now = Date.now();
+    if (locked(req.ip, now)) return (reply.code(429).send(LOCKED), null);
+    const name = await passkeys.check(req.body.response);
+    if (name === null) {
+      fail(req.ip, now);
+      req.log.warn({ ip: req.ip }, "failed passkey");
+      // Not a 401: the app would take it for a session that ended.
+      reply.code(400).send({ error: "Passkey refused." });
+      return null;
+    }
+    failures.delete(req.ip);
+    return { name, until: new Date(now + adminMs(db)).toISOString() };
+  };
+
+  app.post("/api/auth/passkey/options", async (req) => ({ options: await passkeys.startLogin(req.hostname) }));
+
+  app.post<{ Body: { response: AuthenticationResponseJSON } }>("/api/auth/passkey/login", { schema: PASSKEY }, async (req, reply) => {
+    const ok = await recognised(req, reply);
+    if (!ok) return reply;
+    audit(db, req.ip, "admin.open", `passkey: ${ok.name}`);
+    return openSession(req, reply, ok.until);
+  });
+
+  app.post<{ Body: { response: AuthenticationResponseJSON } }>("/api/auth/passkey/admin", { schema: PASSKEY }, async (req, reply) => {
+    const ok = await recognised(req, reply);
+    if (!ok) return reply;
+    db.prepare("UPDATE sessions SET elevated_until = ? WHERE token_hash = ?").run(ok.until, sha256(readToken(req) ?? ""));
+    audit(db, req.ip, "admin.open", `passkey: ${ok.name}`);
+    return { until: ok.until };
+  });
+
+  app.get("/api/auth/passkeys", async (req) => ({ possible: Passkeys.possible(req.hostname), host: req.hostname, keys: passkeys.list() }));
+
+  /** A new key opens everything: only from inside the admin mode, on the page's own address. */
+  const mayAdd = (req: FastifyRequest, reply: FastifyReply): string | null => {
+    if (!isAdmin(db, config, req)) return (reply.code(403).send({ error: "Admin mode is closed.", needsAdmin: true }), null);
+    const origin = req.headers.origin ?? "";
+    const url = URL.canParse(origin) ? new URL(origin) : null;
+    if (!url || url.hostname !== req.hostname || !Passkeys.possible(url.hostname) || (url.protocol !== "https:" && url.hostname !== "localhost"))
+      return (reply.code(400).send({ error: "Passkeys need the https address." }), null);
+    return url.origin;
+  };
+  const who = (req: FastifyRequest) => sha256(readToken(req) ?? "none");
+
+  app.post("/api/auth/passkeys/options", async (req, reply) => {
+    const origin = mayAdd(req, reply);
+    if (!origin) return reply;
+    return passkeys.startAdding(new URL(origin).hostname, who(req));
+  });
+
+  app.post<{ Body: { response: RegistrationResponseJSON; name?: string } }>("/api/auth/passkeys", { schema: PASSKEY }, async (req, reply) => {
+    const origin = mayAdd(req, reply);
+    if (!origin) return reply;
+    const name = req.body.name?.trim() || "Passkey";
+    if (!(await passkeys.add(req.body.response, origin, who(req), name))) return reply.code(400).send({ error: "Passkey refused." });
+    audit(db, req.ip, "passkey.add", name);
+    return reply.code(201).send({ keys: passkeys.list() });
+  });
+
+  app.delete<{ Params: { id: string } }>("/api/auth/passkeys/:id", async (req, reply) => {
+    if (!isAdmin(db, config, req)) return reply.code(403).send({ error: "Admin mode is closed.", needsAdmin: true });
+    if (!passkeys.remove(req.params.id)) return reply.code(404).send({ error: "Not found." });
+    audit(db, req.ip, "passkey.remove");
+    return { keys: passkeys.list() };
+  });
 
   app.post("/api/auth/logout", async (req, reply) => {
     const token = readToken(req);

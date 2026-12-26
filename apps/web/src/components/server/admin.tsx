@@ -4,6 +4,7 @@ import { Link } from "wouter";
 import { useT } from "../../i18n";
 import { api, ApiError } from "../../lib/api";
 import { Empty } from "../ui";
+import { askPasskey, faceName, passkeyHere, passkeysSupported } from "../../lib/passkey";
 import { lng } from "./engine/lng";
 
 /** The admin mode: a fresh two-step code opens the sensitive tools for the chosen time, 12 hours by default. */
@@ -44,6 +45,12 @@ export function AdminBar({ tucked = false }: { tucked?: boolean }) {
   const open = useMutation({
     mutationFn: () => api<{ until: string }>("/api/auth/admin", { body: { code } }),
     onSuccess: () => (setCode(""), setAsking(false), void qc.invalidateQueries({ queryKey: ["admin"] })),
+  });
+  // Face ID and the like, on a device that already has its key
+  const face = useMutation({
+    mutationFn: () => askPasskey("admin"),
+    onSuccess: (ok) => (ok ? void qc.invalidateQueries({ queryKey: ["admin"] }) : setAsking(true)),
+    onError: () => setAsking(true),
   });
   const close = useMutation({
     mutationFn: () => api("/api/auth/admin", { method: "DELETE" }),
@@ -110,8 +117,8 @@ export function AdminBar({ tucked = false }: { tucked?: boolean }) {
       ) : (
         <>
           <span className="min-w-0 flex-1 basis-60 text-ivory-300">{t("admin.closed")}</span>
-          <button className="pill-red ml-auto min-h-10" onClick={() => setAsking(true)}>
-            {t("admin.openBtn")}
+          <button className="pill-red ml-auto min-h-10" disabled={face.isPending} onClick={() => (passkeysSupported() && passkeyHere() ? face.mutate() : setAsking(true))}>
+            {passkeysSupported() && passkeyHere() ? t("auth.faceOpen", { name: faceName(t("auth.fingerprint")) }) : t("admin.openBtn")}
           </button>
         </>
       )}

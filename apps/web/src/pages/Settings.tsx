@@ -12,7 +12,8 @@ import { askText, copyText, toast } from "../lib/menu";
 import { getPrefs, setPrefs, usePrefs, type Prefs } from "../lib/prefs";
 import { queryClient } from "../lib/queries";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AdminBar } from "../components/server/admin";
+import { AdminBar, useAdmin } from "../components/server/admin";
+import { addPasskey, faceName, passkeysSupported } from "../lib/passkey";
 import { THEME_IDS } from "../lib/themes";
 import { askNotifyPermission, desktopChangeServer, desktopCheckUpdates, desktopInfo, isDesktopApp, notify, notifyPermission } from "../lib/notify";
 
@@ -210,7 +211,12 @@ export function SettingsPage() {
       </Group>),
           moodle: <MoodlePanel />,
           conn: <ConnectionsPanel />,
-          tfa: <TwoFactorPanel />,
+          tfa: (
+            <div className="space-y-9">
+              <TwoFactorPanel />
+              <PasskeyPanel />
+            </div>
+          ),
           account: (<Group title={t("settings.account")}>
         <div className="flex flex-wrap gap-2">
           {install && (
@@ -243,6 +249,69 @@ export function SettingsPage() {
         }}
       />
     </>
+  );
+}
+
+interface PasskeyList {
+  possible: boolean;
+  host: string;
+  keys: { id: string; name: string; host: string; createdAt: string; usedAt: string | null }[];
+}
+/** Face ID, a fingerprint or Windows Hello in place of the password and its code. */
+function PasskeyPanel() {
+  const t = useT();
+  const p = usePrefs();
+  const qc = useQueryClient();
+  const admin = useAdmin();
+  const tfa = useQuery({ queryKey: ["2fa"], queryFn: () => api<{ enabled: boolean }>("/api/auth/2fa") });
+  const list = useQuery({ queryKey: ["passkeys"], queryFn: () => api<PasskeyList>("/api/auth/passkeys") });
+  const again = () => void qc.invalidateQueries({ queryKey: ["passkeys"] });
+  const add = useMutation({ mutationFn: addPasskey, onSuccess: (ok) => ok && (toast(t("pk.added")), again()) });
+  const remove = useMutation({ mutationFn: (id: string) => api(`/api/auth/passkeys/${encodeURIComponent(id)}`, { method: "DELETE" }), onSuccess: again });
+  const name = faceName(t("auth.fingerprint"));
+  // The codes come first: they are what gets you back in without the device.
+  if (!list.data || !tfa.data?.enabled) return null;
+  const day = (d: string) => new Date(d).toLocaleDateString(p.lang === "fr" ? "fr-FR" : "en-GB");
+  const usable = list.data.possible && passkeysSupported();
+  return (
+    <Group title={t("pk.title", { name })} lead={t("pk.lead")}>
+      <div className="space-y-4 text-sm">
+        {list.data.keys.length > 0 && (
+          <ul>
+            {list.data.keys.map((k) => (
+              <li key={k.id} className="row flex items-center gap-3 py-2.5">
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15px] text-ivory-100">{k.name}</span>
+                  <span className="block text-[13px] text-ivory-400">
+                    {t("pk.since", { date: day(k.createdAt) })}
+                    {k.usedAt && `, ${t("pk.used", { date: day(k.usedAt) })}`}
+                  </span>
+                </span>
+                {admin.open && (
+                  <button className="pill-ghost min-h-10 text-ivory-400" disabled={remove.isPending} onClick={() => remove.mutate(k.id)} aria-label={t("pk.removeOf", { name: k.name })}>
+                    {t("pk.remove")}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {!usable ? (
+          <p className="text-ivory-400">{t("pk.https")}</p>
+        ) : admin.open ? (
+          <button className="pill-red min-h-10" disabled={add.isPending} onClick={() => add.mutate()}>
+            {t("pk.add", { name })}
+          </button>
+        ) : (
+          <AdminBar />
+        )}
+        {(add.isError || remove.isError) && (
+          <p role="alert" className="text-crimson-400">
+            {t("pk.failed")}
+          </p>
+        )}
+      </div>
+    </Group>
   );
 }
 
