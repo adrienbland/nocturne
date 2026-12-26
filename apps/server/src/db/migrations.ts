@@ -407,6 +407,11 @@ export const MIGRATIONS: readonly string[] = [
     used_at TEXT
   );
   `,
+
+  // 35 — the passkey a session came from: removing the key ends it
+  `
+  ALTER TABLE sessions ADD COLUMN passkey_id TEXT;
+  `,
 ];
 
 export function migrate(db: Database.Database): void {

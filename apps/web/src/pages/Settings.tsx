@@ -13,7 +13,7 @@ import { getPrefs, setPrefs, usePrefs, type Prefs } from "../lib/prefs";
 import { queryClient } from "../lib/queries";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AdminBar, useAdmin } from "../components/server/admin";
-import { addPasskey, faceName, passkeysSupported } from "../lib/passkey";
+import { addPasskey, faceName, leave, passkeysSupported } from "../lib/passkey";
 import { THEME_IDS } from "../lib/themes";
 import { askNotifyPermission, desktopChangeServer, desktopCheckUpdates, desktopInfo, isDesktopApp, notify, notifyPermission } from "../lib/notify";
 
@@ -157,8 +157,10 @@ export function SettingsPage() {
   const logout = async (all: boolean) => {
     await api(all ? "/api/auth/logout-all" : "/api/auth/logout", { method: "POST" }).catch(() => undefined);
     if (all) await api("/api/auth/logout", { method: "POST" }).catch(() => undefined);
-    queryClient.clear();
+    leave();
+    // "me" is emptied, not removed: the app listens to that very query to show the login page.
     queryClient.setQueryData(["me"], null);
+    queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
   };
 
   return (
@@ -334,7 +336,7 @@ function TwoFactorPanel() {
   });
   const disable = useMutation({
     mutationFn: () => api("/api/auth/2fa/disable", { body: { code } }),
-    onSuccess: () => (setTurningOff(false), done()),
+    onSuccess: () => (setTurningOff(false), done(), void qc.invalidateQueries({ queryKey: ["passkeys"] }), void qc.invalidateQueries({ queryKey: ["admin"] })),
     onError: () => setError(t("tfa.badCode")),
   });
   const codeField = (

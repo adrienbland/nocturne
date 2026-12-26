@@ -3,8 +3,13 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { Threshold } from "../components/realm/moon/Threshold";
 import { useT } from "../i18n";
 import { api, ApiError } from "../lib/api";
-import { askPasskey, faceName, passkeyHere, passkeyOptions, passkeysSupported } from "../lib/passkey";
+import { askPasskey, faceName, passkeyAtOnce, passkeyOptions, passkeysSupported } from "../lib/passkey";
 import { setSky } from "../lib/sky";
+
+interface Face {
+  options: PublicKeyCredentialRequestOptionsJSON;
+  until: number;
+}
 
 export function Login({ onSuccess }: { onSuccess: () => void }) {
   const t = useT();
@@ -21,31 +26,40 @@ export function Login({ onSuccess }: { onSuccess: () => void }) {
   useLayoutEffect(() => setSky(0.55), []);
 
   // Face ID and the like. The options are asked ahead: the browser wants its window to follow the tap at once.
-  const [face, setFace] = useState<PublicKeyCredentialRequestOptionsJSON | null>(null);
-  const prepare = useCallback(() => (passkeysSupported() ? passkeyOptions().then((o) => (setFace(o), o), () => null) : Promise.resolve(null)), []);
+  // `until`: good once and for five minutes; past that (the app slept, the network was out) the tap asks for new ones.
+  const [face, setFace] = useState<Face | null>(null);
+  const prepare = useCallback(async () => {
+    const options = passkeysSupported() ? await passkeyOptions().catch(() => undefined) : null;
+    if (options === undefined) return null;
+    const next = options && { options, until: Date.now() + 4.5 * 60_000 };
+    setFace(next);
+    return next;
+  }, []);
   const enter = useCallback(
-    async (options: PublicKeyCredentialRequestOptionsJSON) => {
+    async (f: Face) => {
+      setFace({ ...f, until: 0 });
       setBusy(true);
       setError(null);
       try {
-        if (await askPasskey("login", options)) return setOpen(true);
+        if (await askPasskey("login", f.until > Date.now() ? f.options : null)) return setOpen(true);
       } catch (err) {
         setTried((n) => n + 1);
         setError(t(err instanceof ApiError ? (err.status === 429 ? "auth.tooMany" : "auth.faceWrong") : "auth.offline"));
       } finally {
         setBusy(false);
       }
-      // Each challenge serves once.
       void prepare();
     },
     [prepare, t],
   );
-  // On a device that has its key, asked at once.
+  // On a device that has its key, asked at once; not over someone already typing.
+  const typing = useRef(false);
+  typing.current = busy || open || needCode || password !== "";
   const asked = useRef(false);
   useEffect(() => {
     if (asked.current) return;
     asked.current = true;
-    void prepare().then((o) => o && passkeyHere() && void enter(o));
+    void prepare().then((f) => f && passkeyAtOnce() && !typing.current && void enter(f));
   }, [prepare, enter]);
   // They last five minutes; a page left open gets new ones.
   useEffect(() => {

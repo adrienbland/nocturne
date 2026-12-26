@@ -55,7 +55,7 @@ test("passkeys: added from the admin mode only, then they open everything; each 
   assert.equal((await post("/api/auth/passkeys/options")).statusCode, 401);
 
   const secret = fromBase32((await post("/api/auth/2fa/setup", undefined, first)).json().secret);
-  await post("/api/auth/2fa/enable", { code: totp(secret, Math.floor(Date.now() / 30_000)) }, first);
+  const recovery = (await post("/api/auth/2fa/enable", { code: totp(secret, Math.floor(Date.now() / 30_000)) }, first)).json().recovery[0] as string;
   const me = await login({ password: "pw", code: totp(secret, Math.floor(Date.now() / 30_000) + 1) });
 
   assert.equal((await post("/api/auth/passkeys/options", undefined, me, "203.0.113.7")).statusCode, 400, "not on a bare address");
@@ -82,6 +82,7 @@ test("passkeys: added from the admin mode only, then they open everything; each 
   assert.equal((await enter(device().sign((await start())!.challenge))).statusCode, 400, "an unknown key");
   assert.equal((await enter(phone.sign(await ask()))).statusCode, 400, "a challenge to add is not one to enter");
   assert.equal((await enter(phone.sign((await start())!.challenge))).statusCode, 429, "five misses: locked, even for the right key");
+  assert.equal((await post("/api/auth/login", { password: "pw" })).json().twoFactor, true, "but the password still has its own door");
 
   ip = 2;
   const inside = await enter(phone.sign((await start())!.challenge));
@@ -91,10 +92,34 @@ test("passkeys: added from the admin mode only, then they open everything; each 
   await app.inject({ method: "DELETE", url: "/api/auth/admin", headers: mine });
   const id = added.json().keys[0].id as string;
   assert.equal((await app.inject({ method: "DELETE", url: `/api/auth/passkeys/${id}`, headers: mine })).statusCode, 403);
-  assert.equal((await post("/api/auth/passkey/admin", { response: phone.sign((await start())!.challenge) })).statusCode, 401, "the admin mode is that of a session");
-  assert.equal((await post("/api/auth/passkey/admin", { response: phone.sign((await start())!.challenge) }, mine)).statusCode, 200);
+  assert.equal((await post("/api/auth/passkey/admin", { response: phone.sign("x") })).statusCode, 401, "the admin mode is that of a session");
+  const adminStart = async (by: Record<string, string>) => (await post("/api/auth/passkey/admin/options", undefined, by)).json().options.challenge as string;
+  assert.equal((await post("/api/auth/passkey/admin/options")).statusCode, 401);
+  assert.equal((await post("/api/auth/passkey/admin", { response: phone.sign((await start())!.challenge) }, mine)).statusCode, 400, "a stranger's challenge opens no admin mode");
+  assert.equal((await post("/api/auth/passkey/admin", { response: phone.sign(await adminStart(me)) }, mine)).statusCode, 400, "nor that of another session");
+  assert.equal((await enter(phone.sign(await adminStart(mine)))).statusCode, 400, "nor does it log in");
+  const waiting = await adminStart(mine);
+  const early = (await start())!.challenge;
+  for (let i = 0; i < 30; i++) await start();
+  assert.equal((await enter(phone.sign(early))).statusCode, 400, "ten at a time for one address");
+  assert.equal((await post("/api/auth/passkey/admin", { response: phone.sign(waiting) }, mine)).statusCode, 200, "a crowd at the door pushes nothing out inside");
   assert.ok(await until());
+  ip = 3;
+  const lost = { authorization: `Bearer ${(await enter(phone.sign((await start())!.challenge))).json().token}` };
+  const alive = async (headers: Record<string, string>) => (await app.inject({ url: "/api/auth/me", headers })).statusCode;
+  assert.equal(await alive(lost), 200);
   assert.equal((await app.inject({ method: "DELETE", url: `/api/auth/passkeys/${id}`, headers: mine })).statusCode, 200);
   assert.equal(await start(), null);
+  assert.equal(await alive(lost), 401, "removing a key ends its sessions");
+  assert.equal(await alive(mine), 200, "but not the one that removes it");
   assert.equal((await enter(phone.sign(options.challenge))).statusCode, 400, "removed: it opens nothing");
+
+  const next = device();
+  const again = (await post("/api/auth/passkeys/options", undefined, mine)).json().challenge as string;
+  assert.equal((await post("/api/auth/passkeys", { response: next.make(again) }, mine)).statusCode, 201);
+  const twice = (await post("/api/auth/passkeys/options", undefined, mine)).json().challenge as string;
+  assert.equal((await post("/api/auth/passkeys", { response: next.make(twice) }, mine)).statusCode, 400, "the same key once");
+  assert.equal((await post("/api/auth/2fa/disable", { code: recovery }, mine)).statusCode, 200);
+  assert.equal(await start(), null, "without the codes, no key is left");
+  assert.equal(await until(), null, "and the admin mode is closed");
 });

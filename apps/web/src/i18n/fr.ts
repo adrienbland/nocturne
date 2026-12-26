@@ -799,7 +799,7 @@ export const fr = {
   "auth.fingerprint": "ton empreinte",
   "auth.faceWrong": "Appareil non reconnu. Utilise ton mot de passe.",
   "pk.title": "Entrer avec {name}",
-  "pk.lead": "Remplace le mot de passe et le code sur cet appareil. Le code marche toujours partout ailleurs.",
+  "pk.lead": "Remplace le mot de passe et le code sur cet appareil. Le code marche toujours partout ailleurs. Retirer une clé déconnecte l'appareil qui s'en servait.",
   "pk.add": "Activer {name} ici",
   "pk.added": "Activé sur cet appareil.",
   "pk.since": "Ajouté le {date}",

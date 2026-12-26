@@ -782,7 +782,7 @@ export const en: Record<MessageKey, string> = {
   "auth.fingerprint": "your fingerprint",
   "auth.faceWrong": "Device not recognised. Use your password.",
   "pk.title": "Enter with {name}",
-  "pk.lead": "Replaces the password and the code on this device. The code still works everywhere else.",
+  "pk.lead": "Replaces the password and the code on this device. The code still works everywhere else. Removing a key signs out the device that used it.",
   "pk.add": "Turn on {name} here",
   "pk.added": "On, for this device.",
   "pk.since": "Added {date}",

@@ -18,6 +18,8 @@ import { isIP } from "node:net";
 
 const CHALLENGE_MS = 5 * 60_000;
 const MAX_CHALLENGES = 1000;
+/** Waiting for one address or one session: a crowd of requests pushes out its own, not those of others. */
+const MAX_EACH = 10;
 const MAX_KEYS = 20;
 
 interface Row {
@@ -33,21 +35,24 @@ interface Row {
 }
 
 export class Passkeys {
-  /** Challenges given out, each good once; `who` is the session that asked, "" to log in. */
-  private challenges = new Map<string, { until: number; who: string }>();
+  /** Challenges given out, each good once. Strangers have their own, so they can't push out those of a session. */
+  private strangers = new Map<string, { until: number; who: string }>();
+  private sessions = new Map<string, { until: number; who: string }>();
 
   constructor(private db: Database.Database) {}
 
-  private remember(challenge: string, who: string) {
+  private remember(from: Passkeys["sessions"], challenge: string, who: string) {
     const now = Date.now();
-    for (const [c, v] of this.challenges) if (v.until <= now || this.challenges.size >= MAX_CHALLENGES) this.challenges.delete(c);
-    this.challenges.set(challenge, { until: now + CHALLENGE_MS, who });
+    for (const [c, v] of from) if (v.until <= now || from.size >= MAX_CHALLENGES) from.delete(c);
+    const own = [...from].filter(([, v]) => v.who === who);
+    for (const [c] of own.slice(0, Math.max(0, own.length - MAX_EACH + 1))) from.delete(c);
+    from.set(challenge, { until: now + CHALLENGE_MS, who });
   }
-  /** True once, for the one who asked. */
-  private take = (who: string) => (challenge: string) => {
-    const c = this.challenges.get(challenge);
-    if (!c || c.who !== who) return false;
-    this.challenges.delete(challenge);
+  /** True once. `who`: only for the one who asked; left out to log in, a phone may change networks meanwhile. */
+  private take = (from: Passkeys["sessions"], who?: string) => (challenge: string) => {
+    const c = from.get(challenge);
+    if (!c || (who !== undefined && c.who !== who)) return false;
+    from.delete(challenge);
     return c.until > Date.now();
   };
 
@@ -58,8 +63,13 @@ export class Passkeys {
     return (this.db.prepare("SELECT * FROM passkeys ORDER BY created_at").all() as Row[]).map((r) => ({ id: r.id, name: r.name, host: r.rp_id, createdAt: r.created_at, usedAt: r.used_at }));
   }
 
-  remove(id: string) {
-    return this.db.prepare("DELETE FROM passkeys WHERE id = ?").run(id).changes > 0;
+  /** Its sessions end with it (a lost phone), except `keep`, the one that asks. */
+  remove(id: string, keep: string) {
+    return this.db.transaction(() => {
+      if (!this.db.prepare("DELETE FROM passkeys WHERE id = ?").run(id).changes) return false;
+      this.db.prepare("DELETE FROM sessions WHERE passkey_id = ? AND token_hash != ?").run(id, keep);
+      return true;
+    })();
   }
 
   async startAdding(host: string, who: string) {
@@ -74,45 +84,51 @@ export class Passkeys {
       excludeCredentials: known,
       authenticatorSelection: { residentKey: "required", userVerification: "required" },
     });
-    this.remember(options.challenge, who);
+    this.remember(this.sessions, options.challenge, `add ${who}`);
     return options;
   }
 
   async add(response: RegistrationResponseJSON, origin: string, who: string, name: string) {
-    if ((this.db.prepare("SELECT COUNT(*) FROM passkeys").pluck().get() as number) >= MAX_KEYS) return false;
     const rpId = new URL(origin).hostname;
-    const res = await verifyRegistrationResponse({ response, expectedChallenge: this.take(who), expectedOrigin: origin, expectedRPID: rpId, requireUserVerification: true }).catch(() => null);
+    const res = await verifyRegistrationResponse({ response, expectedChallenge: this.take(this.sessions, `add ${who}`), expectedOrigin: origin, expectedRPID: rpId, requireUserVerification: true }).catch(() => null);
     if (!res?.verified) return false;
+    if ((this.db.prepare("SELECT COUNT(*) FROM passkeys").pluck().get() as number) >= MAX_KEYS) return false;
     const c = res.registrationInfo.credential;
-    this.db
-      .prepare("INSERT INTO passkeys (id, public_key, counter, transports, rp_id, origin, name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    const done = this.db
+      .prepare("INSERT OR IGNORE INTO passkeys (id, public_key, counter, transports, rp_id, origin, name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
       .run(c.id, Buffer.from(c.publicKey), c.counter, JSON.stringify(c.transports ?? []), rpId, origin, name, new Date().toISOString());
-    return true;
+    if (done.changes) this.db.prepare("UPDATE sessions SET passkey_id = ? WHERE token_hash = ?").run(c.id, who);
+    return done.changes > 0;
   }
 
-  /** Null when no key was made on this address: the page then asks for the password as usual. */
-  async startLogin(host: string) {
+  /**
+   * Null when no key was made on this address: the page then asks for the password as usual.
+   * `session` when it is to open the admin mode of that session, else the address of the stranger.
+   */
+  async start(host: string, by: { session: string } | { ip: string }) {
     if (!this.db.prepare("SELECT 1 FROM passkeys WHERE rp_id = ?").get(host)) return null;
     // No list of keys: the device finds its own, and nothing is told to a stranger.
     const options = await generateAuthenticationOptions({ rpID: host, userVerification: "required", allowCredentials: [] });
-    this.remember(options.challenge, "");
+    if ("session" in by) this.remember(this.sessions, options.challenge, `admin ${by.session}`);
+    else this.remember(this.strangers, options.challenge, by.ip);
     return options;
   }
 
-  /** The name of the key, or null. */
-  async check(response: AuthenticationResponseJSON): Promise<string | null> {
+  /** The key, or null. `session`: the one whose admin mode is to open; left out to log in. */
+  async check(response: AuthenticationResponseJSON, session?: string): Promise<{ id: string; name: string } | null> {
     const key = this.db.prepare("SELECT * FROM passkeys WHERE id = ?").get(response.id) as Row | undefined;
     if (!key) return null;
     const res = await verifyAuthenticationResponse({
       response,
-      expectedChallenge: this.take(""),
+      expectedChallenge: session === undefined ? this.take(this.strangers) : this.take(this.sessions, `admin ${session}`),
       expectedOrigin: key.origin,
       expectedRPID: key.rp_id,
       requireUserVerification: true,
       credential: { id: key.id, publicKey: new Uint8Array(key.public_key), counter: key.counter, transports: JSON.parse(key.transports) },
     }).catch(() => null);
     if (!res?.verified) return null;
-    this.db.prepare("UPDATE passkeys SET counter = ?, used_at = ? WHERE id = ?").run(res.authenticationInfo.newCounter, new Date().toISOString(), key.id);
-    return key.name;
+    // Removed while it was being checked: it opens nothing.
+    if (!this.db.prepare("UPDATE passkeys SET counter = MAX(counter, ?), used_at = ? WHERE id = ?").run(res.authenticationInfo.newCounter, new Date().toISOString(), key.id).changes) return null;
+    return { id: key.id, name: key.name };
   }
 }

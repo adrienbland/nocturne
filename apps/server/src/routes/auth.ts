@@ -108,17 +108,18 @@ export function registerAuth(app: FastifyInstance, config: AppConfig, db: Databa
     if (!isValidSession(readToken(req))) return reply.code(401).send({ error: "Authentication required." });
   });
 
-  /** A new session: its cookie, and its token for the apps. `elevated`: until when the admin mode is open. */
-  const openSession = (req: FastifyRequest, reply: FastifyReply, elevated: string | null) => {
+  /** A new session: its cookie, and its token for the apps. `elevated`: until when the admin mode is open; `passkey`: the key it came from. */
+  const openSession = (req: FastifyRequest, reply: FastifyReply, elevated: string | null, passkey: string | null = null) => {
     const now = Date.now();
     const token = randomBytes(32).toString("base64url");
     const expiresAt = new Date(now + SESSION_DAYS * 86_400_000).toISOString();
     db.prepare("DELETE FROM sessions WHERE expires_at <= ?").run(new Date(now).toISOString());
-    db.prepare("INSERT INTO sessions (token_hash, expires_at, user_agent, elevated_until) VALUES (?, ?, ?, ?)").run(
+    db.prepare("INSERT INTO sessions (token_hash, expires_at, user_agent, elevated_until, passkey_id) VALUES (?, ?, ?, ?, ?)").run(
       sha256(token),
       expiresAt,
       (req.headers["user-agent"] ?? "").slice(0, 200),
       elevated,
+      passkey,
     );
     reply.header("Set-Cookie", `${SESSION_COOKIE}=${token}; ${cookieAttrs(SESSION_DAYS * 86_400)}`);
     return { token, expiresAt };
@@ -167,37 +168,40 @@ export function registerAuth(app: FastifyInstance, config: AppConfig, db: Databa
   /* ── Passkeys: the device recognises its owner, so one gesture stands for the password and the code ── */
 
   const PASSKEY = {
-    body: { type: "object", required: ["response"], properties: { response: { type: "object", required: ["id"], properties: { id: { type: "string", maxLength: 1400 } } }, name: { type: "string", maxLength: 60 } } },
+    body: { type: "object", required: ["response"], properties: { response: { type: "object", required: ["id"], properties: { id: { type: "string", maxLength: 500 } } }, name: { type: "string", maxLength: 60 } } },
   } as const;
-  /** Checks what the device answered; counts a miss like a wrong password. */
-  const recognised = async (req: FastifyRequest<{ Body: { response: AuthenticationResponseJSON } }>, reply: FastifyReply) => {
+  const who = (req: FastifyRequest) => sha256(readToken(req) ?? "none");
+  /** Checks what the device answered. Misses are counted apart: they never close the door of the password. */
+  const recognised = async (req: FastifyRequest<{ Body: { response: AuthenticationResponseJSON } }>, reply: FastifyReply, session?: string) => {
     const now = Date.now();
-    if (locked(req.ip, now)) return (reply.code(429).send(LOCKED), null);
-    const name = await passkeys.check(req.body.response);
-    if (name === null) {
-      fail(req.ip, now);
+    const door = `passkey ${req.ip}`;
+    if (locked(door, now)) return (reply.code(429).send(LOCKED), null);
+    const key = await passkeys.check(req.body.response, session);
+    if (!key) {
+      fail(door, now);
       req.log.warn({ ip: req.ip }, "failed passkey");
       // Not a 401: the app would take it for a session that ended.
       reply.code(400).send({ error: "Passkey refused." });
       return null;
     }
-    failures.delete(req.ip);
-    return { name, until: new Date(now + adminMs(db)).toISOString() };
+    failures.delete(door);
+    return { ...key, until: new Date(now + adminMs(db)).toISOString() };
   };
 
-  app.post("/api/auth/passkey/options", async (req) => ({ options: await passkeys.startLogin(req.hostname) }));
+  app.post("/api/auth/passkey/options", async (req) => ({ options: await passkeys.start(req.hostname, { ip: req.ip }) }));
+  app.post("/api/auth/passkey/admin/options", async (req) => ({ options: await passkeys.start(req.hostname, { session: who(req) }) }));
 
   app.post<{ Body: { response: AuthenticationResponseJSON } }>("/api/auth/passkey/login", { schema: PASSKEY }, async (req, reply) => {
     const ok = await recognised(req, reply);
     if (!ok) return reply;
     audit(db, req.ip, "admin.open", `passkey: ${ok.name}`);
-    return openSession(req, reply, ok.until);
+    return openSession(req, reply, ok.until, ok.id);
   });
 
   app.post<{ Body: { response: AuthenticationResponseJSON } }>("/api/auth/passkey/admin", { schema: PASSKEY }, async (req, reply) => {
-    const ok = await recognised(req, reply);
+    const ok = await recognised(req, reply, who(req));
     if (!ok) return reply;
-    db.prepare("UPDATE sessions SET elevated_until = ? WHERE token_hash = ?").run(ok.until, sha256(readToken(req) ?? ""));
+    db.prepare("UPDATE sessions SET elevated_until = ?, passkey_id = ? WHERE token_hash = ?").run(ok.until, ok.id, who(req));
     audit(db, req.ip, "admin.open", `passkey: ${ok.name}`);
     return { until: ok.until };
   });
@@ -213,7 +217,6 @@ export function registerAuth(app: FastifyInstance, config: AppConfig, db: Databa
       return (reply.code(400).send({ error: "Passkeys need the https address." }), null);
     return url.origin;
   };
-  const who = (req: FastifyRequest) => sha256(readToken(req) ?? "none");
 
   app.post("/api/auth/passkeys/options", async (req, reply) => {
     const origin = mayAdd(req, reply);
@@ -232,7 +235,7 @@ export function registerAuth(app: FastifyInstance, config: AppConfig, db: Databa
 
   app.delete<{ Params: { id: string } }>("/api/auth/passkeys/:id", async (req, reply) => {
     if (!isAdmin(db, config, req)) return reply.code(403).send({ error: "Admin mode is closed.", needsAdmin: true });
-    if (!passkeys.remove(req.params.id)) return reply.code(404).send({ error: "Not found." });
+    if (!passkeys.remove(req.params.id, who(req))) return reply.code(404).send({ error: "Not found." });
     audit(db, req.ip, "passkey.remove");
     return { keys: passkeys.list() };
   });
@@ -345,6 +348,9 @@ export function registerAuth(app: FastifyInstance, config: AppConfig, db: Databa
       return reply.code(400).send({ error: "Invalid code." });
     }
     twoFactor.disable();
+    // Both stand on the codes: without them, no key and no admin mode are left behind.
+    db.prepare("DELETE FROM passkeys").run();
+    db.prepare("UPDATE sessions SET elevated_until = NULL, passkey_id = NULL").run();
     audit(db, req.ip, "2fa.disable");
     return { enabled: false };
   });
